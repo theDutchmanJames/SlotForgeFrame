@@ -244,7 +244,7 @@ export function createEngine(wasm) {
     if (on(guide)) pads.push(disc(guide.params.along, guide.params.side, guide.params.padD / 2));
     const uprightY = on(axle) ? [axle.params.spread / 2, -axle.params.spread / 2] : [];
     if (on(axle)) for (const y of uprightY) {
-      const a = axle.params, bear = a.mount === 'bearing', hx = bear ? a.seat / 2 + a.wall : a.width / 2, hy = bear ? a.bThick / 2 : a.thick / 2;
+      const a = axle.params, bear = a.mount === 'bearing', hx = bear ? holderSize(a) / 2 + a.wall : a.width / 2, hy = bear ? a.bThick / 2 : a.thick / 2;
       pads.push(rect(a.along - hx - margin, y - hy - margin, a.along + hx + margin, y + hy + margin));
     }
     if (on(mounts)) for (const [x, y] of lay.points) pads.push(disc(x, y, mounts.params.padD / 2));
@@ -423,19 +423,50 @@ export function createEngine(wasm) {
       cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
     }
     if (on(axle) && axle.params.mount === 'bearing') {
-      // Bearing uprights, as on metal chassis: a block up to the axle with a round top, the bearing's seat through it.
-      // A flanged bearing rests against the outside face, in a recess as deep as its flange.
-      const p = axle.params, zc = z0 + h.frontAxle, R = p.seat / 2 + p.wall, half = p.bThick / 2, sr = holeR(p.seat, bfix);
-      for (const y of uprightY) {
-        add.push(box(p.along - R, y - half, z0, p.along + R, y + half, zc), cylY(p.along, zc, y - half, y + half, R));
-        cut.push(cylY(p.along, zc, y - half - 0.01, y + half + 0.01, sr));
-        if (p.flange && p.flangeD > p.seat) {
-          const out = Math.sign(y) || 1, face = y + out * half;
-          cut.push(cylY(p.along, zc, out > 0 ? face - p.flangeT : face - 0.01, out > 0 ? face + 0.01 : face + p.flangeT, holeR(p.flangeD, bfix)));
-        }
+      // Bearing uprights, as on metal chassis: a block up to the axle with a round top, the seat through it.
+      // The seats are the rear uprights' own: straight or a spherical socket; closed, snap-in or clamp; a flange
+      // on either face, sunk or proud; an eccentric bushing's mark; a shoulder; and one axle tube through both.
+      const p = axle.params, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.frontAxle, R = holderSize(p) / 2 + p.wall, half = p.bThick / 2, sr = holeR(sd, bfix);
+      const yc = p.spread / 2, yo = yc + half, yi = Math.max(0.5, yc - half), zt = zc + R, x = p.along;
+      // What runs between the uprights: the axle, or an axle tube round it.
+      const between = p.tube ? p.tubeD : d.car.axleD;
+      for (const s of [1, -1]) {
+        add.push(box(x - R, s * yc - half, z0, x + R, s * yc + half, zc), cylY(x, zc, s * yc - half, s * yc + half, R));
+        if (p.lube) cut.push(cylZ(x, s * yc, z0 - 1, zc, 0.6));
       }
-      // The axle runs free between the uprights.
-      cut.push(cylY(p.along, zc, -p.spread / 2 + half, p.spread / 2 - half, holeR(d.car.axleD + 0.6, bfix)));
+      if (p.brace) add.push(box(x - 1.2, -yi, z0, x + 1.2, yi, Math.max(top, Math.min(zc - between / 2 - 1.2, z0 + 5))));
+      if (ball) {
+        for (const s of [1, -1]) cut.push(...socket(x, s * yc, zc, s, p, half, bfix));
+        if (p.bThick < p.ballW + 0.4) notes.push({ ok: false, title: 'The front uprights are too thin for the ball', text: `A ball ${p.ballW} mm wide needs uprights at least ${(p.ballW + 0.4).toFixed(1)} mm thick, so that a lip is left on both sides of it.` });
+        if (p.opening >= p.ballD - 0.2) notes.push({ ok: false, title: 'The front ball can fall out of its socket', text: `The opening (Ø${p.opening}) has to be smaller than the ball (Ø${p.ballD}): about 0.5 mm is usual.` });
+        if (p.opening < d.car.axleD + 0.3) notes.push({ ok: false, title: 'The front opening is too small for the axle', text: `The axle (Ø${d.car.axleD}) needs room to tilt with the ball: make the opening at least Ø${(d.car.axleD + 0.3).toFixed(2)}.` });
+      } else if (p.shoulder && !p.tube) {
+        // The seat goes in from the wheel side only as deep as the bearing; a smaller hole goes on through.
+        const wide = bearingOf(d, p.bearing)?.width ?? p.bThick - 0.6, deep = Math.min(wide, p.bThick - 0.6), stop = Math.max(between / 2 + 0.6, sr - 0.5);
+        for (const s of [1, -1]) cut.push(cylY(x, zc, s > 0 ? yo - deep : -yo - 1, s > 0 ? yo + 1 : -yo + deep, sr), cylY(x, zc, s > 0 ? yi - 0.01 : -yo - 1, s > 0 ? yo + 1 : -yi + 0.01, stop));
+        if (p.bThick - wide < 0.6 - 1e-9) notes.push({ ok: false, title: 'No room for a shoulder in the front uprights', text: 'The bearing is as wide as the upright, so there is nothing left behind it to stop it. Thicken the uprights, or turn the shoulder off.' });
+      } else for (const s of [1, -1]) cut.push(cylY(x, zc, s * yc - half - 0.01, s * yc + half + 0.01, sr));
+      // An eccentric bushing: a small groove up the wheel side of each upright, above the seat.
+      if (!ball && p.ecc > 0 && p.eccMark) for (const s of [1, -1]) cut.push(box(x - 0.25, s > 0 ? yo - 0.3 : -yo - 1, zc + sr + 0.3, x + 0.25, s > 0 ? yo + 1 : -yo + 0.3, zt + 1));
+      if (flanged(p)) {
+        const fr = holeR(p.flangeD, bfix), t = p.flangeT;
+        if (p.flangeRecess) for (const at of flangeSides(p)) for (const s of [1, -1]) {
+          const [a, b] = at === 'in' ? [yi - 0.01, yi + t] : [yo - t, yo + 1];
+          cut.push(cylY(x, zc, Math.min(s * a, s * b), Math.max(s * a, s * b), fr));
+        }
+        const width = bearingOf(d, p.bearing)?.width;
+        if (p.flangeAt === 'both' && !p.flangeRecess && width && p.bThick > width + 0.05)
+          notes.push({ ok: false, title: 'The front upright is thicker than the gap between the flanges', text: `This bearing holds an upright of ${width} mm between its flanges; the front uprights are ${p.bThick} mm. Make them ${width} mm, or use a snap-in holder.` });
+        if (p.flangeD < p.seat + 0.4) notes.push({ ok: false, title: 'The front flange is no bigger than the seat', text: `A flange of Ø${p.flangeD} cannot rest against the upright round a seat of Ø${p.seat}: it would slip through. Measure the flange, or turn the flange off.` });
+        if (p.flangeRecess && p.bThick - t * flangeSides(p).length < 1) notes.push({ ok: false, title: 'The front upright is too thin for the flange recess', text: `With the recess, ${(p.bThick - t * flangeSides(p).length).toFixed(1)} mm of the upright is left to hold the seat: at least 1 mm is needed. Thicken the uprights, or let the flange stand out of the face.` });
+        if (zc - p.flangeD / 2 < z0 - 0.01) notes.push({ ok: false, title: 'The front flange reaches below the chassis', text: 'The front axle sits too low for a flange this big. Use bigger front tyres, or a smaller flange.' });
+      }
+      // The axle, or the tube, runs free between the uprights. A tube with ball ends runs into the sockets.
+      const inner = p.tube && ball ? yc : yi - 0.01;
+      cut.push(cylY(x, zc, -inner, inner, holeR(between + 0.6, bfix)));
+      // A snap-in holder opens at the top so the bearing presses in; a clamp is split there.
+      const gap = ball ? 0 : p.holder === 'snap' ? sr * 0.84 : p.holder === 'clamp' ? 0.4 : 0;
+      if (gap) for (const s of [1, -1]) cut.push(box(x - gap, s * yc - half - 0.5, zc, x + gap, s * yc + half + 0.5, zt + 1));
       if (p.wall < d.printer.minWall) notes.push({ ok: false, title: 'Thin wall round the front bearings', text: `${p.wall} mm round each bearing; your printer's least wall is ${d.printer.minWall} mm.` });
       if (zc - R < z0 - 0.01) notes.push({ ok: false, title: 'The front bearings reach below the chassis', text: `With these front tyres the bearing's upright goes ${(z0 - (zc - R)).toFixed(2)} mm below the plate. Use bigger front tyres, a smaller bearing or a thinner wall.` });
     } else if (on(axle)) {

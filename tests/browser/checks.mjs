@@ -1122,6 +1122,22 @@ export const checks = [
     const fa = await app.feature('frontAxle');
     assert.deepEqual([fa.params.mount, fa.params.seat, fa.params.flange], ['bearing', 6, true]);
     assert.ok(!(await app.state(() => window.slotforgeFrame.state.built.notes.some((n) => !n.ok && !n.soft))));
+    // The rear's seats at the front: a clamp holder, a spherical socket, and an axle tube that sets the spread.
+    await page.click('#panel [data-act=tile][data-v=clamp]');
+    await settled();
+    assert.equal((await app.feature('frontAxle')).params.holder, 'clamp');
+    await page.click('#panel [data-act=tile][data-v=sphere]');
+    await settled();
+    assert.equal(await page.locator('#panel input[data-path$=".ballD"]').count(), 1, 'the ball sizes');
+    await page.click('#panel [data-act=tile][data-v=straight]');
+    await page.check('#panel input[data-path$=".tube"]');
+    await settled();
+    const tubed = (await app.feature('frontAxle')).params;
+    assert.equal(tubed.spread, tubed.tubeLen - tubed.bThick, 'the tube sets the spread');
+    assert.equal(await page.locator('#panel input[data-path$=".spread"]').count(), 0, 'and the spread is not typed in');
+    await page.uncheck('#panel input[data-path$=".tube"]');
+    await page.click('#panel [data-act=tile][data-v=closed]');
+    await settled();
     // And back to a separate pod.
     await app.tool('pod', 'base');
     await page.click('#panel [data-act=builtin][data-v="0"]');

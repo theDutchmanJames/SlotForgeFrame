@@ -169,9 +169,13 @@ export function newDesign(scale = '1/32') {
     feature('guide', { guide: p.guide, along: S(-19, -24, -5.5), side: 0, hole: GUIDES[p.guide].hole, bossD: S(6.3, 8), bossH: 5.8, padD: 11 }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
-    // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it; a flanged one rests outside.
+    // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
+    // takes every seat the rear uprights have: straight or spherical, closed, snap-in or clamp, a flange on either face
+    // (sunk or proud), an eccentric bushing, a shoulder, lube holes, a brace, and one axle tube through both.
     feature('frontAxle', { along: 0, spread: S(34.5, 46), width: 5, thick: 3, slot: true, grub: 1.6, travel: 0, grubTop: false, independent: false,
-      mount: 'bracket', bearing: p.bearing, seat: BEARINGS[p.bearing].seat, bThick: S(4, 6, 3), wall: 1.5, flange: false, flangeD: 6.0, flangeT: 0.6 }),
+      mount: 'bracket', bearing: p.bearing, seat: BEARINGS[p.bearing].seat, bThick: S(4, 6, 3), wall: 1.5, flange: false, flangeD: 6.0, flangeT: 0.6,
+      flangeAt: 'out', flangeRecess: true, holder: 'closed', form: 'straight', ballD: 3.8, ballW: 2.0, opening: 3.2, slits: 4, slitW: 0.6,
+      ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0 }),
     feature('podMounts', { hole: 1.8, padD: 5.8 }),
     // One mount on the centre line between the guide and the front axle, one on it behind the rear axle.
     feature('bodyMounts', { posts: [{ along: S(-9.5, -12), side: 0 }, { along: wb + 16.6, side: 0 }], padD: 6.6, hole: 2.5, recessD: 4.5, recessDepth: 1.0, height: 4 }),
@@ -239,7 +243,14 @@ export function useFrontBearing(p, b) {
   p.flange = (b.flangeD || 0) > b.seat;
   if (p.flange) { p.flangeD = b.flangeD; p.flangeT = b.flangeT; }
   p.bThick = Math.max(p.bThick, round(b.width + (p.flange ? 0 : 0.5), 2));
+  // As at the rear: two flanges hold the upright between them, and an eccentric bushing brings its offset.
+  if (p.flange && b.flanges === 2) Object.assign(p, { flangeAt: 'both', flangeRecess: false });
+  else if (p.flangeAt === 'both') p.flangeAt = 'out';
+  p.ecc = b.ecc ?? 0;
 }
+// With one axle tube through both front uprights, the tube sets their spread (centre to centre): flush with its
+// straight ends, or each socket round a ball end.
+export const frontTubeSpread = (p) => round((p.form === 'sphere' ? p.tubeLen - p.ballW + p.bThick : p.tubeLen) - p.bThick, 3);
 
 // A one-piece design: the chassis and the motor bay in one part (onepiece.js). It starts as Peter's 1:43 chassis.
 export function newOnePieceDesign() {
@@ -630,7 +641,15 @@ export function partsLayout(d) {
   }
   // The front bearings, in their uprights.
   const fb = frontBearings(d);
-  if (fb) for (const s of [1, -1]) out.bushes.push({ x: fb.along, y: (s * fb.spread) / 2, z: z0 + h.frontAxle, d: fb.seat, w: fb.bThick });
+  if (fb) {
+    const z = z0 + h.frontAxle, yc = fb.spread / 2, half = fb.bThick / 2, b = bearingOf(d, fb.bearing);
+    if (fb.tube) out.bushes.push({ x: fb.along, y: 0, z, d: fb.tubeD, w: 2 * yc });
+    for (const s of [1, -1]) out.bushes.push(fb.form === 'sphere' ? { x: fb.along, y: s * yc, z, d: fb.ballD, w: fb.ballW } : { x: fb.along, y: s * yc, z, d: fb.seat, w: fb.tube ? fb.bThick : Math.min(fb.bThick, b?.width ?? fb.bThick) });
+    if (flanged(fb)) for (const at of flangeSides(fb)) {
+      const face = at === 'in' ? yc - half : yc + half, into = at === 'in' ? 1 : -1, t = fb.flangeT, mid = face + (fb.flangeRecess ? into : -into) * t / 2;
+      for (const s of [1, -1]) out.bushes.push({ x: fb.along, y: s * mid, z, d: fb.flangeD, w: t, flange: true });
+    }
+  }
   out.gearBoss = null;
   if (side && side.t < side.w - 0.01) {
     const s = Math.sign(side.yd - side.y) || 1, from = side.y - (s * side.w) / 2, to = side.yd - (s * side.t) / 2;

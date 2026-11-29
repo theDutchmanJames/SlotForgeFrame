@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
+import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -46,12 +46,50 @@ test('the front axle runs in bearings: a seat from the library, a flange recess,
   assert.ok(frontBearings(d));
   const plain = engine.build(d);
   assert.ok(!plain.notes.some((n) => !n.ok), plain.notes.filter((n) => !n.ok).map((n) => n.title).join(', '));
-  assert.equal(partsLayout(d).bushes.filter((b) => b.x === fa.along).length, 2, 'the bearings are drawn');
+  assert.equal(partsLayout(d).bushes.filter((b) => b.x === fa.along && !b.flange).length, 2, 'the bearings are drawn');
+  assert.equal(partsLayout(d).bushes.filter((b) => b.x === fa.along && b.flange).length, 2, 'and their flanges');
   fa.wall = 0.3;
   assert.ok(engine.build(d).notes.some((n) => /Thin wall round the front bearings/.test(n.title)));
   // In bearings, the front axle is always a through axle.
   fa.wall = 1.5; fa.independent = true;
   assert.equal(partsLayout(d).axles[0].inner, null);
+});
+
+test('the front bearing uprights take every seat the rear ones do', () => {
+  const d = newDesign('1/24'), fa = find(d.chassis, 'frontAxle').params;
+  fa.mount = 'bearing';
+  useFrontBearing(fa, BEARINGS[fa.bearing]);
+  const vol = () => volumeOf(engine.build(d).chassis), bad = () => engine.build(d).notes.filter((n) => !n.ok).map((n) => n.title);
+  const closed = vol();
+  assert.deepEqual(bad(), []);
+  // Snap-in and clamp holders open the top of the seat.
+  for (const holder of ['snap', 'clamp']) { fa.holder = holder; assert.ok(vol() < closed - 0.05, holder); assert.deepEqual(bad(), [], holder); }
+  fa.holder = 'closed';
+  // A lube hole, an eccentric bushing's mark, and a shoulder each take a little away; a brace adds.
+  for (const [k, v] of [['lube', true], ['ecc', 0.3], ['shoulder', true]]) { const was = fa[k]; fa[k] = v; assert.ok(Math.abs(vol() - closed) > 0.01, k); fa[k] = was; }
+  fa.brace = true; assert.ok(vol() > closed, 'brace'); fa.brace = false;
+  // A flange on the inside face, or on both, sunk into the upright.
+  Object.assign(fa, { flange: true, flangeD: fa.seat + 1.2, flangeT: 0.6, bThick: 4 });
+  for (const at of ['in', 'both']) { fa.flangeAt = at; assert.ok(vol() < closed, at); assert.deepEqual(bad(), [], at); }
+  assert.equal(partsLayout(d).bushes.filter((b) => b.x === fa.along && b.flange).length, 4, 'two flanges on each');
+  fa.flange = false;
+  // A spherical bushing in a socket, with its checks.
+  Object.assign(fa, { form: 'sphere', bThick: 3, ballD: 4.8, ballW: 2.5, opening: 4.2 });
+  assert.deepEqual(bad(), []);
+  assert.equal(partsLayout(d).bushes.find((b) => b.x === fa.along).d, fa.ballD);
+  fa.opening = fa.ballD;
+  assert.ok(bad().includes('The front ball can fall out of its socket'));
+  fa.opening = 4.2; fa.bThick = 2.5;
+  assert.ok(bad().includes('The front uprights are too thin for the ball'));
+  // One axle tube through both: it sets the spread.
+  Object.assign(fa, { form: 'straight', bThick: 4, tube: true, tubeLen: 40, seat: 4.8 });
+  assert.equal(frontTubeSpread(fa), 36);
+  fa.spread = frontTubeSpread(fa);
+  assert.deepEqual(bad(), []);
+  assert.ok(partsLayout(d).bushes.some((b) => b.x === fa.along && b.y === 0 && Math.abs(b.w - 36) < 1e-9), 'the tube is drawn');
+  // All of it is kept in a file.
+  const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).chassis, 'frontAxle').params;
+  assert.deepEqual([back.tube, back.tubeLen, back.form, back.holder, back.flangeAt], [true, 40, 'straight', 'closed', 'both']);
 });
 
 test('the weight and its balance work without a pod: built in, and one piece', () => {

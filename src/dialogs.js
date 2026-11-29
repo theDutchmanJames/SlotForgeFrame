@@ -5,7 +5,7 @@ import { readSTL, orient, guessOrientation, UPS } from './geometry/stl-read.js';
 import { pickMounts } from './geometry/mesh-measure.js';
 import { cleanInsert, LAYER_NAMES, MODELS, MODEL_IDS, modelOf, modelInsert } from './inserts.js';
 import { cleanWing, ENDPLATES } from './wings.js';
-import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, FEATURE_NAMES } from './model.js';
+import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, useFrontBearing, FEATURE_NAMES } from './model.js';
 import { KINDS as COMPONENTS, COMPONENT_KINDS, builtins } from './components.js';
 import { newOnePiece, outlineOf, changedFromPeter, PETER, fitCradle } from './onepiece.js';
 
@@ -260,6 +260,8 @@ export function createDialogs(ctx) {
     if (!row.builtin) adopt(d, kind, id, c);
     if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c); }
     else if (kind === 'gear') Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c, c.layout)), angle: null });
+    // A bearing picked from the front axle's page goes to the front uprights; otherwise to the rear.
+    else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && find(d.chassis, 'frontAxle')?.params.mount === 'bearing') { const p = find(d.chassis, 'frontAxle').params; p.bearing = id; useFrontBearing(p, c); }
     else if (kind === 'bearing') { const p = find(d.pod, 'uprights').params; p.bearing = id; useBearing(p, c); }
     else if (kind === 'guide') Object.assign(find(d.chassis, 'guide').params, { guide: id, hole: c.hole });
     else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang };

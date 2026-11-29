@@ -90,6 +90,7 @@ Frame works along eight menus, roughly in the order you build a car: **Car, Outl
 
 - **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle.
 - **Front axle brackets:** their spread, height and wall, with an axle slot that fits your printer. Give the axle travel up and down, grub screws from below and above, or a stub axle for each wheel.
+- **Front axle in bearings:** the same seats as the rear uprights. Choose a straight seat or a spherical socket; a closed, snap-in or clamp holder; and a flange on either face, sunk or proud. You can also add an eccentric bushing's mark, a shoulder, lube holes, a cross brace, or one axle tube through both uprights.
 - **Body mounts and supports:** as many mount spots as you need, shared with SlotForge Anvil, and tabs that reach out from the edge of the plate for the body to rest on.
 - **Magnet and ballast holders, wire guides and a chip mount:** walled pockets for magnets or weights, posts that hold the lead wires, and a tray for a digital chip, each where you put it.
 - **Pod mounts and pod opening:** the default four-screw pattern is 63.2 × 20 mm; change it, or let it follow an imported pod.

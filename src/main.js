@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontBearings, useFrontBearing, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontBearings, useFrontBearing, frontTubeSpread, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -987,6 +987,36 @@ const PANEL_WING_PRINT = (d) => {
     <div class="note">The <b>drilling template</b> is a thin strip with a hole for every pin and a notch on the car's centre line. Lay it on the body, notch to the front, and drill through.</div>`;
 };
 
+// The seat settings the rear uprights and the front bearing uprights share. `th` is the key of the upright's thickness.
+// A flanged bearing or bushing: any bearing can have one, set here or in the library.
+const flangeRows = (f, p, b, front = false) => {
+  const same = (k) => b?.confirmed !== false && Math.abs((b?.[k] ?? -1) - p[k]) < 0.011;
+  return chk('Flanged: the flange rests against the upright', P(f, 'flange')) + (p.flange ? `
+      <div class="g2">${num('Flange diameter', P(f, 'flangeD'), 'mm', { min: 1, tag: ' ' + srcTag(same('flangeD')) })}${num('Flange thickness', P(f, 'flangeT'), 'mm', { min: 0.1, tag: ' ' + srcTag(same('flangeT')) })}</div>
+      ${sel('Flange on the', P(f, 'flangeAt'), { out: 'Wheel side (takes the side load)', in: front ? 'Inside, towards the middle' : 'Motor side', both: 'Both sides (two flanges, the upright between them)' })}
+      ${chk('Sink the flange into the upright', P(f, 'flangeRecess'))}
+      ${p.flangeAt === 'both' ? '<div class="note">With <b>two flanges</b> the upright is held between them: make it as thick as the gap between the flanges. A snap-in holder lets the bearing go in from above.</div>' : ''}
+      <div class="note">${p.flangeRecess ? `The flange sits in a recess ${f2(p.flangeT)} mm deep and Ø${f2(p.flangeD)} wide, flush with the face; the holder grows round it when it is bigger than the seat.` : `The flange stands ${f2(p.flangeT)} mm out of the face${p.flangeAt === 'out' ? (front ? ', towards the wheel' : ', so the gear moves out by as much') : front ? ', towards the middle' : ', towards the motor'}.`} The body goes in the seat as before.</div>` : '');
+};
+// An eccentric bushing, and a shoulder for a bearing without a flange.
+const moreRows = (f, p, front = false) => `<div class="g2">${num('Eccentric offset (0: none)', P(f, 'ecc'), 'mm', { min: 0, max: 2 })}</div>
+      ${p.ecc > 0 ? chk('A mark on each upright to set the bushing against', P(f, 'eccMark')) + `<div class="note">An <b>eccentric bushing</b> turns in its seat to set the axle ${f2(p.ecc)} mm higher or lower. Turn both the same way (their marks mirror each other), then glue them.</div>` : ''}
+      ${chk(front ? 'A shoulder on the inside (for a bearing without a flange)' : 'A shoulder on the motor side (for a bearing without a flange)', P(f, 'shoulder'))}`;
+const SEAT_TILES = [
+  ['straight', 'Straight', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><path d="M13 7h8v8h-8z"/>'],
+  ['sphere', 'Spherical', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4.5"/><path d="M14.5 11h5"/>'],
+];
+const HOLDER_TILES = [
+  ['closed', 'Closed', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/>'],
+  ['snap', 'Snap-in', '<path d="M8 21V11a9 9 0 0 1 5-8M26 21V11a9 9 0 0 0-5-8M5 21h24"/><path d="M13.5 8a4 4 0 1 0 7 0"/>'],
+  ['clamp', 'Clamp', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/><path d="M17 2v5"/>'],
+];
+const ballRows = (f, th) => `
+      <div class="g2">${num('Ball diameter', P(f, 'ballD'), 'mm', { min: 1.5, tag: ' ' + srcTag(false) })}${num('Ball width (flat to flat)', P(f, 'ballW'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}${num('Opening in the lip', P(f, 'opening'), 'mm', { min: 0.5 })}${num('Slits in the outer lip', P(f, 'slits'), '', { min: 0, int: true })}${num('Slit width', P(f, 'slitW'), 'mm', { min: 0.2 })}${num('Wall around the ball', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, th), 'mm', { min: 1 })}</div>
+      <div class="note">A <b>spherical bushing</b> (Slot.it CH14, Sloting Plus SP053025 and the like: a ball with flat sides) snaps into a round socket from the wheel side and tilts with the axle, so the two can never bind. The lip holds the ball: its opening is smaller than the ball, larger than the axle. 3.8 × 2 mm is Sloting Plus's published size; measure your own.</div>`;
+const holderNote = (p) => `<div class="note ${p.holder === 'closed' ? 'ok' : 'warn'}">${p.holder === 'closed' ? '<b>Closed holders</b> are the strongest. Ream to fit and add a drop of glue.' : p.holder === 'snap' ? '<b>Snap-in holders</b> are only advised for PETG or nylon; they tend to crack in PLA.' : '<b>Clamp holders</b> are split at the top so they can be pinched or glued shut.'}</div>`;
+const tubeNote = (ball, front) => `<div class="note">An <b>axle tube</b> (Sloting Plus Combi Plus, or brass tubing) runs through both uprights, so they stand as far apart as the tube is long (end to end). Its diameter is what runs between them. ${ball ? 'Ball ends (Combi Plus Monoblock) sit in the spherical sockets; the length is taken over the balls.' : 'Straight ends (Combi Plus EVO: a Ø4.6–5 mm seat) sit flush with the outside of the uprights; glue them in.'}${front ? '' : ' It cannot be used with an inline motor, whose crown gear sits between the uprights.'}</div>`;
+
 const PANELS = {
   wing: PANEL_WING,
   wingPlates: PANEL_WING_PLATES,
@@ -1111,13 +1141,21 @@ const PANELS = {
       ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
     ], 3);
     if (p.mount === 'bearing') {
-      const b = bearingOf(d, p.bearing);
-      return head('Features', 'Front axle', 'Two uprights with a bearing each, as on metal chassis.') + enable(f, 'Use front axle uprights') + kind +
-        sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `
-        <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}${num('Bearing seat', P(f, 'seat'), 'mm', { min: 1 })}${num('Upright thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>
-        ${chk('Flanged: the flange rests in a recess in the outside face', P(f, 'flange'))}
-        ${p.flange ? `<div class="g2">${num('Flange diameter', P(f, 'flangeD'), 'mm', { min: 1 })}${num('Flange thickness', P(f, 'flangeT'), 'mm', { min: 0.1 })}</div>` : ''}
-        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', b ? `${b.name}` : '–']])}
+      // The same seats as the rear uprights.
+      const b = bearingOf(d, p.bearing), ball = p.form === 'sphere';
+      return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind +
+        `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${p.tube ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
+        ${p.tube ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}
+        <label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+        (ball ? ballRows(f, 'bThick')
+        : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
+        <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Upright thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>
+        ${p.tube ? '' : flangeRows(f, p, b, true) + moreRows(f, p, true)}
+        ${holderNote(p)}`) + `
+        ${chk('One axle tube through both uprights', P(f, 'tube'))}
+        ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}
+        ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}
+        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}
         <div class="note">The axle stands at the middle of the front tyres. Plafit's front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>
         <div class="row"><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button></div>`;
     }
@@ -1203,43 +1241,20 @@ const PANELS = {
   },
   uprights(d) {
     const f = find(d.pod, 'uprights'), p = f.params, b = bearingOf(d, p.bearing);
-    // A flanged bearing or bushing: any bearing can have one, set here or in the library.
-    const flangeRows = (f, p, b) => {
-      const same = (k) => b?.confirmed !== false && Math.abs((b?.[k] ?? -1) - p[k]) < 0.011;
-      return chk('Flanged: the flange rests against the upright', P(f, 'flange')) + (p.flange ? `
-      <div class="g2">${num('Flange diameter', P(f, 'flangeD'), 'mm', { min: 1, tag: ' ' + srcTag(same('flangeD')) })}${num('Flange thickness', P(f, 'flangeT'), 'mm', { min: 0.1, tag: ' ' + srcTag(same('flangeT')) })}</div>
-      ${sel('Flange on the', P(f, 'flangeAt'), { out: 'Wheel side (takes the side load)', in: 'Motor side', both: 'Both sides (two flanges, the upright between them)' })}
-      ${chk('Sink the flange into the upright', P(f, 'flangeRecess'))}
-      ${p.flangeAt === 'both' ? '<div class="note">With <b>two flanges</b> the upright is held between them: make it as thick as the gap between the flanges. A snap-in holder lets the bearing go in from above.</div>' : ''}
-      <div class="note">${p.flangeRecess ? `The flange sits in a recess ${f2(p.flangeT)} mm deep and Ø${f2(p.flangeD)} wide, flush with the face; the holder grows round it when it is bigger than the seat.` : `The flange stands ${f2(p.flangeT)} mm out of the face${p.flangeAt === 'out' ? ', so the gear moves out by as much' : ', towards the motor'}.`} The body goes in the seat as before.</div>` : '');
-    };
-    // An eccentric bushing, and a shoulder for a bearing without a flange.
-    const moreRows = (f, p) => `<div class="g2">${num('Eccentric offset (0: none)', P(f, 'ecc'), 'mm', { min: 0, max: 2 })}</div>
-      ${p.ecc > 0 ? chk('A mark on each upright to set the bushing against', P(f, 'eccMark')) + `<div class="note">An <b>eccentric bushing</b> turns in its seat to set the axle ${f2(p.ecc)} mm higher or lower. Turn both the same way (their marks mirror each other), then glue them.</div>` : ''}
-      ${chk('A shoulder on the motor side (for a bearing without a flange)', P(f, 'shoulder'))}`;
     const ball = p.form === 'sphere';
     const spreadRow = p.tube
       ? kv([['Spread, outside (set by the tube)', f2(uprightSpread(d))]])
       : `<div class="g2">${num('Spread, outside', P(f, 'spread'), 'mm', { min: 8 })}</div>${Math.abs(uprightSpread(d) - p.spread) > 0.01 ? kv([['Spread used (the motor lies between the holders)', f2(uprightSpread(d))]]) : ''}`;
     return head('Pod', 'Axle uprights', 'The two holders for the rear axle. Both seats are cut in one pass, so they are always in line.') + enable(f, 'Build the axle uprights') +
-      `<label class="f">Seat</label>` + tiles(P(f, 'form'), [
-        ['straight', 'Straight', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><path d="M13 7h8v8h-8z"/>'],
-        ['sphere', 'Spherical', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4.5"/><path d="M14.5 11h5"/>'],
-      ], 2) +
-      (ball ? `
-      <div class="g2">${num('Ball diameter', P(f, 'ballD'), 'mm', { min: 1.5, tag: ' ' + srcTag(false) })}${num('Ball width (flat to flat)', P(f, 'ballW'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}${num('Opening in the lip', P(f, 'opening'), 'mm', { min: 0.5 })}${num('Slits in the outer lip', P(f, 'slits'), '', { min: 0, int: true })}${num('Slit width', P(f, 'slitW'), 'mm', { min: 0.2 })}${num('Wall around the ball', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}</div>
-      <div class="note">A <b>spherical bushing</b> (Slot.it CH14, Sloting Plus SP053025 and the like: a ball with flat sides) snaps into a round socket from the wheel side and tilts with the axle, so the two can never bind. The lip holds the ball: its opening is smaller than the ball, larger than the axle. 3.8 × 2 mm is Sloting Plus's published size; measure your own.</div>`
-      : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), [
-        ['closed', 'Closed', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/>'],
-        ['snap', 'Snap-in', '<path d="M8 21V11a9 9 0 0 1 5-8M26 21V11a9 9 0 0 0-5-8M5 21h24"/><path d="M13.5 8a4 4 0 1 0 7 0"/>'],
-        ['clamp', 'Clamp', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/><path d="M17 2v5"/>'],
-      ], 3) + `
+      `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+      (ball ? ballRows(f, 'thick')
+      : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
       <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Seat diameter', P(f, 'seat'), 'mm', { min: 2, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Wall around seat', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}</div>
       ${p.tube ? '' : flangeRows(f, p, b) + moreRows(f, p)}
-      <div class="note ${p.holder === 'closed' ? 'ok' : 'warn'}">${p.holder === 'closed' ? '<b>Closed holders</b> are the strongest. Ream to fit and add a drop of glue.' : p.holder === 'snap' ? '<b>Snap-in holders</b> are only advised for PETG or nylon; they tend to crack in PLA.' : '<b>Clamp holders</b> are split at the top so they can be pinched or glued shut.'}</div>`) + `
+      ${holderNote(p)}`) + `
       ${chk('One axle tube through both uprights', P(f, 'tube'))}
       ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>
-      <div class="note">An <b>axle tube</b> (Sloting Plus Combi Plus, or brass tubing) runs through both uprights, so they stand as far apart as the tube is long (end to end). Its diameter is what runs between them. ${ball ? 'Ball ends (Combi Plus Monoblock) sit in the spherical sockets; the length is taken over the balls.' : 'Straight ends (Combi Plus EVO: a Ø4.6–5 mm seat) sit flush with the outside of the uprights; glue them in.'} It cannot be used with an inline motor, whose crown gear sits between the uprights.</div>` : ''}
+      ${tubeNote(ball, false)}` : ''}
       ${spreadRow}
       ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}
       <div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>
@@ -1624,7 +1639,7 @@ function topSVG() {
   if (on(axle)) {
     const p = axle.params;
     for (const sg of [1, -1]) {
-      const bear = p.mount === 'bearing', w = bear ? p.seat + 2 * p.wall : p.width, t = bear ? p.bThick : p.thick;
+      const bear = p.mount === 'bearing', w = bear ? holderSize(p) + 2 * p.wall : p.width, t = bear ? p.bThick : p.thick;
       out.push(`<rect data-pick="frontAxle" class="pad" x="${p.along - w / 2}" y="${(sg * p.spread) / 2 - t / 2}" width="${w}" height="${t}" rx=".5"/>`);
       if (tool === 'frontAxle') out.push(`<rect class="selmark" x="${p.along - w / 2 - 0.8}" y="${(sg * p.spread) / 2 - t / 2 - 0.8}" width="${w + 1.6}" height="${t + 1.6}" rx=".8"/>`);
     }
@@ -2337,6 +2352,7 @@ function afterChange(path) {
   // (An axle tube sets the spread of the uprights, and the gear sits outside them: it is placed again too.)
   const fa = find(d.chassis, 'frontAxle');
   if (path === `f.${fa.id}.bearing` || (path === `f.${fa.id}.mount` && fa.params.mount === 'bearing')) useFrontBearing(fa.params, bearingOf(d, fa.params.bearing));
+  if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && fa.params.tube) fa.params.spread = frontTubeSpread(fa.params);
   else if (path.endsWith('.bearing')) { const f = find(d.pod, 'uprights'); useBearing(f.params, bearingOf(d, f.params.bearing)); }
   // Things that move the gear out: a tube that sets the spread, or a flange standing out of the uprights.
   const upF = find(d.pod, 'uprights'), up = upF.params, ofUprights = path.startsWith(`f.${upF.id}.`);
