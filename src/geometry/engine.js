@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -259,12 +259,12 @@ export function createEngine(wasm) {
 
     // A sidewinder or anglewinder gear sits outside the pod, beside the wheel, and dips through the plate.
     const gs = gearSide(d);
-    const gearCut = gs && !imp && d.car.rear.tyreD / 2 - gs.r < top + 0.3 ? rect(d.car.wheelbase - gs.r - 0.8, gs.y > 0 ? gs.yd - gs.t / 2 - 0.8 : -BIG, d.car.wheelbase + gs.r + 0.8, gs.y > 0 ? BIG : gs.yd + gs.t / 2 + 0.8) : null;
+    const gearCut = gs && !imp && d.car.rear.tyreD / 2 + rearRaise(d) - gs.r < top + 0.3 ? rect(d.car.wheelbase - gs.r - 0.8, gs.y > 0 ? gs.yd - gs.t / 2 - 0.8 : -BIG, d.car.wheelbase + gs.r + 0.8, gs.y > 0 ? BIG : gs.yd + gs.t / 2 + 0.8) : null;
 
     // An inline crown gear runs inside the pod, but reaches back past the pod's rear edge: the chassis is
     // cut free for it there. (The same slot the pod has in its floor.)
     const crown = !gs && !imp && d.drivetrain.layout === 'inline' ? gearOf(d) : null;
-    const crownCut = crown && d.car.rear.tyreD / 2 - crown.gearD / 2 < top + 0.3 ? (() => {
+    const crownCut = crown && d.car.rear.tyreD / 2 + rearRaise(d) - crown.gearD / 2 < top + 0.3 ? (() => {
       const R = crown.gearD / 2 + 0.8, side = d.drivetrain.drives === 'left' ? -1 : 1, o = podShift(d);
       const a = o + side * (crown.pinionD / 2 - 0.6), b = o + side * (crown.pinionD / 2 - 0.6 + 5);
       return rect(d.car.wheelbase - R, Math.min(a, b), d.car.wheelbase + R, Math.max(a, b));

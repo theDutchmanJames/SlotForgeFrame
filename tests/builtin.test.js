@@ -155,6 +155,24 @@ test('the front axle hole moves up or down in its mounts, in bearings and in bra
   }
 });
 
+test('the rear axle hole moves up or down in the uprights, the motor with it, in every layout', () => {
+  for (const layout of ['inline', 'sidewinder', 'anglewinder']) for (const own of [false, true]) {
+    const d = own ? podless('1/24', layout) : newDesign('1/24');
+    if (!own) { d.drivetrain.layout = layout; if (layout !== 'inline') d.drivetrain.gear = gearsFor(d)[0].id; }
+    const up = find(d.pod, 'uprights').params, was = heights(d), bad = () => engine.build(d).notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
+    const before = bad();
+    up.raise = 0.4;
+    const now = heights(d);
+    assert.ok(Math.abs(now.axle - was.axle - 0.4) < 1e-9 && Math.abs(now.shaft - was.shaft - 0.4) < 1e-9, `${layout}: axle and shaft move together`);
+    assert.deepEqual(bad(), before, `${layout}${own ? ', built in' : ''}: nothing new fails`);
+    assert.equal(partsLayout(d).wheels.find((w) => w.x === d.car.wheelbase).z, d.car.rear.tyreD / 2 + 0.4, 'the rear wheels move with the axle');
+    assert.ok(checks(d).some((c) => c.title === `Ground clearance at the rear axle ${(d.car.clearance - 0.4).toFixed(2)} mm`));
+  }
+  const d = newDesign();
+  find(d.pod, 'uprights').params.raise = -0.3;
+  assert.equal(find(cleanDesign(JSON.parse(JSON.stringify(d))).pod, 'uprights').params.raise, -0.3);
+});
+
 test('the weight and its balance work without a pod: built in, and one piece', () => {
   for (const d of [podless('1/24', 'anglewinder'), newOnePieceDesign()]) {
     const b = balance(d, engine.build(d));

@@ -1157,6 +1157,18 @@ export const checks = [
     await page.fill('#panel input[data-path$=".raise"]', '0');
     await page.press('#panel input[data-path$=".raise"]', 'Enter');
     await settled();
+    // The same at the rear: the hole and the motor move up in the uprights.
+    await app.tool('pod', 'uprights');
+    await page.fill('#panel input[data-path$=".raise"]', '0.4');
+    await page.press('#panel input[data-path$=".raise"]', 'Enter');
+    await settled();
+    assert.equal((await app.feature('uprights')).params.raise, 0.4);
+    assert.match(await page.locator('#panel').textContent(), /rides 0\.40? mm lower/);
+    assert.ok(await app.state(() => window.slotforgeFrame.state.built.notes.every((n) => n.ok || n.soft || !/axle|motor|gear/i.test(n.title))), 'nothing about the drivetrain fails');
+    await page.fill('#panel input[data-path$=".raise"]', '0');
+    await page.press('#panel input[data-path$=".raise"]', 'Enter');
+    await settled();
+    await app.tool('features', 'frontAxle');
     // And back to a separate pod.
     await app.tool('pod', 'base');
     await page.click('#panel [data-act=builtin][data-v="0"]');

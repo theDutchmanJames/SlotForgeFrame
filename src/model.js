@@ -207,7 +207,10 @@ export function newDesign(scale = '1/32') {
       flange: false, flangeD: 6.0, flangeT: 0.6, flangeAt: 'out', flangeRecess: true,
       // ecc: an eccentric bushing's offset (it turns in its seat to set the axle's height), with a mark on the
       // upright to set it against. shoulder: the seat only as deep as the bearing, for one without a flange.
-      ecc: 0, eccMark: true, shoulder: false }),
+      ecc: 0, eccMark: true, shoulder: false,
+      // raise: the axle's hole moved up (+) or down (−) in the uprights from where the rear tyres put it, the motor
+      // with it so the gears still mesh. Up lowers the rear of the chassis by as much.
+      raise: 0 }),
     // float: play for a pod that hangs on loosened screws: its screw holes are that much larger.
     feature('lugs', { patternX: 63.2, patternY: 20, rearBehindAxle: 6.6, lugD: 4.6, lugT: 2.0, hole: 2.3, float: 0 }),
   ];
@@ -362,9 +365,11 @@ export function podRide(d) {
 export const rideClearance = (d) => round(d.onePiece ? rideHeight(d.onePiece, d.car.rear.tyreD) : d.car.clearance - podRide(d), 3);
 // How far the front axle's hole is moved up in its mounts (down when negative).
 export const frontRaise = (d) => { const f = find(d.chassis, 'frontAxle'); return on(f) ? f.params.raise || 0 : 0; };
+// How far the rear axle's hole, and the motor with it, is moved up in the pod (down when negative).
+export const rearRaise = (d) => { if (d.onePiece || d.pod.imported) return 0; const f = find(d.pod, 'uprights'); return on(f) ? f.params.raise || 0 : 0; };
 export function heights(d) {
   if (d.onePiece) { const P = d.onePiece; return { frontAxle: P.front.height, axle: P.rear.height, shaft: P.motor.shaftH }; }
-  const axle = d.car.rear.tyreD / 2 - d.car.clearance;
+  const axle = d.car.rear.tyreD / 2 - d.car.clearance + rearRaise(d);
   const shaft = axle - d.drivetrain.offset;
   const m = motorOf(d);
   return { axle, shaft, motorBottom: shaft - m.height / 2, frontAxle: d.car.front.tyreD / 2 - d.car.clearance + frontRaise(d) };
@@ -636,7 +641,7 @@ export function partsLayout(d) {
   };
   const lean = frontStubs(d);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]])
-    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2 + (x === 0 ? frontRaise(d) : 0), d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
+    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2 + (x === 0 ? frontRaise(d) : rearRaise(d)), d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
   // The gear sits on the rear axle: beside the pinion (inline), or by a bearing holder.
   const side = gearSide(d);
   // A spur gear is shown as it is: a thin toothed disc by the wheel and a narrow boss that points in to the bearing.
@@ -838,6 +843,11 @@ export function checks(d) {
   if (Math.abs(raise) > 1e-9) {
     const nose = rideClearance(d) - raise;
     add(nose >= d.rules.minClearance, `Ground clearance at the front axle ${nose.toFixed(2)} mm`, `The front axle's hole is ${Math.abs(raise).toFixed(2)} mm ${raise > 0 ? 'higher' : 'lower'} in its mounts, so the front rides that much ${raise > 0 ? 'lower' : 'higher'}. Limit: ${d.rules.minClearance} mm.`);
+  }
+  const rraise = rearRaise(d);
+  if (Math.abs(rraise) > 1e-9) {
+    const tail = rideClearance(d) - rraise;
+    add(tail >= d.rules.minClearance, `Ground clearance at the rear axle ${tail.toFixed(2)} mm`, `The rear axle's hole, and the motor with it, is ${Math.abs(rraise).toFixed(2)} mm ${rraise > 0 ? 'higher' : 'lower'} in the pod, so the rear rides that much ${rraise > 0 ? 'lower' : 'higher'}. Limit: ${d.rules.minClearance} mm.`);
   }
   add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
