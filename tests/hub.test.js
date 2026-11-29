@@ -130,3 +130,25 @@ test('the centre and the outer ring of a pattern move on their own', async () =>
   assert.ok(Math.abs(ins.layers[1].pcd - pcd * 1.2) < 0.01, 'the bolts grow with the centre');
   assert.equal(build(ins).pieces, 1);
 });
+
+test('wheel nuts: one in the centre, or two to eight round it, as big and as high as set', async () => {
+  const I = await import('../src/inserts.js');
+  const R = 7.9, one = I.layerShape({ ...I.newLayer('nuts', R), count: 1, d: 4 }, R);
+  assert.equal(one.add.length, 1);
+  assert.ok(Math.hypot(...one.add[0].reduce((s, [x, y]) => [s[0] + x, s[1] + y], [0, 0])) < 1e-6, 'the one nut is in the centre');
+  const five = I.layerShape({ ...I.newLayer('nuts', R), count: 5, pcd: 2.5 }, R);
+  assert.equal(five.add.length, 5);
+  assert.equal(five.add[0].length, 6, 'hex nuts');
+  assert.equal(five.top.length, 5, 'a stud end in each');
+  const base = newDesign('1/24').inserts.rear.base, ins = { base: structuredClone(base), layers: [], faceDown: false, mirror: true };
+  const plain = build(ins);
+  ins.layers.push({ ...I.newLayer('nuts', R), count: 5, pcd: 2.6, d: 1.0, h: 0.5, studH: 0.2 });
+  const nutted = build(ins);
+  assert.equal(nutted.pieces, 1);
+  assert.ok(Math.abs(nutted.size[2] - (plain.size[2] + 0.7)) < 1e-3, 'the nut and its stud stand 0.5 + 0.2 high');
+  assert.deepEqual(bad(nutted.notes), []);
+  ins.layers[0] = { ...ins.layers[0], count: 1, d: 2.0 };
+  assert.ok(bad(insertChecks(ins)).some((t) => t.includes('centre nut is smaller')), 'a centre nut smaller than the axle hole');
+  const clean = I.cleanInsert(JSON.parse(JSON.stringify(nutted && { ...ins, layers: [{ ...ins.layers[0], nutShape: 'star' }] })));
+  assert.equal(clean.layers[0].nutShape, 'hex');
+});

@@ -6,8 +6,8 @@
 // Pure data and 2D shapes (mm, centre at 0,0, y down as drawn): the app draws them, the engine builds them.
 import { JIVKO } from './jivko.js';
 
-export const LAYER_TYPES = ['spokes', 'holes', 'ring', 'bolts', 'draw'];
-export const LAYER_NAMES = { spokes: 'Spokes', holes: 'Holes', ring: 'Ring', bolts: 'Bolts & nut', draw: 'Draw your own' };
+export const LAYER_TYPES = ['spokes', 'holes', 'ring', 'bolts', 'nuts', 'draw'];
+export const LAYER_NAMES = { spokes: 'Spokes', holes: 'Holes', ring: 'Ring', bolts: 'Bolts & nut', nuts: 'Wheel nuts', draw: 'Draw your own' };
 export const MODES = ['cut', 'recess', 'raise'];
 export const MODE_NAMES = { cut: 'Cut through', recess: 'Sunk', raise: 'Raised' };
 
@@ -72,6 +72,10 @@ export function newLayer(type, R = 5.9) {
     // head: round or hex studs. A spinner nut has `ears` ears reaching earLen past its centre; apart, it prints as a
     // part of its own on two pegs (pegD, pegLen) that go into holes in the face.
     case 'bolts': return { type, mode: 'raise', h: 0.2, count: 5, pcd: r(3.0), d: r(0.45), head: 'round', nut: 'none', nutD: r(1.6), ears: 3, earLen: r(1.4), apart: false, pegD: 0.6, pegLen: 0.8 };
+    // Wheel nuts, raised from the face: one big nut in the centre, or 2 to 8 round it on a circle of radius pcd.
+    // Each is d across (across the flats for a hex) and h high, with the end of its stud showing (studD across,
+    // studH higher still) if wanted.
+    case 'nuts': return { type, mode: 'raise', h: 0.4, count: 5, pcd: r(1.6), d: r(0.75), nutShape: 'hex', stud: true, studD: r(0.35), studH: 0.15 };
     case 'draw': return { type, mode: 'cut', h: 0.3, count: 6, points: leaf(R), round: 0 };
     default: throw Error('Not a kind of layer.');
   }
@@ -122,7 +126,7 @@ export const PRESETS = {
 };
 // A preset made for this insert: sizes scale with the insert, as the presets are drawn for a Ø11.8 one.
 // The lengths in a layer that grow and shrink with the insert's diameter (heights and counts do not).
-const LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD', 'earLen', 'round'];
+const LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD', 'earLen', 'round', 'studD'];
 // The pattern of a flat disc or cup made k times as large across: its layers, a drawn shape's points, the outer
 // ring and the raised centre, so that it keeps its look on an insert of another diameter. The centre hole is the
 // axle's and stays.
@@ -167,6 +171,7 @@ export function rezone(ins, c2, o2) {
     if (L.type === 'holes') L.at = round(m(L.at));
     if (L.type === 'ring') L.r = round(m(L.r));
     if (L.type === 'bolts') { L.pcd = round(m(L.pcd)); L.nutD = round(L.nutD * kc); L.earLen = round(L.earLen * kc); }
+    if (L.type === 'nuts') { L.pcd = round(m(L.pcd)); if (L.count === 1) { L.d = round(L.d * kc); L.studD = round(L.studD * kc); } }
     if (L.type === 'draw') L.points = L.points.map(([x, y]) => { const r = Math.hypot(x, y), k = r > 1e-6 ? m(r) / r : 1; return [round(x * k), round(y * k)]; });
   }
   if (typeof ins.base.hubD === 'number') ins.base.hubD = round(2 * m(ins.base.hubD / 2));
@@ -206,8 +211,8 @@ export const insertOf = (d, which) => (which === 'front' && !d.inserts.same ? d.
 
 // ------------------------------------------------------------ checking what a file brings
 const BASE_RANGE = { hubUp: [0, 5], hubD: [0.3, 50], hubEdgeSize: [0, 5], rimUp: [0, 10], stemD: [0.5, 30], stemLen: [0.3, 15], wheelD: [4, 60], pocketD: [2, 50], pocketDepth: [0.2, 10], clear: [-0.5, 1], od: [2, 50], thick: [0.3, 10], dish: [0, 5], lip: [0, 10], sink: [0, 10], hole: [0, 20], skirt: [0.3, 15], wall: [0.3, 10], depth: [0, 60] };
-const LAYER_RANGE = { round: [0, 5], twist: [0, 5], ears: [2, 4], earLen: [0.1, 20], pegD: [0.2, 5], pegLen: [0.2, 5], h: [0.05, 5], count: [0, 48], hub: [0, 30], rim: [0.2, 30], wHub: [0.05, 20], wRim: [0.05, 20], curve: [-120, 120], split: [0, 10], at: [0, 30], size: [0.1, 20], len: [0.1, 30], r: [0.1, 30], w: [0.05, 20], pcd: [0, 30], d: [0.05, 10], nutD: [0.2, 30] };
-const CHOICE = { mode: MODES, shape: ['round', 'slot', 'window', 'arc'], nut: ['none', 'hex', 'lock', 'spinner'], head: ['round', 'hex'], tip: ['square', 'round'], faceForm: ['round', 'cone', 'dome'], form: ['disc', 'cup', 'stem', 'model'], hubEdge: ['square', 'round', 'chamfer'], model: ['', ...MODEL_IDS] };
+const LAYER_RANGE = { studD: [0.05, 10], studH: [0.02, 3], round: [0, 5], twist: [0, 5], ears: [2, 4], earLen: [0.1, 20], pegD: [0.2, 5], pegLen: [0.2, 5], h: [0.05, 5], count: [0, 48], hub: [0, 30], rim: [0.2, 30], wHub: [0.05, 20], wRim: [0.05, 20], curve: [-120, 120], split: [0, 10], at: [0, 30], size: [0.1, 20], len: [0.1, 30], r: [0.1, 30], w: [0.05, 20], pcd: [0, 30], d: [0.05, 10], nutD: [0.2, 30] };
+const CHOICE = { mode: MODES, shape: ['round', 'slot', 'window', 'arc'], nut: ['none', 'hex', 'lock', 'spinner'], head: ['round', 'hex'], nutShape: ['hex', 'round'], tip: ['square', 'round'], faceForm: ['round', 'cone', 'dome'], form: ['disc', 'cup', 'stem', 'model'], hubEdge: ['square', 'round', 'chamfer'], model: ['', ...MODEL_IDS] };
 const WHOLE = new Set(['count', 'ears']);
 const clampNum = (v, def, [lo, hi], whole) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;
@@ -347,6 +352,15 @@ export function layerShape(L, R) {
     // A spinner printed apart is not part of the face: it is a part of its own (`apart`).
     if (L.nut === 'spinner') { if (L.apart) return { add, sub, apart: spinnerRings(L) }; add.push(...spinnerRings(L)); }
     if (L.nut === 'lock') { const ring = []; for (let i = 0; i < 72; i++) { const a = (i / 72) * TAU; ring.push(pol(r * (0.8 + 0.2 * Math.max(0, Math.cos(a * 3)) ** 3), a)); } add.push(ring); }
+  } else if (L.type === 'nuts') {
+    // One nut is the centre nut; more stand round the middle, the first straight up.
+    const top = [];
+    for (let i = 0; i < n; i++) {
+      const [x, y] = n === 1 ? [0, 0] : pol(L.pcd, angleOf(i, n));
+      add.push(L.nutShape === 'round' ? circle(x, y, L.d / 2, 32) : hexAt(x, y, L.d / 2 / Math.cos(Math.PI / 6)));
+      if (L.stud && L.studD > 0.05) top.push(circle(x, y, Math.min(L.studD, L.d * 0.9) / 2, 24));
+    }
+    return { add, sub, top };
   } else if (L.type === 'draw') {
     // The points are the copy in the segment that points up; the others are turned round from it.
     if (L.points?.length >= 3) for (let i = 0; i < n; i++) add.push(rotate(L.points, (i / n) * TAU));
@@ -390,7 +404,7 @@ export function insertChecks(ins, ctx = {}) {
   // The face lies `sink` below the outer ring. A raised layer rises from the face, or from the ring where it reaches it.
   const sink = Math.max(0, b.sink), onRing = (l) => sink > 0 && outerOf(l) > R - b.lip;
   const hub = hubProfile(b), dome = b.faceForm === 'dome' ? Math.max(0, b.dish) : 0, rimUp = Math.max(0, b.rimUp ?? 0);
-  const above = Math.max(0, rimUp, dome - sink + (hub ? hub.up : 0), hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => (onRing(l) ? l.h : l.h - sink)));
+  const above = Math.max(0, rimUp, dome - sink + (hub ? hub.up : 0), hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => (onRing(l) ? l.h : l.h - sink) + (l.type === 'nuts' && l.stud ? l.studH : 0) + (l.type === 'nuts' && hub && l.count === 1 ? hub.up : 0)));
   const tall = b.thick + (b.form === 'cup' ? b.skirt : b.form === 'stem' ? b.stemLen : 0) + above;
   if (tall > b.pocketDepth + 0.01) add(false, 'The insert stands out of the pocket', `It is ${tall.toFixed(2)} mm deep; the pocket is ${b.pocketDepth} mm. That is fine if it is meant to.`, true);
   if (b.hole > 0 && b.hole < axleD + 0.2) add(false, 'The centre hole is smaller than the axle', `The axle (Ø${axleD}) has to pass, with room: make the hole at least Ø${(axleD + 0.2).toFixed(2)}, or 0 for a closed face.`);
@@ -439,6 +453,17 @@ export function insertChecks(ins, ctx = {}) {
       if (L.mode === 'cut' && reach > R - 0.4) add(false, `${name} cuts through the rim`, 'Bring the holes in, or make them smaller.');
     }
     if (L.type === 'bolts' && L.nut === 'spinner' && b.hole > 0 && L.nutD < b.hole + 0.6) add(false, `${name}: the spinner is smaller than the centre hole needs`, `The Ø${b.hole} hole cuts the spinner into its ears: make its middle at least Ø${round(b.hole + 0.6, 2)}.`);
+    if (L.type === 'nuts' && L.count > 0) {
+      if (L.d < nozzle * 1.5) add(false, `${name}: nuts too small to print`, `Ø${L.d} nuts come out as blobs with a ${nozzle} mm nozzle: make them at least ${round(nozzle * 1.5, 2)} mm across.`, true);
+      if (L.stud && L.studD < nozzle) add(false, `${name}: studs thinner than the nozzle`, `Ø${L.studD} studs do not print with a ${nozzle} mm nozzle.`, true);
+      if (L.count === 1 && b.hole > 0 && L.d < b.hole + 0.6) add(false, `${name}: the centre nut is smaller than the hole needs`, `The Ø${b.hole} hole cuts through it: make it at least Ø${round(b.hole + 0.6, 2)}.`);
+      if (L.count > 1) {
+        const gap = 2 * L.pcd * Math.sin(Math.PI / L.count) - L.d;
+        if (gap < 0.2) add(false, `${name}: the nuts run into each other`, `Put them further out, or make them smaller.`, true);
+        if (b.hole > 0 && L.pcd - L.d / 2 < b.hole / 2 + 0.3) add(false, `${name}: the nuts reach the centre hole`, `Put them further out than r ${round(b.hole / 2 + 0.3 + L.d / 2, 2)}.`);
+        if (L.pcd + L.d / 2 > R - 0.3) add(false, `${name}: the nuts reach the edge`, `Bring them in, or make them smaller.`);
+      }
+    }
     if (L.type === 'bolts' && L.count > 0 && L.d < nozzle) add(false, `${name}: studs smaller than the nozzle`, `Studs of Ø${L.d} do not print with a ${nozzle} mm nozzle.`, true);
   });
   return out;

@@ -580,6 +580,7 @@ function insertFace(ins, id = 'f', o = {}) {
   ins.layers.forEach((L, i) => {
     const s = layerShape(L, R);
     if (s.apart) apart.push(s.apart);
+    if (s.top?.length) apart.push(s.top);
     if (!s.add.length) return;
     // Rounded corners: blurred and cut back sharp again, which rounds them as the engine does.
     const rnd = L.round > 0.01 ? `<filter id="${id}r${i}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${L.round * 0.55}"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter>` : '';
@@ -675,6 +676,7 @@ function insertLights() {
 const layerLine = (L) => L.type === 'spokes' ? `${L.count}${L.split ? ' split' : ''}${L.crossed ? ' crossed' : ''}${L.curve ? ', bent ' + L.curve + '°' : ''}`
   : L.type === 'holes' ? `${L.count} ${L.shape}${L.count === 1 ? '' : 's'} at r ${f2(L.at)}`
   : L.type === 'ring' ? `at r ${f2(L.r)}, ${f2(L.w)} wide`
+  : L.type === 'nuts' ? (L.count === 1 ? `centre nut Ø${f2(L.d)} × ${f2(L.h)}` : `${L.count} ${L.nutShape} nuts Ø${f2(L.d)} × ${f2(L.h)}`)
   : L.type === 'bolts' ? `${L.count} stud${L.count === 1 ? '' : 's'} · ${L.nut === 'none' ? 'no nut' : L.nut === 'hex' ? 'hex nut' : L.nut === 'spinner' ? `${L.ears}-ear spinner${L.apart ? ', apart' : ''}` : 'centre lock'}`
   : `${L.count} × your shape · ${L.points.length} points`;
 function insertSteps() {
@@ -750,7 +752,7 @@ const PANEL_INSERT = (d) => {
     let lay = ins.layers.length ? `<div class="lyrs">${ins.layers.map((x, k) => `<div class="lyr ${k === i ? 'on' : ''}" data-act="inssel" data-i="${k}"><span class="n">${k + 1}</span><span class="t">${LAYER_NAMES[x.type]} <small>${esc(layerLine(x))}</small></span><span class="m">${MODE_NAMES[x.mode]}</span><button class="iconbtn" data-act="insdel" data-i="${k}" title="Remove this layer">${ico('x')}</button></div>`).join('')}</div>` : '<div class="note">No layers: a plain disc. Add one below, or start from a pattern under Design.</div>';
     if (L) {
       const depth = L.mode !== 'cut' ? num(L.mode === 'raise' ? 'Height' : 'Depth', LP('h'), 'mm', { min: 0.05 }) : '';
-      lay += `<div class="lyr-ed"><div class="t">Layer ${i + 1} · ${LAYER_NAMES[L.type]}</div><div class="seg wide">${MODES.map((x) => segBtn(LP('mode'), x, MODE_NAMES[x])).join('')}</div>`;
+      lay += `<div class="lyr-ed"><div class="t">Layer ${i + 1} · ${LAYER_NAMES[L.type]}</div>${L.type === 'nuts' ? '' : `<div class="seg wide">${MODES.map((x) => segBtn(LP('mode'), x, MODE_NAMES[x])).join('')}</div>`}`;
       if (L.type === 'spokes') lay += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From radius', LP('hub'))}${num('To radius', LP('rim'))}${num('Width at hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap', LP('split'), 'mm', { min: 0 })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}${num('Twist', LP('twist'), 'mm', { min: 0 })}</div>
         <div class="seg wide">${segBtn(LP('tip'), 'square', 'Square ends')}${segBtn(LP('tip'), 'round', 'Round ends')}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
         <div class="hint">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}. Split gap 0: single spokes. Round corners rounds the windows between them (Fuchs, Minilite). Twist lowers each spoke's leading edge, as a fan blade. Round ends suit a spider, whose spokes stand free.</div>`;
@@ -761,6 +763,11 @@ const PANEL_INSERT = (d) => {
         ${L.nut !== 'none' ? `<div class="g2">${num(L.nut === 'spinner' ? 'Middle Ø' : 'Nut size', LP('nutD'), 'mm', { min: 0.2 })}${L.nut === 'spinner' ? num('Ears', LP('ears'), '', { min: 2, max: 4, int: true }) + num('Ear length', LP('earLen'), 'mm', { min: 0.1 }) : ''}</div>` : ''}
         ${L.nut === 'spinner' ? chk('Print the spinner apart, on two pegs', LP('apart')) + (L.apart ? `<div class="g2">${num('Peg Ø', LP('pegD'), 'mm', { min: 0.2 })}${num('Peg length', LP('pegLen'), 'mm', { min: 0.2 })}</div><div class="hint">Apart, the spinner is a part of its own, as high as this layer: print it in another colour or on a resin printer, then push its pegs into the holes in the face and glue it. <b>Export the set of 4</b> writes the spinners as a file of their own.</div>` : '<div class="hint">A knock-off spinner, raised from the face with the insert. Tick above to print it apart.</div>') : ''}
         <div class="hint">Studs 0: a nut only.</div>`;
+      if (L.type === 'nuts') lay += `<div class="seg wide">${[1, 3, 4, 5, 6, 8].map((c) => `<button class="${L.count === c ? 'on' : ''}" data-act="tile" data-path="${LP('count')}" data-v="${c}" data-num="1">${c === 1 ? 'Centre nut' : c}</button>`).join('')}</div>
+        <div class="g2">${num('Nuts', LP('count'), '', { min: 1, max: 8, int: true })}${L.count > 1 ? num('On radius', LP('pcd'), 'mm', { min: 0 }) : ''}${num(L.nutShape === 'hex' ? 'Size (across flats)' : 'Diameter', LP('d'), 'mm', { min: 0.1 })}${num('Height', LP('h'), 'mm', { min: 0.05 })}</div>
+        <div class="seg wide">${segBtn(LP('nutShape'), 'hex', 'Hex nuts')}${segBtn(LP('nutShape'), 'round', 'Round nuts')}</div>
+        ${chk('The end of the stud showing', LP('stud'))}${L.stud ? `<div class="g2">${num('Stud Ø', LP('studD'), 'mm', { min: 0.05 })}${num('Stud out of the nut', LP('studH'), 'mm', { min: 0.02 })}</div>` : ''}
+        <div class="hint">One nut is a big centre nut; two to eight stand round the middle on the circle you set, the first straight up. They sit on the face, or on the raised centre where they lie on it.</div>`;
       if (L.type === 'draw') lay += `<div class="g2">${num('Copies round', LP('count'), '', { min: 1, max: 48, int: true })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}</div>
         <div class="hint">Drag the points of the shape in the view; it is copied round the insert. <b>One segment</b> (above the view) shows the wedge it should stay in. Or import an SVG: its first shape is fitted into the segment.</div>
         <div class="row">${state.insPt != null ? `<span class="muted">Point ${state.insPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="insptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="insptdel" ${L.points.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="inssvg">${ico('import')}Import SVG…</button></div>`;
@@ -2552,7 +2559,7 @@ const ACTIONS = {
     commit();
   },
   tile(el) {
-    setPath(el.dataset.path, el.dataset.v);
+    setPath(el.dataset.path, el.dataset.num ? +el.dataset.v : el.dataset.v);
     afterChange(el.dataset.path);
     commit();
   },
@@ -2646,6 +2653,16 @@ function afterChange(path) {
   }
   // The front starts as a copy of the rear, unless it already has a design of its own (it is not the fresh one).
   // A cup prints face down (face up, its face would be printed in the air over the skirt); a disc face up.
+  // Wheel nuts going from round the middle to one centre nut, or back: a size that suits each.
+  const nuts = /^inserts\.(rear|front)\.layers\.(\d+)\.count$/.exec(path);
+  if (nuts) {
+    const ins = d.inserts[nuts[1]], L = ins.layers[+nuts[2]], was = JSON.parse(lastSnap).inserts[nuts[1]].layers[+nuts[2]];
+    if (L?.type === 'nuts' && was && (L.count === 1) !== (was.count === 1)) {
+      const R = ins.base.od / 2;
+      if (L.count === 1) { L.d = round(Math.max(ins.base.hole + 1.4, R * 0.42), 2); L.studD = round(Math.max(0.3, ins.base.hole > 0 ? 0 : L.d * 0.35), 2); L.stud = ins.base.hole <= 0; }
+      else { L.d = round(R * 0.13, 2); L.studD = round(L.d * 0.45, 2); L.stud = true; L.pcd = round(Math.max(L.pcd, ins.base.hole / 2 + 0.4 + L.d / 2), 2); }
+    }
+  }
   // A new diameter: the pattern grows or shrinks with it, so it keeps its look and stays inside the edge.
   const od = /^inserts\.(rear|front)\.base\.od$/.exec(path);
   if (od) { const was = JSON.parse(lastSnap).inserts[od[1]].base.od; scalePattern(d.inserts[od[1]], d.inserts[od[1]].base.od / was); }

@@ -1604,6 +1604,11 @@ export function createEngine(wasm) {
       } else {
         const shell = K(K(solid.translate([0, 0, L.h])).subtract(solid));
         solid = u3([solid, K(shell.intersect(column))]);
+        // Wheel nuts: the end of each stud stands studH higher still, out of its nut.
+        if (sh.top?.length && L.studH > 0.01) {
+          const up = K(K(solid.translate([0, 0, L.studH])).subtract(solid));
+          solid = u3([solid, K(up.intersect(ext(rings(sh.top), H + 2, -1)))]);
+        }
       }
       // Twisted blades: the top of each spoke falls by `twist` across its width, from its trailing edge to its
       // leading one, between the hub and the rim.
