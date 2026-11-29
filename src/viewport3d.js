@@ -140,16 +140,17 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
   }
 
   // A slot car tyre in section, from the wheel (radius R) out to the tread (radius T), `half` its half width:
-  // sidewalls that bulge a little, rounded shoulders and a slightly crowned tread whose middle is the full diameter.
+  // flat sidewalls within the tyre's width, rounded shoulders and a slightly crowned tread whose middle is the full diameter.
   function tyreProfile(R, T, half) {
-    const wall = T - R, rr = Math.max(0.05, Math.min(wall * 0.45, half * 0.35)), bulge = Math.min(0.25, half * 0.04), crown = Math.min(0.12, wall * 0.04);
+    const wall = T - R, rr = Math.max(0.05, Math.min(wall * 0.45, half * 0.35)), crown = Math.min(0.12, wall * 0.04);
+    const tread = (y) => T - crown * (y / half) ** 2, E = tread(half - rr); // the tread's radius, and at its edges
     const pts = [];
     // Round the section: the inner sidewall up from the wheel, a shoulder, the tread across, a shoulder, the outer sidewall down.
-    for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([R + (T - rr - R) * t, -(half + bulge * Math.sin(Math.PI * t))]); }
-    for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([T - rr + rr * Math.sin(a), -(half - rr + rr * Math.cos(a))]); }
-    for (let i = 1; i < 10; i++) { const y = -(half - rr) + (2 * (half - rr) * i) / 10; pts.push([T - crown * (y / half) ** 2, y]); }
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([T - rr + rr * Math.cos(a), half - rr + rr * Math.sin(a)]); }
-    for (let i = 0; i <= 6; i++) { const t = 1 - i / 6; pts.push([R + (T - rr - R) * t, half + bulge * Math.sin(Math.PI * t)]); }
+    for (let i = 0; i <= 6; i++) pts.push([R + (E - rr - R) * (i / 6), -half]);
+    for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([E - rr + rr * Math.sin(a), -(half - rr + rr * Math.cos(a))]); }
+    for (let i = 1; i < 10; i++) { const y = -(half - rr) + (2 * (half - rr) * i) / 10; pts.push([tread(y), y]); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([E - rr + rr * Math.cos(a), half - rr + rr * Math.sin(a)]); }
+    for (let i = 0; i <= 6; i++) pts.push([R + (E - rr - R) * (1 - i / 6), half]);
     return pts.map(([r, y]) => new THREE.Vector2(r, y));
   }
 
