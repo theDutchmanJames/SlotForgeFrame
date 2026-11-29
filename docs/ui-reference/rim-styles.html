@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: rim styles</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* Rim styles for wheel inserts: which classic wheels Frame can make, and what it would take. The drawings are
+   Frame's own sketches of each style, not pictures of the real wheels: follow "Photos" for those. */
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 var(--font-ui); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font: italic 700 30px/1.1 var(--font-title); text-transform: uppercase; margin: 0 0 6px; }
+h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 34px 0 4px; display: flex; gap: 10px; align-items: center; }
+.lead { color: var(--muted); max-width: 820px; margin: 0 0 12px; }
+.key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; vertical-align: -1px; }
+.ready { background: #3fb37f; } .small { background: #e0a43a; } .hard { background: #d9534f; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.card svg { width: 150px; height: 150px; align-self: center; }
+.card h3 { margin: 0; font-size: 14.5px; display: flex; align-items: center; gap: 6px; }
+.card .who { color: var(--muted); font-size: 12px; }
+.card .how { font-size: 12.5px; color: var(--ink2, var(--ink)); }
+.card .need { font-size: 12px; color: var(--warn-text, #e0a43a); }
+.card a { color: var(--accent-text); font-size: 12px; text-decoration: none; }
+.card a:hover { text-decoration: underline; }
+.adds { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 4px 16px 10px; margin-top: 12px; }
+.adds li { margin: 8px 0; }
+.adds b { color: var(--ink); }
+.ref { font-size: 12px; color: var(--muted); margin-top: 30px; }
+.ref a { color: var(--accent-text); }
+/* The sketches. */
+.tyre { fill: #1d1f22; } .rim { fill: #8d939b; } .face { fill: #c3c8ce; } .cut { fill: #23262b; } .lo { fill: #9aa1a9; } .hi { fill: #e3e7eb; } .gold { fill: #c9a649; }
+.line { fill: none; stroke: #23262b; stroke-width: .25; }
+@media (max-width: 600px) { .card svg { width: 120px; height: 120px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Rim styles for wheel inserts</h1>
+  <p class="lead">Classic and modern wheels, sketched as Frame would make them as an insert, and what each one takes. <b>Ready now</b> means the Inserts panel can make it today from its layers (spokes, holes, rings, bolts and nut, your own drawn shape, dish, face depth, raised centre). The rest need one of the additions at the bottom. The sketches are Frame's own, not pictures of the real wheels: <b>Photos</b> opens an image search for each.</p>
+  <div class="key"><span><i class="dot ready"></i>Ready now</span><span><i class="dot small"></i>With a small addition</span><span><i class="dot hard"></i>Hard at this scale</span></div>
+
+  <h2><i class="dot ready"></i>Ready now</h2>
+  <div class="grid" id="ready"></div>
+  <h2><i class="dot small"></i>With a small addition</h2>
+  <div class="grid" id="small"></div>
+  <h2><i class="dot hard"></i>Hard at this scale</h2>
+  <div class="grid" id="hard"></div>
+
+  <h2>What the additions would be</h2>
+  <ol class="adds">
+    <li><b>A. Knock-off spinner</b> as a nut in <i>Bolts &amp; nut</i>: two or three ears round a centre, as on Halibrand, Campagnolo, Borrani and the GT40. Raised from the face, with its own size and ear length. <b>Printed with the insert, or apart</b>: apart, the spinner has a short peg that pushes into a hole in the insert's centre (glue it), so it can be printed in another colour or on a resin printer, and Export writes the spinners as a file of their own.</li>
+    <li><b>B. Kidney and arc slots</b> as a hole shape in <i>Holes</i>: a slot that follows the circle it sits on, with round ends (Halibrand's kidney beans, many sprint and rally wheels).</li>
+    <li><b>C. Spoke ends</b>: square, rounded or petal-shaped where a spoke meets the rim (Fuchs, Enkei TE37, the 6-spoke rally wheels).</li>
+    <li><b>D. Twisted blades</b>: spokes whose top slopes across their width, as fan blades (turbofans, the BRM five-blade insert). The face stays flat where the blades meet the rim.</li>
+    <li><b>E. Concave and dome faces</b>: besides today's round dish, a cone that falls toward the centre (modern concave multi-spokes) and a dome that rises (spun-aluminium moon discs).</li>
+    <li><b>F. Deep inserts</b>: a tall outer wall with the face far down inside it, hollow behind the face so it prints fast and light, as the BRM 1:24 inserts (13.5–16 mm across, 4–6.5 mm deep). Today the face can sink only within the insert's thickness, and what lies under it is solid.</li>
+    <li><b>H. Hex bolt heads</b>: the studs in <i>Bolts &amp; nut</i> as round or six-sided heads, as on OZ, BBS and most rally wheels.</li>
+    <li><b>G. Spider with a stem</b>: just the spokes, held by a stem in the wheel's centre bore instead of a disc in a pocket (the BRM TE37-style insert).</li>
+  </ol>
+  <p class="ref">Reference: the BRM wheel inserts by one_humanoid (<a href="https://www.thingiverse.com/thing:7089506">Thingiverse 7089506</a>, CC BY-SA) were looked at for the deep-insert, twisted-blade, concave and stem ideas; nothing of them is used or copied. History: <a href="https://en.wikipedia.org/wiki/Halibrand">Halibrand (Wikipedia)</a>, <a href="https://www.holley.com/blog/post/halibrand_the_history_and_the_future_of_the_original_mag_wheel_company/">Holley on Halibrand</a>, <a href="https://www.jalopyjournal.com/?p=33967">Jalopy Journal: the original mag</a>, <a href="https://motoringresearch.com/slideshow/the-20-greatest-alloy-wheel-designs">Motoring Research: 20 greatest alloy wheel designs</a>, <a href="https://hagerty.com/media/?p=8474">Hagerty: 11 of the best wheel designs</a>.</p>
+</main>
+<script>
+// ---------- drawing helpers: a wheel 24 across, centred; the insert face within r 9.6.
+const TAU = Math.PI * 2, F = (v) => +v.toFixed(3);
+const P = (r, a) => [F(r * Math.cos(a - Math.PI / 2)), F(r * Math.sin(a - Math.PI / 2))];
+const circle = (r, cls, cx = 0, cy = 0) => `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}"/>`;
+const poly = (pts, cls) => `<path class="${cls}" d="M${pts.map((p) => p.join(' ')).join('L')}Z"/>`;
+const around = (n, fn, off = 0) => Array.from({ length: n }, (_, i) => fn(off + (i * TAU) / n)).join('');
+// A spoke from r0 to r1, w0 wide at the hub and w1 at the rim, bent by `bend` radians along its length.
+function spoke(a, r0, r1, w0, w1, cls = 'face', bend = 0) {
+  const L = [], R = [];
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8, r = r0 + (r1 - r0) * t, w = w0 + (w1 - w0) * t, aa = a + bend * t, da = w / 2 / r;
+    L.push(P(r, aa - da)); R.unshift(P(r, aa + da));
+  }
+  return poly([...L, ...R], cls);
+}
+// A slot along a circle of radius `at`, `span` radians long and w wide, round at the ends.
+function arcSlot(a, at, span, w, cls = 'cut') {
+  const r0 = at - w / 2, r1 = at + w / 2, a0 = a - span / 2, a1 = a + span / 2;
+  const [x0, y0] = P(r1, a0), [x1, y1] = P(r1, a1), [x2, y2] = P(r0, a1), [x3, y3] = P(r0, a0);
+  const big = span > Math.PI ? 1 : 0;
+  return `<path class="${cls}" d="M${x0} ${y0}A${r1} ${r1} 0 ${big} 1 ${x1} ${y1}A${w / 2} ${w / 2} 0 0 1 ${x2} ${y2}A${r0} ${r0} 0 ${big} 0 ${x3} ${y3}A${w / 2} ${w / 2} 0 0 1 ${x0} ${y0}Z"/>`;
+}
+const hexNut = (r, cls = 'hi') => poly(Array.from({ length: 6 }, (_, i) => P(r, (i * TAU) / 6 + TAU / 12)), cls);
+// A knock-off spinner: `ears` ears round a centre.
+const spinner = (ears, r, len) => around(ears, (a) => spoke(a, r * 0.5, r + len, r * 1.1, r * 0.5, 'hi')) + circle(r, 'hi');
+const studs = (n, pcd, d, cls = 'hi', off = 0) => around(n, (a) => { const [x, y] = P(pcd, a); return circle(d / 2, cls, x, y); }, off);
+const ring = (r, w, cls) => `<circle class="line" r="${r}" style="stroke-width:${w};stroke:var(--c,#9aa1a9)"/>`;
+const wheel = (inner, o = {}) => `<svg viewBox="-12.5 -12.5 25 25">${circle(12.2, 'tyre')}${circle(10.4, 'rim')}${o.lip !== false ? circle(9.7, o.under ?? 'face') : ''}${inner}</svg>`;
+// A face with windows between n spokes: dark inside rIn..rOut, spokes over it.
+const windows = (rIn, rOut, body) => circle(rOut, 'cut') + body + circle(rIn, 'face');
+
+const STYLES = [
+  // ---------------- ready now
+  { g: 'ready', name: 'Torq Thrust', who: 'American Racing, 1960s: muscle cars, Cobras, drag', q: 'american racing torq thrust wheel',
+    how: 'Five spokes, wide at the hub and narrow at the rim: Spokes (5, width at hub > at rim), cut through, and five studs.',
+    draw: () => wheel(windows(3.4, 9.1, around(5, (a) => spoke(a, 2.5, 9.4, 3.6, 1.6))) + studs(5, 2.3, 0.6) + circle(1, 'cut')) },
+  { g: 'ready', name: 'Halibrand Sprint (five slots)', who: 'Halibrand, 1950s sprint cars; hot rods since', q: 'halibrand sprint five slot wheel',
+    how: 'A plain face with five long slots near the rim: Holes (5, slot) cut, a ring of lug studs and a raised centre.',
+    draw: () => wheel(around(5, (a) => arcSlot(a, 6.9, 0.85, 2.6)) + studs(5, 3.6, 0.8) + circle(2.2, 'hi') + circle(0.9, 'cut')) },
+  { g: 'ready', name: 'Cragar S/S', who: 'Cragar, 1960s: Shelby, street rods', q: 'cragar ss wheel',
+    how: 'Five spokes with a slot in each, and a recessed ring: Spokes (5) cut, Holes (5, slot) cut over the spokes, Ring sunk.',
+    draw: () => wheel(windows(3.2, 9.1, around(5, (a) => spoke(a, 2.5, 9.4, 2.8, 2.6))) + around(5, (a) => arcSlot(a + 0, 6.3, 0.05, 0.9, 'lo').replace('arc', '')) + around(5, (a) => spoke(a, 4.2, 8.2, 0.7, 0.7, 'lo')) + studs(5, 2.2, 0.55) + circle(0.9, 'cut')) },
+  { g: 'ready', name: 'Minilite', who: 'Minilite, 1962: Mini, Lotus, rally cars', q: 'minilite wheel',
+    how: 'Eight spokes that widen into the rim, with arched windows: Spokes (8, wider at the rim) cut through, four studs.',
+    draw: () => wheel(windows(3.6, 8.9, around(8, (a) => spoke(a, 3.0, 9.4, 1.0, 2.9))) + studs(4, 2.4, 0.7) + circle(1, 'cut')) },
+  { g: 'ready', name: 'BBS RS mesh', who: 'BBS, 1980s: touring cars, Group A, Porsche', q: 'bbs rs wheel',
+    how: 'The Mesh pattern (crossed spokes), a ring of many small rim bolts and a centre cap: Mesh preset, Bolts (20 studs) near the rim.',
+    draw: () => wheel(windows(2.8, 8.6, around(10, (a) => spoke(a, 2.4, 8.9, 0.6, 0.6, 'face', 0.55)) + around(10, (a) => spoke(a, 2.4, 8.9, 0.6, 0.6, 'face', -0.55))) + studs(20, 9.1, 0.42, 'hi') + circle(2.2, 'hi') + circle(0.8, 'cut')) },
+  { g: 'ready', name: 'Gotti / Compomotive split rim', who: 'Gotti, Compomotive, 1980s: rally and touring', q: 'gotti wheel 3 piece',
+    how: 'Many slim spokes, a ring and a circle of rivets where the rim halves meet: Spokes (12) cut, Ring raised, Bolts (24 studs).',
+    draw: () => wheel(windows(3.2, 8.3, around(12, (a) => spoke(a, 2.6, 8.6, 0.8, 1.2))) + ring(8.75, 0.5) + studs(24, 9.1, 0.38) + studs(5, 2.1, 0.5) + circle(0.8, 'cut')) },
+  { g: 'ready', name: 'Turbine (Ronal / Group C fan)', who: 'Ronal Turbo, Porsche 956/962 fans, 1980s', q: 'porsche 962 turbofan wheel',
+    how: 'Many curved blades: the Turbine preset. Flat blades today; twisted ones need addition D.',
+    draw: () => wheel(windows(3.0, 9.0, around(16, (a) => spoke(a, 2.6, 9.3, 0.55, 0.9, 'face', 0.75))) + circle(2.6, 'hi') + circle(0.9, 'cut')) },
+  { g: 'ready', name: 'Six-spoke rally (Watanabe / TE37 type)', who: 'Watanabe, Enkei, Volk: Japanese racing, BRE Datsun', q: 'watanabe 8 spoke wheel',
+    how: 'Six or eight straight, wide spokes: Spokes (6 or 8) cut through, four studs and a nut.',
+    draw: () => wheel(windows(3.0, 9.0, around(6, (a) => spoke(a, 2.4, 9.3, 2.2, 2.4))) + studs(4, 2.0, 0.55) + hexNut(1.0) + circle(0.5, 'cut')) },
+  { g: 'ready', name: 'Deep vented dish', who: 'Your picture: deep face, a ring of vents, hex hub', q: 'slot car deep dish wheel insert',
+    how: 'Face depth with a narrow outer ring, Holes (24, window) cut near the rim, a raised centre with a chamfered edge, Bolts: six studs and a hex nut.',
+    draw: () => wheel(circle(9.2, 'lo') + around(24, (a) => spoke(a, 8.0, 9.0, 0.6, 0.75, 'cut')) + circle(3.1, 'face') + circle(2.6, 'hi') + studs(6, 1.9, 0.35, 'cut') + hexNut(1.15, 'face') + circle(0.55, 'cut')) },
+  { g: 'ready', name: 'Three-spoke spinner hub', who: 'Legend-style racers', q: 'legends car wheel',
+    how: 'Three triangular windows round a hex nut: Draw your own (a triangle, three copies) cut, Bolts with a hex nut, a deep face.',
+    draw: () => wheel(circle(9.3, 'lo') + around(3, (a) => poly([P(3.4, a - 0.55), P(7.0, a - 0.85), P(7.0, a + 0.35)], 'cut')) + around(3, (a) => spoke(a + 1.05, 1.5, 7.6, 1.1, 1.0, 'face')) + hexNut(1.7, 'hi') + circle(0.7, 'cut')) },
+  { g: 'ready', name: 'OZ Racing rally', who: 'OZ Racing, 1980s–90s: Group A and B rally, Lancia Delta (your oz.stl)', q: 'oz racing rally wheel 1990', need: 'H for hex bolt heads (round studs work today)',
+    how: 'A flat disc with a ring of twenty windows near the rim, a sunk band, a dished centre, four bolt heads and a valve hole: Holes (20, window) cut, Ring sunk, Dish, Bolts (4 studs), Holes (1, round).',
+    draw: () => wheel(circle(9.0, 'lo') + around(20, (a) => spoke(a, 7.2, 8.7, 0.95, 1.15, 'cut')) + circle(6.9, 'face') + `<circle r="4.6" fill="#aab0b8"/>` + circle(2.4, 'lo') + around(4, (a) => { const [x, y] = P(3.2, a); return poly(Array.from({ length: 6 }, (_, i) => { const [hx, hy] = P(0.75, (i * TAU) / 6); return [F(x + hx), F(y + hy)]; }), 'hi'); }) + (() => { const [x, y] = P(8.2, Math.PI); return circle(0.45, 'cut', x, y); })()) },
+  { g: 'ready', name: 'Steel wheel with slots', who: 'Rally steel wheels, 1960s–70s', q: 'rally steel wheel slots',
+    how: 'A plain dish with round or slotted holes: Dish, Holes (8, round or slot) cut, four studs.',
+    draw: () => wheel(circle(8.6, 'lo') + around(8, (a) => arcSlot(a, 6.3, 0.35, 1.5)) + circle(3.4, 'face') + studs(4, 2.3, 0.6) + circle(1, 'cut')) },
+
+  // ---------------- a small addition
+  { g: 'small', name: 'Halibrand kidney bean', who: 'Halibrand, 1950s: Indy roadsters, Cobras, Ford option', q: 'halibrand kidney bean wheel', need: 'B (kidney slots), A (spinner)',
+    how: 'Four kidney-shaped windows and a knock-off spinner. Possible now with Draw your own for the kidneys; much easier with arc slots and a spinner nut.',
+    draw: () => wheel(around(4, (a) => arcSlot(a, 6.0, 1.05, 3.2), Math.PI / 4) + circle(3.2, 'face') + spinner(3, 1.6, 2.4) + circle(0.6, 'cut')) },
+  { g: 'small', name: 'Halibrand pin drive', who: 'Halibrand: Indy cars, GT40 Mk II at Le Mans', q: 'halibrand pin drive wheel gt40', need: 'A (spinner)',
+    how: 'Wide five or six spokes, six drive pins round the centre and a knock-off: Spokes and Bolts today; the spinner is addition A.',
+    draw: () => wheel(windows(3.6, 8.9, around(6, (a) => spoke(a, 3.0, 9.3, 2.6, 2.0))) + circle(3.6, 'face') + studs(6, 2.6, 0.5, 'lo', TAU / 12) + spinner(2, 1.5, 2.6) + circle(0.55, 'cut')) },
+  { g: 'small', name: 'Campagnolo star', who: 'Campagnolo: Ferrari Daytona, Lancia Stratos, Countach', q: 'campagnolo magnesium wheel stratos', need: 'A (spinner)',
+    how: 'Five pointed spokes with pierced tips and a knock-off: Spokes and Holes today; spinner for the Daytona look.',
+    draw: () => wheel(windows(3.2, 9.0, around(5, (a) => spoke(a, 2.6, 9.3, 3.4, 1.0))) + around(5, (a) => { const [x, y] = P(7.6, a + TAU / 10); return circle(0.55, 'cut', x, y); }) + spinner(2, 1.4, 2.0) + circle(0.5, 'cut')) },
+  { g: 'small', name: 'Fuchs', who: 'Otto Fuchs, 1966: Porsche 911', q: 'fuchs porsche wheel', need: 'C (petal spoke ends)',
+    how: 'Five petal-shaped spokes, black between them: spokes with round, widening ends (addition C), or Draw your own petal today.',
+    draw: () => wheel(circle(8.9, 'cut') + around(5, (a) => spoke(a, 2.6, 8.4, 2.0, 4.2) + (() => { const [x, y] = P(8.0, a); return circle(2.1, 'face', x, y); })()) + circle(3.2, 'face') + studs(5, 2.2, 0.55) + circle(1, 'cut')) },
+  { g: 'small', name: 'Twisted turbofan', who: 'Group C fans; the BRM five-blade insert', q: 'turbofan wheel cover group c', need: 'D (twisted blades)',
+    how: 'Blades that slope across their width, as a fan: addition D. Drawn flat it is the Turbine preset.',
+    draw: () => wheel(windows(3.0, 9.0, around(7, (a) => spoke(a, 2.6, 9.3, 1.2, 3.2, 'face', 0.35) + spoke(a + 0.18, 2.8, 9.1, 0.4, 1.6, 'lo', 0.35))) + circle(2.6, 'hi') + studs(4, 1.6, 0.45, 'cut') + circle(0.7, 'cut')) },
+  { g: 'small', name: 'Concave multi-spoke', who: 'Modern road and GT wheels (the BRM "modern" insert)', q: 'concave multi spoke wheel', need: 'E (cone face)',
+    how: 'Ten to fourteen spokes falling toward a deep centre: Spokes today, the concave fall needs a cone face (E).',
+    draw: () => wheel(windows(2.4, 9.0, around(14, (a) => spoke(a, 2.2, 9.3, 0.5, 1.0, 'face') + spoke(a + 0.06, 2.2, 9.3, 0.2, 0.45, 'lo'))) + circle(2.4, 'lo') + circle(1.6, 'face') + circle(0.6, 'cut')) },
+  { g: 'small', name: 'Moon disc', who: 'Spun-aluminium discs: Bonneville, drag, 1950s', q: 'moon disc wheel cover', need: 'E (dome face)',
+    how: 'A smooth dome over the whole wheel: a dome face (E) instead of the hollow dish. A plain disc with a raised centre works today.',
+    draw: () => wheel(`<defs><radialGradient id="dome" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f2f4f6"/><stop offset="1" stop-color="#8d939b"/></radialGradient></defs><circle r="9.6" fill="url(#dome)"/>` + circle(1.4, 'hi'), { lip: false }) },
+  { g: 'small', name: 'Deep BRM-style insert', who: 'BRM 1:24 wheels: inserts 13.5–16 mm across, 4–6.5 mm deep', q: 'brm 1/24 aluminium wheel insert', need: 'F (deep, hollow insert)',
+    how: 'A tall outer wall with the pattern far down inside: possible today as a thick disc with a deep face, but solid behind; addition F makes it hollow and lighter.',
+    draw: () => wheel(circle(9.6, 'rim') + circle(8.6, 'lo') + windows(2.6, 7.6, around(8, (a) => spoke(a, 2.2, 7.9, 1.0, 1.6, 'face'))) + circle(2.0, 'hi') + studs(5, 1.4, 0.3, 'cut') + circle(0.5, 'cut')) },
+  { g: 'small', name: 'Spider with a stem', who: 'BRM TE37-style: spokes only, on a stem in the bore', q: 'enkei te37 wheel', need: 'G (stem)',
+    how: 'Six spokes standing free in the wheel, held by a stem in the centre bore: addition G. Today the spokes stand on a disc.',
+    draw: () => wheel(circle(9.6, 'cut') + around(6, (a) => spoke(a, 2.0, 8.8, 2.0, 2.3, 'face') + (() => { const [x, y] = P(8.7, a); return circle(1.15, 'face', x, y); })()) + circle(2.6, 'face') + studs(4, 1.5, 0.45, 'hi') + circle(0.6, 'cut'), { lip: false }) },
+
+  // ---------------- hard
+  { g: 'hard', name: 'Borrani wire wheel', who: 'Borrani, Rudge: Ferrari, Jaguar, Aston Martin, 1950s–60s', q: 'borrani wire wheel', need: 'finer than a nozzle',
+    how: 'Seventy-odd crossed wires: at 1:24 each is under 0.1 mm, far finer than any nozzle. The Mesh pattern with 24 crossed spokes and a spinner gives the impression; a resin printer comes closer.',
+    draw: () => wheel(circle(9.0, 'cut') + around(24, (a) => spoke(a, 2.4, 9.1, 0.18, 0.18, 'face', 0.9)) + around(24, (a) => spoke(a, 2.4, 9.1, 0.18, 0.18, 'face', -0.9)) + circle(2.6, 'face') + spinner(2, 1.2, 2.2)) },
+  { g: 'hard', name: 'Lotus wobbly web', who: 'Lotus Formula 1 and Elan, 1960s–70s', q: 'lotus wobbly web wheel', need: 'curved webs between holes',
+    how: 'Smooth webs that weave between round holes, in and out of the face: Draw your own gets the outline, not the waving surface.',
+    draw: () => wheel(circle(9.0, 'lo') + around(6, (a) => { const [x, y] = P(6.4, a); return circle(1.9, 'cut', x, y); }) + around(6, (a) => { const [x, y] = P(4.1, a + TAU / 12); return circle(0.8, 'cut', x, y); }) + circle(2.7, 'face') + studs(4, 1.8, 0.45) + circle(0.6, 'cut')) },
+  { g: 'hard', name: 'Rostyle', who: 'Rubery Owen, 1960s–70s British cars', q: 'rostyle wheel', need: 'pressed ribs in depth',
+    how: 'Pressed-steel ribs that rise and fall with the face. A flat version (Spokes raised) works; the pressed depth does not.',
+    draw: () => wheel(circle(8.8, 'lo') + around(5, (a) => spoke(a, 3.2, 8.4, 2.4, 1.2, 'face')) + around(5, (a) => spoke(a + TAU / 10, 3.6, 7.9, 0.9, 0.6, 'cut')) + circle(3.2, 'hi') + circle(1, 'cut')) },
+];
+for (const s of STYLES) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `${s.draw()}<h3><i class="dot ${s.g}"></i>${s.name}</h3><div class="who">${s.who}</div><div class="how">${s.how}</div>${s.need ? `<div class="need">Needs: ${s.need}</div>` : ''}<a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(s.q)}" target="_blank" rel="noopener">Photos ›</a>`;
+  document.getElementById(s.g).append(el);
+}
+</script>
+</body>
+</html>
