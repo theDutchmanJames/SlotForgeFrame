@@ -1372,4 +1372,22 @@ export const checks = [
     }, 2);
     assert.ok(files.some((f) => / guide plate\.stl$/.test(f.name)) && files.some((f) => / chassis\.stl$/.test(f.name)));
   }],
+
+  ['a floating body plate: switched on, given a body post, and exported with its washers', async (app) => {
+    const { page, assert } = app;
+    await app.tool('features', 'bodyPlate');
+    await page.click('#panel [data-act=toggle]');
+    await app.idle();
+    assert.ok(!(await app.notes()).some((n) => !n.ok), 'nothing fails as it comes');
+    assert.ok((await app.notes()).some((n) => n.ok && /^The body plate floats/.test(n.title)));
+    await page.click('#panel [data-act=addplatepost]');
+    await app.idle();
+    assert.equal((await app.feature('bodyPlate')).params.posts.length, 1);
+    assert.ok(await page.locator('#topview .lay-float').count() === 1, 'drawn in the top view');
+    const files = await app.downloads(async () => {
+      await page.click('[data-act=pop][data-pop=export]');
+      await page.click('[data-act=export][data-what=chassis]');
+    }, 3);
+    assert.deepEqual(files.map((f) => f.name.replace(/^New chassis /, '')).sort(), ['body plate.stl', 'chassis.stl', 'washers.stl']);
+  }],
 ];

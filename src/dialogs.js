@@ -100,7 +100,7 @@ export function createDialogs(ctx) {
     } else if (item.kind === 'pod') {
       const fake = { drivetrain: d.drivetrain, custom: d.custom };
       rows.push(['Layout', d.drivetrain.layout], ['Motor', motorOf(fake).name], ['Gears', `${gearOf(fake).gearT} / ${gearOf(fake).pinionT}`], ['Offset', f2(d.drivetrain.offset)]);
-    } else rows.push(['Wheelbase', f2(d.car.wheelbase)], ['Features', d.features.length], ['Shaping', d.features.filter((f) => !['outline', 'podOpening', 'fill', 'guide', 'frontAxle', 'podMounts', 'bodyMounts', 'kickup', 'profile', 'kickfront', 'split', 'frontEnd'].includes(f.type)).map((f) => FEATURE_NAMES[f.type]).join(', ') || 'none']);
+    } else rows.push(['Wheelbase', f2(d.car.wheelbase)], ['Features', d.features.length], ['Shaping', d.features.filter((f) => !['outline', 'podOpening', 'fill', 'guide', 'frontAxle', 'podMounts', 'bodyMounts', 'kickup', 'profile', 'kickfront', 'split', 'frontEnd', 'bodyPlate'].includes(f.type)).map((f) => FEATURE_NAMES[f.type]).join(', ') || 'none']);
     if (!item.builtin) rows.push(['Changed', when(item.updated)]);
     return rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('');
   }

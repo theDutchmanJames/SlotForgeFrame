@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, bodyPlate, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -105,7 +105,7 @@ const MENUS = [
   ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['trace', 'From body', 'body']]],
   ['shape', 'Shape', 'shape', [['kickup', 'Kick-up', 'kick'], ['kickfront', 'Front kick-up', 'kick'], ['profile', 'Side profile', 'profile'], ['rib', 'Rib / strake', 'rib'], ['wall', 'Edge wall', 'wall'], ['tunnel', 'Tunnel', 'tunnel'], ['panel', 'Upright panel', 'panel'], ['level', 'Level / pocket', 'level'], ['split', 'Split part', 'split']]],
   ['fill', 'Fill', 'fill', [['fill', 'Fill style', 'fill'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
-  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
+  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
   ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], { main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' }[part]])],
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
@@ -1100,6 +1100,30 @@ const PANELS = {
       <div class="note">The rear part carries the keys; the front part has the sockets. A frame or lattice gets a closed band at the cut to hold them. <b>Export › Chassis STL</b> then writes two files. Glue the joint.</div>
       <div class="note">Drag the handle in the top view to move the cut. A key wider at its head than at the cut cannot pull out lengthwise.</div>`;
   },
+  bodyPlate(d) {
+    const f = find(d.chassis, 'bodyPlate'), p = f.params, bp = bodyPlate(d), ex = state.built?.extras ?? [];
+    const grams = (name) => { const m = ex.find((e) => e.name === name)?.mesh; return m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–'; };
+    return head('Features', 'Body plate', 'A plate of its own that the body mounts on, resting on four posts on the chassis. Its holes are larger than the screws, so the body floats on the chassis, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a floating body plate') + `
+      <label class="f">The plate</label>
+      <div class="g2">${num('Middle, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Length', P(f, 'length'), 'mm', { min: 2 })}${num('Width', P(f, 'width'), 'mm', { min: 2 })}${num('Thickness', P(f, 'thick'), 'mm', { min: 0.2 })}
+        ${num('Side bands, each', P(f, 'sideW'), 'mm', { min: 1 })}${num('Cross bar width', P(f, 'crossW'), 'mm', { min: 0 })}${num('Cross bar, from front axle', P(f, 'crossAt'), 'mm', { ax: true })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
+      <label class="f">Mounts on the chassis</label>
+      <div class="g2">${num('Mounts apart, along the car', P(f, 'mountX'), 'mm', { min: 0 })}${num('Mounts apart, across', P(f, 'mountY'), 'mm', { min: 0 })}${num('Mount diameter', P(f, 'mountD'), 'mm', { min: 1 })}${num('Mount height above the chassis', P(f, 'mountH'), 'mm', { min: 0 })}
+        ${num('Screw', P(f, 'screw'), 'mm', { min: 0.3 })}${num('Screw hole in the mounts', P(f, 'mountHole'), 'mm', { min: 0.3 })}${num('Hole in the plate (float)', P(f, 'plateHole'), 'mm', { min: 0.3 })}</div>
+      ${chk('Washers under the screw heads', P(f, 'washers'))}
+      ${p.washers ? `<div class="g2">${num('Washer outside', P(f, 'washerOD'), 'mm', { min: 1 })}${num('Washer hole', P(f, 'washerID'), 'mm', { min: 0.3 })}${num('Washer thickness', P(f, 'washerT'), 'mm', { min: 0.2 })}</div>` : ''}
+      <label class="f">Pockets for lead (length 0: none)</label>
+      <div class="g2">${num('Pocket length', P(f, 'pocketL'), 'mm', { min: 0 })}${num('Pocket width', P(f, 'pocketW'), 'mm', { min: 0 })}${num('Pocket depth', P(f, 'pocketDeep'), 'mm', { min: 0 })}</div>
+      <label class="f">Body posts on the plate</label>
+      <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
+      ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addplatepost">${ico('plus')}Add a body post</button></div>
+      ${p.posts.length ? `<div class="g2">${num('Post diameter', P(f, 'postD'), 'mm', { min: 1 })}${num('Post height above the plate', P(f, 'postH'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'postHole'), 'mm', { min: 0 })}</div>` : ''}
+      ${chk('Side brackets with pin holes for the body', P(f, 'bracket'))}
+      ${p.bracket ? `<div class="g2">${num('Bracket length', P(f, 'bracketL'), 'mm', { min: 1 })}${num('Bracket height', P(f, 'bracketH'), 'mm', { min: 0.5 })}${num('Bracket thickness', P(f, 'bracketT'), 'mm', { min: 0.4 })}${num('Pin hole', P(f, 'pinD'), 'mm', { min: 0 })}${num('Pin holes from the ends', P(f, 'pinEnd'), 'mm', { min: 0 })}${num('Pin holes below the top', P(f, 'pinDown'), 'mm', { min: 0 })}</div>` : ''}
+      ${on(f) ? kv([['Floats each way', bp ? len(bp.float, f2) : '–'], ['Body plate', grams('body plate')], ...(p.washers ? [['Washers, all four', grams('washers')]] : [])]) : ''}
+      <div class="note">The four mounts stand on the chassis; screw the plate down through its larger holes, with a washer under each head, only so far that it still moves. Body posts and side brackets on the plate hold the body, so it rides with the plate. <b>Export › Chassis STL</b> writes the plate${p.washers ? ' and its washers' : ''} as files of their own. Rubber O-rings can take the place of the washers.</div>`;
+  },
   frontEnd(d) {
     const f = find(d.chassis, 'frontEnd'), p = f.params, fe = frontEnd(d), parts = state.built?.split, wb = d.car.wheelbase;
     const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
@@ -1571,6 +1595,7 @@ function describe(f, d) {
     case 'kickup':
     case 'kickfront': return `${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre only' : 'sides only'} · ${p.strakes} strakes`;
     case 'profile': return `${p.points.length} points · up to ${f2(Math.max(...p.points.map((q) => q[1])))} lift`;
+    case 'bodyPlate': return `${f2(p.length)} × ${f2(p.width)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`;
     case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
     case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
     case 'base': return `width ${f2(p.width)} · ${f2(p.thickness)} thick`;
@@ -1727,6 +1752,16 @@ function topSVG() {
   for (const { f: kf, front } of activeKicks(d)) out.push(`<line class="fold" x1="${kf.params.fold}" y1="${-half}" x2="${kf.params.fold}" y2="${half}"/><text class="lbl" x="${kf.params.fold + (front ? -1.5 : 1.5)}" y="${-half - 1.5}" ${front ? 'text-anchor="end"' : ''} style="fill:var(--warn-text)">Kick-up ${f2(kf.params.angle)}°</text>`);
   const cut = find(c, 'split');
   if (on(cut)) out.push(`<line class="splitline" x1="${cut.params.along}" y1="${-half - 2}" x2="${cut.params.along}" y2="${half + 2}"/><text class="lbl" x="${cut.params.along + 1.5}" y="${half + 4.5}">Split</text>`);
+  // The floating body plate: its outline, its mounts, its posts and brackets.
+  const bpl = bodyPlate(d);
+  if (bpl) {
+    const p = bpl.p, h = bpl.half, cur = state.tool === 'bodyPlate' ? 'cur' : '';
+    out.push(`<g class="lay-float"><rect class="shp ghost ${cur}" x="${bpl.x0}" y="${h - p.sideW}" width="${p.length}" height="${p.sideW}" rx="${p.round}"/><rect class="shp ghost ${cur}" x="${bpl.x0}" y="${-h}" width="${p.length}" height="${p.sideW}" rx="${p.round}"/><rect class="shp ghost ${cur}" x="${p.crossAt - p.crossW / 2}" y="${-h}" width="${p.crossW}" height="${2 * h}"/>`);
+    for (const [x, y] of bpl.mounts) out.push(`<circle class="pad" cx="${x}" cy="${y}" r="${p.mountD / 2}"/><circle class="hole" cx="${x}" cy="${y}" r="${p.plateHole / 2}"/>`);
+    for (const q of p.posts) for (const y of Math.abs(q.side) > 0.01 ? [q.side, -q.side] : [0]) out.push(`<circle class="shp solid ${cur}" cx="${q.along}" cy="${y}" r="${p.postD / 2}"/>`);
+    if (p.bracket) for (const s of [1, -1]) out.push(`<rect class="shp solid ${cur}" x="${p.along - p.bracketL / 2}" y="${s > 0 ? h - p.bracketT : -h}" width="${p.bracketL}" height="${p.bracketT}"/>`);
+    out.push('</g>');
+  }
   // The sliding front end: the cut and its gap, the arms with their slots, and the screw holes.
   const fe = frontEnd(d);
   if (fe) {
@@ -2403,6 +2438,7 @@ const ACTIONS = {
   podlevel() { find(state.design.pod, 'base').params.drop = -find(state.design.chassis, 'outline').params.thickness; commit(); },
   podfit() { find(state.design.pod, 'base').params.sideways = podSideways(state.design); commit(); },
   centreposts() { find(state.design.chassis, 'bodyMounts').params.posts = centreMounts(state.design); commit(); },
+  addplatepost() { const p = find(state.design.chassis, 'bodyPlate').params; p.posts.push({ along: round(p.along), side: round(Math.max(0, p.width / 2 - p.sideW / 2), 1) }); commit(); },
   addpost() { find(state.design.chassis, 'bodyMounts').params.posts.push({ along: round(state.design.car.wheelbase / 2), side: 20 }); commit(); },
 };
 

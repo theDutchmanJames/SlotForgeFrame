@@ -44,6 +44,7 @@ export const FEATURE_NAMES = {
   kickfront: 'Front kick-up',
   split: 'Split part',
   frontEnd: 'Sliding front end',
+  bodyPlate: 'Body plate',
   base: 'Base plate',
   motorSeat: 'Motor seat',
   uprights: 'Axle uprights',
@@ -196,6 +197,17 @@ export function newDesign(scale = '1/32') {
     // Off until asked for:
     feature('profile', { points: [[round(wb * 0.3), 0], [round(wb * 0.6), 0]] }, { enabled: false }),
     feature('kickfront', { fold: S(-14, -18), angle: 8, strakes: 0, strakeT: 0.8, fillFloor: false, zone: 'full', zoneHalf: S(12, 16) }, { enabled: false }),
+    // A floating body plate, as on Kasaboe's Evo chassis: an H-shaped plate of its own (two side bands sideW wide,
+    // joined by a cross bar crossW wide at crossAt) that the body mounts on. It rests on four posts on the chassis
+    // (mountX x mountY apart, mountD across, mountH tall, drilled mountHole for the screws), each through a hole
+    // in the plate (plateHole) larger than the screw, under a washer: the body floats on the chassis. The side bands
+    // can carry pockets for lead (pocketL x pocketW, pocketDeep deep); the plate can carry body posts (posts, postD
+    // across, postH tall, postHole) and side brackets with pin holes for the body (bracket*, pin*).
+    feature('bodyPlate', { along: S(42, 50), length: S(46, 56), width: S(54, 66), thick: S(2.5, 3), sideW: S(10, 12), crossW: S(7, 8), crossAt: S(23, 26), round: 1.5,
+      mountX: S(38, 48), mountY: S(44, 54), mountD: S(5, 6), mountH: S(3.5, 4), mountHole: 1.8, plateHole: 3.5, screw: 2.0,
+      washers: true, washerOD: S(6, 7), washerID: 2.3, washerT: 1.0, pocketL: S(18, 22), pocketW: S(5.5, 7), pocketDeep: S(1.8, 2.2),
+      posts: [], postD: S(5.5, 6.5), postH: S(6, 8), postHole: 2.5,
+      bracket: false, bracketL: S(34, 45), bracketH: S(10, 13), bracketT: 1.6, pinD: 1.6, pinEnd: 5, pinDown: 3 }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
     // off at `along` with `gap` of room behind it. Two arms (armW wide, armT thick, armLen behind the cut, armSide
@@ -282,6 +294,13 @@ function slide(rear, length, width, end, first, count, pitch, least = -Infinity)
   }
   const ranges = merged.map(([a, b]) => [Math.max(a, least), b]).filter(([a, b]) => b >= a - 1e-9);
   return { slot, holes, ranges, fits: ranges.some(([a, b]) => a <= 1e-6 && b >= -1e-6), back: ranges.length ? Math.max(0, -ranges[0][0]) : 0, forward: ranges.length ? Math.max(0, ranges.at(-1)[1]) : 0, steps: ranges.length > 1 };
+}
+// The floating body plate: where its four mounts are, how far it floats on them, and its outline from above.
+export function bodyPlate(d) {
+  const f = find(d.chassis, 'bodyPlate');
+  if (!on(f) || d.onePiece || d.chassis.imported) return null;
+  const p = f.params, hx = p.mountX / 2, hy = p.mountY / 2;
+  return { p, x0: p.along - p.length / 2, x1: p.along + p.length / 2, half: p.width / 2, mounts: [[p.along - hx, hy], [p.along - hx, -hy], [p.along + hx, hy], [p.along + hx, -hy]], float: Math.max(0, (p.plateHole - p.screw) / 2) };
 }
 // The guide plate: the guide's hole at its front end, its slot, the holes in the chassis, and how far it slides.
 export function guidePlate(d) {
@@ -393,6 +412,7 @@ export function moveRear(d, from, to) {
   if (cutAt.along > mid) cutAt.along = round(cutAt.along + shift);
   const fe = find(d.chassis, 'frontEnd')?.params;
   if (fe && fe.along > mid) fe.along = round(fe.along + shift);
+  // The body plate stays where it is; its posts too.
   for (const f of d.chassis.features.filter((x) => MULTI.includes(x.type))) {
     const p = f.params;
     for (const q of p.points ?? []) if (q[0] > mid) q[0] = round(q[0] + shift);
@@ -964,7 +984,7 @@ const RANGE = {
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
   wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
-  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
+  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], sideW: [1, 100], crossW: [0, 100], crossAt: [-300, 400], mountX: [0, 300], mountY: [0, 200], mountD: [1, 30], mountH: [0, 40], mountHole: [0.3, 10], plateHole: [0.3, 20], screw: [0.3, 10], washerOD: [1, 30], washerID: [0.3, 20], washerT: [0.2, 10], pocketL: [0, 200], pocketW: [0, 60], pocketDeep: [0, 20], postD: [1, 30], postH: [0, 60], postHole: [0, 10], bracketL: [1, 200], bracketH: [0.5, 60], bracketT: [0.4, 10], pinD: [0, 10], pinEnd: [0, 100], pinDown: [0, 60], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;

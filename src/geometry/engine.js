@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -242,6 +242,9 @@ export function createEngine(wasm) {
     const pads = [];
     const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts');
     if (on(guide)) pads.push(disc(guide.params.along, guide.params.side, guide.params.padD / 2));
+    // A body plate's mounts stand on solid plate.
+    const bp = imp ? null : bodyPlate(d);
+    if (bp) for (const [x, y] of bp.mounts) pads.push(disc(x, y, bp.p.mountD / 2 + margin * 0.5));
     // A guide plate lies on solid plate along its length, as far as it slides.
     const gp = imp ? null : guidePlate(d);
     if (gp) pads.push(rect(gp.front - gp.forward, gp.y - gp.p.plateW / 2, gp.rear + gp.back, gp.y + gp.p.plateW / 2));
@@ -428,6 +431,11 @@ export function createEngine(wasm) {
     }
     const add = [], cut = [];
 
+    // The body plate's four mounts: posts with a hole for the screw that holds the plate.
+    if (bp) for (const [x, y] of bp.mounts) {
+      add.push(cylZ(x, y, z0, top + bp.p.mountH, bp.p.mountD / 2));
+      cut.push(cylZ(x, y, z0 - 1, top + bp.p.mountH + 1, holeR(bp.p.mountHole, fix)));
+    }
     let plateSolid = null;
     if (gp) {
       // The guide in a plate of its own on the chassis: screw holes for it in the chassis, and a slot through
@@ -744,6 +752,15 @@ export function createEngine(wasm) {
     if (low < z0 - 0.01)
       notes.push({ ok: low >= d.rules.minClearance, title: `Lowest point ${low.toFixed(2)} mm above the track`, text: `Something hangs below the plate. Limit for this rule set: ${d.rules.minClearance} mm.` });
 
+    const floatParts = bp ? floatingPlate(d, bp, top, fix, notes) : [];
+    if (bp) {
+      if (K(floatParts[0].solid.intersect(solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate sits on something', text: 'Something on the chassis stands up into the body plate: the front axle, a mount or a wall perhaps. Raise its mounts, or move or shrink the plate.' });
+      const off = bp.mounts.filter(([x, y]) => K(disc(x, y, bp.p.mountD / 2).subtract(base)).area() > 0.05).length;
+      if (off) notes.push({ ok: false, title: 'A body plate mount is off the chassis', text: `${off} of its four mounts ${off === 1 ? 'has' : 'have'} no plate under ${off === 1 ? 'it' : 'them'}. Bring the mounts closer together, or move the plate.` });
+      const tyres = [];
+      for (const [x, w] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]]) for (const s of [1, -1]) tyres.push(rect(x - w.tyreD / 2, s * w.inOut - w.tyreW / 2, x + w.tyreD / 2, s * w.inOut + w.tyreW / 2));
+      if (K(u2(tyres).intersect(floatShape(bp))).area() > 0.05) notes.push({ ok: false, title: 'The body plate reaches a tyre', text: 'Make the plate narrower or shorter, or move it.' });
+    }
     if (plateSolid) {
       // Seen from above, the guide plate is to lie free on the plate, wherever it slides.
       const g = guidePlate(d), sweep = ext(rect(g.front - g.forward, g.y - g.p.plateW / 2, g.rear + g.back, g.y + g.p.plateW / 2), g.p.plateT, top + 0.05);
@@ -783,7 +800,49 @@ export function createEngine(wasm) {
       }
     }
 
-    return { solid, top: polysOf(base), split, extras: plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : [] };
+    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts] };
+  }
+
+  // The floating body plate from above: two side bands and a cross bar, its corners rounded.
+  function floatShape(bp) {
+    const p = bp.p, h = bp.half, w = Math.min(p.sideW, h);
+    let shape = u2([rect(bp.x0, h - w, bp.x1, h), rect(bp.x0, -h, bp.x1, -h + w), rect(p.crossAt - p.crossW / 2, -h, p.crossAt + p.crossW / 2, h)]);
+    const r = Math.max(0, Math.min(p.round || 0, w / 2 - 0.05));
+    if (r > 0.05) shape = K(K(K(shape.offset(-r, 'Round')).offset(2 * r, 'Round')).offset(-r, 'Round'));
+    return shape;
+  }
+  // The floating body plate as a part, with its pockets, body posts and brackets, and its washers.
+  function floatingPlate(d, bp, top, fix, notes) {
+    const p = bp.p, z = top + p.mountH, zt = z + p.thick, h = bp.half, add = [], cut = [];
+    let plate = ext(floatShape(bp), p.thick, z);
+    for (const [x, y] of bp.mounts) cut.push(cylZ(x, y, z - 1, zt + 1, holeR(p.plateHole, fix)));
+    // Pockets for lead in the side bands, sunk from the top.
+    const deep = Math.min(p.pocketDeep, p.thick - 0.4);
+    if (p.pocketL > 0.5 && p.pocketW > 0.5 && deep > 0.05)
+      for (const s of [1, -1]) cut.push(box(p.along - p.pocketL / 2, s * (h - p.sideW / 2) - p.pocketW / 2, zt - deep, p.along + p.pocketL / 2, s * (h - p.sideW / 2) + p.pocketW / 2, zt + 1));
+    if (p.pocketW > p.sideW - 2 * d.printer.minWall && p.pocketL > 0.5) notes.push({ ok: false, title: "The body plate's pockets are wider than its sides", text: `A side band ${p.sideW} mm wide leaves no wall round a pocket ${p.pocketW} mm wide. Make the pockets narrower, or the bands wider.` });
+    if (p.pocketDeep > p.thick - 0.4 && p.pocketL > 0.5) notes.push({ ok: false, soft: true, title: "The body plate's pockets are as deep as it allows", text: `${(p.thick - 0.4).toFixed(1)} mm deep at most, so that a floor is left under the lead.` });
+    // Body posts standing on the plate, a pair where one is off the centre line.
+    for (const q of p.posts) for (const y of Math.abs(q.side) > 0.01 ? [q.side, -q.side] : [0]) {
+      if (p.postH > 0) add.push(cylZ(q.along, y, zt - 0.3, zt + p.postH, p.postD / 2));
+      if (p.postHole > 0) cut.push(cylZ(q.along, y, z - 1, zt + p.postH + 1, holeR(p.postHole, fix)));
+    }
+    // Side brackets along the plate's edges, with holes across the car for the body's pins.
+    if (p.bracket) for (const s of [1, -1]) {
+      add.push(box(p.along - p.bracketL / 2, s > 0 ? h - p.bracketT : -h, zt - 0.3, p.along + p.bracketL / 2, s > 0 ? h : -h + p.bracketT, zt + p.bracketH));
+      if (p.pinD > 0) for (const x of [p.along - p.bracketL / 2 + p.pinEnd, p.along + p.bracketL / 2 - p.pinEnd]) cut.push(cylY(x, zt + p.bracketH - p.pinDown, s > 0 ? h - p.bracketT - 1 : -h - 1, s > 0 ? h + 1 : -h + p.bracketT + 1, holeR(p.pinD, fix)));
+    }
+    if (add.length) plate = K(plate.add(u3(add)));
+    if (cut.length) plate = K(plate.subtract(u3(cut)));
+    const out = [{ name: 'body plate', solid: plate }];
+    // A washer on each mount, under the screw's head: larger than the plate's hole, so the plate stays on.
+    if (p.washers) out.push({ name: 'washers', solid: u3(bp.mounts.map(([x, y]) => K(cylZ(x, y, zt, zt + p.washerT, p.washerOD / 2).subtract(cylZ(x, y, zt - 1, zt + p.washerT + 1, holeR(p.washerID, fix)))))) });
+    if (p.washers && p.washerOD < p.plateHole + 1) notes.push({ ok: false, title: 'The washers would pull through the body plate', text: `Washers of Ø${p.washerOD} over holes of Ø${p.plateHole}: make them at least Ø${(p.plateHole + 1).toFixed(1)}.` });
+    if (p.washers && p.washerID < p.screw + 0.1) notes.push({ ok: false, title: "The washers' hole is too small for the screws", text: `Ø${p.washerID} for a screw of Ø${p.screw}.` });
+    if (p.plateHole < p.screw + 0.1) notes.push({ ok: false, title: "The body plate's holes are too small for the screws", text: 'They have to be larger than the screws, so the plate can float.' });
+    else notes.push({ ok: true, title: `The body plate floats ${bp.float.toFixed(2)} mm each way`, text: `Its holes are Ø${p.plateHole} round screws of Ø${p.screw}. Tighten the screws only so far that the plate still moves. Export › Chassis STL writes the plate${p.washers ? ' and its washers' : ''} as files of their own.` });
+    if (p.mountHole > p.screw - 0.1) notes.push({ ok: false, soft: true, title: "The body plate's screws do not bite in their posts", text: `A hole of Ø${p.mountHole} for a screw of Ø${p.screw}: a little smaller than the screw lets it cut its thread.` });
+    return out;
   }
 
   // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
@@ -1282,6 +1341,8 @@ export function createEngine(wasm) {
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
+    const floating = chassis.extras.find((e) => e.name === 'body plate');
+    if (floating && K(floating.solid.intersect(pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
     // With a sliding front end the motor mount is part of the chassis behind it.
     const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
@@ -1302,6 +1363,8 @@ export function createEngine(wasm) {
       for (const [name, part] of [['chassis', chassis], ['pod', pod]])
         if (part.solid.status() !== 'NoError' || part.solid.isEmpty() || !(part.solid.volume() > 0.5))
           throw Error(`The ${name} came out empty. One of its sizes leaves nothing to build; undo the last change.`);
+      const floating = chassis.extras.find((e) => e.name === 'body plate');
+      if (floating && K(floating.solid.intersect(pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the pod', text: 'The pod or its motor stands up into the plate. Move the plate\'s side bands out past the pod, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
