@@ -1148,6 +1148,15 @@ export const checks = [
     assert.equal((await app.feature('frontAxle')).params.camber, -2);
     await page.uncheck('#panel input[data-path$=".independent"]');
     await settled();
+    // The hole moved up in its mounts: the front rides lower, and the checks say so.
+    await page.fill('#panel input[data-path$=".raise"]', '0.5');
+    await page.press('#panel input[data-path$=".raise"]', 'Enter');
+    await settled();
+    assert.equal((await app.feature('frontAxle')).params.raise, 0.5);
+    assert.match(await page.locator('#panel').textContent(), /rides 0.50? mm lower/);
+    await page.fill('#panel input[data-path$=".raise"]', '0');
+    await page.press('#panel input[data-path$=".raise"]', 'Enter');
+    await settled();
     // And back to a separate pod.
     await app.tool('pod', 'base');
     await page.click('#panel [data-act=builtin][data-v="0"]');

@@ -178,7 +178,10 @@ export function newDesign(scale = '1/32') {
       ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0,
       // In bearings with a stub axle per wheel (BRM S-411k/a), each stub is stubLen long from the outside of its wheel
       // (BRM S-416: 15.5, 17.5, 20 mm), and its seat may lean by `camber` degrees: negative leans the wheel's top in.
-      camber: 0, stubLen: S(15.5, 17.5) }),
+      camber: 0, stubLen: S(15.5, 17.5),
+      // raise: the axle's hole moved up (+) or down (−) in the mounts from where the front tyres put it. Up lowers
+      // the front of the chassis by as much (the ride height BRM sets with shims or taller holders), down lifts it.
+      raise: 0 }),
     feature('podMounts', { hole: 1.8, padD: 5.8 }),
     // One mount on the centre line between the guide and the front axle, one on it behind the rear axle.
     feature('bodyMounts', { posts: [{ along: S(-9.5, -12), side: 0 }, { along: wb + 16.6, side: 0 }], padD: 6.6, hole: 2.5, recessD: 4.5, recessDepth: 1.0, height: 4 }),
@@ -357,12 +360,14 @@ export function podRide(d) {
   return (base.onTop === true ? find(d.chassis, 'outline').params.thickness : 0) + (base.drop || 0);
 }
 export const rideClearance = (d) => round(d.onePiece ? rideHeight(d.onePiece, d.car.rear.tyreD) : d.car.clearance - podRide(d), 3);
+// How far the front axle's hole is moved up in its mounts (down when negative).
+export const frontRaise = (d) => { const f = find(d.chassis, 'frontAxle'); return on(f) ? f.params.raise || 0 : 0; };
 export function heights(d) {
   if (d.onePiece) { const P = d.onePiece; return { frontAxle: P.front.height, axle: P.rear.height, shaft: P.motor.shaftH }; }
   const axle = d.car.rear.tyreD / 2 - d.car.clearance;
   const shaft = axle - d.drivetrain.offset;
   const m = motorOf(d);
-  return { axle, shaft, motorBottom: shaft - m.height / 2, frontAxle: d.car.front.tyreD / 2 - d.car.clearance };
+  return { axle, shaft, motorBottom: shaft - m.height / 2, frontAxle: d.car.front.tyreD / 2 - d.car.clearance + frontRaise(d) };
 }
 
 // How far apart the bearing holders stand (outside to outside). A sidewinder motor lies
@@ -631,7 +636,7 @@ export function partsLayout(d) {
   };
   const lean = frontStubs(d);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]])
-    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2, d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
+    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2 + (x === 0 ? frontRaise(d) : 0), d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
   // The gear sits on the rear axle: beside the pinion (inline), or by a bearing holder.
   const side = gearSide(d);
   // A spur gear is shown as it is: a thin toothed disc by the wheel and a narrow boss that points in to the bearing.
@@ -828,6 +833,12 @@ export function checks(d) {
     : `The motor would sit ${(-under).toFixed(2)} mm below the underside. Use bigger rear tyres, less clearance or less offset.`);
   const low = rideClearance(d) + (flush ? 0 : under);
   add(low >= d.rules.minClearance, `Ground clearance ${low.toFixed(2)} mm`, `Limit for this rule set: ${d.rules.minClearance} mm.`);
+  // A front axle hole moved up lowers the front of the chassis by as much.
+  const raise = frontRaise(d);
+  if (Math.abs(raise) > 1e-9) {
+    const nose = rideClearance(d) - raise;
+    add(nose >= d.rules.minClearance, `Ground clearance at the front axle ${nose.toFixed(2)} mm`, `The front axle's hole is ${Math.abs(raise).toFixed(2)} mm ${raise > 0 ? 'higher' : 'lower'} in its mounts, so the front rides that much ${raise > 0 ? 'lower' : 'higher'}. Limit: ${d.rules.minClearance} mm.`);
+  }
   add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
@@ -893,7 +904,7 @@ const RANGE = {
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
-  wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
+  wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
   root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {

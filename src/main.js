@@ -1159,6 +1159,8 @@ const PANELS = {
         : `${chk('One axle tube through both uprights', P(f, 'tube'))}
         ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}`}
         ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}
+<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
+        ${Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="note">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>'}
         ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}
         <div class="note">The axle stands at the middle of the front tyres. Plafit's front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>
         <div class="row"><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button></div>`;
@@ -1171,7 +1173,9 @@ const PANELS = {
       ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
       ${f.params.grubTop && f.params.slot ? '<div class="note">With a grub screw from above the uprights are closed at the top: the axle goes in from the side.</div>' : ''}
       ${f.params.independent ? `<div class="note">The uprights are at least 5 mm thick to hold a stub axle. Each stub ends ${f1(f.params.spread / 2 - Math.max(f.params.thick, 5) / 2 - 1)} mm from the centre line.</div>` : ''}
-      ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]])}
+      <div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
+        ${Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="note">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>'}
+        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]])}
       <div class="note">The grub screw hole runs up from underneath to the axle, for setting ride height with an M2 grub screw.</div>`;
   },
   bodyMounts(d) {

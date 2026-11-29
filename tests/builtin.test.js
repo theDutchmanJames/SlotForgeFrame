@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
+import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, heights, checks, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -133,6 +133,26 @@ test('front stub axles in bearings, with camber, as on BRM 1/24 chassis', () => 
   assert.ok(!partsLayout(d).bushes.some((b) => b.y === 0));
   const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).chassis, 'frontAxle').params;
   assert.deepEqual([back.independent, back.camber, back.stubLen], [true, -2, 17.5]);
+});
+
+test('the front axle hole moves up or down in its mounts, in bearings and in brackets', () => {
+  for (const scale of ['1/24', '1/32']) {
+    const d = newDesign(scale), fa = find(d.chassis, 'frontAxle').params, was = heights(d).frontAxle, vol = volumeOf(engine.build(d).chassis);
+    fa.raise = 0.5;
+    assert.equal(heights(d).frontAxle, was + 0.5);
+    const parts = partsLayout(d);
+    assert.equal(parts.axles[0].z, d.car.clearance + was + 0.5, 'the axle sits in the moved hole');
+    assert.equal(parts.wheels.find((w) => w.x === 0).z, d.car.front.tyreD / 2 + 0.5, 'and the wheels with it');
+    const built = engine.build(d);
+    assert.ok(Math.abs(volumeOf(built.chassis) - vol) > 0.001, `${scale}: the mounts change`);
+    const row = checks(d).find((c) => /Ground clearance at the front axle/.test(c.title));
+    assert.ok(row && row.title.includes((d.car.clearance - 0.5).toFixed(2)), row?.title);
+    // Up far enough, the front of the chassis drops below the rules' clearance.
+    fa.raise = d.car.clearance;
+    assert.equal(checks(d).find((c) => /Ground clearance at the front axle/.test(c.title)).ok, false);
+    fa.raise = -0.4;
+    assert.equal(find(cleanDesign(JSON.parse(JSON.stringify(d))).chassis, 'frontAxle').params.raise, -0.4);
+  }
 });
 
 test('the weight and its balance work without a pod: built in, and one piece', () => {
