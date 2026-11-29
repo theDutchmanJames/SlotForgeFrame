@@ -372,6 +372,12 @@ function sec(key, title, sum, body, o = {}) {
     <div class="sec-hd"><button class="sec-t" data-act="sec" data-k="${esc(key)}" ${sw ? '' : 'disabled'}>${o.n != null ? `<span class="sec-n">${o.n}</span>` : ''}<b>${title}</b><span class="sec-sum">${sum ?? ''}</span>${o.sw ? '' : '<span class="sec-cv">›</span>'}</button>${o.sw ? `<label class="sw" title="${sw ? 'Turn off' : 'Turn on'}"><input type="checkbox" data-path="${o.sw}" ${sw ? 'checked' : ''}><i></i></label>` : ''}</div>
     <div class="sec-bd">${body}</div></div>`;
 }
+// A section of the open panel: numbered in order, open or folded as you left it on this page (the first one
+// starts open unless o.open says otherwise).
+let secN = 0;
+const S = (id, title, sum, body, o = {}) => { secN += 1; return sec(`${state.tool}:${id}`, title, sum, body, { n: secN, open: secN === 1, ...o }); };
+// The panel's longer explanations, in a folded section at the end.
+const about = (...notes) => { const b = notes.filter(Boolean).join(''); return b ? sec(`${state.tool}:about`, 'How it works', '', b, { open: false }) : ''; };
 const kv = (rows) => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
 const srcTag = (ok) => `<span class="src ${ok ? '' : 'un'}">${ok ? 'published' : 'unconfirmed'}</span>`;
 function enable(feat, text) {
@@ -795,9 +801,9 @@ const PANEL_ONEPIECE = (d) => {
   } else {
     // The part's main and linked settings first; the rest folded away under More settings.
     const top = ONE_PIECE_FIELDS[part].filter(([k]) => MAIN_FIELDS.some(([q]) => q === `${part}.${k}`) || linkOf(`${part}.${k}`)), more = ONE_PIECE_FIELDS[part].filter((f) => !top.includes(f));
-    const open = state.opMore || more.some(([k]) => mine.includes(`${part}.${k}`));
+    const open = more.some(([k]) => mine.includes(`${part}.${k}`));
     if (top.length) h += `<div class="g2">${top.map(([k, label]) => field(`${part}.${k}`, label)).join('')}</div>`;
-    if (more.length) h += `<button class="btn sm ghost more-btn" data-act="opmore" aria-expanded="${open}">${ico('chev', open ? 'up' : '')}More settings · ${more.length}</button>` + (open ? `<div class="g2">${more.map(([k, label]) => field(`${part}.${k}`, label)).join('')}</div>` : '');
+    if (more.length) h += S('more', 'More settings', `${more.length} setting${more.length === 1 ? '' : 's'}${more.some(([k]) => mine.includes(`${part}.${k}`)) ? ' · changed' : ''}`, `<div class="g2">${more.map(([k, label]) => field(`${part}.${k}`, label)).join('')}</div>`, { open });
   }
   if (part === 'mounts') {
     h += `<label class="f">${zl('Holes, from the front')}</label><div class="g2">${P.mounts.at.map((_, i) => num(`Hole ${i + 1}`, `onePiece.mounts.at.${i}`, 'mm', { ax: opAx })).join('')}</div>
@@ -880,11 +886,11 @@ const PANEL_RING = (d) => {
   const ins = d.inserts, sizes = ringSizes(ins.ring), mid = (RING_COUNT - 1) / 2;
   const ends = ins.same ? [['rear', 'Which one fitted?']] : [['rear', 'Which one fitted the rear wheels?'], ['front', 'Which one fitted the front wheels?']];
   return head('Inserts', 'Calibration ring', `${RING_COUNT} plain discs round a middle size you set. Press each into your wheel: the one that goes in firmly and stays is the size to print.`) +
-    `<div class="g2">${num('Middle disc (your best guess)', 'inserts.ring.centre', 'mm', { min: 2, max: 50 })}${num('Step between discs', 'inserts.ring.step', 'mm', { min: 0.01, max: 0.5 })}</div>
+    S('discs', 'The discs', `${RING_COUNT} from Ø${f2(sizes[0])} to Ø${f2(sizes.at(-1))}`, `<div class="g2">${num('Middle disc (your best guess)', 'inserts.ring.centre', 'mm', { min: 2, max: 50 })}${num('Step between discs', 'inserts.ring.step', 'mm', { min: 0.01, max: 0.5 })}</div>
     <div class="row"><button class="btn sm ghost" data-act="insringfrom" data-k="rear">Use the ${ins.same ? 'insert' : 'rear insert'}'s size (Ø${f2(ins.rear.base.od)})</button>${ins.same ? '' : `<button class="btn sm ghost" data-act="insringfrom" data-k="front">Use the front's (Ø${f2(ins.front.base.od)})</button>`}</div>
     <div class="kv">${sizes.map((s, i) => `<span>Disc ${i + 1}${i === mid ? ' (middle)' : ''}</span><b>Ø${f2(s)}</b>`).join('')}</div>
-    <button class="btn primary" data-act="exportring">${ico('export')}Export the calibration ring</button>
-    ${ends.map(([k, t]) => `<label class="f">${t}</label><div class="seg wide">${sizes.map((s, i) => `<button data-act="insring" data-k="${k}" data-v="${s}" title="Ø${f2(s)}">${i + 1}</button>`).join('')}</div>`).join('')}
+    <button class="btn primary" data-act="exportring">${ico('export')}Export the calibration ring</button>`, { open: true }) +
+    S('fitted', 'Which one fitted', '', `${ends.map(([k, t]) => `<label class="f">${t}</label><div class="seg wide">${sizes.map((s, i) => `<button data-act="insring" data-k="${k}" data-v="${s}" title="Ø${f2(s)}">${i + 1}</button>`).join('')}</div>`).join('')}`, { open: true }) + `
     <div class="note">Picking one sets ${ins.same ? 'the inserts' : 'that insert'} to the size of that disc, and the clearance to match the pocket. The list shows the sizes the ring is made with: set the middle size before you export it, and leave it while you try the discs.</div>`;
 };
 
@@ -1002,35 +1008,37 @@ const W = (k) => `wing.${k}`;
 const PANEL_WING = (d) => {
   const w = d.wing;
   return head('Wings', 'Rear wing', 'A wing for the body, printed apart and fixed to it with pins through the body. Start from a wing, then make it yours.') +
-    `<label class="f">Start from a wing <span class="muted">(${esc(d.scale)})</span></label>
-    <div class="ins-presets wg-presets">${Object.keys(WING_PRESETS).map((n) => { const p = wingPreset(n, d.scale), s = wingSideSVG(p, 0, { bare: true }); return `<button class="ins-pre" data-act="wingpreset" data-p="${esc(n)}"><svg viewBox="${s.x0} ${-s.z1} ${s.x1 - s.x0} ${s.z1 - s.z0}">${s.body}</svg>${esc(n)}</button>`; }).join('')}</div>
-    <label class="f">The wing</label><div class="g2">${num('Span (between the endplates)', W('span'), 'mm', { min: 5 })}${num('Chord (front to back)', W('chord'), 'mm', { min: 1 })}${num('Thickness', W('thick'), '% chord', { min: 2, max: 30 })}${num('Camber', W('camber'), '% chord', { min: 0, max: 15 })}${num('Angle', W('angle'), '°', { min: -10, max: 45 })}${num('Gurney flap (0: none)', W('gurney'), 'mm', { min: 0 })}${num('Thinnest edge', W('edge'), 'mm', { min: 0.1 })}</div>
-    <label class="f">Flat side <span class="muted">(to print the wing lying flat)</span></label><div class="seg wide">${Object.entries(FLAT_SIDES).map(([v, t]) => segBtn(W('flat'), v, t)).join('')}</div>
+    S('start', 'Start from a wing', esc(d.scale), `
+    <div class="ins-presets wg-presets">${Object.keys(WING_PRESETS).map((n) => { const p = wingPreset(n, d.scale), s = wingSideSVG(p, 0, { bare: true }); return `<button class="ins-pre" data-act="wingpreset" data-p="${esc(n)}"><svg viewBox="${s.x0} ${-s.z1} ${s.x1 - s.x0} ${s.z1 - s.z0}">${s.body}</svg>${esc(n)}</button>`; }).join('')}</div>`, { open: true }) +
+    S('wing', 'The wing', `${f1(w.span)} × ${f1(w.chord)} · ${f1(w.angle)}°${w.gurney > 0 ? ' · Gurney' : ''}`, `<div class="g2">${num('Span (between the endplates)', W('span'), 'mm', { min: 5 })}${num('Chord (front to back)', W('chord'), 'mm', { min: 1 })}${num('Thickness', W('thick'), '% chord', { min: 2, max: 30 })}${num('Camber', W('camber'), '% chord', { min: 0, max: 15 })}${num('Angle', W('angle'), '°', { min: -10, max: 45 })}${num('Gurney flap', W('gurney'), 'mm', { min: 0 })}${num('Thinnest edge', W('edge'), 'mm', { min: 0.1 })}</div>
+    <div class="hint">Gurney flap 0: none. The thinnest edge keeps the trailing edge thick enough to print.</div>
+    <label class="f">Flat side <span class="muted">(to print the wing lying flat)</span></label><div class="seg wide">${Object.entries(FLAT_SIDES).map(([v, t]) => segBtn(W('flat'), v, t)).join('')}</div>`, { open: true }) +
+    S('flap', 'Flap', w.element2 ? `${f1(w.chord2)} · ${f1(w.angle2)}° · gap ${f2(w.gap)}` : 'none', `
     ${chk('A second element behind it (a flap)', W('element2'))}
-    ${w.element2 ? `<div class="g2">${num('Flap chord', W('chord2'), 'mm', { min: 0.5 })}${num('Flap angle', W('angle2'), '°', { min: -10, max: 70 })}${num('Gap to the wing', W('gap'), 'mm', { min: 0 })}</div>` : ''}
-    <div class="note">The section is a wing profile turned upside down, as on the real cars. At this scale it does nothing for grip: the angle and the flaps are there for the look. The thinnest edge keeps the trailing edge thick enough to print.</div>`;
+    ${w.element2 ? `<div class="g2">${num('Flap chord', W('chord2'), 'mm', { min: 0.5 })}${num('Flap angle', W('angle2'), '°', { min: -10, max: 70 })}${num('Gap to the wing', W('gap'), 'mm', { min: 0 })}</div>` : ''}`) +
+    about('<div class="note">The section is a wing profile turned upside down, as on the real cars. At this scale it does nothing for grip: the angle and the flaps are there for the look.</div>');
 };
 const PLATE_ICONS = { gt3: '<path d="M7 18l4 2h16V5H10L7 8z"/>', rect: '<path d="M7 5h20v15H7z"/>', round: '<rect x="7" y="5" width="20" height="15" rx="4"/>', tall: '<path d="M7 21h20V4H14L7 7z"/>', own: '<path d="M7 19c3-12 9-16 20-14l-2 15z"/>' };
 const PANEL_WING_PLATES = (d) => {
   const w = d.wing;
   return head('Wings', 'Endplates', 'The plates at the ends of the wing. Choose a shape and size it round the wing.') +
-    tiles(W('plate'), Object.entries(ENDPLATES).filter(([k]) => k !== 'own' || w.plateOwn).map(([k, n]) => [k, n, PLATE_ICONS[k]]), 3) +
-    `<div class="g2">${num('Thickness', W('plateT'), 'mm', { min: 0.2 })}${num('Above the wing', W('above'), 'mm', { min: 0 })}${num('Below the wing', W('below'), 'mm', { min: 0 })}${num('Ahead of the wing', W('fwd'), 'mm', { min: 0 })}${num('Behind the wing', W('aft'), 'mm', { min: 0 })}</div>
-    <label class="f">Your own shape</label>
+    S('shape', 'Shape and size', `${ENDPLATES[w.plate]} · ${f1(w.plateT)} thick`, tiles(W('plate'), Object.entries(ENDPLATES).filter(([k]) => k !== 'own' || w.plateOwn).map(([k, n]) => [k, n, PLATE_ICONS[k]]), 3) +
+    `<div class="g2">${num('Thickness', W('plateT'), 'mm', { min: 0.2 })}${num('Above the wing', W('above'), 'mm', { min: 0 })}${num('Below the wing', W('below'), 'mm', { min: 0 })}${num('Ahead of the wing', W('fwd'), 'mm', { min: 0 })}${num('Behind the wing', W('aft'), 'mm', { min: 0 })}</div>`, { open: true }) +
+    S('own', 'Your own shape', w.plate === 'own' ? `${w.plateOwn.length} points` : 'not used', `
     <div class="row"><button class="btn sm ghost" data-act="wingownfrom">${ico('pen')}Start from this shape</button><button class="btn sm ghost" data-act="wingsvg">${ico('import')}Import SVG…</button></div>
     ${w.plate === 'own' ? `<div class="row">${state.wingPt != null ? `<span class="muted">Point ${state.wingPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="wptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="wptdel" ${w.plateOwn.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button></div>
-      <div class="note">Drag the points in the side view. The shape follows the wing: it stretches with the sizes above.</div>` : '<div class="note">Start from one of the shapes above and change it point by point, or bring in an outline drawn elsewhere as an SVG.</div>'}`;
+      <div class="hint">Drag the points in the side view. The shape follows the wing: it stretches with the sizes above.</div>` : '<div class="hint">Start from one of the shapes above and change it point by point, or bring in an outline drawn elsewhere as an SVG.</div>'}`, { open: w.plate === 'own' });
 };
 const PANEL_WING_LEGS = (d) => {
   const w = d.wing;
   return head('Wings', 'Legs and mounting', 'How the wing stands on the body, and how it is fixed to it.') +
-    tiles(W('legs'), [['swan', 'Swan neck', '<path d="M6 8h16M22 8c4 0 4 2 4 5v8M6 8v3"/>'], ['posts', 'Posts below', '<path d="M5 7h24M12 7v14M22 7v14"/>']], 3) +
-    `<div class="g2">${num('Legs', W('count'), '', { min: 1, max: 2, int: true })}${w.count === 2 ? num('Apart, centre to centre', W('spacing'), 'mm', { min: 0 }) : ''}${num('Height above the body', W('height'), 'mm', { min: 0.5 })}${num('Leg width (from behind)', W('legW'), 'mm', { min: 0.2 })}${num('Leg depth (from the side)', W('legD'), 'mm', { min: 0.5 })}${w.legs === 'posts' ? num('Lean', W('lean'), '°', { min: -45, max: 45 }) : ''}${num('Holds the wing at', W('attach'), '% chord', { min: 5, max: 95 })}</div>
-    <label class="f">Fixed to the body</label>` + tiles(W('fix'), [['melt', 'Pins, melted inside', '<path d="M17 3v12M11 21c2-4 10-4 12 0"/>'], ['glue', 'Glued', '<path d="M8 15h18M12 15v-6h10v6"/><circle cx="17" cy="20" r="1.5"/>']], 3) +
-    `<div class="g2">${num('Pin diameter', W('pinD'), 'mm', { min: 0.3 })}${num('Pins per leg (0: none)', W('pins'), '', { min: 0, max: 2, int: true })}${num('Body wall', W('wall'), 'mm', { min: 0.1, tag: ' ' + srcTag(false) })}${num('Body slope', W('deck'), '°', { min: -30, max: 30 })}</div>
-    ${w.fix === 'melt' ? chk('A collar on the body, so the wing always stands at the same height', W('collar')) + `<div class="note">Each pin is as long as the wall and its own diameter (${f2(w.wall + w.pinD)} mm). Push the pins through, then melt the ends over from inside with a soldering iron: each becomes a small head that holds.</div>`
-      : `<div class="note">${w.pins ? 'Short pins locate the wing; a' : 'No pins: a'} flat foot under each leg takes the glue. Thin CA glue on a printed or hard plastic body, a canopy glue on Lexan.</div>`}
-    <div class="note">Measure the body's wall where the wing goes: a hard plastic body is about 1 mm, Lexan much less. The slope is how steeply the body falls away towards the tail there.</div>`;
+    S('legs', 'Legs', `${w.count === 1 ? 'one' : 'two'} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'} · ${f1(w.height)} high`, tiles(W('legs'), [['swan', 'Swan neck', '<path d="M6 8h16M22 8c4 0 4 2 4 5v8M6 8v3"/>'], ['posts', 'Posts below', '<path d="M5 7h24M12 7v14M22 7v14"/>']], 3) +
+    `<div class="g2">${num('Legs', W('count'), '', { min: 1, max: 2, int: true })}${w.count === 2 ? num('Apart, centre to centre', W('spacing'), 'mm', { min: 0 }) : ''}${num('Height above the body', W('height'), 'mm', { min: 0.5 })}${num('Leg width (from behind)', W('legW'), 'mm', { min: 0.2 })}${num('Leg depth (from the side)', W('legD'), 'mm', { min: 0.5 })}${w.legs === 'posts' ? num('Lean', W('lean'), '°', { min: -45, max: 45 }) : ''}${num('Holds the wing at', W('attach'), '% chord', { min: 5, max: 95 })}</div>`, { open: true }) +
+    S('fix', 'Fixed to the body', `${w.fix === 'melt' ? 'pins melted inside' : 'glued'} · ${w.pins} pin${w.pins === 1 ? '' : 's'} per leg`, tiles(W('fix'), [['melt', 'Pins, melted inside', '<path d="M17 3v12M11 21c2-4 10-4 12 0"/>'], ['glue', 'Glued', '<path d="M8 15h18M12 15v-6h10v6"/><circle cx="17" cy="20" r="1.5"/>']], 3) +
+    `<div class="g2">${num('Pin diameter', W('pinD'), 'mm', { min: 0.3 })}${num('Pins per leg', W('pins'), '', { min: 0, max: 2, int: true })}${num('Body wall', W('wall'), 'mm', { min: 0.1, tag: ' ' + srcTag(false) })}${num('Body slope', W('deck'), '°', { min: -30, max: 30 })}</div>
+    ${w.fix === 'melt' ? chk('A collar on the body, so the wing always stands at the same height', W('collar')) + `<div class="hint">Each pin is as long as the wall and its own diameter (${f2(w.wall + w.pinD)} mm). Push the pins through, then melt the ends over from inside with a soldering iron: each becomes a small head that holds.</div>`
+      : `<div class="hint">${w.pins ? 'Short pins locate the wing; a' : 'No pins: a'} flat foot under each leg takes the glue. Thin CA glue on a printed or hard plastic body, a canopy glue on Lexan.</div>`}`, { open: true }) +
+    about('<div class="note">Measure the body’s wall where the wing goes: a hard plastic body is about 1 mm, Lexan much less. The slope is how steeply the body falls away towards the tail there. Pins per leg 0: none.</div>');
 };
 const PANEL_WING_PRINT = (d) => {
   const w = d.wing, c = state.wingBuilt?.data;
@@ -1107,13 +1115,13 @@ const PANELS = {
   insertFront: PANEL_INSERT,
   insertRing: PANEL_RING,
   wheels(d) {
-    const h = heights(d);
-    return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') + `
-      <div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 30, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 1 })}</div>
-      ${['front', 'rear'].map((w) => `<div class="pair"><div class="ph">${ico('axle')}<b>${w === 'front' ? 'Front' : 'Rear'}</b></div><div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}</div>`).join('')}
+    const h = heights(d), c = d.car, w2 = (w) => `tyre Ø${f2(c[w].tyreD)} × ${f2(c[w].tyreW)} · wheel Ø${f2(wheelDOf(d, w))}`;
+    return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') +
+      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 30, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 1 })}</div>`, { open: true }) +
+      ['front', 'rear'].map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
       ${kv([['Front axle above underside', f2(h.frontAxle)], ['Rear axle above underside', f2(h.axle)], ['Overall width', f1(summary(d).width)]])}
-      <div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance. The wheel Ø is the aluminium wheel's outside, under the tyre: in 3D the rubber runs from it out to the tyre Ø.</div>
-      <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>`;
+      <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>` +
+      about('<div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance. The wheel Ø is the aluminium wheel’s outside, under the tyre: in 3D the rubber runs from it out to the tyre Ø.</div>');
   },
   rules(d) {
     return head('Car', 'Rules', 'Limits the Final check compares this design with.') + `
@@ -1122,36 +1130,38 @@ const PANELS = {
       <button class="btn sm ghost" data-act="library" data-kind="rules">${ico('library')}Rule sets in the library</button>`;
   },
   outline(d) {
-    const f = find(d.chassis, 'outline'), s = summary(d), pts = f.params.points;
-    return head('Outline', 'Draw the outline', 'Top view. You shape one side; the other side mirrors it. Drag the points, or type them in.') + `
-      <div class="g2">${num('Plate thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}${num('Bevel, top edge', P(f, 'bevelTop'), 'mm', { min: 0, max: 1.5 })}${num('Bevel, bottom edge', P(f, 'bevelBottom'), 'mm', { min: 0, max: 1.5 })}</div>
+    const f = find(d.chassis, 'outline'), s = summary(d), pts = f.params.points, p = f.params;
+    return head('Outline', 'Draw the outline', 'Top view. You shape one side; the other side mirrors it. Drag the points, or type them in.') +
+      S('plate', 'Plate', `${f2(p.thickness)} thick · corners ${f2(p.round)}`, `<div class="g2">${num('Plate thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}${num('Bevel, top edge', P(f, 'bevelTop'), 'mm', { min: 0, max: 1.5 })}${num('Bevel, bottom edge', P(f, 'bevelBottom'), 'mm', { min: 0, max: 1.5 })}</div>`) +
+      S('points', 'Points', `${pts.length} points${pts.some((q) => q[2]) ? ` · ${pts.filter((q) => q[2]).length} curved` : ''}`, `
       <div class="lst"><div class="hdr pt"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span><span></span></div>
-      ${pts.map((p, i) => `<div class="li pt ${i === state.selPoint ? 'sel' : ''}"><span class="n">${i + 1}</span>
-        <span class="num"><input data-path="${P(f, `points.${i}.0`)}" data-point="${i}" ${axv(p[0])}></span>
-        <span class="num"><input data-path="${P(f, `points.${i}.1`)}" data-point="${i}" data-min="0" ${lv(p[1])}></span>
-        <button class="iconbtn ${p[2] ? 'on' : ''}" data-act="curvepoint" data-i="${i}" title="${p[2] ? 'Curved: the outline bends past this point. Click for a corner.' : 'A corner. Click to curve the outline past this point.'}" aria-pressed="${p[2] ? 'true' : 'false'}">${ico('round')}</button>
+      ${pts.map((q, i) => `<div class="li pt ${i === state.selPoint ? 'sel' : ''}"><span class="n">${i + 1}</span>
+        <span class="num"><input data-path="${P(f, `points.${i}.0`)}" data-point="${i}" ${axv(q[0])}></span>
+        <span class="num"><input data-path="${P(f, `points.${i}.1`)}" data-point="${i}" data-min="0" ${lv(q[1])}></span>
+        <button class="iconbtn ${q[2] ? 'on' : ''}" data-act="curvepoint" data-i="${i}" title="${q[2] ? 'Curved: the outline bends past this point. Click for a corner.' : 'A corner. Click to curve the outline past this point.'}" aria-pressed="${q[2] ? 'true' : 'false'}">${ico('round')}</button>
         <button class="iconbtn" data-act="delpoint" data-i="${i}" title="Remove this point" ${pts.length <= 3 ? 'disabled' : ''}>${ico('x')}</button></div>`).join('')}</div>
-      <div class="row"><button class="btn sm ghost" data-act="addpoint">${ico('plus')}Add a point after point ${state.selPoint + 1}</button><button class="btn sm ghost" data-act="curveall" data-v="${pts.every((q) => q[2]) ? 0 : 1}">${ico('round')}${pts.every((q) => q[2]) ? 'All corners' : 'Curve all'}</button></div>
-      <div class="note">A <b>curved</b> point is not a corner: the outline bends past it, between the middles of the two lines that meet there. Move the point to shape the curve. A curved outline never reaches further than its points.</div>
-      ${kv([['Overall length', f1(s.length)], ['Plate width', f1(s.plateWidth)], ['Width limit', f1(d.rules.maxWidth)]])}`;
+      <div class="row"><button class="btn sm ghost" data-act="addpoint">${ico('plus')}Add a point after point ${state.selPoint + 1}</button><button class="btn sm ghost" data-act="curveall" data-v="${pts.every((q) => q[2]) ? 0 : 1}">${ico('round')}${pts.every((q) => q[2]) ? 'All corners' : 'Curve all'}</button></div>`, { open: true }) + `
+      ${kv([['Overall length', f1(s.length)], ['Plate width', f1(s.plateWidth)], ['Width limit', f1(d.rules.maxWidth)]])}` +
+      about('<div class="note">A <b>curved</b> point is not a corner: the outline bends past it, between the middles of the two lines that meet there. Move the point to shape the curve. A curved outline never reaches further than its points.</div>');
   },
   trace(d) {
-    const b = d.body, placed = bodyPlaced().placed, s = summary(d);
+    const b = d.body, placed = bodyPlaced().placed, s = summary(d), t = state.ui.trace, under = t.mode === 'under';
     const intro = head('Outline', 'From body', 'Traces the underside of the body from Anvil: its sides and both bumpers, drawn in at the wheels. The result is an outline you can go on shaping by hand.');
     if (!b || !placed) return intro + `
       <div class="note">Load the body first: export it from Anvil as an STL. It shows as a ghost over the chassis.</div>
       <button class="btn primary" data-act="bodyload">${ico('open')}Load a body STL</button>`;
     return intro + `
-      ${kv([['Body', esc(b.name)]])}
+      ${kv([['Body', esc(b.name)]])}` +
+      S('trace', 'Tracing', `${under ? `under · out ${f2(t.extend)}` : `inside · gap ${f2(t.gap)}`}`, `
       ${sel('The chassis goes', 'ui.trace.mode', { inside: 'Inside the body', under: 'Under the body: the body stands on it' })}
-      <div class="g2">${state.ui.trace.mode === 'under' ? num('Reaches out from under the body', 'ui.trace.extend', 'mm', { min: -10, max: 10 }) : num('Gap to the body', 'ui.trace.gap', 'mm', { min: 0, max: 10 })}${state.ui.trace.mode === 'under' ? num('Height of the lower edge to follow', 'ui.trace.edge', 'mm', { min: 0.3, max: 80 }) : num('Height of body to look at', 'ui.trace.band', 'mm', { min: 0.5, max: 80 })}${num('Room beside the tyres', 'ui.trace.wellSide', 'mm', { min: 0, max: 10 })}${num('Room ahead of and behind the tyres', 'ui.trace.wellEnd', 'mm', { min: 0, max: 15 })}${state.ui.trace.mode === 'under' ? '' : num('Keep clear above the plate', 'ui.trace.headroom', 'mm', { min: 0, max: 30 })}</div>
+      <div class="g2">${under ? num('Reaches out from under the body', 'ui.trace.extend', 'mm', { min: -10, max: 10 }) : num('Gap to the body', 'ui.trace.gap', 'mm', { min: 0, max: 10 })}${under ? num('Height of the lower edge to follow', 'ui.trace.edge', 'mm', { min: 0.3, max: 80 }) : num('Height of body to look at', 'ui.trace.band', 'mm', { min: 0.5, max: 80 })}${num('Room beside the tyres', 'ui.trace.wellSide', 'mm', { min: 0, max: 10 })}${num('Room ahead of and behind the tyres', 'ui.trace.wellEnd', 'mm', { min: 0, max: 15 })}${under ? '' : num('Keep clear above the plate', 'ui.trace.headroom', 'mm', { min: 0, max: 30 })}</div>`, { open: true }) + `
       <button class="btn primary" data-act="tracebody" ${state.tracing ? 'disabled' : ''}>${ico('body')}${state.tracing ? 'Tracing…' : 'Trace the body'}</button>
       ${kv([['Outline now', `${f1(s.length)} × ${f1(s.plateWidth)} mm, ${find(d.chassis, 'outline').params.points.length} points`]])}
-      ${state.ui.trace.mode === 'under' ? `<div class="note">The plate follows the body's <b>lower edge</b>, where body and chassis meet, and reaches out from under it by the amount you set: 0 is flush with that edge, a negative amount keeps it that far inside. Only the lowest part of the body counts (the height you set, measured up from its lower edge at each place), so a bumper or wing that juts out higher up is not followed. Tracing also sets the body down on the plate (its underside ${f2(rideClearance(d) + find(d.chassis, 'outline').params.thickness)} mm above the track). The wheel arches are left open.</div>` : ''}
-      <div class="note" ${state.ui.trace.mode === 'under' ? 'hidden' : ''}>The outline stays the gap away from the body's <b>inside</b>: its walls, sills and bumpers, as far up as the plate reaches plus what you <b>keep clear above the plate</b>. Raise that when a kick-up or a rib runs into the body. The wheel arches are left open over their whole length.</div>
-      <div class="note">The <b>height to look at</b> is measured up from the body's lower edge at each place along the car. Keep it low to follow the sills and bumpers; raise it when the body's lower edge is not level, or to take in the widest part of the sides.</div>
-      <div class="note">Tracing replaces the outline you have drawn; <b>Undo</b> brings it back. The guide holder, the kick-up folds and the cross rails move along when they would fall off the new shape. The body must sit right first: see <b>Body › Body and Anvil</b>.</div>
-      <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="outline">${ico('pen')}Edit the points</button><button class="btn sm ghost" data-act="tool" data-tool="body">${ico('body')}Place the body</button></div>`;
+      <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="outline">${ico('pen')}Edit the points</button><button class="btn sm ghost" data-act="tool" data-tool="body">${ico('body')}Place the body</button></div>` +
+      about(under ? `<div class="note">The plate follows the body's <b>lower edge</b>, where body and chassis meet, and reaches out from under it by the amount you set: 0 is flush with that edge, a negative amount keeps it that far inside. Only the lowest part of the body counts (the height you set, measured up from its lower edge at each place), so a bumper or wing that juts out higher up is not followed. Tracing also sets the body down on the plate (its underside ${f2(rideClearance(d) + find(d.chassis, 'outline').params.thickness)} mm above the track). The wheel arches are left open.</div>`
+        : '<div class="note">The outline stays the gap away from the body’s <b>inside</b>: its walls, sills and bumpers, as far up as the plate reaches plus what you <b>keep clear above the plate</b>. Raise that when a kick-up or a rib runs into the body. The wheel arches are left open over their whole length.</div>',
+      '<div class="note">The <b>height to look at</b> is measured up from the body’s lower edge at each place along the car. Keep it low to follow the sills and bumpers; raise it when the body’s lower edge is not level, or to take in the widest part of the sides.</div>',
+      '<div class="note">Tracing replaces the outline you have drawn; <b>Undo</b> brings it back. The guide holder, the kick-up folds and the cross rails move along when they would fall off the new shape. The body must sit right first: see <b>Body › Body and Anvil</b>.</div>');
   },
   kickup(d) { return kickPanel(d, 'kickup'); },
   kickfront(d) { return kickPanel(d, 'kickfront'); },
@@ -1163,65 +1173,64 @@ const PANELS = {
     const k = 14 / Math.max(1, top - low), y = (v) => 18 - (v - low) * k;
     const line = [[s2.minX, pts[0]?.[1] ?? 0], ...pts, [s2.maxX, pts.at(-1)?.[1] ?? 0]].map((q) => `${q[0]},${y(q[1])}`).join(' ');
     return head('Shape', 'Side profile', 'The plate follows a height line along the car: a stepped or rising floor. What stands on it stays upright.') + enable(f, 'Use a side profile') + `
-      <svg viewBox="${s2.minX - 2} 0 ${s2.maxX - s2.minX + 4} 22" style="width:100%;border:1px solid var(--line);border-radius:9px;background:var(--inset)"><line class="track" x1="${s2.minX}" y1="${y(low) + 2}" x2="${s2.maxX}" y2="${y(low) + 2}"/><polyline class="shp cur" stroke-width="1.2" points="${line}"/>${pts.map((q) => `<circle class="hd" cx="${q[0]}" cy="${y(q[1])}" r="1.2"/>`).join('')}</svg>
-      ${pointList(f, 'Along, from front axle', 'Lift above the flat plate')}
-      ${lift.points.length ? '' : '<div class="note">Give at least two points, with a lift on one of them. Ahead of the first point and behind the last, the plate keeps the lift it has there.</div>'}
-      <div class="note warn"><b>Needs support when printed</b>, or print it as split parts: a plate that rises leaves the print bed.</div>
-      <div class="note">The pod stays where it is. Raise the plate only ahead of or behind the pod, unless the pod should sit proud of it.</div>`;
+      <svg viewBox="${s2.minX - 2} 0 ${s2.maxX - s2.minX + 4} 22" style="width:100%;border:1px solid var(--line);border-radius:9px;background:var(--inset)"><line class="track" x1="${s2.minX}" y1="${y(low) + 2}" x2="${s2.maxX}" y2="${y(low) + 2}"/><polyline class="shp cur" stroke-width="1.2" points="${line}"/>${pts.map((q) => `<circle class="hd" cx="${q[0]}" cy="${y(q[1])}" r="1.2"/>`).join('')}</svg>` +
+      S('points', 'Height line', `${pts.length} points · up to ${f2(top)}`, `${pointList(f, 'Along, from front axle', 'Lift above the flat plate')}
+      ${lift.points.length ? '' : '<div class="note">Give at least two points, with a lift on one of them. Ahead of the first point and behind the last, the plate keeps the lift it has there.</div>'}`, { open: true }) + `
+      <div class="note warn"><b>Needs support when printed</b>, or print it as split parts: a plate that rises leaves the print bed.</div>` +
+      about('<div class="note">The pod stays where it is. Raise the plate only ahead of or behind the pod, unless the pod should sit proud of it.</div>');
   },
   split(d) {
-    const f = find(d.chassis, 'split'), parts = state.built?.split;
+    const f = find(d.chassis, 'split'), parts = state.built?.split, p = f.params;
     const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
-    return head('Shape', 'Split part', 'Cuts the chassis across into two print parts that key together with dovetails. Each part can then print in its own best position.') + enable(f, 'Split the chassis for printing') + `
-      <div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Keys', P(f, 'tabs'), '', { int: 1, min: 1, max: 8 })}${num('Keys spread, each side of centre', P(f, 'spread'), 'mm', { min: 0 })}${num('Key depth', P(f, 'depth'), 'mm', { min: 1 })}
-        ${num('Key width at the cut', P(f, 'neck'), 'mm', { min: 1 })}${num('Key width at its head', P(f, 'head'), 'mm', { min: 1 })}${num('Play in the joint', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>
-      ${on(f) ? kv([['Front part', grams(parts?.front)], ['Rear part', grams(parts?.rear)]]) : ''}
-      <div class="note">The rear part carries the keys; the front part has the sockets. A frame or lattice gets a closed band at the cut to hold them. <b>Export › Chassis STL</b> then writes two files. Glue the joint.</div>
-      <div class="note">Drag the handle in the top view to move the cut. A key wider at its head than at the cut cannot pull out lengthwise.</div>`;
+    return head('Shape', 'Split part', 'Cuts the chassis across into two print parts that key together with dovetails. Each part can then print in its own best position.') + enable(f, 'Split the chassis for printing') +
+      S('cut', 'The cut', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`, `<div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}</div>`, { open: true }) +
+      S('keys', 'Keys', `${p.tabs} · ${f2(p.neck)} to ${f2(p.head)} · play ${f2(p.play)}`, `<div class="g2">${num('Keys', P(f, 'tabs'), '', { int: 1, min: 1, max: 8 })}${num('Keys spread, each side of centre', P(f, 'spread'), 'mm', { min: 0 })}${num('Key depth', P(f, 'depth'), 'mm', { min: 1 })}
+        ${num('Key width at the cut', P(f, 'neck'), 'mm', { min: 1 })}${num('Key width at its head', P(f, 'head'), 'mm', { min: 1 })}${num('Play in the joint', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>`, { open: true }) + `
+      ${on(f) ? kv([['Front part', grams(parts?.front)], ['Rear part', grams(parts?.rear)]]) : ''}` +
+      about('<div class="note">The rear part carries the keys; the front part has the sockets. A frame or lattice gets a closed band at the cut to hold them. <b>Export › Chassis STL</b> then writes two files. Glue the joint.</div>',
+        '<div class="note">Drag the handle in the top view to move the cut. A key wider at its head than at the cut cannot pull out lengthwise.</div>');
   },
   bodyPlate(d) {
     const f = find(d.chassis, 'bodyPlate'), p = f.params, bp = bodyPlate(d), ex = state.built?.extras ?? [];
     const grams = (name) => { const m = ex.find((e) => e.name === name)?.mesh; return m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–'; };
-    return head('Features', 'Body plate', 'A plate of its own that the body mounts on, resting on four posts on the chassis. Its holes are larger than the screws, so the body floats on the chassis, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a floating body plate') + `
-      <label class="f">The plate</label>
+    return head('Features', 'Body plate', 'A plate of its own that the body mounts on, resting on four posts on the chassis. Its holes are larger than the screws, so the body floats on the chassis, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a floating body plate') +
+      S('plate', 'The plate', `${f2(p.length)} × ${f2(p.width)} × ${f2(p.thick)}`, `
       <div class="g2">${num('Middle, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Length', P(f, 'length'), 'mm', { min: 2 })}${num('Width', P(f, 'width'), 'mm', { min: 2 })}${num('Thickness', P(f, 'thick'), 'mm', { min: 0.2 })}
-        ${num('Side bands, each', P(f, 'sideW'), 'mm', { min: 1 })}${num('Cross bar width', P(f, 'crossW'), 'mm', { min: 0 })}${num('Cross bar, from front axle', P(f, 'crossAt'), 'mm', { ax: true })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
-      <label class="f">Mounts on the chassis</label>
+        ${num('Side bands, each', P(f, 'sideW'), 'mm', { min: 1 })}${num('Cross bar width', P(f, 'crossW'), 'mm', { min: 0 })}${num('Cross bar, from front axle', P(f, 'crossAt'), 'mm', { ax: true })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('mounts', 'Mounts on the chassis', `${f2(p.mountX)} × ${f2(p.mountY)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`, `
       <div class="g2">${num('Mounts apart, along the car', P(f, 'mountX'), 'mm', { min: 0 })}${num('Mounts apart, across', P(f, 'mountY'), 'mm', { min: 0 })}${num('Mount diameter', P(f, 'mountD'), 'mm', { min: 1 })}${num('Mount height above the chassis', P(f, 'mountH'), 'mm', { min: 0 })}
         ${num('Screw', P(f, 'screw'), 'mm', { min: 0.3 })}${num('Screw hole in the mounts', P(f, 'mountHole'), 'mm', { min: 0.3 })}${num('Hole in the plate (float)', P(f, 'plateHole'), 'mm', { min: 0.3 })}</div>
       ${chk('Washers under the screw heads', P(f, 'washers'))}
-      ${p.washers ? `<div class="g2">${num('Washer outside', P(f, 'washerOD'), 'mm', { min: 1 })}${num('Washer hole', P(f, 'washerID'), 'mm', { min: 0.3 })}${num('Washer thickness', P(f, 'washerT'), 'mm', { min: 0.2 })}</div>` : ''}
-      <label class="f">Pockets for lead (length 0: none)</label>
+      ${p.washers ? `<div class="g2">${num('Washer outside', P(f, 'washerOD'), 'mm', { min: 1 })}${num('Washer hole', P(f, 'washerID'), 'mm', { min: 0.3 })}${num('Washer thickness', P(f, 'washerT'), 'mm', { min: 0.2 })}</div>` : ''}`) +
+      S('pockets', 'Pockets for lead', p.pocketL > 0 ? `${f2(p.pocketL)} × ${f2(p.pocketW)} × ${f2(p.pocketDeep)}${p.mould ? ' · mould' : ''}` : 'none', `
       <div class="g2">${num('Pocket length', P(f, 'pocketL'), 'mm', { min: 0 })}${num('Pocket width', P(f, 'pocketW'), 'mm', { min: 0 })}${num('Pocket depth', P(f, 'pocketDeep'), 'mm', { min: 0 })}</div>
+      <div class="hint">Length 0: no pockets.</div>
       ${p.pocketL > 0 ? chk('Also a casting mould for the pockets\' lead', P(f, 'mould')) : ''}
-      ${p.pocketL > 0 && p.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}
-      <label class="f">Body posts on the plate</label>
+      ${p.pocketL > 0 && p.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}`) +
+      S('posts', 'Holding the body', `${p.posts.length} post${p.posts.length === 1 ? '' : 's'}${p.bracket ? ' · brackets' : ''}`, `
       <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
       ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="addplatepost">${ico('plus')}Add a body post</button></div>
       ${p.posts.length ? `<div class="g2">${num('Post diameter', P(f, 'postD'), 'mm', { min: 1 })}${num('Post height above the plate', P(f, 'postH'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'postHole'), 'mm', { min: 0 })}</div>` : ''}
       ${chk('Side brackets with pin holes for the body', P(f, 'bracket'))}
-      ${p.bracket ? `<div class="g2">${num('Bracket length', P(f, 'bracketL'), 'mm', { min: 1 })}${num('Bracket height', P(f, 'bracketH'), 'mm', { min: 0.5 })}${num('Bracket thickness', P(f, 'bracketT'), 'mm', { min: 0.4 })}${num('Pin hole', P(f, 'pinD'), 'mm', { min: 0 })}${num('Pin holes from the ends', P(f, 'pinEnd'), 'mm', { min: 0 })}${num('Pin holes below the top', P(f, 'pinDown'), 'mm', { min: 0 })}</div>` : ''}
-      ${on(f) ? kv([['Floats each way', bp ? len(bp.float, f2) : '–'], ['Body plate', grams('body plate')], ...(p.washers ? [['Washers, all four', grams('washers')]] : [])]) : ''}
-      <div class="note">The four mounts stand on the chassis; screw the plate down through its larger holes, with a washer under each head, only so far that it still moves. Body posts and side brackets on the plate hold the body, so it rides with the plate. <b>Export › Chassis STL</b> writes the plate${p.washers ? ' and its washers' : ''} as files of their own. Rubber O-rings can take the place of the washers.</div>`;
+      ${p.bracket ? `<div class="g2">${num('Bracket length', P(f, 'bracketL'), 'mm', { min: 1 })}${num('Bracket height', P(f, 'bracketH'), 'mm', { min: 0.5 })}${num('Bracket thickness', P(f, 'bracketT'), 'mm', { min: 0.4 })}${num('Pin hole', P(f, 'pinD'), 'mm', { min: 0 })}${num('Pin holes from the ends', P(f, 'pinEnd'), 'mm', { min: 0 })}${num('Pin holes below the top', P(f, 'pinDown'), 'mm', { min: 0 })}</div>` : ''}`) + `
+      ${on(f) ? kv([['Floats each way', bp ? len(bp.float, f2) : '–'], ['Body plate', grams('body plate')], ...(p.washers ? [['Washers, all four', grams('washers')]] : [])]) : ''}` +
+      about(`<div class="note">The four mounts stand on the chassis; screw the plate down through its larger holes, with a washer under each head, only so far that it still moves. Body posts and side brackets on the plate hold the body, so it rides with the plate. <b>Export › Chassis STL</b> writes the plate${p.washers ? ' and its washers' : ''} as files of their own. Rubber O-rings can take the place of the washers.</div>`);
   },
   frontEnd(d) {
     const f = find(d.chassis, 'frontEnd'), p = f.params, fe = frontEnd(d), parts = state.built?.split, wb = d.car.wheelbase;
     const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
     const range = fe ? (fe.fits ? `${len(wb - fe.shorter, f2)} to ${len(wb + fe.longer, f2)} ${lenUnit()}${fe.steps ? ', in steps' : ''}` : 'the screws miss the holes') : '–';
-    return head('Features', 'Sliding front end', 'The front axle and the guide on a part of their own, held by two slotted arms that lie in channels on the chassis. Loosen two screws, slide the front, and the wheelbase changes, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a sliding front end') + `
-      <label class="f">The cut</label>
-      <div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Room to slide back (gap at the cut)', P(f, 'gap'), 'mm', { min: 0 })}</div>
-      <label class="f">The arms</label>
-      <div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}${num('Arm root, into the front part', P(f, 'armRoot'), 'mm', { min: 0.5 })}
-        ${num('Channel depth in the plate', P(f, 'channel'), 'mm', { min: 0 })}${num('Play round the arms', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>
-      <label class="f">Slots and screws</label>
-      <div class="g2">${num('Slot length', P(f, 'slotLen'), 'mm', { min: 1 })}${num('Slot width', P(f, 'slotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the arm end', P(f, 'slotEnd'), 'mm', { min: 0.4 })}${num('Screw hole in the plate', P(f, 'screw'), 'mm', { min: 0.3 })}
+    return head('Features', 'Sliding front end', 'The front axle and the guide on a part of their own, held by two slotted arms that lie in channels on the chassis. Loosen two screws, slide the front, and the wheelbase changes, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a sliding front end') +
+      S('cut', 'The cut', `at ${f2(rearZero() ? wb - p.along : p.along)} · gap ${f2(p.gap)}`, `<div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Room to slide back (gap at the cut)', P(f, 'gap'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('arms', 'The arms', `${f2(p.armLen)} × ${f2(p.armW)} × ${f2(p.armT)} · at ±${f2(p.armSide)}`, `<div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}${num('Arm root, into the front part', P(f, 'armRoot'), 'mm', { min: 0.5 })}
+        ${num('Channel depth in the plate', P(f, 'channel'), 'mm', { min: 0 })}${num('Play round the arms', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>`) +
+      S('slots', 'Slots and screws', `slot ${f2(p.slotLen)} × ${f2(p.slotW)} · ${p.holes} hole${p.holes === 1 ? '' : 's'}`, `<div class="g2">${num('Slot length', P(f, 'slotLen'), 'mm', { min: 1 })}${num('Slot width', P(f, 'slotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the arm end', P(f, 'slotEnd'), 'mm', { min: 0.4 })}${num('Screw hole in the plate', P(f, 'screw'), 'mm', { min: 0.3 })}
         ${num('Holes per arm', P(f, 'holes'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'pitch'), 'mm', { min: 0.5 })}${num('First hole behind the cut', P(f, 'holeFrom'), 'mm')}</div>
-      ${on(f) ? kv([['Wheelbase it can be set to', range], ['Slides back', fe ? len(fe.shorter, f2) : '–'], ['Slides forward', fe ? len(fe.longer, f2) : '–'], ['Front part', grams(parts?.front)], ['Chassis', grams(parts?.rear)]]) : ''}
-      ${on(f) ? `<button class="btn sm ghost" data-act="feCentre">Centre the holes under the slots</button>` : ''}
-      <div class="note">The front part ends <b>gap</b> ahead of the cut, so it can slide back that far before it meets the chassis. Its arms lie on the plate in channels as long as they need to slide; a frame or lattice gets closed plate there. <b>Export › Chassis STL</b> writes the two parts. M2 screws are usual: 2.2 mm slots and 1.8 mm holes for the screw to cut its thread.</div>
-      <div class="note">The front axle, the guide and what stands ahead of the cut go with the front part. Drag the handle in the top view to move the cut.</div>`;
+      ${on(f) ? `<button class="btn sm ghost" data-act="feCentre">Centre the holes under the slots</button>` : ''}`) + `
+      ${on(f) ? kv([['Wheelbase it can be set to', range], ['Slides back', fe ? len(fe.shorter, f2) : '–'], ['Slides forward', fe ? len(fe.longer, f2) : '–'], ['Front part', grams(parts?.front)], ['Chassis', grams(parts?.rear)]]) : ''}` +
+      about('<div class="note">The front part ends <b>gap</b> ahead of the cut, so it can slide back that far before it meets the chassis. Its arms lie on the plate in channels as long as they need to slide; a frame or lattice gets closed plate there. <b>Export › Chassis STL</b> writes the two parts. M2 screws are usual: 2.2 mm slots and 1.8 mm holes for the screw to cut its thread.</div>',
+        '<div class="note">The front axle, the guide and what stands ahead of the cut go with the front part. Drag the handle in the top view to move the cut.</div>');
   },
   fill(d) {
     const f = find(d.chassis, 'fill'), p = f.params;
@@ -1230,47 +1239,49 @@ const PANELS = {
       ['closed', 'Closed', '<rect x="3" y="4" width="28" height="16" rx="2" fill="currentColor" stroke="none" opacity=".5"/>'],
       ['frame', 'Frame', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M3 12h28M12 4v16M22 4v16"/>'],
       ['lattice', 'Lattice', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M5 4l12 16M17 4l12 16M17 4L5 20M29 4L17 20"/>'],
-    ], 3) + (frame || lat ? `
-      <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>` : '') + (frame ? `
+    ], 3) + (frame || lat ? S('rails', 'Rails', `${f2(p.railWidth)} · outer ${f2(p.outerRail)} · pad ${f2(p.pad)}`, `
+      <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>`, { open: true }) : '') + (frame ?
+      S('extra', 'Rails to add', [p.spine && 'centre', p.axleRail && 'axle', p.guideRail && 'nose', p.tail && 'tail'].filter(Boolean).join(' · ') || 'none', `
       ${chk('Centre rail', P(f, 'spine'))}
       ${chk('Rail under the front axle, between the brackets', P(f, 'axleRail'))}
       ${chk('Rail across the nose, from the guide holder to both sides', P(f, 'guideRail'))}
       ${chk('Closed plate behind the rear wheels', P(f, 'tail'))}
-      ${sel('Nose struts, from the guide', P(f, 'struts'), { none: 'None', axle: 'To the front axle brackets', fan: 'To the brackets and the pod opening' })}
+      ${sel('Nose struts, from the guide', P(f, 'struts'), { none: 'None', axle: 'To the front axle brackets', fan: 'To the brackets and the pod opening' })}`) +
+      S('cross', 'Cross and length rails', `${p.cross.length} cross · ${p.length.length} length`, `
       <div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>${zl('Cross rails: along, from front axle')}</span><span></span></div>
         ${p.cross.map((x, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `cross.${i}`)}" ${axf(x)}><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'cross')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="addcross">${ico('plus')}Cross rail</button><button class="btn sm ghost" data-act="propose">${ico('fill')}Propose again</button></div>
       <div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>Length rails: side, from centre (both sides)</span><span></span></div>
         ${p.length.map((y, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `length.${i}`)}" data-min="0" value="${f2(y)}"><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'length')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="addlength">${ico('plus')}Length rail</button></div>
-      <div class="note">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>` : '') + (p.style === 'closed' ? `<div class="note">A completely filled plate: the stiffest and the simplest to print.</div>` : '') +
+      <div class="hint">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>`) : '') + (p.style === 'closed' ? `<div class="note">A completely filled plate: the stiffest and the simplest to print.</div>` : '') +
       (state.built ? kv([['Chassis weight', weight('chassis') + ' in ' + MATERIALS[d.printer.material].name]]) : '');
   },
   guide(d) {
     const f = find(d.chassis, 'guide'), p = f.params, s = summary(d);
     const gp = guidePlate(d), plate = p.holds === 'plate';
-    const plateRows = plate ? `
-      <label class="f">The plate</label>
+    const plateRows = plate ? S('plate', 'The plate', `${f2(p.plateL)} × ${f2(p.plateW)} × ${f2(p.plateT)} · slot ${f2(p.plateSlot)}`, `
       <div class="g2">${num('Length', P(f, 'plateL'), 'mm', { min: 4 })}${num('Width', P(f, 'plateW'), 'mm', { min: 2 })}${num('Thickness', P(f, 'plateT'), 'mm', { min: 0.6 })}${num('Slot length', P(f, 'plateSlot'), 'mm', { min: 1 })}
         ${num('Slot width', P(f, 'plateSlotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the rear end', P(f, 'plateSlotEnd'), 'mm', { min: 0.4 })}</div>
-      <label class="f">Screw holes in the chassis</label>
+      <div class="row"><button class="btn sm ghost" data-act="gpLen" data-v="short">Short</button><button class="btn sm ghost" data-act="gpLen" data-v="normal">Normal</button><button class="btn sm ghost" data-act="gpLen" data-v="long">Long</button></div>`, { open: true }) +
+      S('holes', 'Screw holes in the chassis', `${p.plateHoles} · pitch ${f2(p.platePitch)} · Ø${f2(p.plateScrew)}`, `
       <div class="g2">${num('Holes', P(f, 'plateHoles'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'platePitch'), 'mm', { min: 0.5 })}${num('First hole behind the guide', P(f, 'plateHoleFrom'), 'mm')}${num('Screw hole', P(f, 'plateScrew'), 'mm', { min: 0.3 })}</div>
-      <div class="row"><button class="btn sm ghost" data-act="gpLen" data-v="short">Short</button><button class="btn sm ghost" data-act="gpLen" data-v="normal">Normal</button><button class="btn sm ghost" data-act="gpLen" data-v="long">Long</button><button class="btn sm ghost" data-act="gpCentre">Centre the holes under the slot</button></div>
-      ${gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead - gp.back, f2)} to ${len(s.guideLead + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : ''}
-      <div class="note">The plate lies on the chassis with the guide's post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>` : `
-      <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`;
+      <div class="row"><button class="btn sm ghost" data-act="gpCentre">Centre the holes under the slot</button></div>`) +
+      (gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead - gp.back, f2)} to ${len(s.guideLead + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : '')
+      : S('boss', 'The boss', `Ø${f2(p.bossD)} × ${f2(p.bossH)} · pad Ø${f2(p.padD)}`, `
+      <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`, { open: true });
     return head('Features', 'Guide holder', 'Where the guide turns. Every value is yours to set.') + enable(f, 'Use a guide holder') +
-      sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
+      S('guide', 'Guide', `${esc(guideOf(d, p.guide)?.name ?? '')} · hole ${f2(p.hole)}`, sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
+      <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}
+        ${num('Hole', P(f, 'hole'), 'mm', { min: 1, tag: ' ' + srcTag(guideOf(d, p.guide)?.confirmed !== false) })}</div>
       <label class="f">The guide is held in</label>` + tiles(P(f, 'holds'), [
         ['boss', 'A boss', '<rect x="3" y="15" width="28" height="4"/><rect x="13" y="7" width="8" height="8"/><path d="M17 4v16"/>'],
         ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
-      ], 3) + `
-      <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}
-        ${num('Hole', P(f, 'hole'), 'mm', { min: 1, tag: ' ' + srcTag(guideOf(d, p.guide)?.confirmed !== false) })}</div>
-      ${plateRows}
+      ], 3), { open: true }) + plateRows + `
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
-<button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>
-      <div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>`;
+      <button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>` +
+      about('<div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>',
+        plate ? '<div class="note">The plate lies on the chassis with the guide’s post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>' : '');
   },
   frontAxle(d) {
     const f = find(d.chassis, 'frontAxle'), h = heights(d), p = f.params;
@@ -1278,52 +1289,54 @@ const PANELS = {
       ['bracket', 'In the uprights', '<rect x="6" y="6" width="5" height="12"/><rect x="23" y="6" width="5" height="12"/><path d="M3 10h28"/>'],
       ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
     ], 3);
+    const raiseNote = Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="hint">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>';
+    const height = S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)} · axle ${f2(h.frontAxle)} up`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>${raiseNote}`);
     if (p.mount === 'bearing') {
       // The same seats as the rear uprights.
       const b = bearingOf(d, p.bearing), ball = p.form === 'sphere';
       return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind +
-        `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${frontTube(p) ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
-        ${frontTube(p) ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}
-        <label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+        S('place', 'Place', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · spread ${f2(p.spread)}`, `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${frontTube(p) ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
+        ${frontTube(p) ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}`, { open: true }) +
+        S('seat', 'Seat', ball ? `spherical Ø${f2(p.ballD)}` : `${esc(b?.name ?? '')} · ${p.holder}`, `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
         (ball ? ballRows(f, 'bThick')
         : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
         <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Upright thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>
         ${frontTube(p) ? '' : flangeRows(f, p, b, true) + moreRows(f, p, true)}
-        ${holderNote(p)}`) + `
+        ${holderNote(p)}`) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button></div>`) +
+        S('axle', 'Axle', p.independent ? `stub axles · camber ${f2(p.camber)}°` : p.tube ? `tube ${f2(p.tubeLen)}` : 'one axle', `
         ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
         ${p.independent ? `<div class="g2">${num('Stub length, from the outside of the wheel', P(f, 'stubLen'), 'mm', { min: 3 })}${num('Camber (−: the wheel\'s top leans in)', P(f, 'camber'), '°', { min: -10, max: 10 })}</div>
         ${kv([['Each stub ends, from the centre line', f2(frontStubs(d).inner)], ['Inside face of the uprights', f2(p.spread / 2 - p.bThick / 2)]])}
         <div class="note">As BRM's camber holders (S-411k, S-411a) with their stub axles (S-416: 15.5, 17.5 or 20 mm): each wheel turns on its own stub in its own bearing, so the two can run at different speeds. With camber the seat leans about the middle of the upright, and the wheel with it. BRM doesn't publish the angle; 1 to 2° is a common start.</div>`
         : `${chk('One axle tube through both uprights', P(f, 'tube'))}
         ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}`}
-        ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}
-<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
-        ${Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="note">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>'}
-        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}
-        <div class="note">The axle stands at the middle of the front tyres. Plafit's front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>
-        <div class="row"><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button></div>`;
+        ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) + height + `
+        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}` +
+        about('<div class="note">The axle stands at the middle of the front tyres. Plafit’s front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>');
     }
-    return head('Features', 'Front axle bracket', 'Two uprights that carry the front axle.') + enable(f, 'Use front axle brackets') + kind + `
-      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}${num('Upright length', P(f, 'width'), 'mm', { min: 2 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}${num('Grub screw hole', P(f, 'grub'), 'mm', { min: 0 })}</div>
+    return head('Features', 'Front axle bracket', 'Two uprights that carry the front axle.') + enable(f, 'Use front axle brackets') + kind +
+      S('brackets', 'Uprights', `spread ${f2(p.spread)} · ${f2(p.width)} × ${f2(p.thick)}`, `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}${num('Upright length', P(f, 'width'), 'mm', { min: 2 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}${num('Grub screw hole', P(f, 'grub'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('axle', 'Axle', `${p.slot ? 'open slot' : 'closed'} · travel ${f2(p.travel)}${p.independent ? ' · stub axles' : ''}`, `
       ${chk('Open slot, so the axle drops in from above', P(f, 'slot'))}
       <div class="g2">${num('Axle travel, up and down', P(f, 'travel'), 'mm', { min: 0, max: 6 })}</div>
       ${chk('A second grub screw from above (closes the slot)', P(f, 'grubTop'))}
       ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
-      ${f.params.grubTop && f.params.slot ? '<div class="note">With a grub screw from above the uprights are closed at the top: the axle goes in from the side.</div>' : ''}
-      ${f.params.independent ? `<div class="note">The uprights are at least 5 mm thick to hold a stub axle. Each stub ends ${f1(f.params.spread / 2 - Math.max(f.params.thick, 5) / 2 - 1)} mm from the centre line.</div>` : ''}
-      <div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
-        ${Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="note">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>'}
-        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]])}
-      <div class="note">The grub screw hole runs up from underneath to the axle, for setting ride height with an M2 grub screw.</div>`;
+      ${p.grubTop && p.slot ? '<div class="note">With a grub screw from above the uprights are closed at the top: the axle goes in from the side.</div>' : ''}
+      ${p.independent ? `<div class="note">The uprights are at least 5 mm thick to hold a stub axle. Each stub ends ${f1(p.spread / 2 - Math.max(p.thick, 5) / 2 - 1)} mm from the centre line.</div>` : ''}`) + height + `
+      ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]])}` +
+      about('<div class="note">The grub screw hole runs up from underneath to the axle, for setting ride height with an M2 grub screw.</div>');
   },
   bodyMounts(d) {
     const f = find(d.chassis, 'bodyMounts'), p = f.params;
-    return head('Features', 'Body mounts', 'Where the body screws on. A spot off the centre line makes a pair.') + enable(f, 'Use body mounts') + `
+    return head('Features', 'Body mounts', 'Where the body screws on. A spot off the centre line makes a pair.') + enable(f, 'Use body mounts') +
+      S('spots', 'Spots', `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}`, `
       <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
       ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
-      <div class="row"><button class="btn sm ghost" data-act="addpost">${ico('plus')}Add a mount</button><button class="btn sm ghost" data-act="centreposts" title="One mount between the guide and the front axle, one behind the rear axle">${ico('post')}Two on the centre line</button></div>
-      <div class="g2">${num('Post diameter', P(f, 'padD'), 'mm', { min: 2 })}${num('Post height above plate', P(f, 'height'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>
-      <div class="note">Drag the handles in the top view to move a mount. These spots are what SlotForge Anvil will build its body posts on.</div>`;
+      <div class="row"><button class="btn sm ghost" data-act="addpost">${ico('plus')}Add a mount</button><button class="btn sm ghost" data-act="centreposts" title="One mount between the guide and the front axle, one behind the rear axle">${ico('post')}Two on the centre line</button></div>`, { open: true }) +
+      S('posts', 'Posts', `Ø${f2(p.padD)} × ${f2(p.height)} · hole ${f2(p.hole)}`, `
+      <div class="g2">${num('Post diameter', P(f, 'padD'), 'mm', { min: 2 })}${num('Post height above plate', P(f, 'height'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      about('<div class="note">Drag the handles in the top view to move a mount. These spots are what SlotForge Anvil will build its body posts on.</div>');
   },
   podMounts(d) {
     const f = find(d.chassis, 'podMounts'), l = find(d.pod, 'lugs').params;
@@ -1340,52 +1353,56 @@ const PANELS = {
       <div class="note">The gap lets the pod float. More gap gives more movement.</div>`;
   },
   drivetrain(d) {
-    const h = heights(d), dt = d.drivetrain, g = gearOf(d);
+    const h = heights(d), dt = d.drivetrain, g = gearOf(d), m = motorOf(d);
     const inline = dt.layout === 'inline';
-    return head('Pod', 'Drivetrain', 'Sets where the motor and rear axle sit. The pod is built around them.') + `<label class="f">Layout</label>` + tiles('drivetrain.layout', [
+    return head('Pod', 'Drivetrain', 'Sets where the motor and rear axle sit. The pod is built around them.') +
+      S('layout', 'Layout', `${dt.layout} · drives ${dt.drives}`, tiles('drivetrain.layout', [
       ['inline', 'Inline', '<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M19 12h6M27 3v18"/>'],
       ['sidewinder', 'Sidewinder', '<rect x="8" y="5" width="16" height="8" rx="2"/><path d="M24 9h4M4 19h26"/>'],
       ['anglewinder', 'Anglewinder', '<rect x="7" y="5" width="16" height="8" rx="2" transform="rotate(-22 15 9)"/><path d="M4 20h26"/>'],
-    ], 3) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: 'Right rear wheel', left: 'Left rear wheel' }) +
-      sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') +
-      sel('Gear set', 'drivetrain.gear', choicesFor(d, 'gear')) + `
+    ], 3) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: 'Right rear wheel', left: 'Left rear wheel' }), { open: true }) +
+      S('parts', 'Motor and gears', `${esc(m.name)} · ${g.pinionT}:${g.gearT}`, sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') +
+      sel('Gear set', 'drivetrain.gear', choicesFor(d, 'gear')) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button><button class="btn sm ghost" data-act="library" data-kind="gear">${ico('library')}Gear sets</button></div>`, { open: true }) +
+      S('place', 'Where they sit', `offset ${f2(dt.offset)} · ${inline ? `face ${f2(dt.faceGap)}` : `centre ${f2(dt.centre)}`}`, `
       <div class="g2">${num('Offset (axle above shaft)', 'drivetrain.offset')}
         ${inline ? num('Motor face to axle', 'drivetrain.faceGap', 'mm', { min: 2, tag: ' ' + srcTag(false) }) : num(dt.layout === 'sidewinder' ? 'Shaft to axle' : 'Pinion ahead of the axle', 'drivetrain.centre', 'mm', { min: 2, tag: ' ' + srcTag(false) })}
         ${num('Move motor along', 'drivetrain.shiftX')}${num('Move motor sideways', 'drivetrain.shiftY')}
         ${dt.layout === 'anglewinder' ? `<label class="fx">Motor angle to the rear axle<span class="num"><input data-path="drivetrain.angle" data-min="0" data-max="45" value="${f2(motorAngle(d))}" inputmode="decimal" spellcheck="false"><small>°</small></span></label>` : ''}</div>
       ${dt.layout === 'anglewinder' && Math.abs(motorAngle(d) - gearAngle(d)) > 0.5 ? `<div class="note warn">These gears are cut for <b>${gearAngle(d)}°</b>; the motor is set at ${f2(motorAngle(d))}°. <button class="btn sm ghost" data-act="gearangle">Follow the gears</button></div>` : ''}
-      ${kv([['Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}
-<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button><button class="btn sm ghost" data-act="library" data-kind="gear">${ico('library')}Gear sets</button></div>
-      <div class="note warn">${inline ? 'The motor-face distance' : 'The shaft-to-axle distance'} is <b>unconfirmed</b>: no maker publishes it. Measure a real pod if you can, and test-fit before racing.</div>`;
+      <div class="note warn">${inline ? 'The motor-face distance' : 'The shaft-to-axle distance'} is <b>unconfirmed</b>: no maker publishes it. Measure a real pod if you can, and test-fit before racing.</div>`) + `
+      ${kv([['Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}`;
   },
   base(d) {
-    const f = find(d.pod, 'base'), lay = podLayout(d);
-    const inside = f.params.builtIn === true;
+    const f = find(d.pod, 'base'), lay = podLayout(d), p = f.params;
+    const inside = p.builtIn === true;
     return head('Pod', 'Base plate', 'The floor of the pod, and how the motor mount is held.') + `
       <label class="f">How the motor mount is held</label>
       <div class="tiles t3" style="grid-template-columns:1fr 1fr">
         <button class="tile ${inside ? '' : 'on'}" data-act="builtin" data-v="0"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><rect x="10" y="8" width="14" height="8" rx="1"/><circle cx="8" cy="8" r="1"/><circle cx="26" cy="16" r="1"/></svg>Separate pod</button>
         <button class="tile ${inside ? 'on' : ''}" data-act="builtin" data-v="1"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><path d="M12 8v8M22 8v8M12 12h10"/></svg>Built into the chassis</button>
       </div>
-      ${inside ? '<div class="note">One part, as on Plafit- and Schöler-style metal chassis: the motor seat and the rear bearing uprights stand on the chassis plate. Mount lugs, pod mounts and the opening\'s gap are not used, and Export gives one STL. Everything else in Pod works as before.</div>' : '<div class="note">A pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</div>'}
+      ${inside ? '<div class="hint">One part, as on Plafit- and Schöler-style metal chassis: the motor seat and the rear bearing uprights stand on the chassis plate. Mount lugs, pod mounts and the opening’s gap are not used, and Export gives one STL. Everything else in Pod works as before.</div>' : '<div class="hint">A pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</div>'}` +
+      S('plate', 'The plate', `${f2(p.width)} wide · ${f2(p.thickness)} thick${p.sideways ? ` · ${f2(p.sideways)} sideways` : ''}`, `
       <div class="g2">${num('Width', P(f, 'width'), 'mm', { min: 8 })}${num('Thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Move the pod sideways', P(f, 'sideways'), 'mm', { min: -15, max: 15 })}</div>
-      ${(() => { const want = podSideways(d); return Math.abs(want - (f.params.sideways || 0)) > 0.05 ? `<div class="note warn">The gear runs free of the rear tyre with the pod moved <b>${f1(Math.abs(want))} mm to the ${want < 0 ? 'left' : 'right'}</b>${want === 0 ? ' (back on the centre line)' : ''}. <button class="btn sm ghost" data-act="podfit">Move it there</button></div>` : ''; })()}
-      ${inside ? '' : chk('The pod sits on top of the chassis', P(f, 'onTop'))}
-      ${f.params.onTop && !inside ? `<div class="g2">${num('Rests on the chassis by', P(f, 'rest'), 'mm', { min: 0, max: 10 })}${num('Motor and axle, up or down in the pod', P(f, 'drop'), 'mm', { min: -10, max: 10 })}</div>
+      ${(() => { const want = podSideways(d); return Math.abs(want - (p.sideways || 0)) > 0.05 ? `<div class="note warn">The gear runs free of the rear tyre with the pod moved <b>${f1(Math.abs(want))} mm to the ${want < 0 ? 'left' : 'right'}</b>${want === 0 ? ' (back on the centre line)' : ''}. <button class="btn sm ghost" data-act="podfit">Move it there</button></div>` : ''; })()}
+      <div class="hint">Sideways moves the whole pod with its motor, gear, bearing holders and screws: to the right (+) or the left (−) of the car. Use it when the gear comes too close to the rear tyre.</div>`, { open: true }) +
+      (inside ? '' : S('top', 'On top of the chassis', p.onTop ? `rests ${f2(p.rest)} · drop ${f2(p.drop)}` : 'no: in its opening', `
+      ${chk('The pod sits on top of the chassis', P(f, 'onTop'))}
+      ${p.onTop ? `<div class="g2">${num('Rests on the chassis by', P(f, 'rest'), 'mm', { min: 0, max: 10 })}${num('Motor and axle, up or down in the pod', P(f, 'drop'), 'mm', { min: -10, max: 10 })}</div>
       ${kv([['The chassis rides above the track', f2(rideClearance(d))], ['Ground clearance asked for', f2(d.car.clearance)]])}
-      ${Math.abs(podRide(d)) > 0.005 ? `<div class="note warn">With the motor and axle at <b>${f2(f.params.drop)} mm</b> the chassis rides ${f2(Math.abs(podRide(d)))} mm ${podRide(d) > 0 ? 'lower' : 'higher'} than the ground clearance you asked for. Set them to <b>${f2(-find(d.chassis, 'outline').params.thickness)} mm</b> (the plate's thickness, downward) to keep it. <button class="btn sm ghost" data-act="podlevel">Do that</button></div>` : ''}
-      <div class="note">On top, the pod rests on the chassis rails instead of dropping into its opening, as on the makers' chassis: the rails beside and behind the pod are wider by what it rests on. The motor and the axle then go down through the pod's floor by the plate's thickness, with the motor's screw holes and the bearing seats, so that they sit where they did.</div>` : ''}
-      <div class="note">Sideways moves the whole pod with its motor, gear, bearing holders and screws: to the right (+) or the left (−) of the car. Use it when the gear comes too close to the rear tyre.</div>
-      ${kv([['Length', f1(lay.x1 - lay.x0)], ['Width used', f1(lay.width)], ...(lay.seatFoot ? [['Widest, at the motor', f1(lay.widest)]] : [])])}
-      <div class="note">The base is never narrower than the bearing holders or the motor need. Its length follows the screw pattern.</div>`;
+      ${Math.abs(podRide(d)) > 0.005 ? `<div class="note warn">With the motor and axle at <b>${f2(p.drop)} mm</b> the chassis rides ${f2(Math.abs(podRide(d)))} mm ${podRide(d) > 0 ? 'lower' : 'higher'} than the ground clearance you asked for. Set them to <b>${f2(-find(d.chassis, 'outline').params.thickness)} mm</b> (the plate's thickness, downward) to keep it. <button class="btn sm ghost" data-act="podlevel">Do that</button></div>` : ''}
+      <div class="hint">On top, the pod rests on the chassis rails instead of dropping into its opening, as on the makers' chassis: the rails beside and behind the pod are wider by what it rests on. The motor and the axle then go down through the pod's floor by the plate's thickness, with the motor's screw holes and the bearing seats, so that they sit where they did.</div>` : ''}`)) + `
+      ${kv([['Length', f1(lay.x1 - lay.x0)], ['Width used', f1(lay.width)], ...(lay.seatFoot ? [['Widest, at the motor', f1(lay.widest)]] : [])])}` +
+      about('<div class="note">The base is never narrower than the bearing holders or the motor need. Its length follows the screw pattern.</div>');
   },
   motorSeat(d) {
-    const f = find(d.pod, 'motorSeat'), m = motorOf(d);
-    return head('Pod', 'Motor seat', 'Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.') + enable(f, 'Build the motor seat') + `
-      <div class="g2">${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Play around the motor', P(f, 'clear'), 'mm', { min: 0 })}</div>
+    const f = find(d.pod, 'motorSeat'), m = motorOf(d), p = f.params;
+    return head('Pod', 'Motor seat', 'Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.') + enable(f, 'Build the motor seat') +
+      S('seat', 'Bulkheads', `wall ${f2(p.wall)} · play ${f2(p.clear)}`, `<div class="g2">${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Play around the motor', P(f, 'clear'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('strap', 'Strap over the motor', p.strap ? `${f2(p.strapW)} × ${f2(p.strapT)} · gap ${f2(p.strapClear)}` : 'none', `
       ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
-      ${f.params.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
-      <div class="note">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}
+      ${p.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
+      <div class="hint">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}`) + `
       ${kv([['Motor', m.name], ['Screw spacing', `${f2(m.pitch)}${m.screwTilt ? `, on a line at ${f2(m.screwTilt)}°` : ''}`], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
   },
   uprights(d) {
@@ -1395,30 +1412,30 @@ const PANELS = {
       ? kv([['Spread, outside (set by the tube)', f2(uprightSpread(d))]])
       : `<div class="g2">${num('Spread, outside', P(f, 'spread'), 'mm', { min: 8 })}</div>${Math.abs(uprightSpread(d) - p.spread) > 0.01 ? kv([['Spread used (the motor lies between the holders)', f2(uprightSpread(d))]]) : ''}`;
     return head('Pod', 'Axle uprights', 'The two holders for the rear axle. Both seats are cut in one pass, so they are always in line.') + enable(f, 'Build the axle uprights') +
-      `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+      S('seat', 'Seat', ball ? `spherical Ø${f2(p.ballD)}` : `${esc(b?.name ?? '')} · ${p.holder}`, `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
       (ball ? ballRows(f, 'thick')
       : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
       <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Seat diameter', P(f, 'seat'), 'mm', { min: 2, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Wall around seat', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}</div>
       ${p.tube ? '' : flangeRows(f, p, b) + moreRows(f, p)}
-      ${holderNote(p)}`) + `
+      ${holderNote(p)}<button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button>`), { open: true }) +
+      S('spread', 'Spread and tube', p.tube ? `tube ${f2(p.tubeLen)} × Ø${f2(p.tubeD)}` : `spread ${f2(uprightSpread(d))}`, `
       ${chk('One axle tube through both uprights', P(f, 'tube'))}
       ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>
       ${tubeNote(ball, false)}` : ''}
-      ${spreadRow}
-      <div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
-      <div class="note">${Math.abs(p.raise || 0) > 1e-9 ? `The hole, and the motor with it, is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the rear tyres put it, so the rear of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the rear wheels move instead.` : 'Moving the hole sets the rear ride height: up lowers the rear of the chassis, down lifts it. The motor moves with the axle, so the gears still mesh.'}</div>
-      ${gearPlaceRows(d, f)}
-      ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}
-      <div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>
-      ${ball ? '' : `<button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button>`}`;
+      ${spreadRow}`) +
+      S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)}`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
+      <div class="${Math.abs(p.raise || 0) > 1e-9 ? 'note' : 'hint'}">${Math.abs(p.raise || 0) > 1e-9 ? `The hole, and the motor with it, is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the rear tyres put it, so the rear of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the rear wheels move instead.` : 'Moving the hole sets the rear ride height: up lowers the rear of the chassis, down lifts it. The motor moves with the axle, so the gears still mesh.'}</div>`) +
+      S('gears', 'Room for other gear sets', p.gearMove === 'none' ? 'none' : `${p.gearMove === 'axle' ? (p.axleForm === 'slot' ? 'axle slot' : 'spare holes') : 'motor slides'} · ${p.offsets.length} place${p.offsets.length === 1 ? '' : 's'}`, gearPlaceRows(d, f)) +
+      S('extras', 'Extras', [p.brace && 'brace', p.buttress && 'buttress', p.lube && 'lube holes'].filter(Boolean).join(' · ') || 'none', `${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) +
+      about(`<div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>`);
   },
   lugs(d) {
-    const f = find(d.pod, 'lugs');
-    return head('Pod', 'Mount lugs', 'The four screw points of the pod. The chassis takes its pod mounts from these.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Build the lugs') + `
-      <div class="g2">${num('Pattern, along', P(f, 'patternX'), 'mm', { min: 10 })}${num('Pattern, across', P(f, 'patternY'), 'mm', { min: 4 })}${num('Rear screws behind the axle', P(f, 'rearBehindAxle'))}${num('Lug diameter', P(f, 'lugD'), 'mm', { min: 2 })}${num('Lug thickness', P(f, 'lugT'), 'mm', { min: 0.8 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}</div>
-      <div class="g2">${num('Float: play on the screws', P(f, 'float'), 'mm', { min: 0, max: 2 })}</div>
-      <div class="note">Float makes the pod's screw holes that much larger, so a pod on loosened screws can move. The pod opening's gap must leave half of it all round.</div>
-      <div class="note">The default 63.2 × 20 pattern was measured on printed Slot.it-compatible chassis and pods.</div>`;
+    const f = find(d.pod, 'lugs'), p = f.params;
+    return head('Pod', 'Mount lugs', 'The four screw points of the pod. The chassis takes its pod mounts from these.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Build the lugs') +
+      S('lugs', 'Lugs', `${f2(p.patternX)} × ${f2(p.patternY)} · float ${f2(p.float)}`, `
+      <div class="g2">${num('Pattern, along', P(f, 'patternX'), 'mm', { min: 10 })}${num('Pattern, across', P(f, 'patternY'), 'mm', { min: 4 })}${num('Rear screws behind the axle', P(f, 'rearBehindAxle'))}${num('Lug diameter', P(f, 'lugD'), 'mm', { min: 2 })}${num('Lug thickness', P(f, 'lugT'), 'mm', { min: 0.8 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Float: play on the screws', P(f, 'float'), 'mm', { min: 0, max: 2 })}</div>`, { open: true }) +
+      about('<div class="note">Float makes the pod’s screw holes that much larger, so a pod on loosened screws can move. The pod opening’s gap must leave half of it all round.</div>',
+        '<div class="note">The default 63.2 × 20 pattern was measured on printed Slot.it-compatible chassis and pods.</div>');
   },
   rib(d) {
     return multi('rib', 'Shape', 'Ribs and strakes', 'A fin along a line you set, with its own height at each end. On top it stiffens; underneath it is a strake.', (f) => `
@@ -1504,34 +1521,34 @@ const PANELS = {
   body(d) {
     const b = d.body, mounts = find(d.chassis, 'bodyMounts');
     const fit = bodyNotes(), arches = bodyPlaced().arches, want = arches && archFit(d, arches);
-    return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') + `
-      <div class="pair"><div class="ph">${ico('send')}<b>To Anvil</b></div>
+    return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') +
+      S('to', 'To Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}`, `
         ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', f2(rideClearance(d) + find(d.chassis, 'outline').params.thickness + (on(mounts) ? mounts.params.height : 0))]])}
         <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
-        <div class="note">In Anvil, open <b>Chassis › Chassis</b> and load the file. Anvil shows this chassis and pod inside the body and offers <b>Use the chassis's spots</b> under Posts.</div>
-        <button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button></div>
-      <div class="pair"><div class="ph">${ico('import')}<b>From Anvil</b></div>
+        <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. Anvil shows this chassis and pod inside the body and offers <b>Use the chassis's spots</b> under Posts.</div>
+        <button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button>`, { open: !b }) +
+      S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
         ${b ? `${kv([['Body', esc(b.name)]])}
           <div class="g2">${num('Move along the car', 'body.shift')}${num('Underside above the track', 'body.lift', 'mm', { min: 0 })}</div>
           ${sel('Up in the file', 'body.up', { '+z': 'Z up', '-z': 'Z down (lies on its roof)', '+y': 'Y up', '-y': 'Y down', '+x': 'X up', '-x': 'X down' })}
           <div class="row"><button class="btn sm ghost" data-act="bodyquarter">Quarter turn</button><button class="btn sm ghost" data-act="bodyturn">Turn it around</button><button class="btn sm danger" data-act="bodyremove">${ico('trash')}Remove</button></div>
           ${arches ? `${kv([['Front arch, from the front axle', f1(arches[0].x)], ['Rear arch, from the rear axle', f1(arches[1].x - d.car.wheelbase)], ['Arches apart', f1(arches[1].x - arches[0].x)], ['Arch lengths, front and rear', `${f1(arches[0].length)} · ${f1(arches[1].length)}`]])}
           <button class="btn ${Math.abs(want.wheelbase - d.car.wheelbase) > 0.05 || Math.abs(want.shift - b.shift) > 0.05 ? 'primary' : 'ghost'}" data-act="fitarches">${ico('axle')}Fit the axles to the arches</button>
-          <div class="note">Sets the wheelbase to ${f1(want.wheelbase)} mm and moves the body, so both axles sit in the middle of their arch. The rear of the chassis moves along with the rear axle.</div>`
+          <div class="hint">Sets the wheelbase to ${f1(want.wheelbase)} mm and moves the body, so both axles sit in the middle of their arch. The rear of the chassis moves along with the rear axle.</div>`
             : '<div class="note">No two wheel arches were found on this body. Set the wheelbase under <b>Car</b> and move the body by hand.</div>'}
           ${fit.length ? `<div class="crows">${fit.map((r) => `<div class="crow">${ico(r.ok ? 'check' : 'warn', r.ok ? 'ok' : 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`
           : `<div class="note">Export the body from Anvil as an STL and load it here. It shows as a ghost over the chassis, so you can see what fits.</div>`}
-        <button class="btn ${b ? 'ghost' : ''}" data-act="bodyload">${ico('open')}${b ? 'Load another body' : 'Load a body STL'}</button></div>`;
+        <button class="btn ${b ? 'ghost' : ''}" data-act="bodyload">${ico('open')}${b ? 'Load another body' : 'Load a body STL'}</button>`, { open: true });
   },
   printer(d) {
+    const pr = d.printer;
     return head('Print', 'Printer', 'Sizes holes, rails and walls for your printer and material.') +
-      sel('Material', 'printer.material', Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.name]))) + `
+      S('printer', 'Printer and material', `${MATERIALS[pr.material].name} · nozzle ${f2(pr.nozzle)}`, sel('Material', 'printer.material', Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.name]))) + `
       <div class="g2">${num('Nozzle', 'printer.nozzle', 'mm', { min: 0.1 })}${num('Fix for upright holes', 'printer.holeFix', 'mm', { min: -0.5, max: 1 })}${num('Fix for sideways holes', 'printer.boreFix', 'mm', { min: -0.5, max: 1 })}${num('Minimum wall', 'printer.minWall', 'mm', { min: 0.2 })}</div>
-      ${kv([['Chassis', weight('chassis') || '–'], ['Pod', weight('pod') || '–']])}
-      ${state.built ? balanceRows(d, balance(d, state.built)) : ''}
-<button class="btn sm ghost" data-act="library" data-kind="printer">${ico('library')}Printers in the library</button>
-      <div class="note">Small holes print undersize. The fix is added to every hole's diameter: one value for holes that stand upright in the print (screws, guide), one for holes that lie sideways (bearing seats, axle slots). The <b>calibration coupon</b> tells you both.</div>
-      <button class="btn sm ghost" data-act="tool" data-tool="coupon">${ico('coupon')}Calibration coupon</button>`;
+      <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="coupon">${ico('coupon')}Calibration coupon</button><button class="btn sm ghost" data-act="library" data-kind="printer">${ico('library')}Printers in the library</button></div>`, { open: true }) +
+      S('weight', 'Weight and balance', `chassis ${weight('chassis') || '–'} · pod ${weight('pod') || '–'}`, `${kv([['Chassis', weight('chassis') || '–'], ['Pod', weight('pod') || '–']])}
+      ${state.built ? balanceRows(d, balance(d, state.built)) : ''}`, { open: true }) +
+      about('<div class="note">Small holes print undersize. The fix is added to every hole’s diameter: one value for holes that stand upright in the print (screws, guide), one for holes that lie sideways (bearing seats, axle slots). The <b>calibration coupon</b> tells you both.</div>');
   },
   coupon(d) {
     const spec = couponHoles(d), key = JSON.stringify(spec);
@@ -1554,20 +1571,21 @@ const PANELS = {
       // Drawn as you look down on it, back wall at the top.
       picture = `<svg viewBox="-2 ${-lay.depth - 2} ${lay.width + 4} ${lay.depth + lay.front + 4}" style="width:100%;border:1px solid var(--line);border-radius:9px;background:var(--inset)"><g transform="scale(1,-1)">${out.filter((x) => !x.startsWith('<text')).join('')}</g>${out.filter((x) => x.startsWith('<text')).map((x) => x.replace(/ y="([-\d.]+)"/, (m, y) => ` y="${-y + 2.4}"`)).join('')}</svg>`;
     }
-    return head('Print', 'Calibration coupon', 'A small test piece with every hole size this design uses. Print it once per printer and material, try your parts in it, and tell the app what fitted.') + picture + `
+    return head('Print', 'Calibration coupon', 'A small test piece with every hole size this design uses. Print it once per printer and material, try your parts in it, and tell the app what fitted.') +
+      S('coupon', 'The coupon', c?.data ? `${f1(c.data.size[0])} × ${f1(c.data.size[1])} × ${f1(c.data.size[2])} · ${spec.rows.length + 1 + (spec.seat ? 1 : 0)} sizes` : 'building…', picture + `
       ${c?.data ? kv([['Size', `${f1(c.data.size[0])} × ${f1(c.data.size[1])} × ${f1(c.data.size[2])} mm`], ['Weight', `${((c.data.mesh.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g`]]) : ''}
       <div class="crows">
         ${spec.rows.map((r) => `<div class="crow"><b class="mono">${r.n}</b><b>${esc(r.name)}</b><span>Ø${f2(r.d)} mm, upright</span></div>`).join('')}
         ${spec.seat ? `<div class="crow"><b class="mono">↑</b><b>Back wall: bearing seat</b><span>Ø${f2(spec.seat.d)} mm, sideways, ${spec.seat.holder === 'closed' ? 'closed holder' : spec.seat.holder === 'snap' ? 'snap-in holder' : 'clamp holder'}</span></div>` : ''}
         <div class="crow"><b class="mono">↓</b><b>Front wall: axle slot</b><span>Ø${f2(spec.axle.d)} mm, sideways</span></div>
       </div>
-      <div class="note">Each hole is printed six times. The number above a column is the tenths of a millimetre added: column <b>0</b> is the size as typed, column <b>3</b> is 0.3 mm larger. The plate is as thick as the chassis (${f2(t)} mm).</div>
-      <button class="btn primary" data-act="exportcoupon" ${c?.data ? '' : 'disabled'}>${ico('export')}Export the coupon</button>
-      <div class="hr"></div>
+      <button class="btn primary" data-act="exportcoupon" ${c?.data ? '' : 'disabled'}>${ico('export')}Export the coupon</button>`, { open: true }) +
+      S('fit', 'What fitted', `upright +${f2(d.printer.holeFix)} · sideways +${f2(d.printer.boreFix ?? d.printer.holeFix)}`, `
       <label class="f">Upright holes: the column where screws and the guide fit best</label>${fixRow('printer.holeFix', d.printer.holeFix)}
       <label class="f">Sideways holes: the column that takes the bearing with a firm push</label>${fixRow('printer.boreFix', d.printer.boreFix ?? d.printer.holeFix)}
-      ${kv([['Fix for upright holes', f2(d.printer.holeFix) + ' mm'], ['Fix for sideways holes', f2(d.printer.boreFix ?? d.printer.holeFix) + ' mm']])}
-      <div class="note">The fixes belong to this design's printer settings. Save them as a printer under <b>Library › Printers</b> to use them in other designs.</div>`;
+      ${kv([['Fix for upright holes', f2(d.printer.holeFix) + ' mm'], ['Fix for sideways holes', f2(d.printer.boreFix ?? d.printer.holeFix) + ' mm']])}`, { open: true }) +
+      about(`<div class="note">Each hole is printed six times. The number above a column is the tenths of a millimetre added: column <b>0</b> is the size as typed, column <b>3</b> is 0.3 mm larger. The plate is as thick as the chassis (${f2(t)} mm).</div>`,
+        '<div class="note">The fixes belong to this design’s printer settings. Save them as a printer under <b>Library › Printers</b> to use them in other designs.</div>');
   },
   check(d) {
     const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()];
@@ -1584,18 +1602,19 @@ function kickPanel(d, type) {
   const f = find(d.chassis, type), p = f.params, front = type === 'kickfront', s2 = summary(d);
   const reach = front ? p.fold - s2.minX : s2.maxX - p.fold;
   const rise = Math.max(0, reach) * Math.sin((Math.min(80, p.angle) * Math.PI) / 180);
-  return head('Shape', front ? 'Front kick-up' : 'Kick-up', front ? 'Tilts what lies ahead of a fold line upward: a raised nose or splitter.' : 'Tilts what lies behind a fold line upward: a raised rear or diffuser.') + enable(f, front ? 'Use a front kick-up' : 'Use a kick-up') + `
+  return head('Shape', front ? 'Front kick-up' : 'Kick-up', front ? 'Tilts what lies ahead of a fold line upward: a raised nose or splitter.' : 'Tilts what lies behind a fold line upward: a raised rear or diffuser.') + enable(f, front ? 'Use a front kick-up' : 'Use a kick-up') +
+    S('fold', 'Fold', `at ${f2(rearZero() ? d.car.wheelbase - p.fold : p.fold)} · ${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre' : 'sides'}`, `
     <div class="g2">${num('Fold line, from front axle', P(f, 'fold'), 'mm', { ax: true })}${num('Angle', P(f, 'angle'), '°', { min: 0, max: 80 })}</div>
     <label class="f">What rises</label>
     <div class="seg">${segBtn(P(f, 'zone'), 'full', 'Full width')}${segBtn(P(f, 'zone'), 'centre', 'Centre only')}${segBtn(P(f, 'zone'), 'sides', 'Sides only')}</div>
     ${p.zone === 'full' ? '' : `<div class="g2">${num('Centre zone, each side of centre', P(f, 'zoneHalf'), 'mm', { min: 0.5 })}</div>`}
-    ${kv([[front ? 'Rise at the nose' : 'Rise at the tail', f2(rise)]])}
+    ${kv([[front ? 'Rise at the nose' : 'Rise at the tail', f2(rise)]])}`, { open: true }) +
+    S('strakes', 'Strakes', `${p.strakes} × ${f2(p.strakeT)}${p.fillFloor ? ' · filled' : ''}`, `
     ${chk('Strakes underneath, filled to floor level', P(f, 'fillFloor'))}
-    <div class="g2">${num('Strakes', P(f, 'strakes'), '', { int: 1, min: 0, max: 40 })}${num('Strake thickness', P(f, 'strakeT'), 'mm', { min: 0.4 })}</div>
-    <div class="note warn"><b>Needs support when printed.</b> The raised plate leaves the print bed. Strakes filled to floor level reach the bed and carry it.</div>
-    <div class="note">Body mounts on the raised part stay upright and end at the same height as the others. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>`;
+    <div class="g2">${num('Strakes', P(f, 'strakes'), '', { int: 1, min: 0, max: 40 })}${num('Strake thickness', P(f, 'strakeT'), 'mm', { min: 0.4 })}</div>`) + `
+    <div class="note warn"><b>Needs support when printed.</b> The raised plate leaves the print bed. Strakes filled to floor level reach the bed and carry it.</div>` +
+    about('<div class="note">Body mounts on the raised part stay upright and end at the same height as the others. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>');
 }
-
 // Tools that shape a drawn chassis; an imported chassis keeps its own shape.
 const FIXED_TOOLS = new Set(['outline', 'trace', 'fill', 'kickup', 'kickfront', 'profile', 'rail']);
 function importedPodPanel(d) {
@@ -1642,7 +1661,7 @@ function multi(type, eyebrow, title, text, body) {
   return head(eyebrow, title, text) + `
     <div class="plist">${list.map((f, i) => `<div class="prow lrow ${f === cur ? 'cur' : ''}" data-act="selshape" data-type="${type}" data-id="${f.id}"><span>${FEATURE_NAMES[type]} ${i + 1}<small>${on(f) ? esc(describe(f, state.design)) : 'switched off'}</small></span><button class="iconbtn" data-act="toggle" data-f="${f.id}" title="${on(f) ? 'Switch off' : 'Switch on'}">${ico('eye')}</button><button class="iconbtn" data-act="delshape" data-id="${f.id}" title="Delete">${ico('trash')}</button></div>`).join('') || '<div class="prow muted">None yet.</div>'}</div>
     <button class="btn sm ghost" data-act="addshape" data-type="${type}">${ico('plus')}Add ${FEATURE_NAMES[type].toLowerCase()}</button>
-    ${cur ? '<div class="hr"></div>' + body(cur) : ''}`;
+    ${cur ? S('item', `${FEATURE_NAMES[type]} ${list.indexOf(cur) + 1}`, on(cur) ? esc(describe(cur, state.design)) : 'switched off', body(cur), { open: true }) : ''}`;
 }
 function pointList(f, a, b) {
   const pts = f.params.points;
@@ -1663,7 +1682,9 @@ function renderPanel() {
   const panel = d.pod.imported && POD_TOOLS.has(state.tool) ? importedPodPanel
     : d.chassis.imported && FIXED_TOOLS.has(state.tool) ? importedChassisPanel
     : PANELS[state.tool] ?? PANELS.check;
-  $('#panel').innerHTML = `<section>${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero()):state.tool==='inspect'?inspectPanel(state,d):panel(d)+(!partMode()&&!d.onePiece&&!d.chassis.imported?referencePanel(featureOf(state.tool),rearZero()):'')}</section>`;
+  secN = 0;
+  const ref = !partMode() && !d.onePiece && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
+  $('#panel').innerHTML = `<section>${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
   if (active) $(`#panel [data-path="${active}"]`)?.focus();
 }
 
@@ -2305,7 +2326,6 @@ const ACTIONS = {
     applyLinks(P);
     commit();
   },
-  opmore() { state.opMore = !state.opMore; renderPanel(); },
   opmount(el) {
     const mt = state.design.onePiece?.mounts;
     if (!mt) return;

@@ -58,6 +58,8 @@ Click any picture to open it at full size.
 
 Frame works along eight menus, roughly in the order you build a car: **Car, Outline, Shape, Fill, Features, Pod, Body and Print**. Every part of the design is a feature in the list on the right, with its own numbers: where it sits and how large it is are always yours to set. Undo and redo work as you expect.
 
+Every panel is laid out the same way: its settings in numbered sections that fold, in the order you work through them. A folded section shows its values in one short line, so a long panel stays short and you see at a glance how it is set. The longer explanations wait in a folded **How it works** section at the end; warnings stay in sight.
+
 ### Start from your car
 
 - **1/32 and 1/24:** start a new chassis in either scale, with matching starting values. **1/43:** start from Peter's 1:43 Chassis, a one-piece chassis (see below).

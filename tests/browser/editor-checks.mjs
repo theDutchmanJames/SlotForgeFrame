@@ -27,6 +27,7 @@ export const editorChecks = [
     const {page,assert}=app;await page.click('[data-act=view][data-view="3d"]');
     const click=await page.evaluate(()=>{const s=window.slotforgeFrame.state,g=s.design.chassis.features.find(f=>f.type==='guide').params;return window.slotforgeFrame.projectPoint([g.along-g.bossD/2,g.side,s.design.car.clearance+3]);});
     await page.mouse.click(click.x,click.y);await page.waitForFunction(()=>window.slotforgeFrame.state.tool==='guide');
+    await app.unfold();
     await page.locator('[data-editor-ref]').selectOption('front');await app.idle();
     const before=(await app.feature('guide')).params.along;
     const points=await page.evaluate(()=>{const s=window.slotforgeFrame.state,g=s.design.chassis.features.find(f=>f.type==='guide').params,t=s.design.chassis.features.find(f=>f.type==='outline').params.thickness,z=s.design.car.clearance+(t+g.bossH)/2;return [window.slotforgeFrame.projectPoint([g.along+g.bossD/2+5,g.side,z]),window.slotforgeFrame.projectPoint([g.along+g.bossD/2+10,g.side,z])];});

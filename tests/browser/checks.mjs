@@ -1063,7 +1063,7 @@ export const checks = [
     await app.set('onePiece.rear.height', 5.5);
     await built();
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.onePiece.rear.height), 5.5);
-    assert.equal(await page.locator('#panel [data-act=opmore]').count(), 1, 'the rest are folded away');
+    assert.equal(await page.locator('#panel .sec-t:has-text("More settings")').count(), 1, 'the rest are in a section of their own');
     await page.click('#panel [data-act=opreset]:not([data-part])');
     await built();
     assert.ok(await app.state(() => window.slotforgeFrame.state.design.onePiece.links['rear.height']), "Back to Peter's links it again");
@@ -1257,6 +1257,7 @@ export const checks = [
     assert.equal(await app.state(() => window.slotforgeFrame.state.wingBuilt.data.pieces), 1);
     // Your own endplate: start from the shape, then drag one of its points in the side view.
     await page.click('#sub [data-act=tool][data-tool=wingPlates]');
+    await app.unfold();
     await page.click('#panel [data-act=wingownfrom]');
     await built();
     assert.equal((await wing()).plate, 'own');
