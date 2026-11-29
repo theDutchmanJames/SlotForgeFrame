@@ -26,7 +26,7 @@ import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsO
 import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.js';
 // The pages of a one-piece chassis: the main settings first, then each part with all of its own.
 const OP_PAGES = ['main', ...ONE_PIECE_PARTS], OP_NAMES = { main: 'Chassis', ...ONE_PIECE_NAMES };
-import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, scalePattern, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
+import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, scalePattern, patternZone, rezone, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
 // ?inline: the pictures are built into the page, which is the only file the desktop app ships.
 import iconUrl from './assets/slotforge-frame.svg?inline';
 import wordmarkDark from './assets/frame-dark.svg?inline';
@@ -562,23 +562,33 @@ function insertFace(ins, id = 'f', o = {}) {
     if (b.hole > 0) out.push(`<circle class="ins-cut" r="${b.hole / 2}"/>`);
     return { defs: '', body: out.join('') };
   }
-  out.push(`<circle class="ins-base" r="${R}"/>`);
+  // A spider is only its pattern: nothing beyond the ends of its spokes.
+  const reachOut = b.form === 'stem' ? Math.max(0, ...ins.layers.filter((l) => l.type === 'spokes' && l.mode === 'cut' && l.count > 0).map((l) => l.rim)) : 0;
+  out.push(`<circle class="ins-base" r="${reachOut || R}"/>`);
   if (b.dish > 0) {
-    defs.push(`<radialGradient id="${id}dish"><stop offset="0" stop-color="#000" stop-opacity=".32"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`);
+    // A dish or cone darkens toward the middle; a dome lightens.
+    defs.push(b.faceForm === 'dome' ? `<radialGradient id="${id}dish" cx=".42" cy=".38"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity=".15"/></radialGradient>`
+      : `<radialGradient id="${id}dish"><stop offset="0" stop-color="#000" stop-opacity="${b.faceForm === 'cone' ? '.45' : '.32'}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`);
     out.push(`<circle r="${Math.max(0.1, R - b.lip)}" fill="url(#${id}dish)"/>`);
   }
-  // A face sunk below the outer ring: the ring stands above it.
-  if (b.sink > 0 && b.lip > 0) out.push(`<path class="ins-raise" fill-rule="evenodd" d="${ringPath([insCircle(0, 0, R), insCircle(0, 0, Math.max(0.05, R - b.lip))])}"/>`);
+  // A face sunk below the outer ring, or an edge wall: the ring stands above it.
+  if ((b.sink > 0 || b.rimUp > 0) && b.lip > 0) out.push(`<path class="ins-raise" fill-rule="evenodd" d="${ringPath([insCircle(0, 0, R), insCircle(0, 0, Math.max(0.05, R - b.lip))])}"/>`);
   // The raised centre stands above the face; the layers after it work on it too.
   const hub = hubProfile(b);
   if (hub) out.push(`<circle class="ins-raise" r="${hub.r}"/>`);
+  const apart = [];
   ins.layers.forEach((L, i) => {
     const s = layerShape(L, R);
+    if (s.apart) apart.push(s.apart);
     if (!s.add.length) return;
-    defs.push(`<mask id="${id}m${i}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"><path fill="#fff" d="${ringPath(s.add)}"/>${s.sub.length ? `<path fill="#000" d="${ringPath(s.sub)}"/>` : ''}</mask>`);
+    // Rounded corners: blurred and cut back sharp again, which rounds them as the engine does.
+    const rnd = L.round > 0.01 ? `<filter id="${id}r${i}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${L.round * 0.55}"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter>` : '';
+    defs.push(`${rnd}<mask id="${id}m${i}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"><g ${rnd ? `filter="url(#${id}r${i})"` : ''}><path fill="#fff" d="${ringPath(s.add)}"/>${s.sub.length ? `<path fill="#000" d="${ringPath(s.sub)}"/>` : ''}</g></mask>`);
     out.push(`<rect class="ins-${L.mode}" mask="url(#${id}m${i})" x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"/>`);
     if (o.sel === i) out.push(`<path class="ins-selline" d="${ringPath(s.add)}${s.sub.length ? ringPath(s.sub) : ''}"/>`);
   });
+  // A spinner printed apart sits on the face all the same.
+  for (const rs of apart) out.push(`<path class="ins-raise" d="${ringPath(rs)}"/>`);
   if (b.hole > 0) out.push(`<circle class="ins-cut" r="${b.hole / 2}"/>`);
   return { defs: defs.join(''), body: out.join('') };
 }
@@ -616,14 +626,14 @@ function insertSection() {
   const m = modelOf(ins);
   if (m) return modelSection(host, ins, m);
   const back = b.form === 'cup' ? b.skirt : 0, t = b.thick, sink = Math.min(Math.max(0, b.sink), t - 0.4);
-  const hub = hubProfile(b), raise = Math.max(0, hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => l.h - sink));
+  const hub = hubProfile(b), raise = Math.max(0, b.rimUp || 0, b.faceForm === 'dome' ? b.dish - sink : 0, hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => l.h - sink));
   const face = pd - back - t; // where the outer ring's top lies, measured in from the wheel's outer face (0)
   let s = `<rect class="ins-tyre" x="0" y="${-wr - 2.2}" width="${W}" height="2.2"/><rect class="ins-tyre" x="0" y="${wr}" width="${W}" height="2.2"/>`;
   s += `<path class="ins-alu" d="M0 ${-wr}H${W}V${wr}H0V${P}H${pd}V${-P}H0Z"/><rect class="ins-cut" x="${pd}" y="${-d2(state.design.car.axleD)}" width="${W - pd + 0.01}" height="${2 * d2(state.design.car.axleD)}"/>`;
   // The insert: the outer ring, the face (sunk or flush), the dish, the skirt and the centre hole.
-  const lip = sink > 0 ? Math.max(0, b.lip) : 0, top = face, f = top + sink, dish = Math.min(b.dish, t - sink - 0.4);
+  const lip = sink > 0 || b.rimUp > 0 ? Math.max(0, b.lip) : 0, top = face, f = top + sink, dome = b.faceForm === 'dome', dish = dome ? Math.max(0, b.dish) : Math.min(b.dish, t - sink - 0.4);
   let path = `M${top + t} ${-R}H${top}V${-R + lip}H${f}`;
-  path += dish > 0.01 ? `Q${f + 2 * dish} 0 ${f} ${R - lip}` : `V${R - lip}`;
+  path += dish <= 0.01 ? `V${R - lip}` : b.faceForm === 'cone' ? `L${f + dish} 0L${f} ${R - lip}` : `Q${f + (dome ? -2 : 2) * dish} 0 ${f} ${R - lip}`;
   path += `H${top}V${R}H${top + t}Z`;
   s += `<path class="ins-part" d="${path}"/>`;
   // The raised centre, out of the face to the left.
@@ -632,6 +642,9 @@ function insertSection() {
     s += `<path class="ins-raise" d="M${f + dish + 0.02} ${f2(hub.r)}L${side.join('L')}L${other.join('L')}L${f + dish + 0.02} ${f2(-hub.r)}Z"/>`;
   }
   if (back) s += `<path class="ins-part" d="M${top + t} ${-R}h${back}v${b.wall}h${-back}ZM${top + t} ${R}h${back}v${-b.wall}h${-back}Z"/>`;
+  // An edge wall standing up round the face, and the stem of a spider.
+  if (b.rimUp > 0) s += `<path class="ins-part" d="M${top} ${-R}h${-b.rimUp}v${Math.max(0.2, b.lip)}h${b.rimUp}ZM${top} ${R}h${-b.rimUp}v${-Math.max(0.2, b.lip)}h${b.rimUp}Z"/>`;
+  if (b.form === 'stem') s += `<rect class="ins-part" x="${top + t - 0.01}" y="${-b.stemD / 2}" width="${b.stemLen}" height="${b.stemD}"/>`;
   const out = 0.5 + (hub ? hub.up - sink : 0);
   if (b.hole > 0) s += `<rect class="ins-cut" x="${top - out}" y="${-b.hole / 2}" width="${t + out + 0.02}" height="${b.hole}"/>`;
   const where = top - raise < -0.01 ? `stands ${f2(raise - top)} out of the wheel` : `${f2(top - raise)} below the wheel's face`;
@@ -662,7 +675,7 @@ function insertLights() {
 const layerLine = (L) => L.type === 'spokes' ? `${L.count}${L.split ? ' split' : ''}${L.crossed ? ' crossed' : ''}${L.curve ? ', bent ' + L.curve + '°' : ''}`
   : L.type === 'holes' ? `${L.count} ${L.shape}${L.count === 1 ? '' : 's'} at r ${f2(L.at)}`
   : L.type === 'ring' ? `at r ${f2(L.r)}, ${f2(L.w)} wide`
-  : L.type === 'bolts' ? `${L.count} stud${L.count === 1 ? '' : 's'} · ${L.nut === 'none' ? 'no nut' : L.nut === 'hex' ? 'hex nut' : 'centre lock'}`
+  : L.type === 'bolts' ? `${L.count} stud${L.count === 1 ? '' : 's'} · ${L.nut === 'none' ? 'no nut' : L.nut === 'hex' ? 'hex nut' : L.nut === 'spinner' ? `${L.ears}-ear spinner${L.apart ? ', apart' : ''}` : 'centre lock'}`
   : `${L.count} × your shape · ${L.points.length} points`;
 function insertSteps() {
   const ins = insCur(), d = state.design;
@@ -699,7 +712,7 @@ const PANEL_INSERT = (d) => {
     gal = list.map((x) => `<button class="ins-pre" data-act="inslib" data-id="${esc(x.id)}" title="${esc(x.name)}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : '<svg viewBox="-6 -6 12 12"><circle class="ins-base" r="5.5"/></svg>'}<span>${esc(x.name)}</span></button>`).join('');
     if (!state.insLib) gal = '<div class="muted">Looking in the library…</div>';
     else if (!list.length) gal = '<div class="muted">No inserts of your own in the library yet. <b>Library…</b> under Print &amp; export saves this one.</div>';
-  } else gal = PRESET_NAMES.map((n, k) => { const p = { base: { ...b, form: b.form === 'model' ? 'disc' : b.form }, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join('');
+  } else gal = PRESET_NAMES.map((n, k) => { const p = { base: { ...b, form: b.form === 'model' ? 'disc' : b.form }, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}" title="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join('');
   const layersN = `${ins.layers.length} layer${ins.layers.length === 1 ? '' : 's'}`;
   h += sec(K('design'), 'Design', m ? `Jivko · ${esc(m.name)}` : layersN, `
     <div class="muted">Now: <b class="ink">${m ? `Jivko Design · ${esc(m.name)}` : `your own pattern, ${layersN}`}</b></div>
@@ -711,6 +724,8 @@ const PANEL_INSERT = (d) => {
     <div class="g2">${num('Wheel Ø', IP('base.wheelD'), 'mm', { min: 4 })}${num('Fit clearance', IP('base.clear'), 'mm')}${num('Pocket Ø', IP('base.pocketD'), 'mm', { min: 2, tag: ' ' + srcTag(false) })}${num('Pocket depth', IP('base.pocketDepth'), 'mm', { min: 0.2, tag: ' ' + srcTag(false) })}</div>
     ${Math.abs(fit - b.od) > 0.011 ? `<div class="note warn">For this pocket the insert should be Ø${f2(fit)}; it is Ø${f2(b.od)}. <button class="btn sm ghost" data-act="insfit">Make it Ø${f2(fit)}</button></div>` : `<div class="note ok">Ø${f2(b.od)}: the pocket less ${f2(b.clear)} mm all round. Measure your wheel’s pocket, and print the calibration ring to tune the fit.</div>`}`, { n: 2 });
   // 3. The shape, or for a ready-made design its size.
+  const zone = patternZone(ins);
+  if (zone) state.ui.insZone = { centre: round(2 * zone.c, 3), ring: round(zone.R - zone.o, 3) };
   if (m) {
     const min = minDepth(m), k = modelScale(m, b);
     h += sec(K('shape'), 'Size', `Ø${f2(b.od)} × ${f2(b.depth)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
@@ -718,9 +733,12 @@ const PANEL_INSERT = (d) => {
       <div class="hint">Axle hole 0: none. The diameter scales the design across only: the face stays ${f2(m.faceDepth)} mm deep, as drawn, and the depth changes the plain back behind it (at least ${f2(min)} mm in all). At this size the solid hub is Ø${f2(2 * m.hubR * k)}.</div>`, { n: 3, open: true });
   } else {
     h += sec(K('shape'), 'Shape', `${b.form === 'cup' ? 'cup' : 'disc'} Ø${f2(b.od)} × ${f2(b.thick)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
-      <div class="seg wide">${segBtn(IP('base.form'), 'disc', 'Flat disc')}${segBtn(IP('base.form'), 'cup', 'Cup with skirt')}</div>
-      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${num('Centre hole', IP('base.hole'), 'mm', { min: 0 })}${num('Dish', IP('base.dish'), 'mm', { min: 0 })}${num('Face depth', IP('base.sink'), 'mm', { min: 0 })}${b.sink > 0 ? num('Outer ring', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}</div>
-      <div class="hint">Centre hole 0: closed. Dish: a shallow hollow in the face. Face depth 0: flush; deeper, the face sinks inside an outer ring that stands up round it.</div>`, { n: 3 });
+      <div class="seg wide">${segBtn(IP('base.form'), 'disc', 'Flat disc')}${segBtn(IP('base.form'), 'cup', 'Cup with skirt')}${segBtn(IP('base.form'), 'stem', 'Spider on a stem')}</div>
+      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${zone ? num('Centre Ø', 'ui.insZone.centre', 'mm', { min: 0 }) + num('Outer ring', 'ui.insZone.ring', 'mm', { min: 0 }) : ''}${num('Centre hole', IP('base.hole'), 'mm', { min: 0 })}${num('Face depth', IP('base.sink'), 'mm', { min: 0 })}${num('Edge wall up', IP('base.rimUp'), 'mm', { min: 0 })}${b.sink > 0 || b.rimUp > 0 ? num('Edge width', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}${b.form === 'stem' ? num('Stem Ø', IP('base.stemD'), 'mm', { min: 0.5 }) + num('Stem length', IP('base.stemLen'), 'mm', { min: 0.3 }) : ''}</div>
+      ${zone ? '<div class="hint"><b>Diameter</b> scales the whole pattern. Then <b>Centre Ø</b> sets the solid middle inside the openings (the bolts, the nut and the raised centre grow with it) and <b>Outer ring</b> the solid band round them: the openings stretch between the two.</div>' : ''}
+      <label class="f">Face</label><div class="seg wide">${segBtn(IP('base.faceForm'), 'round', 'Round dish')}${segBtn(IP('base.faceForm'), 'cone', 'Cone')}${segBtn(IP('base.faceForm'), 'dome', 'Dome')}</div>
+      <div class="g2">${num(b.faceForm === 'dome' ? 'Dome height' : b.faceForm === 'cone' ? 'Cone depth' : 'Dish depth', IP('base.dish'), 'mm', { min: 0 })}</div>
+      <div class="hint">Centre hole 0: closed. Face depth sinks the face into the insert, inside an edge; Edge wall up stands that edge higher, for a deep wheel. A cone falls to the centre (a concave wheel), a dome rises (a moon disc). ${b.form === 'stem' ? 'A spider is only its pattern: the ring beyond the spokes is taken away, and the stem goes into the wheel’s centre bore.' : ''}</div>`, { n: 3 });
     // 4. The raised centre, with its switch in the header.
     const hub = hubProfile(b);
     h += sec(K('hub'), 'Raised centre', b.hubOn ? `${f2(b.hubUp)} · Ø${f2(b.hubD)} · ${b.hubEdge === 'square' ? 'square' : `${b.hubEdge === 'round' ? 'round' : 'chamfer'} ${f2(b.hubEdgeSize)}`}` : 'off', `
@@ -733,12 +751,17 @@ const PANEL_INSERT = (d) => {
     if (L) {
       const depth = L.mode !== 'cut' ? num(L.mode === 'raise' ? 'Height' : 'Depth', LP('h'), 'mm', { min: 0.05 }) : '';
       lay += `<div class="lyr-ed"><div class="t">Layer ${i + 1} · ${LAYER_NAMES[L.type]}</div><div class="seg wide">${MODES.map((x) => segBtn(LP('mode'), x, MODE_NAMES[x])).join('')}</div>`;
-      if (L.type === 'spokes') lay += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From radius', LP('hub'))}${num('To radius', LP('rim'))}${num('Width at hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap', LP('split'), 'mm', { min: 0 })}${depth}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
-        <div class="hint">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}. Split gap 0: single spokes.</div>`;
-      if (L.type === 'holes') lay += `<div class="seg wide">${[['round', 'Round'], ['slot', 'Slot'], ['window', 'Window']].map(([v, t]) => segBtn(LP('shape'), v, t)).join('')}</div><div class="g2">${num('Holes', LP('count'), '', { min: 1, max: 48, int: true })}${num('At radius', LP('at'))}${num('Size', LP('size'), 'mm', { min: 0.1 })}${L.shape !== 'round' ? num('Length', LP('len'), 'mm', { min: 0.1 }) : ''}${depth}</div>`;
+      if (L.type === 'spokes') lay += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From radius', LP('hub'))}${num('To radius', LP('rim'))}${num('Width at hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap', LP('split'), 'mm', { min: 0 })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}${num('Twist', LP('twist'), 'mm', { min: 0 })}</div>
+        <div class="seg wide">${segBtn(LP('tip'), 'square', 'Square ends')}${segBtn(LP('tip'), 'round', 'Round ends')}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
+        <div class="hint">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}. Split gap 0: single spokes. Round corners rounds the windows between them (Fuchs, Minilite). Twist lowers each spoke's leading edge, as a fan blade. Round ends suit a spider, whose spokes stand free.</div>`;
+      if (L.type === 'holes') lay += `<div class="seg wide">${[['round', 'Round'], ['slot', 'Slot'], ['window', 'Window'], ['arc', 'Arc']].map(([v, t]) => segBtn(LP('shape'), v, t)).join('')}</div><div class="g2">${num('Holes', LP('count'), '', { min: 1, max: 48, int: true })}${num('At radius', LP('at'))}${num(L.shape === 'round' ? 'Size' : 'Width', LP('size'), 'mm', { min: 0.1 })}${L.shape !== 'round' ? num('Length', LP('len'), 'mm', { min: 0.1 }) : ''}${depth}${L.shape !== 'round' ? num('Round corners', LP('round'), 'mm', { min: 0 }) : ''}</div>${L.shape === 'arc' ? '<div class="hint">An arc slot follows its circle: the kidney-shaped windows of a Halibrand, or the slots of a steel wheel.</div>' : ''}`;
       if (L.type === 'ring') lay += `<div class="g2">${num('Radius', LP('r'))}${num('Width', LP('w'), 'mm', { min: 0.05 })}${depth}</div>`;
-      if (L.type === 'bolts') lay += `<div class="g2">${num('Studs', LP('count'), '', { min: 0, max: 24, int: true })}${num('On radius', LP('pcd'))}${num('Stud size', LP('d'), 'mm', { min: 0.05 })}${depth}</div><div class="seg wide">${[['none', 'No nut'], ['hex', 'Hex nut'], ['lock', 'Centre lock']].map(([v, t]) => segBtn(LP('nut'), v, t)).join('')}</div>${L.nut !== 'none' ? `<div class="g2">${num('Nut size', LP('nutD'), 'mm', { min: 0.2 })}</div>` : ''}<div class="hint">Studs 0: a nut only.</div>`;
-      if (L.type === 'draw') lay += `<div class="g2">${num('Copies round', LP('count'), '', { min: 1, max: 48, int: true })}${depth}</div>
+      if (L.type === 'bolts') lay += `<div class="g2">${num('Studs', LP('count'), '', { min: 0, max: 24, int: true })}${num('On radius', LP('pcd'))}${num('Stud size', LP('d'), 'mm', { min: 0.05 })}${depth}</div>${L.count > 0 ? `<div class="seg wide">${segBtn(LP('head'), 'round', 'Round studs')}${segBtn(LP('head'), 'hex', 'Hex bolt heads')}</div>` : ''}
+        <div class="seg wide">${[['none', 'No nut'], ['hex', 'Hex nut'], ['lock', 'Centre lock'], ['spinner', 'Spinner']].map(([v, t]) => segBtn(LP('nut'), v, t)).join('')}</div>
+        ${L.nut !== 'none' ? `<div class="g2">${num(L.nut === 'spinner' ? 'Middle Ø' : 'Nut size', LP('nutD'), 'mm', { min: 0.2 })}${L.nut === 'spinner' ? num('Ears', LP('ears'), '', { min: 2, max: 4, int: true }) + num('Ear length', LP('earLen'), 'mm', { min: 0.1 }) : ''}</div>` : ''}
+        ${L.nut === 'spinner' ? chk('Print the spinner apart, on two pegs', LP('apart')) + (L.apart ? `<div class="g2">${num('Peg Ø', LP('pegD'), 'mm', { min: 0.2 })}${num('Peg length', LP('pegLen'), 'mm', { min: 0.2 })}</div><div class="hint">Apart, the spinner is a part of its own, as high as this layer: print it in another colour or on a resin printer, then push its pegs into the holes in the face and glue it. <b>Export the set of 4</b> writes the spinners as a file of their own.</div>` : '<div class="hint">A knock-off spinner, raised from the face with the insert. Tick above to print it apart.</div>') : ''}
+        <div class="hint">Studs 0: a nut only.</div>`;
+      if (L.type === 'draw') lay += `<div class="g2">${num('Copies round', LP('count'), '', { min: 1, max: 48, int: true })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}</div>
         <div class="hint">Drag the points of the shape in the view; it is copied round the insert. <b>One segment</b> (above the view) shows the wedge it should stay in. Or import an SVG: its first shape is fitted into the segment.</div>
         <div class="row">${state.insPt != null ? `<span class="muted">Point ${state.insPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="insptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="insptdel" ${L.points.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="inssvg">${ico('import')}Import SVG…</button></div>`;
       lay += `<div class="row"><button class="btn sm ghost" data-act="insmove" data-v="-1" ${i > 0 ? '' : 'disabled'}>Move up</button><button class="btn sm ghost" data-act="insmove" data-v="1" ${i < ins.layers.length - 1 ? '' : 'disabled'}>Move down</button></div></div>`;
@@ -2289,7 +2312,8 @@ const ACTIONS = {
     renderTop();
     call('insertSet', state.design).then((set) => {
       download(encodeSTL(layFlat(set.mesh), 'SlotForge Frame wheel inserts'), `${fileBase()} wheel inserts.stl`, 'model/stl');
-      toast(`Exported the wheel inserts: ${set.pieces} pieces on one plate.`);
+      if (set.spinners) download(encodeSTL(layFlat(set.spinners.mesh), 'SlotForge Frame insert spinners'), `${fileBase()} insert spinners.stl`, 'model/stl');
+      toast(`Exported the wheel inserts: ${set.pieces} pieces on one plate${set.spinners ? `, and ${set.spinners.pieces} spinners on a plate of their own` : ''}.`);
     }, (e) => toast(e.message, true));
   },
   exportring() {
@@ -2678,6 +2702,11 @@ function onChange(e) {
     if (el.dataset.max !== undefined) v = Math.min(+el.dataset.max, v);
     if (el.dataset.one) v -= 1;
     setPath(path, v);
+  }
+  if (path.startsWith('ui.insZone.')) {
+    const ins = insCur(), z = patternZone(ins);
+    if (z) rezone(ins, path.endsWith('centre') ? state.ui.insZone.centre / 2 : z.c, path.endsWith('ring') ? z.R - state.ui.insZone.ring : z.o);
+    return commit();
   }
   if (path.startsWith('ui.')) return renderPanel(); // not a change to the design
   try{afterChange(path);}catch(e){state.design=JSON.parse(lastSnap);render();toast(e.message,true);return;}

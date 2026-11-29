@@ -100,7 +100,8 @@
 .ins-pre svg { width: 100%; max-width: 46px; aspect-ratio: 1; }
 .ins-add { display: flex; flex-wrap: wrap; gap: 5px; }
 .ins-add > .muted { align-self: center; margin-right: 2px; font-size: 12px; }
-.ins-presets.gal { grid-template-columns: repeat(4, 1fr); }
+.ins-presets.gal { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ins-presets.gal > .ins-pre { min-width: 0; }
 .ins-presets.gal > .muted { grid-column: 1 / -1; font-size: 12px; }
 .ins-pre span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-pre img { width: 100%; max-width: 46px; aspect-ratio: 1; object-fit: contain; }

@@ -31,8 +31,11 @@ test('every ready-made pattern builds as one clean piece that fits its pocket', 
     assert.equal(out.pieces, 1, name);
     assert.deepEqual(bad(out.notes), [], name);
     assert.ok(out.notes.every((n) => n.ok || n.soft), name);
-    assert.ok(Math.abs(out.size[0] - ins.base.od) < 0.02 && Math.abs(out.size[1] - ins.base.od) < 0.02, `${name} is as wide as the insert`);
-    assert.ok(out.size[2] <= ins.base.pocketDepth + 1e-6, `${name} sits in the pocket`);
+    // A spider is as wide as its spokes reach; every other pattern as wide as the insert.
+    if (ins.base.form !== 'stem') assert.ok(Math.abs(out.size[0] - ins.base.od) < 0.02 && Math.abs(out.size[1] - ins.base.od) < 0.02, `${name} is as wide as the insert`);
+    // Deep patterns (an edge wall, a dome, a spider on its stem) are meant to stand out of a shallow pocket.
+    const deep = ins.base.rimUp > 0 || ins.base.faceForm === 'dome' || ins.base.form === 'stem';
+    if (!deep) assert.ok(out.size[2] <= ins.base.pocketDepth + 1e-6, `${name} sits in the pocket`);
     assert.ok(out.top.length >= 1);
   }
 });

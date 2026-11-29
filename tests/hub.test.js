@@ -79,3 +79,54 @@ test('a pattern grows and shrinks with the insert, the centre hole staying the a
   assert.equal(ins.base.hole, hole);
   assert.equal(build(ins).pieces, 1, 'still one piece');
 });
+
+test('the new shapes: arc slots, hex studs, round spoke ends, a spinner, its pegs and its own print', async () => {
+  const I = await import('../src/inserts.js');
+  const R = 7.9, arc = I.layerShape({ ...I.newLayer('holes', R), shape: 'arc', count: 4, at: 5, size: 1.5, len: 4 }, R).add;
+  assert.equal(arc.length, 4);
+  const far = Math.max(...arc[0].map(([x, y]) => Math.hypot(x, y))), near = Math.min(...arc[0].map(([x, y]) => Math.hypot(x, y)));
+  assert.ok(Math.abs(far - 5.75) < 0.02 && Math.abs(near - 4.25) < 0.02, 'an arc slot is as wide as set, on its circle');
+  const hex = I.layerShape({ ...I.newLayer('bolts', R), head: 'hex', count: 4 }, R).add;
+  assert.equal(hex[0].length, 6);
+  const spin = I.layerShape({ ...I.newLayer('bolts', R), count: 0, nut: 'spinner', ears: 3 }, R);
+  assert.equal(spin.add.length, 4, 'the middle and three ears');
+  const away = I.layerShape({ ...I.newLayer('bolts', R), count: 0, nut: 'spinner', ears: 2, apart: true }, R);
+  assert.equal(away.add.length, 0);
+  assert.equal(away.apart.length, 3);
+  const d = newDesign('1/24'), ins = { ...I.presetFor('Halibrand kidney bean', d.inserts.rear.base), faceDown: false, mirror: true };
+  ins.layers[1].apart = true;
+  d.inserts.rear = ins;
+  const set = engine.insertSet(d);
+  assert.equal(set.pieces, 4);
+  assert.equal(set.spinners.pieces, 4, 'four spinners, each one piece with its pegs');
+  const shown = build(ins);
+  assert.equal(shown.pieces, 1, 'the insert itself, with the holes for the pegs');
+});
+
+test('cone, dome, edge wall, twisted blades and a spider build as one piece each', async () => {
+  const I = await import('../src/inserts.js');
+  const base = newDesign('1/24').inserts.rear.base;
+  for (const n of ['Concave multi-spoke', 'Moon disc', 'Deep BRM-style', 'Twisted turbofan', 'Spider on a stem', 'Fuchs', 'OZ rally']) {
+    const ins = { ...I.presetFor(n, structuredClone(base)), faceDown: false, mirror: true }, out = build(ins);
+    assert.equal(out.pieces, 1, n);
+    assert.deepEqual(bad(out.notes), [], n);
+  }
+  const plain = { ...I.presetFor('Twisted turbofan', structuredClone(base)), faceDown: false, mirror: true };
+  const flat = structuredClone(plain); flat.layers[0].twist = 0;
+  assert.ok(build(plain).volume < build(flat).volume - 0.5, 'the twist takes material off the blades');
+  assert.ok(I.directional(plain), 'twisted blades turn one way');
+  const dome = { ...I.presetFor('Moon disc', structuredClone(base)), faceDown: false, mirror: true };
+  assert.ok(Math.abs(build(dome).size[2] - (base.thick + dome.base.dish)) < 0.05, 'the dome rises as high as set');
+});
+
+test('the centre and the outer ring of a pattern move on their own', async () => {
+  const I = await import('../src/inserts.js');
+  const base = newDesign('1/24').inserts.rear.base, ins = { ...I.presetFor('Six-spoke rally', structuredClone(base)), faceDown: false, mirror: true };
+  const z = I.patternZone(ins), pcd = ins.layers[1].pcd;
+  assert.ok(z.c > 0 && z.o < z.R);
+  I.rezone(ins, z.c * 1.2, z.o - 0.5);
+  const z2 = I.patternZone(ins);
+  assert.ok(Math.abs(z2.c - z.c * 1.2) < 0.01 && Math.abs(z2.o - (z.o - 0.5)) < 0.01);
+  assert.ok(Math.abs(ins.layers[1].pcd - pcd * 1.2) < 0.01, 'the bolts grow with the centre');
+  assert.equal(build(ins).pieces, 1);
+});

@@ -5,7 +5,7 @@
 import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
-import { layerShape, hubProfile, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
+import { layerShape, hubProfile, spinnerPegs, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
 import { MESHES, STEP } from './jivko-meshes.js';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.js';
 import { base64ToBytes } from '../library-core.js';
@@ -1545,36 +1545,55 @@ export function createEngine(wasm) {
     if (b.hole > 0) solid = K(solid.subtract(cylZ(0, 0, -1, depth + 2, b.hole / 2)));
     return solid;
   }
-  function insertSolid(ins) {
-    if (modelOf(ins)) return modelSolid(ins);
-    const b = ins.base, R = b.od / 2, back = b.form === 'cup' ? b.skirt : 0, top = back + b.thick;
+  // The insert and any part printed apart from it (a spinner on pegs): { solid, spinners: [{ solid, print }] },
+  // the spinner's solid where it sits on the face, its print lying on the bed.
+  function insertParts(ins) {
+    if (modelOf(ins)) return { solid: modelSolid(ins), spinners: [] };
+    const b = ins.base, R = b.od / 2, stem = b.form === 'stem', back = b.form === 'cup' ? b.skirt : stem ? Math.max(0.3, b.stemLen) : 0, top = back + b.thick;
     const rings = (list) => u2(list.map((r) => poly(r.map(([x, y]) => [x, -y]))));
     let solid = cylZ(0, 0, back, top, R);
     if (b.form === 'cup') solid = u3([solid, K(cylZ(0, 0, 0, back + 0.01, R).subtract(cylZ(0, 0, -1, back + 1, Math.max(0.1, R - b.wall))))]);
+    // A spider stands on its stem, which goes into the wheel's centre bore.
+    if (stem) solid = u3([solid, cylZ(0, 0, 0, back + 0.01, Math.max(0.3, b.stemD / 2))]);
     // The face: flush with the outer ring, or sunk `sink` below it inside the ring.
-    const sink = Math.min(Math.max(0, b.sink), b.thick - 0.4), face = top - sink;
+    const sink = Math.min(Math.max(0, b.sink), b.thick - 0.4), face = top - sink, inner = Math.max(0.1, R - b.lip);
     if (sink > 0.001) solid = K(solid.subtract(cylZ(0, 0, face, top + 1, Math.max(0.05, R - b.lip))));
-    // The dish: a shallow spherical hollow in the face, inside the outer ring.
-    const dish = Math.min(b.dish, b.thick - sink - 0.4);
-    if (dish > 0.01) {
-      const a = Math.max(0.1, R - b.lip), Rs = (a * a + dish * dish) / (2 * dish);
+    // The face's form, inside the outer ring: a round hollow (dish), a cone falling to the centre, or a dome rising.
+    const form = b.faceForm ?? 'round', dish = form === 'dome' ? Math.max(0, b.dish) : Math.min(b.dish, b.thick - sink - 0.4);
+    let low = 0, high = 0; // how far the face lies below, or rises above, its plane at the centre
+    if (dish > 0.01 && form === 'round') {
+      const Rs = (inner * inner + dish * dish) / (2 * dish);
       solid = K(solid.subtract(K(K(Manifold.sphere(Rs, 192)).translate([0, 0, face - dish + Rs]))));
+      low = dish;
+    } else if (dish > 0.01 && form === 'cone') {
+      solid = K(solid.subtract(K(K(Manifold.cylinder(dish + 1, 0, (inner * (dish + 1)) / dish, 128)).translate([0, 0, face - dish]))));
+      low = dish;
+    } else if (dish > 0.01 && form === 'dome') {
+      const Rs = (inner * inner + dish * dish) / (2 * dish);
+      solid = u3([solid, K(K(K(Manifold.sphere(Rs, 192)).translate([0, 0, face + dish - Rs])).intersect(cylZ(0, 0, face - 0.01, face + dish + 1, inner)))]);
+      high = dish;
     }
+    // An edge wall standing up round the face.
+    const rimUp = Math.max(0, b.rimUp ?? 0);
+    if (rimUp > 0.01) solid = u3([solid, K(cylZ(0, 0, top - 0.01, top + rimUp, R).subtract(cylZ(0, 0, top - 1, top + rimUp + 1, Math.max(0.05, R - Math.max(0.2, b.lip)))))]);
     // The raised centre: turned about the axle, from just under the face (and the dish) up, before the layers,
     // so they work on it too: a nut raised on it, the gaps between spokes cut into it.
     const hub = hubProfile(b);
     if (hub) {
-      const z0 = face - Math.max(0, dish) - 0.02;
-      const outline = [[0, z0], [hub.r, z0], ...hub.pts.map(([r, h]) => [r, face + h])];
+      const z0 = face - low - 0.02, base = face + high;
+      const outline = [[0, z0], [hub.r, z0], ...hub.pts.map(([r, h]) => [r, base + h])];
       solid = u3([solid, K(Manifold.revolve(poly(outline), 96))]);
     }
     // The layers, in order: each is cut through, sunk into the face or raised from it, following its shape.
-    const H = top + 10 + (hub ? hub.up : 0);
+    const H = top + 10 + rimUp + high + (hub ? hub.up : 0), apart = [];
     for (const L of ins.layers) {
       const sh = layerShape(L, R);
+      if (sh.apart) apart.push({ L, rings: sh.apart });
       if (!sh.add.length) continue;
       let area = rings(sh.add);
       if (sh.sub.length) area = K(area.subtract(rings(sh.sub)));
+      // Rounded corners: in and out again by the radius, which rounds every corner of the area.
+      if (L.round > 0.01) area = K(K(area.offset(-L.round, 'Round', 2, 48)).offset(L.round, 'Round', 2, 48));
       if (area.area() <= EPS) continue;
       const column = ext(area, H + 2, -1);
       if (L.mode === 'cut') solid = K(solid.subtract(column));
@@ -1586,10 +1605,41 @@ export function createEngine(wasm) {
         const shell = K(K(solid.translate([0, 0, L.h])).subtract(solid));
         solid = u3([solid, K(shell.intersect(column))]);
       }
+      // Twisted blades: the top of each spoke falls by `twist` across its width, from its trailing edge to its
+      // leading one, between the hub and the rim.
+      if (L.type === 'spokes' && L.twist > 0.01 && L.count > 0 && !L.crossed) {
+        const n = Math.round(L.count), W = Math.max(L.wHub, L.wRim) * 1.6 + 0.4, zt = face + high + (L.mode === 'raise' ? L.h : 0) + 0.02;
+        const g = L.split > 0 ? L.split / 2 / ((L.hub + L.rim) / 2) : 0, wedges = [];
+        for (let i = 0; i < n; i++) for (const off of g ? [-g, g] : [0]) {
+          // Each wedge keeps to its own blade's share of the circle, so that it never reaches the next blade.
+          const a = (i / n) * Math.PI * 2 - Math.PI / 2 + off, x0 = Math.max(0.05, L.hub - 0.05), x1 = L.rim + 0.05, pts = [], share = Math.PI / (n * (g ? 2 : 1));
+          for (const x of [x0, x1]) { const h = Math.min(W / 2, x * Math.sin(share) * 0.98); pts.push([x, -h, zt], [x, h, zt - L.twist], [x, h, zt + 3], [x, -h, zt + 3]); }
+          wedges.push(K(K(Manifold.hull(pts)).rotate([0, 0, (-a * 180) / Math.PI])));
+        }
+        solid = K(solid.subtract(K(u3(wedges).intersect(ext(rings(sh.sub), H + 4, -1)))));
+      }
+    }
+    // A spider: the ring beyond the spokes is taken away, so that only the spokes reach out.
+    if (stem) {
+      const reachOut = Math.max(0, ...ins.layers.filter((l) => l.type === 'spokes' && l.mode === 'cut' && l.count > 0).map((l) => l.rim));
+      if (reachOut > 0) solid = K(solid.subtract(K(cylZ(0, 0, -1, H, R + 1).subtract(cylZ(0, 0, -2, H + 1, reachOut)))));
+    }
+    // Spinners printed apart: each a part of its own, as high as its layer, on two pegs that go into holes in the face.
+    const spinners = [];
+    for (const { L, rings: rs } of apart) {
+      const flat = rings(rs), th = Math.max(0.2, L.h), sit = face + high + (hub ? hub.up : 0);
+      let part = ext(flat, th, 0);
+      const pegs = spinnerPegs(L).map(([x, y]) => [x, -y]);
+      part = u3([part, ...pegs.map(([x, y]) => cylZ(x, y, -L.pegLen, 0.01, L.pegD / 2))]);
+      if (b.hole > 0) part = K(part.subtract(cylZ(0, 0, -L.pegLen - 1, th + 1, b.hole / 2)));
+      for (const [x, y] of pegs) solid = K(solid.subtract(cylZ(x, y, sit - L.pegLen - 0.2, sit + 1, L.pegD / 2 + 0.06)));
+      // In place for the views; for printing, upside down on its flat top with the pegs up.
+      spinners.push({ solid: K(part.translate([0, 0, sit])), print: K(K(part.rotate([180, 0, 0])).translate([0, 0, th])) });
     }
     if (b.hole > 0) solid = K(solid.subtract(cylZ(0, 0, -1, H, b.hole / 2)));
-    return solid;
+    return { solid, spinners };
   }
+  const insertSolid = (ins) => insertParts(ins).solid;
   // Faces down: turned over and back onto the bed. Only sensible for a flat face.
   const placed = (solid, faceDown) => {
     if (!faceDown) return solid;
@@ -1601,13 +1651,13 @@ export function createEngine(wasm) {
   function insert(args) {
     bin = [];
     try {
-      const ins = args.insert, solid = insertSolid(ins);
+      const ins = args.insert, parts = insertParts(ins), solid = parts.solid;
       if (solid.status() !== 'NoError' || solid.isEmpty()) throw Error('The insert could not be built. Check the sizes of its layers.');
-      const pieces = pieceCount(solid), bb = solid.boundingBox();
+      const pieces = pieceCount(solid), shown = parts.spinners.length ? u3([solid, ...parts.spinners.map((x) => x.solid)]) : solid, bb = shown.boundingBox();
       const notes = insertChecks(ins, { nozzle: args.nozzle, axleD: args.axleD });
       if (pieces > 1) notes.push({ ok: false, title: 'The insert falls apart', text: `The pattern cuts it into ${pieces} loose pieces. Make sure every spoke or bar reaches both the hub and the rim.` });
       return {
-        mesh: meshOf(solid), volume: solid.volume(), pieces, notes,
+        mesh: meshOf(shown), volume: solid.volume() + parts.spinners.reduce((v, x) => v + x.solid.volume(), 0), pieces, notes,
         size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]],
         top: polysOf(K(solid.project())).map((ring) => ring.map(([x, y]) => [x, -y])),
       };
@@ -1621,15 +1671,23 @@ export function createEngine(wasm) {
   function insertSet(design) {
     bin = [];
     try {
-      const list = [];
+      const list = [], loose = [];
       for (const which of ['rear', 'front']) {
-        const ins = insertOf(design, which), solid = insertSolid(ins);
-        list.push({ ins, solid }, { ins, solid: mirrored(ins) ? K(solid.mirror([1, 0, 0])) : solid });
+        const ins = insertOf(design, which), { solid, spinners } = insertParts(ins), flip = mirrored(ins);
+        list.push({ ins, solid }, { ins, solid: flip ? K(solid.mirror([1, 0, 0])) : solid });
+        for (const sp of spinners) loose.push(sp.print, flip ? K(sp.print.mirror([1, 0, 0])) : sp.print);
       }
       const gap = Math.max(...list.map((p) => p.ins.base.od)) + 4;
       const all = u3(list.map(({ ins, solid }, i) => K(placed(solid, ins.faceDown).translate([(i % 2) * gap, Math.floor(i / 2) * gap, 0]))));
       if (all.status() !== 'NoError' || all.isEmpty()) throw Error('The inserts could not be built.');
-      return { mesh: meshOf(all), pieces: pieceCount(all), volume: all.volume() };
+      // Spinners printed apart: on a plate of their own, in a row.
+      let spin = null;
+      if (loose.length) {
+        const step = Math.max(...loose.map((q) => { const bb = q.boundingBox(); return Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]); })) + 3;
+        const plate = u3(loose.map((q, i) => K(q.translate([i * step, 0, 0]))));
+        spin = { mesh: meshOf(plate), pieces: pieceCount(plate) };
+      }
+      return { mesh: meshOf(all), pieces: pieceCount(all), volume: all.volume(), spinners: spin };
     } finally {
       for (const o of bin) try { o.delete(); } catch { /* already freed */ }
       bin = [];
