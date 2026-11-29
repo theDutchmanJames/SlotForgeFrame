@@ -55,6 +55,14 @@ test('the front axle runs in bearings: a seat from the library, a flange recess,
   assert.equal(partsLayout(d).axles[0].inner, frontStubs(d).inner);
 });
 
+test('a new 1:24 design starts with the front axle in flanged 3 × 6 bearings; 1:32 with brackets', () => {
+  const big = find(newDesign('1/24').chassis, 'frontAxle').params, small = find(newDesign('1/32').chassis, 'frontAxle').params;
+  assert.deepEqual([big.mount, big.bearing, big.seat, big.flange, big.flangeD, big.flangeT], ['bearing', 'mf63', 6, true, 7.2, 0.6]);
+  assert.equal(small.mount, 'bracket');
+  const d = newDesign('1/24');
+  assert.deepEqual(engine.build(d).notes.filter((n) => !n.ok && !n.soft).map((n) => n.title), []);
+});
+
 test('the front bearing uprights take every seat the rear ones do', () => {
   const d = newDesign('1/24'), fa = find(d.chassis, 'frontAxle').params;
   fa.mount = 'bearing';

@@ -90,7 +90,7 @@ Frame works along eight menus, roughly in the order you build a car: **Car, Outl
 
 - **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle.
 - **Front axle brackets:** their spread, height and wall, with an axle slot that fits your printer. Give the axle travel up and down, grub screws from below and above, or a stub axle for each wheel.
-- **Front axle in bearings:** the same seats as the rear uprights. Choose a straight seat or a spherical socket; a closed, snap-in or clamp holder; and a flange on either face, sunk or proud. You can also add an eccentric bushing's mark, a shoulder, lube holes, a cross brace, or one axle tube through both uprights.
+- **Front axle in bearings:** the same seats as the rear uprights. A new 1:24 design starts this way, in flanged 3 × 6 mm bearings, as BRM, Plafit and Scaleauto chassis do. Choose a straight seat or a spherical socket; a closed, snap-in or clamp holder; and a flange on either face, sunk or proud. You can also add an eccentric bushing's mark, a shoulder, lube holes, a cross brace, or one axle tube through both uprights.
 - **Stub axles with camber:** in bearings, each front wheel can turn on its own stub axle, as on BRM's 1:24 chassis. Set the stub's length from the outside of the wheel, and lean each seat by the camber you want; the wheels lean with it in 3D.
 - **Body mounts and supports:** as many mount spots as you need, shared with SlotForge Anvil, and tabs that reach out from the edge of the plate for the body to rest on.
 - **Magnet and ballast holders, wire guides and a chip mount:** walled pockets for magnets or weights, posts that hold the lead wires, and a tray for a digital chip, each where you put it.

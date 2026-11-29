@@ -208,6 +208,8 @@ export function newDesign(scale = '1/32') {
     // float: play for a pod that hangs on loosened screws: its screw holes are that much larger.
     feature('lugs', { patternX: 63.2, patternY: 20, rearBehindAxle: 6.6, lugD: 4.6, lugT: 2.0, hole: 2.3, float: 0 }),
   ];
+  // At 1:24 the front axle starts in flanged 3 × 6 bearings, as on BRM, Plafit and Scaleauto chassis.
+  if (big) { const fa = find(design.chassis, 'frontAxle').params; Object.assign(fa, { mount: 'bearing', bearing: 'mf63' }); useFrontBearing(fa, BEARINGS.mf63); }
   return design;
 }
 
