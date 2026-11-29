@@ -17,7 +17,7 @@ export const newId = () => `f${Date.now().toString(36)}${(counter++).toString(36
 // ------------------------------------------------------------ reference data
 // The tables of motors, gears, bearings, guides and materials live in components.js.
 import { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS, DESIGN_KINDS, COMPONENT_KINDS, cleanComponent } from './components.js';
-import { newInserts, cleanInserts, cleanInsert } from './inserts.js';
+import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.js';
 import { newWing, cleanWing } from './wings.js';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.js';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
@@ -146,8 +146,9 @@ export function newDesign(scale = '1/32') {
       wheelbase: wb,
       clearance: S(2.0, 2.5, 1.5),
       axleD: p.axleD,
-      front: { tyreD: S(19.5, 25.5, 16.5), tyreW: S(9, 8, 6), inOut: S(25.5, 33.5, 17) },
-      rear: { tyreD: S(20.5, 27.5, 17), tyreW: S(10.5, 13, 7), inOut: S(25.75, 33, 17.5) },
+      // wheelD: the aluminium wheel's outer diameter, inside the tyre.
+      front: { tyreD: S(19.5, 25.5, 16.5), wheelD: S(15.8, 21, 11.5), tyreW: S(9, 8, 6), inOut: S(25.5, 33.5, 17) },
+      rear: { tyreD: S(20.5, 27.5, 17), wheelD: S(15.8, 21, 11.5), tyreW: S(10.5, 13, 7), inOut: S(25.75, 33, 17.5) },
     },
     drivetrain: {
       layout: 'inline',
@@ -1103,7 +1104,7 @@ export function cleanDesign(raw) {
   d.printer.name = label(raw.printer?.name, d.printer.name);
   section(d.rules, raw.rules, { maxWidth: [1, 500], guideLeadMax: [1, 1000], minClearance: [0, 50] });
   section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10] });
-  const tyre = { tyreD: [4, 100], tyreW: [1, 60], inOut: [2, 200] };
+  const tyre = { tyreD: [4, 100], wheelD: [2, 100], tyreW: [1, 60], inOut: [2, 200] };
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
   section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80] });
@@ -1111,6 +1112,8 @@ export function cleanDesign(raw) {
   d.units = raw.units === 'in' ? 'in' : 'mm';
   d.zero = raw.zero === 'rear' ? 'rear' : 'front';
   d.inserts = cleanInserts(raw.inserts, scale);
+  // Files from before the car had its own wheel size: the wheel the insert was made for.
+  for (const w of ['front', 'rear']) if (typeof raw.car?.[w]?.wheelD !== 'number') d.car[w].wheelD = insertOf(d, w).base.wheelD;
   d.wing = cleanWing(raw.wing, scale);
   if (raw.onePiece && typeof raw.onePiece === 'object') {
     d.onePiece = cleanOnePiece(raw.onePiece);
@@ -1193,4 +1196,11 @@ export function createHistory(limit = 80) {
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
   };
+}
+
+// The aluminium wheel's outer diameter at the front or rear: as set for the car (or, for a car without one, the
+// wheel the insert was made for), and always at least 1 mm less than the tyre.
+export function wheelDOf(d, which) {
+  const c = d.car[which];
+  return Math.min(typeof c.wheelD === 'number' ? c.wheelD : insertOf(d, which).base.wheelD, c.tyreD - 1);
 }

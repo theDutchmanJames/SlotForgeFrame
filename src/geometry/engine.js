@@ -5,7 +5,7 @@
 import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
-import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
+import { layerShape, hubProfile, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
 import { MESHES, STEP } from './jivko-meshes.js';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.js';
 import { base64ToBytes } from '../library-core.js';
@@ -1560,8 +1560,16 @@ export function createEngine(wasm) {
       const a = Math.max(0.1, R - b.lip), Rs = (a * a + dish * dish) / (2 * dish);
       solid = K(solid.subtract(K(K(Manifold.sphere(Rs, 192)).translate([0, 0, face - dish + Rs]))));
     }
+    // The raised centre: turned about the axle, from just under the face (and the dish) up, before the layers,
+    // so they work on it too: a nut raised on it, the gaps between spokes cut into it.
+    const hub = hubProfile(b);
+    if (hub) {
+      const z0 = face - Math.max(0, dish) - 0.02;
+      const outline = [[0, z0], [hub.r, z0], ...hub.pts.map(([r, h]) => [r, face + h])];
+      solid = u3([solid, K(Manifold.revolve(poly(outline), 96))]);
+    }
     // The layers, in order: each is cut through, sunk into the face or raised from it, following its shape.
-    const H = top + 10;
+    const H = top + 10 + (hub ? hub.up : 0);
     for (const L of ins.layers) {
       const sh = layerShape(L, R);
       if (!sh.add.length) continue;

@@ -18,14 +18,14 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, wheelDOf, builtIn, frontEnd, guidePlate, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
 import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.js';
 // The pages of a one-piece chassis: the main settings first, then each part with all of its own.
 const OP_PAGES = ['main', ...ONE_PIECE_PARTS], OP_NAMES = { main: 'Chassis', ...ONE_PIECE_NAMES };
-import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, newLayer, layerShape, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
+import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
 // ?inline: the pictures are built into the page, which is the only file the desktop app ships.
 import iconUrl from './assets/slotforge-frame.svg?inline';
 import wordmarkDark from './assets/frame-dark.svg?inline';
@@ -550,6 +550,9 @@ function insertFace(ins, id = 'f', o = {}) {
   }
   // A face sunk below the outer ring: the ring stands above it.
   if (b.sink > 0 && b.lip > 0) out.push(`<path class="ins-raise" fill-rule="evenodd" d="${ringPath([insCircle(0, 0, R), insCircle(0, 0, Math.max(0.05, R - b.lip))])}"/>`);
+  // The raised centre stands above the face; the layers after it work on it too.
+  const hub = hubProfile(b);
+  if (hub) out.push(`<circle class="ins-raise" r="${hub.r}"/>`);
   ins.layers.forEach((L, i) => {
     const s = layerShape(L, R);
     if (!s.add.length) return;
@@ -594,7 +597,7 @@ function insertSection() {
   const m = modelOf(ins);
   if (m) return modelSection(host, ins, m);
   const back = b.form === 'cup' ? b.skirt : 0, t = b.thick, sink = Math.min(Math.max(0, b.sink), t - 0.4);
-  const raise = Math.max(0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => l.h - sink));
+  const hub = hubProfile(b), raise = Math.max(0, hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => l.h - sink));
   const face = pd - back - t; // where the outer ring's top lies, measured in from the wheel's outer face (0)
   let s = `<rect class="ins-tyre" x="0" y="${-wr - 2.2}" width="${W}" height="2.2"/><rect class="ins-tyre" x="0" y="${wr}" width="${W}" height="2.2"/>`;
   s += `<path class="ins-alu" d="M0 ${-wr}H${W}V${wr}H0V${P}H${pd}V${-P}H0Z"/><rect class="ins-cut" x="${pd}" y="${-d2(state.design.car.axleD)}" width="${W - pd + 0.01}" height="${2 * d2(state.design.car.axleD)}"/>`;
@@ -604,8 +607,14 @@ function insertSection() {
   path += dish > 0.01 ? `Q${f + 2 * dish} 0 ${f} ${R - lip}` : `V${R - lip}`;
   path += `H${top}V${R}H${top + t}Z`;
   s += `<path class="ins-part" d="${path}"/>`;
+  // The raised centre, out of the face to the left.
+  if (hub) {
+    const at = ([r, h]) => `${f2(f - h)} ${f2(r)}`, side = hub.pts.map(at), other = [...hub.pts].reverse().map(([r, h]) => at([-r, h]));
+    s += `<path class="ins-raise" d="M${f + dish + 0.02} ${f2(hub.r)}L${side.join('L')}L${other.join('L')}L${f + dish + 0.02} ${f2(-hub.r)}Z"/>`;
+  }
   if (back) s += `<path class="ins-part" d="M${top + t} ${-R}h${back}v${b.wall}h${-back}ZM${top + t} ${R}h${back}v${-b.wall}h${-back}Z"/>`;
-  if (b.hole > 0) s += `<rect class="ins-cut" x="${top - 0.5}" y="${-b.hole / 2}" width="${t + 0.52}" height="${b.hole}"/>`;
+  const out = 0.5 + (hub ? hub.up - sink : 0);
+  if (b.hole > 0) s += `<rect class="ins-cut" x="${top - out}" y="${-b.hole / 2}" width="${t + out + 0.02}" height="${b.hole}"/>`;
   const where = top - raise < -0.01 ? `stands ${f2(raise - top)} out of the wheel` : `${f2(top - raise)} below the wheel's face`;
   host.innerHTML = `<div class="top"><span class="eyebrow">Section</span><span class="muted">${b.form === 'cup' ? 'cup with skirt' : 'flat disc'}</span></div><svg viewBox="${-1} ${-wr - 2.6} ${W + 2} ${2 * wr + 5.2}">${s}</svg>
     <div class="muted ins-sec">Wheel Ø${f2(b.wheelD)} · pocket Ø${f2(b.pocketD)} × ${f2(pd)}<br>Face out to the left: ${where}</div>`;
@@ -664,6 +673,8 @@ const PANEL_INSERT = (d) => {
       ['cup', 'Cup with skirt', '<path d="M6 7h22M6 7v10h22V7"/><path d="M10 17v4M24 17v4"/>'],
       ['model', 'Ready-made', '<circle cx="17" cy="12" r="9"/><path d="M17 3.5v6M17 14.5v6M8.5 12h6M19.5 12h6"/><circle cx="17" cy="12" r="2.4"/>'],
     ], 3) + (b.form === 'model' ? modelPanel(ins) : `<div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${num('Dish (hollow face)', IP('base.dish'), 'mm', { min: 0 })}${num('Centre hole (0: none)', IP('base.hole'), 'mm', { min: 0 })}${num('Face depth (0: flush)', IP('base.sink'), 'mm', { min: 0 })}${b.sink > 0 ? num('Outer ring width', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}</div>
+    <label class="f">Raised centre</label><div class="g2">${num('Raised above the face (0: flat)', IP('base.hubUp'), 'mm', { min: 0 })}${b.hubUp > 0 ? num('Diameter', IP('base.hubD'), 'mm', { min: 0.3 }) : ''}</div>
+    ${b.hubUp > 0 ? `<div class="seg wide">${[['square', 'Square edge'], ['round', 'Rounded'], ['chamfer', 'Chamfered']].map(([v, t]) => segBtn(IP('base.hubEdge'), v, t)).join('')}</div>${b.hubEdge !== 'square' ? `<div class="g2">${num(b.hubEdge === 'round' ? 'Rounding radius' : 'Chamfer size', IP('base.hubEdgeSize'), 'mm', { min: 0 })}</div>` : ''}` : ''}
     <label class="f">Start from a pattern <span class="muted">(replaces the layers; the wheel and the size stay)</span></label>
     <div class="ins-presets">${PRESET_NAMES.map((n, k) => { const p = { base: b, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg>${esc(n)}</button>`; }).join('')}</div>
     <label class="f">Add a layer</label><div class="ins-add">${LAYER_TYPES.map((t) => `<button class="btn sm ghost" data-act="insadd" data-t="${t}">${ico('plus')}${LAYER_NAMES[t]}</button>`).join('')}</div>`);
@@ -1053,10 +1064,9 @@ const PANELS = {
     const h = heights(d);
     return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') + `
       <div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 30, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 1 })}</div>
-      <div class="pair"><div class="ph">${ico('axle')}<b>Front</b></div><div class="g3">${num('Tyre Ø', 'car.front.tyreD', '', { min: 5, len: 1 })}${num('Tyre width', 'car.front.tyreW', '', { min: 1, len: 1 })}${num('Centre to side', 'car.front.inOut', '', { min: 5, len: 1 })}</div></div>
-      <div class="pair"><div class="ph">${ico('axle')}<b>Rear</b></div><div class="g3">${num('Tyre Ø', 'car.rear.tyreD', '', { min: 5, len: 1 })}${num('Tyre width', 'car.rear.tyreW', '', { min: 1, len: 1 })}${num('Centre to side', 'car.rear.inOut', '', { min: 5, len: 1 })}</div></div>
+      ${['front', 'rear'].map((w) => `<div class="pair"><div class="ph">${ico('axle')}<b>${w === 'front' ? 'Front' : 'Rear'}</b></div><div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}</div>`).join('')}
       ${kv([['Front axle above underside', f2(h.frontAxle)], ['Rear axle above underside', f2(h.axle)], ['Overall width', f1(summary(d).width)]])}
-      <div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance.</div>
+      <div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance. The wheel Ø is the aluminium wheel's outside, under the tyre: in 3D the rubber runs from it out to the tyre Ø.</div>
       <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>`;
   },
   rules(d) {
@@ -1938,6 +1948,12 @@ function syncViewport() {
   viewport.set({ chassis: state.built.chassis, pod: state.built.pod, parts: partsLayout(state.design), target: state.design.car.wheelbase / 2 });
   carWheels();
 }
+// A warning under the car's front or rear wheels when their insert does not fit a wheel of that size.
+function wheelFit(d, w) {
+  const b = insertOf(d, w).base, wd = wheelDOf(d, w);
+  if (b.od < wd - 0.6) return '';
+  return `<div class="note warn">The ${w} insert (Ø${f2(b.od)}) needs a wheel of at least Ø${f2(b.od + 0.6)}: make the wheel bigger, or the insert smaller under <b>Inserts</b>.</div>`;
+}
 // The wheels on the car with their inserts: the rear insert in the rear wheels and the front one in the front,
 // the left-hand ones mirrored where the pattern turns one way, as the set is printed.
 let carToken = 0;
@@ -1948,7 +1964,7 @@ function carWheels() {
   const place = (meshes) => {
     const list = wheels.map((w) => {
       const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
-      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: Math.min(b.wheelD, w.d - 1), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
+      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
     });
     const wkey = JSON.stringify([key, wheels]);
     if (viewport.wheelsKey !== wkey || !meshes) { viewport.wheelsKey = meshes ? wkey : null; viewport.setWheels(list); }

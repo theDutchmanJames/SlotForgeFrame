@@ -18,8 +18,24 @@ const WHEELS = {
   '1/43': { wheelD: 11.5, pocketD: 8.5, pocketDepth: 1.2 },
 };
 export function newBase(scale = '1/32') {
-  const w = WHEELS[scale] ?? WHEELS['1/32'], clear = 0.1;
-  return { form: 'disc', ...w, clear, od: round(w.pocketD - 2 * clear), thick: round(Math.max(0.6, w.pocketDepth - 0.4)), dish: 0, lip: 0.5, sink: 0, hole: 2.6, skirt: 1.5, wall: 0.6, model: '', depth: 0 };
+  const w = WHEELS[scale] ?? WHEELS['1/32'], clear = 0.1, od = round(w.pocketD - 2 * clear);
+  // hubUp: the centre raised that far above the face (0: not raised), hubD across, its top edge square, rounded or
+  // chamfered by hubEdgeSize.
+  return { form: 'disc', ...w, clear, od, thick: round(Math.max(0.6, w.pocketDepth - 0.4)), dish: 0, lip: 0.5, sink: 0, hole: 2.6, skirt: 1.5, wall: 0.6, model: '', depth: 0,
+    hubUp: 0, hubD: round(od * 0.35, 1), hubEdge: 'round', hubEdgeSize: 0.3 };
+}
+// The raised centre's outline in section, from the face (h = 0) to its top: [[r, h], ...] from the outer foot
+// in to the axis, the top edge as set. Its radius stays 0.2 mm inside the insert's edge; null when not raised.
+export function hubProfile(b) {
+  const up = Math.max(0, b.hubUp ?? 0), r = Math.min(Math.max(0.15, (b.hubD ?? 0) / 2), b.od / 2 - 0.2);
+  if (up < 0.001 || r <= 0.15) return null;
+  const e = b.hubEdge === 'square' ? 0 : Math.max(0, Math.min(b.hubEdgeSize ?? 0, up, r * 0.9));
+  const pts = [[r, 0]];
+  if (e < 0.001) pts.push([r, up]);
+  else if (b.hubEdge === 'chamfer') pts.push([r, up - e], [r - e, up]);
+  else for (let i = 0; i <= 12; i++) { const a = (i / 12) * (Math.PI / 2); pts.push([r - e + e * Math.cos(a), up - e + e * Math.sin(a)]); }
+  pts.push([0, up]);
+  return { r, up, edge: e, pts };
 }
 
 // ------------------------------------------------------------ ready-made models
@@ -104,9 +120,9 @@ export function newInserts(scale = '1/32') {
 export const insertOf = (d, which) => (which === 'front' && !d.inserts.same ? d.inserts.front : d.inserts.rear);
 
 // ------------------------------------------------------------ checking what a file brings
-const BASE_RANGE = { wheelD: [4, 60], pocketD: [2, 50], pocketDepth: [0.2, 10], clear: [-0.5, 1], od: [2, 50], thick: [0.3, 10], dish: [0, 5], lip: [0, 10], sink: [0, 10], hole: [0, 20], skirt: [0.3, 15], wall: [0.3, 10], depth: [0, 60] };
+const BASE_RANGE = { hubUp: [0, 5], hubD: [0.3, 50], hubEdgeSize: [0, 5], wheelD: [4, 60], pocketD: [2, 50], pocketDepth: [0.2, 10], clear: [-0.5, 1], od: [2, 50], thick: [0.3, 10], dish: [0, 5], lip: [0, 10], sink: [0, 10], hole: [0, 20], skirt: [0.3, 15], wall: [0.3, 10], depth: [0, 60] };
 const LAYER_RANGE = { h: [0.05, 5], count: [0, 48], hub: [0, 30], rim: [0.2, 30], wHub: [0.05, 20], wRim: [0.05, 20], curve: [-120, 120], split: [0, 10], at: [0, 30], size: [0.1, 20], len: [0.1, 30], r: [0.1, 30], w: [0.05, 20], pcd: [0, 30], d: [0.05, 10], nutD: [0.2, 30] };
-const CHOICE = { mode: MODES, shape: ['round', 'slot', 'window'], nut: ['none', 'hex', 'lock'], form: ['disc', 'cup', 'model'], model: ['', ...MODEL_IDS] };
+const CHOICE = { mode: MODES, shape: ['round', 'slot', 'window'], nut: ['none', 'hex', 'lock'], form: ['disc', 'cup', 'model'], hubEdge: ['square', 'round', 'chamfer'], model: ['', ...MODEL_IDS] };
 const WHOLE = new Set(['count']);
 const clampNum = (v, def, [lo, hi], whole) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;
@@ -252,14 +268,20 @@ export function insertChecks(ins, ctx = {}) {
   }
   // The face lies `sink` below the outer ring. A raised layer rises from the face, or from the ring where it reaches it.
   const sink = Math.max(0, b.sink), onRing = (l) => sink > 0 && outerOf(l) > R - b.lip;
-  const above = Math.max(0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => (onRing(l) ? l.h : l.h - sink)));
+  const hub = hubProfile(b);
+  const above = Math.max(0, hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => (onRing(l) ? l.h : l.h - sink)));
   const tall = b.thick + (b.form === 'cup' ? b.skirt : 0) + above;
   if (tall > b.pocketDepth + 0.01) add(false, 'The insert stands out of the pocket', `It is ${tall.toFixed(2)} mm deep; the pocket is ${b.pocketDepth} mm. That is fine if it is meant to.`, true);
   if (b.hole > 0 && b.hole < axleD + 0.2) add(false, 'The centre hole is smaller than the axle', `The axle (Ø${axleD}) has to pass, with room: make the hole at least Ø${(axleD + 0.2).toFixed(2)}, or 0 for a closed face.`);
   if (sink > b.thick - 0.4 + 1e-6) add(false, 'The face sits too deep', `Leave at least 0.4 mm of face: at most ${(b.thick - 0.4).toFixed(2)} mm deep with this thickness.`);
   if (b.dish > b.thick - sink - 0.4 + 1e-6) add(false, 'The dish is too deep', `Leave at least 0.4 mm under the dish: at most ${Math.max(0, b.thick - sink - 0.4).toFixed(2)} mm with this thickness and face depth.`);
   // Face down, the face lies on the bed: it has to be flat, flush with the outer ring and with nothing raised.
-  if (ins.faceDown && (sink > 0 || above > 0 || ins.layers.some((l) => l.mode === 'raise')))
+  if (hub) {
+    if (b.hole > 0 && hub.r < b.hole / 2 + 0.4) add(false, 'The centre hole takes the raised centre', `Make the raised centre at least Ø${round(b.hole + 0.8, 2)}, so 0.4 mm is left round the hole.`);
+    if ((b.hubD ?? 0) / 2 > hub.r + 0.001) add(false, 'The raised centre is as big as the insert', `It is kept to Ø${round(2 * hub.r, 2)}, 0.2 mm inside the insert's edge.`, true);
+    if (b.hubEdge !== 'square' && (b.hubEdgeSize ?? 0) > hub.edge + 0.001) add(false, 'The edge is bigger than the raised centre', `The ${b.hubEdge === 'round' ? 'rounding' : 'chamfer'} is kept to ${round(hub.edge, 2)} mm: the centre is only ${round(hub.up, 2)} mm high and ${round(hub.r, 2)} mm in radius.`, true);
+  }
+  if (ins.faceDown && (sink > 0 || above > 0 || hub || ins.layers.some((l) => l.mode === 'raise')))
     add(false, 'The face is not flat for printing face down', 'Face down, the face lies on the bed. Set the face depth to 0 and sink or cut the layers instead of raising them, or print it face up.');
   else if (ins.faceDown && b.dish > 0) add(false, 'A dished face does not lie flat', 'Face down, only the outer ring touches the bed and the dish prints in the air. It may print, but a flat face prints cleaner.', true);
   if (b.form === 'cup' && !ins.faceDown) add(false, 'A cup prints best face down', 'Face up, the face is printed in the air over the skirt. Turn on "Print face down" in the panel.', true);
