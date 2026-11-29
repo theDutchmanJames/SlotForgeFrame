@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -1108,7 +1108,7 @@ const PANELS = {
       <label class="f">The cut</label>
       <div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Room to slide back (gap at the cut)', P(f, 'gap'), 'mm', { min: 0 })}</div>
       <label class="f">The arms</label>
-      <div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}
+      <div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}${num('Arm root, into the front part', P(f, 'armRoot'), 'mm', { min: 0.5 })}
         ${num('Channel depth in the plate', P(f, 'channel'), 'mm', { min: 0 })}${num('Play round the arms', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>
       <label class="f">Slots and screws</label>
       <div class="g2">${num('Slot length', P(f, 'slotLen'), 'mm', { min: 1 })}${num('Slot width', P(f, 'slotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the arm end', P(f, 'slotEnd'), 'mm', { min: 0.4 })}${num('Screw hole in the plate', P(f, 'screw'), 'mm', { min: 0.3 })}
@@ -1143,11 +1143,26 @@ const PANELS = {
   },
   guide(d) {
     const f = find(d.chassis, 'guide'), p = f.params, s = summary(d);
+    const gp = guidePlate(d), plate = p.holds === 'plate';
+    const plateRows = plate ? `
+      <label class="f">The plate</label>
+      <div class="g2">${num('Length', P(f, 'plateL'), 'mm', { min: 4 })}${num('Width', P(f, 'plateW'), 'mm', { min: 2 })}${num('Thickness', P(f, 'plateT'), 'mm', { min: 0.6 })}${num('Slot length', P(f, 'plateSlot'), 'mm', { min: 1 })}
+        ${num('Slot width', P(f, 'plateSlotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the rear end', P(f, 'plateSlotEnd'), 'mm', { min: 0.4 })}</div>
+      <label class="f">Screw holes in the chassis</label>
+      <div class="g2">${num('Holes', P(f, 'plateHoles'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'platePitch'), 'mm', { min: 0.5 })}${num('First hole behind the guide', P(f, 'plateHoleFrom'), 'mm')}${num('Screw hole', P(f, 'plateScrew'), 'mm', { min: 0.3 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="gpLen" data-v="short">Short</button><button class="btn sm ghost" data-act="gpLen" data-v="normal">Normal</button><button class="btn sm ghost" data-act="gpLen" data-v="long">Long</button><button class="btn sm ghost" data-act="gpCentre">Centre the holes under the slot</button></div>
+      ${gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead - gp.back, f2)} to ${len(s.guideLead + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : ''}
+      <div class="note">The plate lies on the chassis with the guide's post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>` : `
+      <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`;
     return head('Features', 'Guide holder', 'Where the guide turns. Every value is yours to set.') + enable(f, 'Use a guide holder') +
       sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
+      <label class="f">The guide is held in</label>` + tiles(P(f, 'holds'), [
+        ['boss', 'A boss', '<rect x="3" y="15" width="28" height="4"/><rect x="13" y="7" width="8" height="8"/><path d="M17 4v16"/>'],
+        ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
+      ], 3) + `
       <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}
-        ${num('Hole', P(f, 'hole'), 'mm', { min: 1, tag: ' ' + srcTag(guideOf(d, p.guide)?.confirmed !== false) })}${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}
-        ${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>
+        ${num('Hole', P(f, 'hole'), 'mm', { min: 1, tag: ' ' + srcTag(guideOf(d, p.guide)?.confirmed !== false) })}</div>
+      ${plateRows}
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
 <button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>
       <div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>`;
@@ -1549,7 +1564,7 @@ function describe(f, d) {
     case 'outline': return `${p.points.length} points · plate ${f2(p.thickness)}`;
     case 'podOpening': return builtIn(d) ? 'closed round the built-in mount' : `from pod · gap ${f2(p.gap)}`;
     case 'fill': return p.style === 'frame' ? `frame · ${p.cross.length} cross · ${p.length.length} length` : p.style;
-    case 'guide': return `${guideOf(d, p.guide)?.name ?? ''} · hole ${f2(p.hole)}`;
+    case 'guide': return `${guideOf(d, p.guide)?.name ?? ''} · ${p.holds === 'plate' ? `guide plate ${f2(p.plateL)}` : `hole ${f2(p.hole)}`}`;
     case 'frontAxle': return `${p.mount === 'bearing' ? `bearings Ø${f2(p.seat)} · ` : ''}spread ${f2(p.spread)}`;
     case 'podMounts': return builtIn(d) ? 'not used: built in' : `4 screws · hole ${f2(p.hole)}`;
     case 'bodyMounts': return `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}`;
@@ -1662,7 +1677,11 @@ function topSVG() {
   else if (!fixed) out.push(`<path class="plate fill" d="${ringPath([fullOutline(pts)])}"/>`);
   if (on(guide)) {
     const p = guide.params;
-    out.push(`<g data-pick="guide"><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
+    const gp = guidePlate(d);
+    if (gp) {
+      const sr = p.plateSlotW / 2, hw = p.plateW / 2;
+      out.push(`<g data-pick="guide"><path class="pad" d="M${p.along} ${gp.y - hw}H${gp.rear}V${gp.y + hw}H${p.along}A${hw} ${hw} 0 0 1 ${p.along} ${gp.y - hw}Z"/><rect class="hole" x="${gp.slot[0] - sr}" y="${gp.y - sr}" width="${gp.slot[1] - gp.slot[0] + 2 * sr}" height="${2 * sr}" rx="${sr}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/>${gp.holes.map((h) => `<circle class="shp solid" cx="${h}" cy="${gp.y}" r="${p.plateScrew / 2}"/>`).join('')}</g>`);
+    } else out.push(`<g data-pick="guide"><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
     if (tool === 'guide') out.push(`<circle class="selmark" cx="${p.along}" cy="${p.side}" r="${p.padD / 2}"/>`);
   }
   if (on(axle)) {
@@ -1714,7 +1733,7 @@ function topSVG() {
     const p = fe.p, x0 = p.along - p.gap, cur = state.tool === 'frontEnd' ? 'cur' : '', r = p.slotW / 2;
     out.push(`<rect class="shp ghost" x="${x0}" y="${-half - 2}" width="${p.gap}" height="${2 * half + 4}"/><line class="splitline" x1="${p.along}" y1="${-half - 2}" x2="${p.along}" y2="${half + 2}"/><line class="splitline" x1="${x0}" y1="${-half - 2}" x2="${x0}" y2="${half + 2}"/><text class="lbl" x="${p.along + 1.5}" y="${half + 4.5}">Sliding front</text>`);
     for (const y of [fe.y, -fe.y]) {
-      out.push(`<rect class="shp area ${cur}" x="${x0}" y="${y - p.armW / 2}" width="${p.along + p.armLen - x0}" height="${p.armW}"/>`);
+      out.push(`<rect class="shp area ${cur}" x="${x0 - p.armRoot}" y="${y - p.armW / 2}" width="${p.along + p.armLen - x0 + p.armRoot}" height="${p.armW}"/>`);
       out.push(`<rect class="shp ghost ${cur}" x="${fe.slot[0] - r}" y="${y - r}" width="${fe.slot[1] - fe.slot[0] + 2 * r}" height="${2 * r}" rx="${r}"/>`);
       for (const h of fe.holes) out.push(`<circle class="shp solid ${cur}" cx="${h}" cy="${y}" r="${p.screw / 2}"/>`);
     }
@@ -2312,12 +2331,26 @@ const ACTIONS = {
     const cutParts = state.built.split;
     for (const part of what === 'both' ? ['chassis', 'pod'] : [what]) {
       const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built[part]]];
+      // Small parts printed on their own go with the chassis, such as a guide plate.
+      if (part === 'chassis') for (const e of state.built.extras ?? []) files.push([e.name, e.mesh]);
       for (const [name, mesh] of files) download(encodeSTL(layFlat(mesh), `SlotForge Frame ${name}`), `${fileBase()} ${name}.stl`, 'model/stl');
     }
     const chassisText = cutParts ? 'the chassis in two parts' : 'the chassis';
     toast(what === 'both' ? `Exported ${chassisText} and the pod, each laid flat for printing.` : what === 'chassis' ? `Exported ${chassisText}, laid flat for printing.` : 'Exported the pod, laid flat for printing.');
   },
   // The sliding front end's holes, centred under its slots: the front then slides as far each way.
+  // The guide plate's holes centred under its slot, or the plate made short, normal or long (as Kasaboe's are).
+  gpCentre() {
+    const p = find(state.design.chassis, 'guide').params, n = Math.max(1, Math.round(p.plateHoles));
+    p.plateHoleFrom = round(Math.max(p.plateL, p.plateW) - p.plateW / 2 - p.plateSlotEnd - p.plateSlot / 2 - ((n - 1) * p.platePitch) / 2, 2);
+    commit();
+  },
+  gpLen(el) {
+    const p = find(state.design.chassis, 'guide').params, k = { short: 2 / 3, normal: 1, long: 7 / 6 }[el.dataset.v] ?? 1, big = state.design.scale === '1/24';
+    p.plateL = round((big ? 30 : 24) * k, 1);
+    p.plateSlot = round(Math.max(p.plateSlotW + 2, (big ? 18 : 14) * (el.dataset.v === 'short' ? 0.55 : k)), 1);
+    ACTIONS.gpCentre();
+  },
   feCentre() {
     const p = find(state.design.chassis, 'frontEnd').params, n = Math.max(1, Math.round(p.holes));
     p.holeFrom = round(p.armLen - p.slotEnd - p.slotLen / 2 - ((n - 1) * p.pitch) / 2, 2);
@@ -2410,6 +2443,16 @@ function afterChange(path) {
     if (Math.abs(need) > Math.abs(base.sideways || 0)) base.sideways = need;
   }
   if (path.endsWith('.guide')) { const f = find(d.chassis, 'guide'); f.params.hole = guideOf(d, f.params.guide)?.hole ?? f.params.hole; }
+  // A guide plate picked: a body mount on the centre line where the plate lies moves out to both sides of it.
+  const gf = find(d.chassis, 'guide');
+  if (path === `f.${gf.id}.holds` && gf.params.holds === 'plate') {
+    const gp = guidePlate(d), bm = find(d.chassis, 'bodyMounts');
+    if (gp && on(bm)) {
+      const moved = bm.params.posts.filter((q) => Math.abs(q.side - gp.y) < gp.p.plateW / 2 + bm.params.padD / 2 && q.along > gp.front - gp.forward - bm.params.padD / 2 && q.along < gp.rear + gp.back + bm.params.padD / 2);
+      for (const q of moved) q.side = round(Math.abs(gp.y) + gp.p.plateW / 2 + bm.params.padD / 2 + 1, 1);
+      if (moved.length) toast(`The body mount${moved.length > 1 ? 's' : ''} where the plate lies moved out to the sides (Features › Body mounts).`);
+    }
+  }
   // The front starts as a copy of the rear, unless it already has a design of its own (it is not the fresh one).
   // A cup prints face down (face up, its face would be printed in the air over the skirt); a disc face up.
   const form = /^inserts\.(rear|front)\.base\.form$/.exec(path);

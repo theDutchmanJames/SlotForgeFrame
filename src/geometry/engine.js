@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -242,6 +242,9 @@ export function createEngine(wasm) {
     const pads = [];
     const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts');
     if (on(guide)) pads.push(disc(guide.params.along, guide.params.side, guide.params.padD / 2));
+    // A guide plate lies on solid plate along its length, as far as it slides.
+    const gp = imp ? null : guidePlate(d);
+    if (gp) pads.push(rect(gp.front - gp.forward, gp.y - gp.p.plateW / 2, gp.rear + gp.back, gp.y + gp.p.plateW / 2));
     const uprightY = on(axle) ? [axle.params.spread / 2, -axle.params.spread / 2] : [];
     if (on(axle)) for (const y of uprightY) {
       const a = axle.params, bear = a.mount === 'bearing', hx = bear ? holderSize(a) / 2 + a.wall : a.width / 2, hy = bear ? a.bThick / 2 : a.thick / 2;
@@ -254,7 +257,7 @@ export function createEngine(wasm) {
     const fe = imp ? null : frontEnd(d);
     if (fe) {
       const p = fe.p, rim = Math.max(d.printer.minWall, fp.railWidth ?? 1.6), hw = p.armW / 2 + p.play + rim;
-      for (const y of [fe.y, -fe.y]) pads.push(rect(p.along, y - hw, p.along + p.armLen + p.gap + p.play + rim, y + hw), rect(p.along - p.gap - 4, y - hw, p.along - p.gap, y + hw));
+      for (const y of [fe.y, -fe.y]) pads.push(rect(p.along, y - hw, p.along + p.armLen + p.gap + p.play + rim, y + hw), rect(p.along - p.gap - Math.max(0.5, p.armRoot) - rim, y - hw, p.along - p.gap, y + hw));
     }
     if (!imp) {
       for (const f of shapes('holder')) pads.push(holderShape(f.params, Math.max(d.printer.minWall, f.params.wall) + margin * 0.5));
@@ -363,6 +366,8 @@ export function createEngine(wasm) {
       // A split needs solid plate to hold its keys: a closed band across the car at the cut.
       const cutAt = find(c, 'split');
       if (on(cutAt)) parts.push(rect(cutAt.params.along - cutAt.params.depth - 2, -BIG, cutAt.params.along + 2.5, BIG));
+      // A sliding front end: a rail across the car on each side of the cut, so neither part ends in open rails.
+      if (fe) parts.push(rect(fe.p.along - fe.p.gap - w, -BIG, fe.p.along - fe.p.gap, BIG), rect(fe.p.along, -BIG, fe.p.along + w, BIG));
       // A kicked-up area is a closed plate.
       for (const [x0, y0, x1, y1] of kickAreas(d, BIG)) parts.push(rect(x0, y0, x1, y1));
       // Behind the rear wheels the plate is closed too: a rear plate, as the makers' chassis have.
@@ -423,7 +428,22 @@ export function createEngine(wasm) {
     }
     const add = [], cut = [];
 
-    if (on(guide)) {
+    let plateSolid = null;
+    if (gp) {
+      // The guide in a plate of its own on the chassis: screw holes for it in the chassis, and a slot through
+      // the chassis for the guide's post, as far as the plate slides.
+      const p = gp.p, r = holeR(p.hole + 0.6, fix), x0 = p.along - gp.forward, x1 = p.along + gp.back;
+      for (const h of gp.holes) cut.push(cylZ(h, gp.y, z0 - 1, top + 1, holeR(p.plateScrew, fix)));
+      cut.push(cylZ(x0, gp.y, z0 - 1, top + 1, r), cylZ(x1, gp.y, z0 - 1, top + 1, r), box(x0, gp.y - r, z0 - 1, x1, gp.y + r, top + 1));
+      // The plate: rounded round the guide's hole at its front, square at its rear, with its slot.
+      const sr = holeR(p.plateSlotW, 0), shape = u2([disc(p.along, gp.y, p.plateW / 2), rect(p.along, gp.y - p.plateW / 2, gp.rear, gp.y + p.plateW / 2)]);
+      plateSolid = K(ext(shape, p.plateT, top).subtract(u3([cylZ(p.along, gp.y, top - 1, top + p.plateT + 1, holeR(p.hole, fix)),
+        cylZ(gp.slot[0], gp.y, top - 1, top + p.plateT + 1, sr), cylZ(gp.slot[1], gp.y, top - 1, top + p.plateT + 1, sr), box(gp.slot[0], gp.y - sr, top - 1, gp.slot[1], gp.y + sr, top + p.plateT + 1)])));
+      if (p.plateSlotW < p.plateScrew + 0.2) notes.push({ ok: false, title: "The guide plate's slot is too narrow for its screw", text: `A slot ${p.plateSlotW} mm wide over a hole of Ø${p.plateScrew}: the screw has to pass through the slot.` });
+      if (gp.slot[0] - sr < p.along + holeR(p.hole, fix) + 0.8) notes.push({ ok: false, title: "The guide plate's slot runs into the guide's hole", text: 'Make the plate longer, or its slot shorter.' });
+      if (!gp.fits) notes.push({ ok: false, title: "No screw hole lines up with the guide plate's slot", text: 'Where the guide is now, the screw cannot reach a hole through the slot. Move the holes ("First hole behind the guide"), or lengthen the slot.' });
+      else notes.push({ ok: true, title: `The guide slides ${gp.back.toFixed(1)} mm back and ${gp.forward.toFixed(1)} mm forward`, text: `Guide lead ${(d.car.wheelbase - p.along - gp.back).toFixed(1)} to ${(d.car.wheelbase - p.along + gp.forward).toFixed(1)} mm.${gp.steps ? ' The holes lie further apart than the slot is long: some places in between cannot be set.' : ''} Export › Chassis STL writes the plate as a part of its own.` });
+    } else if (on(guide)) {
       const p = guide.params;
       add.push(cylZ(p.along, p.side, z0, top + p.bossH, p.bossD / 2));
       cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
@@ -724,6 +744,13 @@ export function createEngine(wasm) {
     if (low < z0 - 0.01)
       notes.push({ ok: low >= d.rules.minClearance, title: `Lowest point ${low.toFixed(2)} mm above the track`, text: `Something hangs below the plate. Limit for this rule set: ${d.rules.minClearance} mm.` });
 
+    if (plateSolid) {
+      // Seen from above, the guide plate is to lie free on the plate, wherever it slides.
+      const g = guidePlate(d), sweep = ext(rect(g.front - g.forward, g.y - g.p.plateW / 2, g.rear + g.back, g.y + g.p.plateW / 2), g.p.plateT, top + 0.05);
+      if (K(sweep.intersect(solid)).volume() > 0.5) notes.push({ ok: false, title: 'The guide plate sits on something', text: 'Something stands on the chassis where the guide plate lies, a body mount or the front axle perhaps. Move it, or make the plate shorter or narrower.' });
+      const hp = g.p, off = g.holes.filter((h) => K(disc(h, hp.side, hp.plateScrew / 2 + 0.6).subtract(base)).area() > 0.05);
+      if (off.length) notes.push({ ok: false, title: 'A guide plate screw hole is off the chassis', text: `${off.length} of its holes ${off.length === 1 ? 'has' : 'have'} no plate round ${off.length === 1 ? 'it' : 'them'}. Move the holes, or the guide.` });
+    }
     let pieces;
     [solid, pieces] = tidy(solid);
     if (pieces > 1) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
@@ -756,7 +783,7 @@ export function createEngine(wasm) {
       }
     }
 
-    return { solid, top: polysOf(base), split };
+    return { solid, top: polysOf(base), split, extras: plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : [] };
   }
 
   // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
@@ -766,7 +793,9 @@ export function createEngine(wasm) {
     const p = fe.p, ys = [fe.y, -fe.y], deep = Math.max(0, Math.min(p.channel, t - 0.4)), zb = top - deep, zt = zb + p.armT;
     const sr = holeR(p.slotW, 0), back = p.along + p.armLen + p.gap + p.play + 0.5;
     // The arms, from inside the front part back past the cut, with their slots.
-    const arms = K(u3(ys.map((y) => box(p.along - p.gap - 1.5, y - p.armW / 2, zb, p.along + p.armLen, y + p.armW / 2, zt))).subtract(u3(ys.map((y) =>
+    // Each arm's root reaches armRoot into the front part, solid down to its underside, so it holds there.
+    const root = p.along - p.gap - Math.max(0.5, p.armRoot);
+    const arms = K(u3(ys.flatMap((y) => [box(root, y - p.armW / 2, zb, p.along + p.armLen, y + p.armW / 2, zt), box(root, y - p.armW / 2, z0, p.along - p.gap, y + p.armW / 2, zt)])).subtract(u3(ys.map((y) =>
       u3([cylZ(fe.slot[0], y, zb - 1, zt + 1, sr), cylZ(fe.slot[1], y, zb - 1, zt + 1, sr), box(fe.slot[0], y - sr, zb - 1, fe.slot[1], y + sr, zt + 1)])))));
     // Their channels in the rear part, long enough for the front to slide all the way back, and the screw holes.
     const channels = u3(ys.map((y) => box(p.along - 1, y - p.armW / 2 - p.play, zb, back, y + p.armW / 2 + p.play, BIG)));
@@ -1259,7 +1288,7 @@ export function createEngine(wasm) {
     notes.push(pieces > 1
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: 'The chassis and its motor mount are one part.' });
-    return { chassis: meshOf(solid), pod: null, split: cut, top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
+    return { chassis: meshOf(chassis.extras.length ? u3([solid, ...chassis.extras.map((e) => e.solid)]) : solid), pod: null, split: cut, extras: chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid) })), top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
 
   function build(design) {
@@ -1278,8 +1307,10 @@ export function createEngine(wasm) {
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
-        chassis: meshOf(chassis.solid),
+        chassis: meshOf(chassis.extras.length ? u3([chassis.solid, ...chassis.extras.map((e) => e.solid)]) : chassis.solid),
         pod: meshOf(pod.solid),
+        // Small parts printed on their own, such as a guide plate.
+        extras: chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid) })),
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
         top: { chassis: chassis.top, pod: pod.top, window: pod.window },

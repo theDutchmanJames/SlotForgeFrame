@@ -1350,4 +1350,26 @@ export const checks = [
     assert.deepEqual(files.map((f) => f.name.replace(/^.* (chassis \w+)\.stl$/, '$1')).sort(), ['chassis front', 'chassis rear']);
     assert.ok(wb > 0);
   }],
+
+  ['a guide plate: picked, clears the body mount in its way, sized short or long, and exported as a file of its own', async (app) => {
+    const { page, assert } = app;
+    await app.tool('features', 'guide');
+    await page.click('#panel [data-act=tile][data-v=plate]');
+    await app.idle();
+    assert.equal((await app.feature('guide')).params.holds, 'plate');
+    assert.ok(!(await app.notes()).some((n) => !n.ok && /guide plate/i.test(n.title)), 'nothing about the plate fails');
+    assert.ok((await app.feature('bodyMounts')).params.posts.every((q) => q.side > 0 || q.along > 0), 'the centre mount ahead of the axle moved out to the sides');
+    assert.match(await page.locator('#panel').innerText(), /Guide lead it can be set to/);
+    await page.click('#panel [data-act=gpLen][data-v=short]');
+    await app.idle();
+    assert.equal((await app.feature('guide')).params.plateL, 16);
+    await page.click('#panel [data-act=gpLen][data-v=long]');
+    await app.idle();
+    assert.equal((await app.feature('guide')).params.plateL, 28);
+    const files = await app.downloads(async () => {
+      await page.click('[data-act=pop][data-pop=export]');
+      await page.click('[data-act=export][data-what=chassis]');
+    }, 2);
+    assert.ok(files.some((f) => / guide plate\.stl$/.test(f.name)) && files.some((f) => / chassis\.stl$/.test(f.name)));
+  }],
 ];

@@ -167,7 +167,13 @@ export function newDesign(scale = '1/32') {
     feature('outline', { points: defaultOutline(wb, scale), thickness: p.plate, round: 1.0, bevelTop: 0, bevelBottom: 0 }),
     feature('podOpening', { gap: 0.5 }),
     feature('fill', { style: 'frame', railWidth: 1.6, outerRail: 2.4, pad: 1.6, cross: proposeCross(design, 2, wb), length: [S(23, 30)], spine: true, axleRail: true, guideRail: true, tail: true, struts: 'fan', latticeCell: 7 }),
-    feature('guide', { guide: p.guide, along: S(-19, -24, -5.5), side: 0, hole: GUIDES[p.guide].hole, bossD: S(6.3, 8), bossH: 5.8, padD: 11 }),
+    // holds: the guide in a boss on the plate, or in a guide plate of its own ('plate', as on Kasaboe's Evo
+    // chassis): a strip plateL long, plateW wide and plateT thick that lies on the chassis, the guide's hole at
+    // its front end and a slot (plateSlot x plateSlotW, ending plateSlotEnd short of its rear end) for a screw
+    // into a row of plateHoles holes, platePitch apart, the first plateHoleFrom behind the guide, drilled
+    // plateScrew. Loosen the screw and the guide slides along the car. Print it short, normal or long.
+    feature('guide', { guide: p.guide, along: S(-19, -24, -5.5), side: 0, hole: GUIDES[p.guide].hole, bossD: S(6.3, 8), bossH: 5.8, padD: 11,
+      holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5) }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -193,11 +199,11 @@ export function newDesign(scale = '1/32') {
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
     // off at `along` with `gap` of room behind it. Two arms (armW wide, armT thick, armLen behind the cut, armSide
-    // each side of centre) lie in channels `channel` deep in the plate's top. Each arm has a slot (slotLen x slotW,
+    // each side of centre, reaching armRoot into the front part, solid down to its underside) lie in channels `channel` deep in the plate's top. Each arm has a slot (slotLen x slotW,
     // ending slotEnd short of its end) for a screw into a row of `holes` holes, `pitch` apart, the first holeFrom
     // behind the cut, drilled `screw` for the screw to bite in. Loosen the screws, slide the front, and the
     // wheelbase changes: as far shorter as the gap allows, as far longer as the slots and the holes allow.
-    feature('frontEnd', { along: S(8, 12), gap: S(3, 4), armSide: S(9, 12), armW: S(6, 7.5), armT: S(3, 4), armLen: S(16, 28),
+    feature('frontEnd', { along: S(8, 12), gap: S(3, 4), armSide: S(9, 12), armW: S(6, 7.5), armT: S(3, 4), armLen: S(16, 28), armRoot: S(4, 5),
       slotLen: S(11, 22), slotW: 2.2, slotEnd: 1.5, screw: 1.8, holes: 3, pitch: S(5, 8), holeFrom: S(4, 7.5), channel: S(0.5, 0.8), play: 0.15 }, { enabled: false }),
   ];
   design.pod.features = [
@@ -260,17 +266,29 @@ function onePieceParts(d) {
 export function frontEnd(d) {
   const f = find(d.chassis, 'frontEnd');
   if (!on(f) || d.onePiece || d.chassis.imported) return null;
-  const p = f.params, n = Math.max(1, Math.round(p.holes));
-  const end = p.along + p.armLen - Math.max(0, p.slotEnd) - p.slotW / 2, slot = [Math.min(end, end - (p.slotLen - p.slotW)), end];
-  const holes = Array.from({ length: n }, (_, k) => round(p.along + p.holeFrom + k * p.pitch, 3));
+  const p = f.params, s = slide(p.along + p.armLen, p.slotLen, p.slotW, p.slotEnd, p.along + p.holeFrom, p.holes, p.pitch, -p.gap);
+  return { p, y: p.armSide, ...s, shorter: s.back, longer: s.forward };
+}
+// A slotted part held by a screw into a row of holes: where a screw's centre can sit in the slot (which ends
+// `end` short of the part's rear end, at x = rear), where the holes are, and how far the part slides: forward
+// (−x) by e for every e a hole reaches through the slot, but never back by more than `least` allows.
+function slide(rear, length, width, end, first, count, pitch, least = -Infinity) {
+  const n = Math.max(1, Math.round(count)), last = rear - Math.max(0, end) - width / 2, slot = [Math.min(last, last - (length - width)), last];
+  const holes = Array.from({ length: n }, (_, k) => round(first + k * pitch, 3));
   const spans = holes.map((h) => [slot[0] - h, slot[1] - h]).sort((a, b) => a[0] - b[0]), merged = [];
   for (const s of spans) {
     if (merged.length && s[0] <= merged.at(-1)[1] + 1e-6) merged.at(-1)[1] = Math.max(merged.at(-1)[1], s[1]);
     else merged.push([...s]);
   }
-  const ranges = merged.map(([a, b]) => [Math.max(a, -p.gap), b]).filter(([a, b]) => b >= a - 1e-9);
-  const fits = ranges.some(([a, b]) => a <= 1e-6 && b >= -1e-6);
-  return { p, y: p.armSide, slot, holes, ranges, fits, shorter: ranges.length ? Math.max(0, -ranges[0][0]) : 0, longer: ranges.length ? Math.max(0, ranges.at(-1)[1]) : 0, steps: ranges.length > 1 };
+  const ranges = merged.map(([a, b]) => [Math.max(a, least), b]).filter(([a, b]) => b >= a - 1e-9);
+  return { slot, holes, ranges, fits: ranges.some(([a, b]) => a <= 1e-6 && b >= -1e-6), back: ranges.length ? Math.max(0, -ranges[0][0]) : 0, forward: ranges.length ? Math.max(0, ranges.at(-1)[1]) : 0, steps: ranges.length > 1 };
+}
+// The guide plate: the guide's hole at its front end, its slot, the holes in the chassis, and how far it slides.
+export function guidePlate(d) {
+  const f = find(d.chassis, 'guide');
+  if (!on(f) || f.params.holds !== 'plate' || d.onePiece || d.chassis.imported) return null;
+  const p = f.params, front = p.along - p.plateW / 2, rear = front + Math.max(p.plateL, p.plateW);
+  return { p, front, rear, y: p.side, ...slide(rear, p.plateSlot, p.plateSlotW, p.plateSlotEnd, p.along + p.plateHoleFrom, p.plateHoles, p.platePitch) };
 }
 
 // A pod built into the chassis: one part, as on metal chassis (Plafit, Schöler).
@@ -938,7 +956,7 @@ export function decodeProject(text) {
 const LIMIT = 600;
 const CHOICES = {
   style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE = {
@@ -946,7 +964,7 @@ const RANGE = {
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
   wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
-  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
+  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;
@@ -970,7 +988,7 @@ function cleanParams(def, raw, type) {
     // A guide or bearing may be one of the design's own; cleanDesign checks that it exists.
     else if (key === 'guide' || key === 'bearing') out[key] = typeof v === 'string' && KEY.test(v) ? v : dv;
     else if (typeof dv === 'string') out[key] = CHOICES[key]?.includes(v) ? v : dv;
-    else if (key === 'from' || key === 'to' || key === 'strakes' || key === 'windows' || key === 'tabs' || key === 'slits' || key === 'holes') out[key] = Math.round(numIn(v, dv, key === 'from' || key === 'to' ? undefined : key));
+    else if (key === 'from' || key === 'to' || key === 'strakes' || key === 'windows' || key === 'tabs' || key === 'slits' || key === 'holes' || key === 'plateHoles') out[key] = Math.round(numIn(v, dv, key === 'from' || key === 'to' ? undefined : key));
     else out[key] = numIn(v, dv, key);
   }
   return out;
