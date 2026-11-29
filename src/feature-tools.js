@@ -1,7 +1,7 @@
 // Editor metadata is optional. Geometry continues to use resolved millimetre coordinates.
 export const COPY_TYPES = ['rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'rail', 'holder', 'wire', 'chip', 'tab', 'cutout'];
 export const MOVE_TYPES = COPY_TYPES.filter(t => t !== 'wall');
-export const ANCHOR_TYPES = [...MOVE_TYPES, 'guide', 'frontAxle', 'bodyMounts', 'kickup', 'kickfront', 'profile', 'split'];
+export const ANCHOR_TYPES = [...MOVE_TYPES, 'guide', 'frontAxle', 'bodyMounts', 'kickup', 'kickfront', 'profile', 'split', 'frontEnd'];
 export const REFERENCES = { front: 'Front axle', rear: 'Rear axle', centre: 'Wheelbase centre' };
 const rounded = n => Math.round(n * 1000) / 1000;
 export const featuresOf = d => [...d.chassis.features, ...d.pod.features];

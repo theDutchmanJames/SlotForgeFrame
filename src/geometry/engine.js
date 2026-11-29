@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -250,6 +250,12 @@ export function createEngine(wasm) {
     if (on(mounts)) for (const [x, y] of lay.points) pads.push(disc(x, y, mounts.params.padD / 2));
     const postPts = on(posts) ? posts.params.posts.flatMap((p) => (Math.abs(p.side) > 0.01 ? [[p.along, p.side], [p.along, -p.side]] : [[p.along, 0]])) : [];
     for (const [x, y] of postPts) pads.push(disc(x, y, posts.params.padD / 2 + margin * 0.5));
+    // A sliding front end: closed plate under its arms, as far back as they slide, and where they leave the front.
+    const fe = imp ? null : frontEnd(d);
+    if (fe) {
+      const p = fe.p, rim = Math.max(d.printer.minWall, fp.railWidth ?? 1.6), hw = p.armW / 2 + p.play + rim;
+      for (const y of [fe.y, -fe.y]) pads.push(rect(p.along, y - hw, p.along + p.armLen + p.gap + p.play + rim, y + hw), rect(p.along - p.gap - 4, y - hw, p.along - p.gap, y + hw));
+    }
     if (!imp) {
       for (const f of shapes('holder')) pads.push(holderShape(f.params, Math.max(d.printer.minWall, f.params.wall) + margin * 0.5));
       for (const f of shapes('wire')) pads.push(K(wirePosts(f.params).offset(margin * 0.5, 'Miter')));
@@ -726,7 +732,10 @@ export function createEngine(wasm) {
     // The rear part carries the keys; the front part has the matching sockets, a little larger.
     let split = null;
     const sp = find(c, 'split');
-    if (on(sp)) {
+    if (fe) {
+      if (on(sp)) notes.push({ ok: false, soft: true, title: 'Not split', text: 'The sliding front end already makes the chassis two parts: switch off Shape › Split part.' });
+      ({ solid, split } = slideFront(d, notes, solid, fe, z0, top, t, fix, hole2));
+    } else if (on(sp)) {
       const p = sp.params, n = Math.min(8, Math.max(1, Math.round(p.tabs))), keys = [];
       for (let i = 0; i < n; i++) {
         const y = n === 1 ? 0 : -p.spread + (2 * p.spread * i) / (n - 1);
@@ -748,6 +757,49 @@ export function createEngine(wasm) {
     }
 
     return { solid, top: polysOf(base), split };
+  }
+
+  // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
+  // channels on the rear part's top, each with a slot for a screw into a row of holes. Returns the whole
+  // (both parts as they go together, for the views) and the two print parts.
+  function slideFront(d, notes, solid, fe, z0, top, t, fix, hole2) {
+    const p = fe.p, ys = [fe.y, -fe.y], deep = Math.max(0, Math.min(p.channel, t - 0.4)), zb = top - deep, zt = zb + p.armT;
+    const sr = holeR(p.slotW, 0), back = p.along + p.armLen + p.gap + p.play + 0.5;
+    // The arms, from inside the front part back past the cut, with their slots.
+    const arms = K(u3(ys.map((y) => box(p.along - p.gap - 1.5, y - p.armW / 2, zb, p.along + p.armLen, y + p.armW / 2, zt))).subtract(u3(ys.map((y) =>
+      u3([cylZ(fe.slot[0], y, zb - 1, zt + 1, sr), cylZ(fe.slot[1], y, zb - 1, zt + 1, sr), box(fe.slot[0], y - sr, zb - 1, fe.slot[1], y + sr, zt + 1)])))));
+    // Their channels in the rear part, long enough for the front to slide all the way back, and the screw holes.
+    const channels = u3(ys.map((y) => box(p.along - 1, y - p.armW / 2 - p.play, zb, back, y + p.armW / 2 + p.play, BIG)));
+    const holes = u3(fe.holes.flatMap((h) => ys.map((y) => cylZ(h, y, z0 - 1, zb + 1, holeR(p.screw, fix)))));
+    const rearAll = K(solid.intersect(box(p.along, -BIG, -BIG, BIG, BIG, BIG)));
+    // What stands on the plate where the arms run would be cut away by their channels.
+    const above = K(rearAll.intersect(u3(ys.map((y) => box(p.along - 1, y - p.armW / 2 - p.play, top + 0.05, back, y + p.armW / 2 + p.play, BIG))))).volume();
+    if (above > 0.5) notes.push({ ok: false, title: "The front end's arms run into something on the chassis", text: 'Their channels cut through what stands on the plate there. Move the arms (Features › Sliding front end, "Arms, each side of centre"), shorten them, or move what stands in their way.' });
+    if (K(hole2.intersect(u2(ys.map((y) => rect(p.along - 1, y - p.armW / 2 - p.play, back, y + p.armW / 2 + p.play))))).area() > 0.05)
+      notes.push({ ok: false, title: "The front end's arms reach the pod opening", text: 'Slid back, the arms would run into the pod. Shorten the arms, move them sideways, or give the front less room to slide back.' });
+    const [rear, rearPieces] = tidy(K(K(rearAll.subtract(channels)).subtract(holes)));
+    const [front, frontPieces] = tidy(K(K(solid.intersect(box(-BIG, -BIG, -BIG, p.along - p.gap, BIG, BIG))).add(arms)));
+    const usable = (m) => m.status() === 'NoError' && !m.isEmpty() && m.volume() > 0.5;
+    if (!usable(rear) || !usable(front)) {
+      notes.push({ ok: false, title: 'The sliding front end leaves one part empty', text: 'Move the cut onto the chassis.' });
+      return { solid, split: null };
+    }
+    if (frontPieces > 1) notes.push({ ok: false, title: 'The front end falls into pieces', text: 'Its arms do not join the front part. Move them onto solid plate, or move the cut further back.' });
+    if (rearPieces > 1) notes.push({ ok: false, title: 'The chassis behind the front end falls into pieces', text: 'The channels or the cut part it. Move the arms, or the cut.' });
+    // The cut must not run through the front axle's mounts or the guide holder.
+    const axle = find(d.chassis, 'frontAxle'), guide = find(d.chassis, 'guide');
+    if (on(axle)) {
+      const a = axle.params, reach = a.mount === 'bearing' ? holderSize(a) / 2 + a.wall : a.width / 2;
+      if (a.along + reach > p.along - p.gap - 0.01) notes.push({ ok: false, title: 'The cut runs through the front axle mounts', text: `They reach ${(a.along + reach).toFixed(1)} mm behind the axle: move the cut (with its gap) behind that.` });
+    }
+    if (on(guide) && guide.params.along + guide.params.bossD / 2 > p.along - p.gap - 0.01 && guide.params.along - guide.params.bossD / 2 < p.along)
+      notes.push({ ok: false, title: 'The cut runs through the guide holder', text: 'Move the cut, or the guide, so the guide stays on one part.' });
+    if (t - deep < 1 - 1e-9) notes.push({ ok: false, soft: true, title: 'Little plate under the front end\'s arms', text: `${(t - deep).toFixed(2)} mm of plate is left under the channels for the screws to bite in. Make the channels shallower, or the plate thicker.` });
+    if (p.slotW < p.screw + 0.2) notes.push({ ok: false, title: "The front end's slots are too narrow for its screws", text: `A slot ${p.slotW} mm wide over a hole of Ø${p.screw}: the screw has to pass through the slot. For M2 screws, 2.2 mm slots and 1.8 mm holes are usual.` });
+    const wb = d.car.wheelbase;
+    if (!fe.fits) notes.push({ ok: false, title: 'No screw hole lines up with the front end\'s slots', text: 'At this wheelbase the screws cannot reach a hole through the slots. Move the holes ("First hole behind the cut"), or lengthen the slots.' });
+    else notes.push({ ok: true, title: `Wheelbase ${(wb - fe.shorter).toFixed(1)} to ${(wb + fe.longer).toFixed(1)} mm`, text: `The front end slides ${fe.shorter.toFixed(1)} mm back and ${fe.longer.toFixed(1)} mm forward from where it is drawn.${fe.steps ? ' The holes lie further apart than the slots are long: some wheelbases in between cannot be set.' : ''} Export › Chassis STL writes the two parts.` });
+    return { solid: u3([front, rear]), split: { front, rear } };
   }
 
   // ------------------------------------------------------------ pod
@@ -1201,11 +1253,13 @@ export function createEngine(wasm) {
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
+    // With a sliding front end the motor mount is part of the chassis behind it.
+    const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     notes.push(pieces > 1
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: 'The chassis and its motor mount are one part.' });
-    return { chassis: meshOf(solid), pod: null, split: null, top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
+    return { chassis: meshOf(solid), pod: null, split: cut, top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
 
   function build(design) {

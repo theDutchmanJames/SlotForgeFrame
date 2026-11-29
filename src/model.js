@@ -43,6 +43,7 @@ export const FEATURE_NAMES = {
   profile: 'Side profile',
   kickfront: 'Front kick-up',
   split: 'Split part',
+  frontEnd: 'Sliding front end',
   base: 'Base plate',
   motorSeat: 'Motor seat',
   uprights: 'Axle uprights',
@@ -190,6 +191,14 @@ export function newDesign(scale = '1/32') {
     feature('profile', { points: [[round(wb * 0.3), 0], [round(wb * 0.6), 0]] }, { enabled: false }),
     feature('kickfront', { fold: S(-14, -18), angle: 8, strakes: 0, strakeT: 0.8, fillFloor: false, zone: 'full', zoneHalf: S(12, 16) }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
+    // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
+    // off at `along` with `gap` of room behind it. Two arms (armW wide, armT thick, armLen behind the cut, armSide
+    // each side of centre) lie in channels `channel` deep in the plate's top. Each arm has a slot (slotLen x slotW,
+    // ending slotEnd short of its end) for a screw into a row of `holes` holes, `pitch` apart, the first holeFrom
+    // behind the cut, drilled `screw` for the screw to bite in. Loosen the screws, slide the front, and the
+    // wheelbase changes: as far shorter as the gap allows, as far longer as the slots and the holes allow.
+    feature('frontEnd', { along: S(8, 12), gap: S(3, 4), armSide: S(9, 12), armW: S(6, 7.5), armT: S(3, 4), armLen: S(16, 28),
+      slotLen: S(11, 22), slotW: 2.2, slotEnd: 1.5, screw: 1.8, holes: 3, pitch: S(5, 8), holeFrom: S(4, 7.5), channel: S(0.5, 0.8), play: 0.15 }, { enabled: false }),
   ];
   design.pod.features = [
     // onTop: the pod sits on top of the chassis, resting on it by `rest` all round, where otherwise it drops into its opening.
@@ -242,6 +251,26 @@ function onePieceParts(d) {
   for (const [x, e] of [[0, P.front], [wb, P.rear]])
     for (const s of [1, -1]) out.bushes.push({ x, y: s * (e.inner + e.thick / 2), z: ride + e.height, d: e.hole, w: e.thick });
   return out;
+}
+
+// The sliding front end: where its arms, slots and holes are, and how far it moves.
+// Lengthening the wheelbase by e moves the front, and the slots in its arms, forward (−x) by e. A screw
+// in hole h holds the front for every e from slot[0] − h to slot[1] − h (slot: where a screw's centre can
+// sit in it). Shortening stops when the front meets the chassis: at e = −gap.
+export function frontEnd(d) {
+  const f = find(d.chassis, 'frontEnd');
+  if (!on(f) || d.onePiece || d.chassis.imported) return null;
+  const p = f.params, n = Math.max(1, Math.round(p.holes));
+  const end = p.along + p.armLen - Math.max(0, p.slotEnd) - p.slotW / 2, slot = [Math.min(end, end - (p.slotLen - p.slotW)), end];
+  const holes = Array.from({ length: n }, (_, k) => round(p.along + p.holeFrom + k * p.pitch, 3));
+  const spans = holes.map((h) => [slot[0] - h, slot[1] - h]).sort((a, b) => a[0] - b[0]), merged = [];
+  for (const s of spans) {
+    if (merged.length && s[0] <= merged.at(-1)[1] + 1e-6) merged.at(-1)[1] = Math.max(merged.at(-1)[1], s[1]);
+    else merged.push([...s]);
+  }
+  const ranges = merged.map(([a, b]) => [Math.max(a, -p.gap), b]).filter(([a, b]) => b >= a - 1e-9);
+  const fits = ranges.some(([a, b]) => a <= 1e-6 && b >= -1e-6);
+  return { p, y: p.armSide, slot, holes, ranges, fits, shorter: ranges.length ? Math.max(0, -ranges[0][0]) : 0, longer: ranges.length ? Math.max(0, ranges.at(-1)[1]) : 0, steps: ranges.length > 1 };
 }
 
 // A pod built into the chassis: one part, as on metal chassis (Plafit, Schöler).
@@ -344,6 +373,8 @@ export function moveRear(d, from, to) {
   for (const q of find(d.chassis, 'profile').params.points) if (q[0] > mid) q[0] = round(q[0] + shift);
   const cutAt = find(d.chassis, 'split').params;
   if (cutAt.along > mid) cutAt.along = round(cutAt.along + shift);
+  const fe = find(d.chassis, 'frontEnd')?.params;
+  if (fe && fe.along > mid) fe.along = round(fe.along + shift);
   for (const f of d.chassis.features.filter((x) => MULTI.includes(x.type))) {
     const p = f.params;
     for (const q of p.points ?? []) if (q[0] > mid) q[0] = round(q[0] + shift);
@@ -915,7 +946,7 @@ const RANGE = {
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
   wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
-  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
+  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;
@@ -939,7 +970,7 @@ function cleanParams(def, raw, type) {
     // A guide or bearing may be one of the design's own; cleanDesign checks that it exists.
     else if (key === 'guide' || key === 'bearing') out[key] = typeof v === 'string' && KEY.test(v) ? v : dv;
     else if (typeof dv === 'string') out[key] = CHOICES[key]?.includes(v) ? v : dv;
-    else if (key === 'from' || key === 'to' || key === 'strakes' || key === 'windows' || key === 'tabs' || key === 'slits') out[key] = Math.round(numIn(v, dv, key === 'from' || key === 'to' ? undefined : key));
+    else if (key === 'from' || key === 'to' || key === 'strakes' || key === 'windows' || key === 'tabs' || key === 'slits' || key === 'holes') out[key] = Math.round(numIn(v, dv, key === 'from' || key === 'to' ? undefined : key));
     else out[key] = numIn(v, dv, key);
   }
   return out;

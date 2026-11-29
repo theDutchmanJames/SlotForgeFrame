@@ -78,6 +78,7 @@ Frame works along eight menus, roughly in the order you build a car: **Car, Outl
 - **Side profile:** let the plate follow a height line along the car, for a stepped or rising floor.
 - **Ribs and strakes, edge walls, tunnels, upright panels, levels and pockets:** stiffen the plate and shape it, each placed and sized freely and mirrored if you want. Ribs and walls can have a rounded root where they meet the plate.
 - **Split part:** print a long chassis as two parts that key into each other.
+- **Sliding front end:** the front axle and the guide on a part of their own, held by two slotted arms that lie in channels on the chassis. Loosen two screws and slide the front to change the wheelbase. You set the cut and its gap, the arms (place, length, width, thickness), their channels, the slots, the screw holes and their pitch; the panel shows the wheelbases it can be set to, and Export writes the two parts.
 
 ### Fill: closed, rail frame or lattice
 

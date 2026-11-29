@@ -1326,4 +1326,28 @@ export const checks = [
     await app.tool('features', 'guide');
     assert.ok(Math.abs(parseFloat(await app.field('along').inputValue()) - 20) < 0.01, 'shown as 20 ahead of the front axle');
   }],
+
+  ['a sliding front end: two parts, its range shown, its holes centred, and exported as two files', async (app) => {
+    const { page, assert } = app;
+    await app.tool('features', 'frontEnd');
+    await page.click('#panel [data-act=toggle]');
+    await app.idle();
+    assert.ok(await app.state(() => !!window.slotforgeFrame.state.built.split), 'built as two parts');
+    const wb = (await app.design()).car.wheelbase, text = await page.locator('#panel').innerText();
+    assert.match(text, /Wheelbase it can be set to/);
+    assert.ok((await app.notes()).some((n) => n.ok && /^Wheelbase .* to .* mm$/.test(n.title)));
+    assert.equal(await page.locator('#topview .splitline').count(), 2, 'the cut and the gap in the top view');
+    // Holes the slots cannot reach fail; centring them puts them back under the slots.
+    await app.set('holeFrom', 60);
+    assert.ok((await app.notes()).some((n) => !n.ok && /No screw hole lines up/.test(n.title)));
+    await page.click('#panel [data-act=feCentre]');
+    await app.idle();
+    assert.ok(!(await app.notes()).some((n) => !n.ok && /No screw hole lines up/.test(n.title)));
+    const files = await app.downloads(async () => {
+      await page.click('[data-act=pop][data-pop=export]');
+      await page.click('[data-act=export][data-what=chassis]');
+    }, 2);
+    assert.deepEqual(files.map((f) => f.name.replace(/^.* (chassis \w+)\.stl$/, '$1')).sort(), ['chassis front', 'chassis rear']);
+    assert.ok(wb > 0);
+  }],
 ];

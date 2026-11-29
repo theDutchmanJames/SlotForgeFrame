@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -105,7 +105,7 @@ const MENUS = [
   ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['trace', 'From body', 'body']]],
   ['shape', 'Shape', 'shape', [['kickup', 'Kick-up', 'kick'], ['kickfront', 'Front kick-up', 'kick'], ['profile', 'Side profile', 'profile'], ['rib', 'Rib / strake', 'rib'], ['wall', 'Edge wall', 'wall'], ['tunnel', 'Tunnel', 'tunnel'], ['panel', 'Upright panel', 'panel'], ['level', 'Level / pocket', 'level'], ['split', 'Split part', 'split']]],
   ['fill', 'Fill', 'fill', [['fill', 'Fill style', 'fill'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
-  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['frontAxle', 'Front axle', 'axle'], ['bodyMounts', 'Body mounts', 'post'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
+  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
   ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], { main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' }[part]])],
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
@@ -1100,6 +1100,24 @@ const PANELS = {
       <div class="note">The rear part carries the keys; the front part has the sockets. A frame or lattice gets a closed band at the cut to hold them. <b>Export › Chassis STL</b> then writes two files. Glue the joint.</div>
       <div class="note">Drag the handle in the top view to move the cut. A key wider at its head than at the cut cannot pull out lengthwise.</div>`;
   },
+  frontEnd(d) {
+    const f = find(d.chassis, 'frontEnd'), p = f.params, fe = frontEnd(d), parts = state.built?.split, wb = d.car.wheelbase;
+    const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
+    const range = fe ? (fe.fits ? `${len(wb - fe.shorter, f2)} to ${len(wb + fe.longer, f2)} ${lenUnit()}${fe.steps ? ', in steps' : ''}` : 'the screws miss the holes') : '–';
+    return head('Features', 'Sliding front end', 'The front axle and the guide on a part of their own, held by two slotted arms that lie in channels on the chassis. Loosen two screws, slide the front, and the wheelbase changes, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a sliding front end') + `
+      <label class="f">The cut</label>
+      <div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Room to slide back (gap at the cut)', P(f, 'gap'), 'mm', { min: 0 })}</div>
+      <label class="f">The arms</label>
+      <div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}
+        ${num('Channel depth in the plate', P(f, 'channel'), 'mm', { min: 0 })}${num('Play round the arms', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>
+      <label class="f">Slots and screws</label>
+      <div class="g2">${num('Slot length', P(f, 'slotLen'), 'mm', { min: 1 })}${num('Slot width', P(f, 'slotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the arm end', P(f, 'slotEnd'), 'mm', { min: 0.4 })}${num('Screw hole in the plate', P(f, 'screw'), 'mm', { min: 0.3 })}
+        ${num('Holes per arm', P(f, 'holes'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'pitch'), 'mm', { min: 0.5 })}${num('First hole behind the cut', P(f, 'holeFrom'), 'mm')}</div>
+      ${on(f) ? kv([['Wheelbase it can be set to', range], ['Slides back', fe ? len(fe.shorter, f2) : '–'], ['Slides forward', fe ? len(fe.longer, f2) : '–'], ['Front part', grams(parts?.front)], ['Chassis', grams(parts?.rear)]]) : ''}
+      ${on(f) ? `<button class="btn sm ghost" data-act="feCentre">Centre the holes under the slots</button>` : ''}
+      <div class="note">The front part ends <b>gap</b> ahead of the cut, so it can slide back that far before it meets the chassis. Its arms lie on the plate in channels as long as they need to slide; a frame or lattice gets closed plate there. <b>Export › Chassis STL</b> writes the two parts. M2 screws are usual: 2.2 mm slots and 1.8 mm holes for the screw to cut its thread.</div>
+      <div class="note">The front axle, the guide and what stands ahead of the cut go with the front part. Drag the handle in the top view to move the cut.</div>`;
+  },
   fill(d) {
     const f = find(d.chassis, 'fill'), p = f.params;
     const frame = p.style === 'frame', lat = p.style === 'lattice';
@@ -1538,6 +1556,7 @@ function describe(f, d) {
     case 'kickup':
     case 'kickfront': return `${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre only' : 'sides only'} · ${p.strakes} strakes`;
     case 'profile': return `${p.points.length} points · up to ${f2(Math.max(...p.points.map((q) => q[1])))} lift`;
+    case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
     case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
     case 'base': return `width ${f2(p.width)} · ${f2(p.thickness)} thick`;
     case 'motorSeat': return motorOf(d).name;
@@ -1689,6 +1708,17 @@ function topSVG() {
   for (const { f: kf, front } of activeKicks(d)) out.push(`<line class="fold" x1="${kf.params.fold}" y1="${-half}" x2="${kf.params.fold}" y2="${half}"/><text class="lbl" x="${kf.params.fold + (front ? -1.5 : 1.5)}" y="${-half - 1.5}" ${front ? 'text-anchor="end"' : ''} style="fill:var(--warn-text)">Kick-up ${f2(kf.params.angle)}°</text>`);
   const cut = find(c, 'split');
   if (on(cut)) out.push(`<line class="splitline" x1="${cut.params.along}" y1="${-half - 2}" x2="${cut.params.along}" y2="${half + 2}"/><text class="lbl" x="${cut.params.along + 1.5}" y="${half + 4.5}">Split</text>`);
+  // The sliding front end: the cut and its gap, the arms with their slots, and the screw holes.
+  const fe = frontEnd(d);
+  if (fe) {
+    const p = fe.p, x0 = p.along - p.gap, cur = state.tool === 'frontEnd' ? 'cur' : '', r = p.slotW / 2;
+    out.push(`<rect class="shp ghost" x="${x0}" y="${-half - 2}" width="${p.gap}" height="${2 * half + 4}"/><line class="splitline" x1="${p.along}" y1="${-half - 2}" x2="${p.along}" y2="${half + 2}"/><line class="splitline" x1="${x0}" y1="${-half - 2}" x2="${x0}" y2="${half + 2}"/><text class="lbl" x="${p.along + 1.5}" y="${half + 4.5}">Sliding front</text>`);
+    for (const y of [fe.y, -fe.y]) {
+      out.push(`<rect class="shp area ${cur}" x="${x0}" y="${y - p.armW / 2}" width="${p.along + p.armLen - x0}" height="${p.armW}"/>`);
+      out.push(`<rect class="shp ghost ${cur}" x="${fe.slot[0] - r}" y="${y - r}" width="${fe.slot[1] - fe.slot[0] + 2 * r}" height="${2 * r}" rx="${r}"/>`);
+      for (const h of fe.holes) out.push(`<circle class="shp solid ${cur}" cx="${h}" cy="${y}" r="${p.screw / 2}"/>`);
+    }
+  }
   out.push('</g>');
 
   // pod
@@ -1746,9 +1776,9 @@ function topSVG() {
       else if (tool === 'wall') for (const i of [p.from, p.to]) if (pts[i]) out.push(`<rect class="selmark" x="${pts[i][0] - 1.4}" y="${pts[i][1] - 1.4}" width="2.8" height="2.8"/>`);
     }
   }
-  for (const type of ['kickup', 'kickfront', 'split']) {
+  for (const type of ['kickup', 'kickfront', 'split', 'frontEnd']) {
     const hf = find(c, type);
-    if (tool === type && on(hf)) out.push(`<rect class="hd rail" data-drag="line" data-type="${type}" x="${(type === 'split' ? hf.params.along : hf.params.fold) - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`);
+    if (tool === type && on(hf)) out.push(`<rect class="hd rail" data-drag="line" data-type="${type}" x="${(type === 'split' || type === 'frontEnd' ? hf.params.along : hf.params.fold) - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`);
   }
 
   const svg = $('#topview');
@@ -2287,6 +2317,12 @@ const ACTIONS = {
     const chassisText = cutParts ? 'the chassis in two parts' : 'the chassis';
     toast(what === 'both' ? `Exported ${chassisText} and the pod, each laid flat for printing.` : what === 'chassis' ? `Exported ${chassisText}, laid flat for printing.` : 'Exported the pod, laid flat for printing.');
   },
+  // The sliding front end's holes, centred under its slots: the front then slides as far each way.
+  feCentre() {
+    const p = find(state.design.chassis, 'frontEnd').params, n = Math.max(1, Math.round(p.holes));
+    p.holeFrom = round(p.armLen - p.slotEnd - p.slotLen / 2 - ((n - 1) * p.pitch) / 2, 2);
+    commit();
+  },
   toggle(el) {
     const f = [...state.design.chassis.features, ...state.design.pod.features].find((x) => x.id === el.dataset.f);
     if (!f) return;
@@ -2499,7 +2535,7 @@ function startDrag(e, el) {
     } else if (kind === 'guide') Object.assign(find(d.chassis, 'guide').params, { along: x, side: Math.abs(y) < 0.6 ? 0 : y });
     else if (kind === 'post') Object.assign(find(d.chassis, 'bodyMounts').params.posts[i], { along: x, side: Math.abs(y) < 0.6 ? 0 : Math.abs(y) });
     else if (kind === 'cross') find(d.chassis, 'fill').params.cross[i] = x;
-    else if (kind === 'line') find(d.chassis, el.dataset.type).params[el.dataset.type === 'split' ? 'along' : 'fold'] = x;
+    else if (kind === 'line') find(d.chassis, el.dataset.type).params[el.dataset.type === 'split' || el.dataset.type === 'frontEnd' ? 'along' : 'fold'] = x;
     else if (kind === 'shape') {
       const p = d.chassis.features.find((f) => f.id === el.dataset.f)?.params, k = el.dataset.k;
       if (!p) return;
