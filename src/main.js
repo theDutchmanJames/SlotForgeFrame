@@ -1114,6 +1114,8 @@ const PANELS = {
       ${p.washers ? `<div class="g2">${num('Washer outside', P(f, 'washerOD'), 'mm', { min: 1 })}${num('Washer hole', P(f, 'washerID'), 'mm', { min: 0.3 })}${num('Washer thickness', P(f, 'washerT'), 'mm', { min: 0.2 })}</div>` : ''}
       <label class="f">Pockets for lead (length 0: none)</label>
       <div class="g2">${num('Pocket length', P(f, 'pocketL'), 'mm', { min: 0 })}${num('Pocket width', P(f, 'pocketW'), 'mm', { min: 0 })}${num('Pocket depth', P(f, 'pocketDeep'), 'mm', { min: 0 })}</div>
+      ${p.pocketL > 0 ? chk('Also a casting mould for the pockets\' lead', P(f, 'mould')) : ''}
+      ${p.pocketL > 0 && p.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}
       <label class="f">Body posts on the plate</label>
       <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
       ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
@@ -1302,6 +1304,9 @@ const PANELS = {
     const f = find(d.pod, 'motorSeat'), m = motorOf(d);
     return head('Pod', 'Motor seat', 'Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.') + enable(f, 'Build the motor seat') + `
       <div class="g2">${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Play around the motor', P(f, 'clear'), 'mm', { min: 0 })}</div>
+      ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
+      ${f.params.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
+      <div class="note">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}
       ${kv([['Motor', m.name], ['Screw spacing', `${f2(m.pitch)}${m.screwTilt ? `, on a line at ${f2(m.screwTilt)}°` : ''}`], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
   },
   uprights(d) {
@@ -1377,6 +1382,8 @@ const PANELS = {
         ${f.params.shape === 'bar' ? num('Length', P(f, 'length'), 'mm', { min: 1 }) + num('Width', P(f, 'width'), 'mm', { min: 1 }) : num('Diameter', P(f, 'd'), 'mm', { min: 1 })}
         ${num('Height of the magnet or weight', P(f, 'deep'), 'mm', { min: 0.2 })}${num('Wall', P(f, 'wall'), 'mm', { min: 0.4 })}${num('Plate left under it (0 = open)', P(f, 'floor'), 'mm', { min: 0, max: 5 })}${num('What goes in it weighs', P(f, 'mass'), 'g', { min: 0, max: 200 })}</div>
       ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      ${chk('Also a casting mould for the weight', P(f, 'mould'))}
+      ${f.params.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}
       <div class="note">Open underneath, a magnet sits closest to the rails. Give its weight and it counts in the centre of gravity.</div>`) + (b ? `<div class="hr"></div>${balanceRows(d, b)}` : '');
   },
   wire(d) {
@@ -2367,7 +2374,7 @@ const ACTIONS = {
     for (const part of what === 'both' ? ['chassis', 'pod'] : [what]) {
       const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built[part]]];
       // Small parts printed on their own go with the chassis, such as a guide plate.
-      if (part === 'chassis') for (const e of state.built.extras ?? []) files.push([e.name, e.mesh]);
+      for (const e of state.built.extras ?? []) if ((e.part ?? 'chassis') === part) files.push([e.name, e.mesh]);
       for (const [name, mesh] of files) download(encodeSTL(layFlat(mesh), `SlotForge Frame ${name}`), `${fileBase()} ${name}.stl`, 'model/stl');
     }
     const chassisText = cutParts ? 'the chassis in two parts' : 'the chassis';

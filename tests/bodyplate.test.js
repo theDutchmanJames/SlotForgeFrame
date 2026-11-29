@@ -82,3 +82,20 @@ test('the body plate is kept in the file, and an older file has it switched off'
   old.chassis.features = old.chassis.features.filter((f) => f.type !== 'bodyPlate');
   assert.equal(find(cleanDesign(old).chassis, 'bodyPlate').enabled, false);
 });
+
+test('casting moulds for the weights: printed on their own, never shown on the car', async () => {
+  const { newShape } = await import('../src/model.js');
+  const d = plated('1/24'), p = find(d.chassis, 'bodyPlate').params;
+  const h = newShape('holder', d);
+  h.params.shape = 'bar';
+  d.chassis.features.push(h);
+  const shown = engine.build(d).chassis.volume;
+  p.mould = true; h.params.mould = true;
+  const r = engine.build(d), moulds = r.extras.filter((e) => / mould/.test(e.name));
+  assert.deepEqual(moulds.map((e) => e.name).sort(), ['body plate weight mould', 'weight mould 1']);
+  assert.ok(Math.abs(r.chassis.volume - shown) < 1e-6, 'the moulds are not on the car');
+  assert.deepEqual(fails(r), []);
+  // The lead it casts: the pocket less the play all round, as deep as the pocket.
+  const q = h.params, grams = ((q.length - 2 * q.mouldPlay) * (q.width - 2 * q.mouldPlay) * q.deep / 1000) * 11.34;
+  assert.ok(r.notes.some((n) => n.ok && n.title === `Cast in lead, the weight ${1} weighs ${grams.toFixed(1)} g`), r.notes.map((n) => n.title).join(' | '));
+});

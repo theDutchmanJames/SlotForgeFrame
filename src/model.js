@@ -79,7 +79,8 @@ export function newShape(type, d) {
     window: { x0: mid - 8, x1: mid + 8, y0: 17, y1: 27, round: 1, mirror: true },
     rail: { points: [[mid - 14, 16], [mid + 14, 28]], width: 1.6, mirror: true },
     // A walled pocket for a magnet or a weight. deep: how tall the magnet is; floor: plate left under it (0 = open underneath); mass: what you put in, in grams.
-    holder: { along: mid, side: d.scale === '1/24' ? 31 : 23.5, shape: 'round', d: 6.2, length: 12, width: 5, deep: 3, wall: 1.2, floor: 0.4, mass: 0, mirror: true },
+    // mould: also a casting mould for the weight (mouldWall round it, mouldPlay smaller all round than the pocket).
+    holder: { along: mid, side: d.scale === '1/24' ? 31 : 23.5, shape: 'round', d: 6.2, length: 12, width: 5, deep: 3, wall: 1.2, floor: 0.4, mass: 0, mirror: true, mould: false, mouldWall: 3, mouldPlay: 0.2 },
     // Two small posts that hold a lead wire between them.
     wire: { along: 8, side: 11, gap: 1.4, height: 3, length: 3, wall: 1, mirror: true },
     // A low tray that a digital chip lies in.
@@ -207,6 +208,7 @@ export function newDesign(scale = '1/32') {
       mountX: S(38, 48), mountY: S(44, 54), mountD: S(5, 6), mountH: S(3.5, 4), mountHole: 1.8, plateHole: 3.5, screw: 2.0,
       washers: true, washerOD: S(6, 7), washerID: 2.3, washerT: 1.0, pocketL: S(18, 22), pocketW: S(5.5, 7), pocketDeep: S(1.8, 2.2),
       posts: [], postD: S(5.5, 6.5), postH: S(6, 8), postHole: 2.5,
+      mould: false, mouldWall: 3, mouldPlay: 0.2,
       bracket: false, bracketL: S(34, 45), bracketH: S(10, 13), bracketT: 1.6, pinD: 1.6, pinEnd: 5, pinDown: 3 }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
@@ -223,7 +225,10 @@ export function newDesign(scale = '1/32') {
     // drop: the motor and the axle moved up (+) or down (−) in the pod, through its floor.
     // builtIn: the pod is not a part of its own but built into the chassis, as on metal chassis: one part, no lugs or screws.
     feature('base', { width: S(25.4, 30), thickness: 1.5, sideways: 0, onTop: false, rest: 2, drop: 0, builtIn: false }),
-    feature('motorSeat', { wall: 2.0, clear: 0.3 }),
+    // strap: a strap of its own over the motor's top (as on the GT40 conversion's motor mount), strapW wide along the
+    // motor at strapAt from its middle, strapT thick, strapClear above the motor, with an ear each side reaching
+    // strapEar past the seat's wall, screwed (strapHole) into a block on the pod drilled strapScrew.
+    feature('motorSeat', { wall: 2.0, clear: 0.3, strap: false, strapAt: 0, strapW: 6, strapT: 1.6, strapClear: 0.2, strapEar: 4.5, strapHole: 2.2, strapScrew: 1.8 }),
     // form: a straight seat for a bearing or bushing, or a round socket for a spherical bushing (a ball with flat sides,
     // ballD x ballW) that snaps in past a lip (`opening`) and can tilt; `slits` let the lip give.
     // tube: one axle tube through both uprights (tubeLen end to end): its length sets how far apart they stand.
@@ -984,7 +989,7 @@ const RANGE = {
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
   wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
-  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], sideW: [1, 100], crossW: [0, 100], crossAt: [-300, 400], mountX: [0, 300], mountY: [0, 200], mountD: [1, 30], mountH: [0, 40], mountHole: [0.3, 10], plateHole: [0.3, 20], screw: [0.3, 10], washerOD: [1, 30], washerID: [0.3, 20], washerT: [0.2, 10], pocketL: [0, 200], pocketW: [0, 60], pocketDeep: [0, 20], postD: [1, 30], postH: [0, 60], postHole: [0, 10], bracketL: [1, 200], bracketH: [0.5, 60], bracketT: [0.4, 10], pinD: [0, 10], pinEnd: [0, 100], pinDown: [0, 60], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
+  root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], sideW: [1, 100], crossW: [0, 100], crossAt: [-300, 400], mountX: [0, 300], mountY: [0, 200], mountD: [1, 30], mountH: [0, 40], mountHole: [0.3, 10], plateHole: [0.3, 20], screw: [0.3, 10], washerOD: [1, 30], washerID: [0.3, 20], washerT: [0.2, 10], pocketL: [0, 200], pocketW: [0, 60], pocketDeep: [0, 20], postD: [1, 30], postH: [0, 60], postHole: [0, 10], bracketL: [1, 200], bracketH: [0.5, 60], bracketT: [0.4, 10], pinD: [0, 10], pinEnd: [0, 100], pinDown: [0, 60], mouldWall: [0.8, 20], mouldPlay: [0, 2], strapAt: [-60, 60], strapW: [1, 40], strapT: [0.4, 10], strapClear: [0, 5], strapEar: [1, 30], strapHole: [0.3, 10], strapScrew: [0.3, 10], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;

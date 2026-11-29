@@ -429,7 +429,7 @@ export function createEngine(wasm) {
       through.push(...wins);
       solid = through.length ? K(importedSolid.subtract(ext(u2(through), 2 * BIG, -BIG))) : importedSolid;
     }
-    const add = [], cut = [];
+    const add = [], cut = [], moulds = [];
 
     // The body plate's four mounts: posts with a hole for the screw that holds the plate.
     if (bp) for (const [x, y] of bp.mounts) {
@@ -568,6 +568,12 @@ export function createEngine(wasm) {
         add.push(ext(holderShape(p, wall), zTop - z0, z0));
         cut.push(ext(holderShape(p, 0.1), zTop - z0 - floor + 2, floor > 0.01 ? z0 + floor : z0 - 1));
       }
+      // A casting mould for a holder's weight: a block with the weight's shape sunk into it, a little smaller
+      // than the pocket so the casting drops in. One mould serves both of a mirrored pair.
+      shapes('holder').filter((f) => f.params.mould).forEach((f, i) => {
+        const p = f.params, play = Math.max(0, p.mouldPlay), one = p.shape === 'bar' ? rect(p.along - p.length / 2 + play, p.side - p.width / 2 + play, p.along + p.length / 2 - play, p.side + p.width / 2 - play) : disc(p.along, p.side, p.d / 2 - play);
+        moulds.push(castMould(one, p.deep, p.mouldWall, `weight mould ${i + 1}`, notes));
+      });
       // A wire guide: two posts with the wire's width between them.
       for (const f of shapes('wire')) add.push(ext(wirePosts(f.params), Math.max(0.5, f.params.height) + 0.3, top - 0.3));
       // A chip mount: a low wall round the chip, open in the middle of each long side for its wires.
@@ -800,7 +806,22 @@ export function createEngine(wasm) {
       }
     }
 
-    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts] };
+    // A casting mould for the body plate's lead.
+    if (bp && bp.p.mould && bp.p.pocketL > 0.5 && bp.p.pocketW > 0.5) {
+      const p = bp.p, play = Math.max(0, p.mouldPlay);
+      moulds.push(castMould(rect(-p.pocketL / 2 + play, -p.pocketW / 2 + play, p.pocketL / 2 - play, p.pocketW / 2 - play), Math.min(p.pocketDeep, p.thick - 0.4), p.mouldWall, 'body plate weight mould', notes));
+    }
+    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts, ...moulds.filter(Boolean)] };
+  }
+
+  // A casting mould: a block `wall` larger all round than the shape, with the shape sunk `depth` into it.
+  // It is printed on its own and never shown on the car.
+  const LEAD = 11.34; // g/cm³
+  function castMould(shape, depth, wall, name, notes) {
+    if (!(shape.area() > 0.05) || !(depth > 0.05)) return null;
+    const floor = Math.max(1.2, wall / 2), block = K(ext(K(shape.offset(Math.max(0.8, wall), 'Round')), depth + floor, 0).subtract(ext(shape, depth + 1, floor)));
+    notes.push({ ok: true, title: `Cast in lead, the ${name.replace(/ mould/, '')} weighs ${((shape.area() * depth) / 1000 * LEAD).toFixed(1)} g`, text: 'A printed mould melts long before lead does: use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould. Export › Chassis STL writes the mould as a file of its own.' });
+    return { name, solid: block, show: false };
   }
 
   // The floating body plate from above: two side bands and a cross bar, its corners rounded.
@@ -913,8 +934,8 @@ export function createEngine(wasm) {
     if (!o && !left) return buildPodRight(d, notes);
     let part = buildPodRight(left ? asRight(unshifted(d)) : unshifted(d), notes, left ? o : -o);
     const flip = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y]).reverse()), over = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, y + o]));
-    if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window) };
-    return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window) } : part;
+    if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window), strap: part.strap && K(part.strap.mirror([0, 1, 0])) };
+    return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window), strap: part.strap && K(part.strap.translate([0, o, 0])) } : part;
   }
   // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards.
   function buildPodRight(d, notes, tyresAt = 0) {
@@ -928,6 +949,7 @@ export function createEngine(wasm) {
     const m = motorOf(d), place = motorPlace(d), g = gearOf(d);
     const seat = find(pod, 'motorSeat'), up = find(pod, 'uprights'), lugs = find(pod, 'lugs');
     const plateT = find(d.chassis, 'outline').params.thickness;
+    let strap = null;
 
     if (pod.imported) {
       const solid = K(imported(pod.imported.mesh, 'pod').translate([lay.off, 0, z0]));
@@ -974,6 +996,25 @@ export function createEngine(wasm) {
           ...(rev ? screws(-L - wall - 1, -L + 1) : [])])));
       const railH = Math.min(Math.max(h.shaft - 1, base.thickness + 1), 5);
       add.push(turn(u3([front, rear, box(-L - wall, W, 0, L + wall, W + wall, railH), box(-L - wall, -W - wall, 0, L + wall, -W, railH)])));
+      // A strap over the motor's top: a bar across, a leg down each side to the rail, and an ear on each side
+      // screwed into a block on the pod.
+      const sp = seat.params;
+      if (sp.strap) {
+        const x0 = sp.strapAt - sp.strapW / 2, x1 = sp.strapAt + sp.strapW / 2, out = W + wall, ear = out + sp.strapEar, hy = out + sp.strapEar / 2;
+        // Heights in the motor's frame start at the pod's underside.
+        const mt = h.motorBottom + m.height + sp.strapClear, zTop = mt + sp.strapT;
+        // Where a block reaches past the pod's floor it starts above the chassis plate, so the pod still drops in.
+        const blocks = turn(u3([1, -1].map((s) => box(x0, s > 0 ? out - 0.01 : -ear, 0, x1, s > 0 ? ear : -out + 0.01, railH))));
+        add.push(K(blocks.intersect(u3([ext(podBase(lay), BIG, z0 - 1), box(-BIG, -BIG, onTop ? -BIG : d.car.clearance + plateT + 0.4, BIG, BIG, BIG)]))));
+        if (!onTop && railH < plateT + 0.4 + drop + 1) notes.push({ ok: false, title: "The motor strap's blocks have no room beside the pod", text: 'The side rails are too low for the blocks the strap screws into to stand above the chassis. Make the pod wider, so the blocks stand on its floor.' });
+        cut.push(turn(u3([1, -1].map((s) => cylZ(sp.strapAt, s * hy, -1, railH + 1, holeR(sp.strapScrew, fix))))));
+        const bits = [box(x0, -out, mt, x1, out, zTop)];
+        for (const s of [1, -1]) bits.push(box(x0, s > 0 ? W : -out, railH, x1, s > 0 ? out : -W, zTop), box(x0, s > 0 ? out - 0.01 : -ear, railH, x1, s > 0 ? ear : -out + 0.01, railH + sp.strapT));
+        strap = turn(K(u3(bits).subtract(u3([1, -1].map((s) => cylZ(sp.strapAt, s * hy, railH - 1, railH + sp.strapT + 1, holeR(sp.strapHole, fix)))))));
+        if (Math.abs(sp.strapAt) + sp.strapW / 2 > L - 0.3) notes.push({ ok: false, title: 'The motor strap runs into a bulkhead', text: `It reaches ${(Math.abs(sp.strapAt) + sp.strapW / 2 - L + 0.3).toFixed(1)} mm too far along the motor. Move it nearer the middle, or make it narrower.` });
+        if (sp.strapHole < sp.strapScrew + 0.2) notes.push({ ok: false, title: "The motor strap's holes are too small for its screws", text: 'The screws have to pass through the strap and bite in the pod.' });
+        notes.push({ ok: true, title: 'The motor is held by a strap', text: 'Export › Pod STL writes the strap as a file of its own. Screw it down onto the motor; it stands proud of the pod by its thickness.' });
+      }
     }
 
     if (on(up)) {
@@ -1089,7 +1130,7 @@ export function createEngine(wasm) {
     if (K(footprint.intersect(tyres)).area() > 0.05)
       notes.push({ ok: false, title: 'A rear tyre touches the pod', text: 'Move the rear wheels out, use narrower tyres, or narrow the pod.' });
 
-    return { solid, top: polysOf(footprint), window: polysOf(motorWin) };
+    return { solid, top: polysOf(footprint), window: polysOf(motorWin), strap };
   }
 
   // ------------------------------------------------------------ build
@@ -1341,15 +1382,16 @@ export function createEngine(wasm) {
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
-    const floating = chassis.extras.find((e) => e.name === 'body plate');
-    if (floating && K(floating.solid.intersect(pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
+    const floating = chassis.extras.find((e) => e.name === 'body plate'), mount = pod.strap ? u3([pod.solid, pod.strap]) : pod.solid;
+    if (floating && K(floating.solid.intersect(mount)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
     // With a sliding front end the motor mount is part of the chassis behind it.
     const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     notes.push(pieces > 1
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: 'The chassis and its motor mount are one part.' });
-    return { chassis: meshOf(chassis.extras.length ? u3([solid, ...chassis.extras.map((e) => e.solid)]) : solid), pod: null, split: cut, extras: chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid) })), top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
+    const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : [])];
+    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : [])], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
 
   function build(design) {
@@ -1364,16 +1406,16 @@ export function createEngine(wasm) {
         if (part.solid.status() !== 'NoError' || part.solid.isEmpty() || !(part.solid.volume() > 0.5))
           throw Error(`The ${name} came out empty. One of its sizes leaves nothing to build; undo the last change.`);
       const floating = chassis.extras.find((e) => e.name === 'body plate');
-      if (floating && K(floating.solid.intersect(pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the pod', text: 'The pod or its motor stands up into the plate. Move the plate\'s side bands out past the pod, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
+      if (floating && K(floating.solid.intersect(pod.strap ? u3([pod.solid, pod.strap]) : pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the pod', text: 'The pod or its motor stands up into the plate. Move the plate\'s side bands out past the pod, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
-        chassis: meshOf(chassis.extras.length ? u3([chassis.solid, ...chassis.extras.map((e) => e.solid)]) : chassis.solid),
-        pod: meshOf(pod.solid),
-        // Small parts printed on their own, such as a guide plate.
-        extras: chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid) })),
+        chassis: meshOf(chassis.extras.some((e) => e.show !== false) ? u3([chassis.solid, ...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid)]) : chassis.solid),
+        pod: meshOf(pod.strap ? u3([pod.solid, pod.strap]) : pod.solid),
+        // Small parts printed on their own, such as a guide plate, and the part they go with.
+        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : [])],
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
         top: { chassis: chassis.top, pod: pod.top, window: pod.window },

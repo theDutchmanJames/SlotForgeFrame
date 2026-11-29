@@ -1390,4 +1390,23 @@ export const checks = [
     }, 3);
     assert.deepEqual(files.map((f) => f.name.replace(/^New chassis /, '')).sort(), ['body plate.stl', 'chassis.stl', 'washers.stl']);
   }],
+
+  ['a casting mould for a weight and a motor strap: each exported as a file of its own', async (app) => {
+    const { page, assert } = app;
+    await app.tool('features', 'holder');
+    await page.click('#panel [data-act=addshape][data-type=holder]');
+    await app.idle();
+    await page.locator('#panel label.chk', { hasText: 'Also a casting mould' }).locator('input').check();
+    await app.idle();
+    assert.ok((await app.notes()).some((n) => n.ok && /^Cast in lead, the weight 1 weighs/.test(n.title)));
+    assert.match(await page.locator('#panel').innerText(), /A printed mould melts long before lead does/);
+    await app.tool('pod', 'motorSeat');
+    await page.locator('#panel label.chk', { hasText: 'A strap over the motor' }).locator('input').check();
+    await app.idle();
+    const files = await app.downloads(async () => {
+      await page.click('[data-act=pop][data-pop=export]');
+      await page.click('[data-act=export][data-what=both]');
+    }, 4);
+    assert.deepEqual(files.map((f) => f.name.replace(/^New chassis /, '')).sort(), ['chassis.stl', 'motor strap.stl', 'pod.stl', 'weight mould 1.stl']);
+  }],
 ];
