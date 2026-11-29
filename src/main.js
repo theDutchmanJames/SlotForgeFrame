@@ -1026,6 +1026,7 @@ function gearPlaceRows(d, f) {
     ['motor', 'Motor slides', '<rect x="7" y="7" width="20" height="10" rx="2"/><path d="M4 12h4M26 12h4M5 10l-2 2 2 2M29 10l2 2-2 2"/>'],
   ], 3);
   if (p.gearMove === 'none') return h;
+  if (p.gearMove === 'axle') h += `<div class="seg">${segBtn(P(f, 'axleForm'), 'holes', 'Separate holes')}${segBtn(P(f, 'axleForm'), 'slot', 'A slot with spacers')}</div>` + (p.axleForm === 'slot' ? `<div class="g2">${num('Spacers smaller than the slot, all round', P(f, 'spacerPlay'), 'mm', { min: 0, max: 1 })}</div>` : '');
   if (p.gearMove === 'motor' && !side) return h + '<div class="note warn">Only a sidewinder motor can slide for other gears: it moves across itself, in slots in its bulkheads. Inline and anglewinder motors would have to move along their own shaft; give them spare axle holes instead.</div>';
   h += `<div class="lst"><div class="hdr"><span></span><span>Farther apart (+) or closer (−), mm</span><span></span><span></span></div>
     ${p.offsets.map((o, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `offsets.${i}`)}" value="${f2(o)}"></span><span></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'offsets')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
@@ -1034,7 +1035,8 @@ function gearPlaceRows(d, f) {
   if (others.length) h += `<div class="row">${others.map((g) => `<button class="btn sm ghost" data-act="addoffset" data-v="${gearShift(d, g)}" title="A place for this gear set">${ico('plus')}${esc(g.name.split(' · ')[0])} (${gearShift(d, g) > 0 ? '+' : ''}${f2(gearShift(d, g))})</button>`).join('')}</div>`;
   h += kv(at.map((q) => [`${q.offset > 0 ? '+' : ''}${f2(q.offset)}${p.gearMove === 'axle' ? ` · wheelbase ${f2(wb + q.offset)}` : ''}`, q.gears.length ? q.gears.map((g) => esc(g.name.split(' · ')[0])).join(', ') : 'no gear set in the library']));
   h += p.gearMove === 'axle'
-    ? '<div class="note">Each place gets the same seat as the drawn one, further back (+) or nearer the motor (−); the wheelbase changes with the axle. Seats need about their own size between their centres, so spare holes suit large changes only. The checks are made with the axle where it is drawn.</div>'
+    ? (p.axleForm === 'slot' ? '<div class="note">The seat becomes one slot along the car, from the nearest place to the farthest. For each place a set of spacers fills the slot ahead of and behind the bearing, so it cannot move: any change, however small. <b>Export › Pod STL</b> writes a set of spacers for each place; in 3D the set for the drawn place is fitted. The wheelbase changes with the axle; the checks are made with it where it is drawn.</div>'
+      : '<div class="note">Each place gets the same seat as the drawn one, further back (+) or nearer the motor (−); the wheelbase changes with the axle. Seats need about their own size between their centres, so spare holes suit large changes only: for small ones, use a slot with spacers. The checks are made with the axle where it is drawn.</div>')
     : '<div class="note">The motor\'s screw holes and the openings for its bosses become slots across the bulkheads, as far as the places reach. Loosen the screws, slide the motor to the gears you fit, and tighten them.</div>';
   return h;
 }

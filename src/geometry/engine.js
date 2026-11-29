@@ -936,8 +936,9 @@ export function createEngine(wasm) {
     if (!o && !left) return buildPodRight(d, notes);
     let part = buildPodRight(left ? asRight(unshifted(d)) : unshifted(d), notes, left ? o : -o);
     const flip = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y]).reverse()), over = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, y + o]));
-    if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window), strap: part.strap && K(part.strap.mirror([0, 1, 0])) };
-    return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window), strap: part.strap && K(part.strap.translate([0, o, 0])) } : part;
+    const each = (list, fn) => list.map((e) => ({ ...e, solid: fn(e.solid) }));
+    if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window), strap: part.strap && K(part.strap.mirror([0, 1, 0])), spacers: each(part.spacers, (s) => K(s.mirror([0, 1, 0]))) };
+    return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window), strap: part.strap && K(part.strap.translate([0, o, 0])), spacers: each(part.spacers, (s) => K(s.translate([0, o, 0]))) } : part;
   }
   // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards.
   function buildPodRight(d, notes, tyresAt = 0) {
@@ -952,10 +953,11 @@ export function createEngine(wasm) {
     const seat = find(pod, 'motorSeat'), up = find(pod, 'uprights'), lugs = find(pod, 'lugs');
     const plateT = find(d.chassis, 'outline').params.thickness;
     let strap = null;
+    const spacers = [];
 
     if (pod.imported) {
       const solid = K(imported(pod.imported.mesh, 'pod').translate([lay.off, 0, z0]));
-      return { solid, top: polysOf(K(solid.project())), window: [] };
+      return { solid, top: polysOf(K(solid.project())), window: [], strap: null, spacers: [] };
     }
 
     const turn = (solid) => K(K(solid.rotate([0, 0, place.angle])).translate([place.x, place.y, z0]));
@@ -1095,8 +1097,28 @@ export function createEngine(wasm) {
       cut.push(cylY(wb, zc, -inner, inner, between / 2 + 0.6));
       if (!ball && p.holder === 'snap') cut.push(box(wb - sr * 0.84, -yo - 1, zc, wb + sr * 0.84, yo + 1, zt + 1));
       if (!ball && p.holder === 'clamp') cut.push(box(wb - 0.4, -yo - 1, zc, wb + 0.4, yo + 1, zt + 1));
-      // The same seat again at each spare place for the axle.
-      if (places?.mode === 'axle') {
+      // A slot along the car: every seat cut stretched from the nearest place to the farthest, and printed spacers
+      // that fill it ahead of and behind the bearing at each place.
+      if (places?.mode === 'axle' && p.axleForm === 'slot') {
+        const seats = cut.splice(seatFrom);
+        for (const c of seats) cut.push(K(Manifold.hull([K(c.translate([ax.lo, 0, 0])), K(c.translate([ax.hi, 0, 0]))])));
+        if (ball || (p.shoulder && !p.tube)) notes.push({ ok: false, title: 'A slot needs a straight seat', text: 'Spacers fill a straight seat only: use a straight seat without a shoulder, or separate holes.' });
+        const play = Math.max(0, p.spacerPlay ?? 0.1), r = sr - play;
+        for (const o of ax.offsets) {
+          const pieces = [];
+          for (const s of [1, -1]) {
+            const a = Math.min(s * yi, s * yo) + play, b = Math.max(s * yi, s * yo) - play;
+            const fill = K(K(Manifold.hull([cylY(wb + ax.lo, zc, a, b, r), cylY(wb + ax.hi, zc, a, b, r)])).subtract(cylY(wb + o, zc, a - 1, b + 1, sr + play)));
+            pieces.push(K(fill.intersect(box(-BIG, a - 1, -BIG, wb + o, b + 1, BIG))), K(fill.intersect(box(wb + o, a - 1, -BIG, BIG, b + 1, BIG))));
+          }
+          const kept = pieces.filter((q) => !q.isEmpty() && q.volume() > 0.3);
+          if (kept.length) spacers.push({ name: `axle spacers ${o > 0 ? '+' : o < 0 ? '−' : ''}${Math.abs(o).toFixed(2)}`, solid: u3(kept), show: Math.abs(o) < 1e-9 });
+        }
+        // A spacer is as thick, along the car, as the bearing is from the slot's end.
+        const thin = ax.offsets.flatMap((o) => [o - ax.lo, ax.hi - o]).filter((g) => g > 1e-6 && g < d.printer.minWall);
+        if (thin.length) notes.push({ ok: false, soft: true, title: 'Some axle spacers are very thin', text: `The thinnest is ${Math.min(...thin).toFixed(2)} mm, below your printer's least wall of ${d.printer.minWall} mm: it may not print. Put the places at least that far from each other and from the slot's ends, or leave that spacer out and shim with a washer.` });
+        notes.push({ ok: true, title: `The rear axle runs in a slot, with spacers for ${ax.offsets.length} places`, text: `The slot runs from ${ax.lo.toFixed(2)} to +${ax.hi.toFixed(2)} mm; the wheelbase changes with the axle, from ${(wb + ax.lo).toFixed(1)} to ${(wb + ax.hi).toFixed(1)} mm. Push the bearing to its place and the spacers in beside it from the wheel side. Export › Pod STL writes a set of spacers for each place.` });
+      } else if (places?.mode === 'axle') {
         const seats = cut.slice(seatFrom);
         for (const o of ax.offsets) if (Math.abs(o) > 1e-9) cut.push(...seats.map((c) => K(c.translate([o, 0, 0]))));
         const gaps = ax.offsets.slice(1).map((o, i) => o - ax.offsets[i]), need = 2 * holderSize(p) / 2 + d.printer.minWall;
@@ -1147,7 +1169,7 @@ export function createEngine(wasm) {
     if (K(footprint.intersect(tyres)).area() > 0.05)
       notes.push({ ok: false, title: 'A rear tyre touches the pod', text: 'Move the rear wheels out, use narrower tyres, or narrow the pod.' });
 
-    return { solid, top: polysOf(footprint), window: polysOf(motorWin), strap };
+    return { solid, top: polysOf(footprint), window: polysOf(motorWin), strap, spacers };
   }
 
   // ------------------------------------------------------------ build
@@ -1407,8 +1429,8 @@ export function createEngine(wasm) {
     notes.push(pieces > 1
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: 'The chassis and its motor mount are one part.' });
-    const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : [])];
-    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : [])], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
+    const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
+    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
 
   function build(design) {
@@ -1430,9 +1452,9 @@ export function createEngine(wasm) {
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
         chassis: meshOf(chassis.extras.some((e) => e.show !== false) ? u3([chassis.solid, ...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid)]) : chassis.solid),
-        pod: meshOf(pod.strap ? u3([pod.solid, pod.strap]) : pod.solid),
+        pod: meshOf(u3([pod.solid, ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)])),
         // Small parts printed on their own, such as a guide plate, and the part they go with.
-        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : [])],
+        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
         top: { chassis: chassis.top, pod: pod.top, window: pod.window },

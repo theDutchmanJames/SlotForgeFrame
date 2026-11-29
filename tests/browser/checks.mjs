@@ -1420,6 +1420,16 @@ export const checks = [
     assert.deepEqual((await app.feature('uprights')).params.offsets, [6]);
     assert.ok((await app.notes()).some((n) => n.ok && n.title === 'The rear axle has 2 places for other gear sets'));
     assert.match(await page.locator('#panel').innerText(), /wheelbase/);
+    // As a slot with spacers: a set of spacers for each place, exported with the pod.
+    await page.click('#panel [data-act=tile][data-v=slot]');
+    await app.idle();
+    assert.equal((await app.feature('uprights')).params.axleForm, 'slot');
+    assert.ok((await app.notes()).some((n) => n.ok && n.title === 'The rear axle runs in a slot, with spacers for 2 places'));
+    const files = await app.downloads(async () => {
+      await page.click('[data-act=pop][data-pop=export]');
+      await page.click('[data-act=export][data-what=pod]');
+    }, 3);
+    assert.deepEqual(files.map((f) => f.name.replace(/^New chassis /, '')).sort(), ['axle spacers +6.00.stl', 'axle spacers 0.00.stl', 'pod.stl']);
     await page.click('#panel [data-act=tile][data-v=motor]');
     await app.idle();
     assert.match(await page.locator('#panel').innerText(), /Only a sidewinder motor can slide/);

@@ -64,3 +64,25 @@ test('the places list the gear sets that fit, and are kept in the file', () => {
   assert.equal(back.gearMove, 'axle');
   assert.deepEqual(back.offsets, up.offsets);
 });
+
+test('a slot with spacers: the axle at any place, however close, held by a set of spacers for each', () => {
+  for (const scale of ['1/32', '1/24']) for (const built of [false, true]) {
+    const d = setUp(scale, 'inline'), up = find(d.pod, 'uprights').params;
+    find(d.pod, 'base').params.builtIn = built;
+    const plain = engine.build(d);
+    up.gearMove = 'axle'; up.axleForm = 'slot'; up.offsets = [-1, 1.5];
+    const r = engine.build(d), sets = r.extras.filter((e) => /^axle spacers/.test(e.name));
+    assert.deepEqual(fails(r), fails(plain), `${scale}${built ? ', built in' : ''}`);
+    assert.deepEqual(sets.map((e) => e.name), ['axle spacers −1.00', 'axle spacers 0.00', 'axle spacers +1.50']);
+    assert.ok(sets.every((e) => e.part === (built ? 'chassis' : 'pod')), 'exported with the part the uprights are on');
+    assert.ok(r.notes.some((n) => n.ok && n.title === 'The rear axle runs in a slot, with spacers for 3 places'));
+    // At the slot's ends there is only one spacer per upright; between them, two: the end sets hold less.
+    assert.ok(sets[0].mesh.volume > 0 && sets[1].mesh.volume > 0 && sets[2].mesh.volume > 0);
+    // Places closer than the separate holes allow still work.
+    assert.ok(!fails(r).includes('The spare axle holes run into each other'));
+    up.offsets = [0.3];
+    assert.ok(engine.build(d).notes.some((n) => n.soft && n.title === 'Some axle spacers are very thin'));
+    up.form = 'sphere';
+    assert.ok(fails(engine.build(d)).includes('A slot needs a straight seat'));
+  }
+});
