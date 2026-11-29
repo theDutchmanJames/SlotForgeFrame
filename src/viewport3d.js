@@ -51,6 +51,8 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     // On the car: the inserts in their wheels, and the aluminium wheels round them.
     carInsert: new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.15, side: THREE.DoubleSide }),
     rim: new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.75, side: THREE.DoubleSide }),
+    // The rubber tyre round the wheel: dark and matte, a little sheen on the tread.
+    tyre: new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.86, metalness: 0, side: THREE.DoubleSide }),
   };
   const groups = { chassis: new THREE.Group(), pod: new THREE.Group(), parts: new THREE.Group(), body: new THREE.Group(), track: new THREE.Group(), insert: new THREE.Group(), wheels: new THREE.Group() };
   for (const g of Object.values(groups)) scene.add(g);
@@ -137,6 +139,20 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     }
   }
 
+  // A slot car tyre in section, from the wheel (radius R) out to the tread (radius T), `half` its half width:
+  // sidewalls that bulge a little, rounded shoulders and a slightly crowned tread whose middle is the full diameter.
+  function tyreProfile(R, T, half) {
+    const wall = T - R, rr = Math.max(0.05, Math.min(wall * 0.45, half * 0.35)), bulge = Math.min(0.25, half * 0.04), crown = Math.min(0.12, wall * 0.04);
+    const pts = [];
+    // Round the section: the inner sidewall up from the wheel, a shoulder, the tread across, a shoulder, the outer sidewall down.
+    for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([R + (T - rr - R) * t, -(half + bulge * Math.sin(Math.PI * t))]); }
+    for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([T - rr + rr * Math.sin(a), -(half - rr + rr * Math.cos(a))]); }
+    for (let i = 1; i < 10; i++) { const y = -(half - rr) + (2 * (half - rr) * i) / 10; pts.push([T - crown * (y / half) ** 2, y]); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([T - rr + rr * Math.cos(a), half - rr + rr * Math.sin(a)]); }
+    for (let i = 0; i <= 6; i++) { const t = 1 - i / 6; pts.push([R + (T - rr - R) * t, half + bulge * Math.sin(Math.PI * t)]); }
+    return pts.map(([r, y]) => new THREE.Vector2(r, y));
+  }
+
   // The wheels with their inserts, as they stand on the car. Each: { x, y, z, side (+1 right, -1 left), tyreW,
   // wheelD, pocketD, pocketDepth, mesh (the insert, back at z = 0 and face up), mirror }.
   function setWheels(list) {
@@ -152,6 +168,12 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
       rim.scale.y = w.side;
       rim.position.set(w.x, w.y - oy, w.z - oz);
       holder.add(rim);
+      // The tyre: rubber from the wheel out to the tyre's own diameter, as wide as the tyre.
+      if (w.tyreD / 2 > R + 0.05) {
+        const tyre = new THREE.Mesh(new THREE.LatheGeometry(tyreProfile(R, w.tyreD / 2, half), 64), mats.tyre);
+        tyre.position.copy(rim.position);
+        holder.add(tyre);
+      }
       if (!w.mesh) continue;
       // The insert: its back on the bottom of the pocket, its face out.
       let geo = new THREE.BufferGeometry();

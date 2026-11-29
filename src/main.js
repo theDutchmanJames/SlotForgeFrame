@@ -1948,7 +1948,7 @@ function carWheels() {
   const place = (meshes) => {
     const list = wheels.map((w) => {
       const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
-      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, wheelD: Math.min(b.wheelD, w.d - 1), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
+      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: Math.min(b.wheelD, w.d - 1), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
     });
     const wkey = JSON.stringify([key, wheels]);
     if (viewport.wheelsKey !== wkey || !meshes) { viewport.wheelsKey = meshes ? wkey : null; viewport.setWheels(list); }
