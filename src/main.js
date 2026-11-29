@@ -26,7 +26,7 @@ import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsO
 import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.js';
 // The pages of a one-piece chassis: the main settings first, then each part with all of its own.
 const OP_PAGES = ['main', ...ONE_PIECE_PARTS], OP_NAMES = { main: 'Chassis', ...ONE_PIECE_NAMES };
-import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
+import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, scalePattern, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.js';
 // ?inline: the pictures are built into the page, which is the only file the desktop app ships.
 import iconUrl from './assets/slotforge-frame.svg?inline';
 import wordmarkDark from './assets/frame-dark.svg?inline';
@@ -2231,13 +2231,15 @@ const ACTIONS = {
     commit();
   },
   insfit() {
-    const b = insCur().base;
-    b.od = round(b.pocketD - 2 * b.clear, 3);
+    const ins = insCur(), b = ins.base, od = round(b.pocketD - 2 * b.clear, 3);
+    scalePattern(ins, od / b.od);
+    b.od = od;
     commit();
   },
   // The disc that fitted: its size becomes the insert's, whatever the insert was before.
   insring(el) {
     const key = state.design.inserts.same ? 'rear' : el.dataset.k, b = state.design.inserts[key].base;
+    scalePattern(state.design.inserts[key], +el.dataset.v / b.od);
     b.od = round(+el.dataset.v, 3);
     b.clear = round((b.pocketD - b.od) / 2, 3);
     toast(`The ${state.design.inserts.same ? 'inserts are' : key + ' insert is'} now Ø${f2(b.od)}.`);
@@ -2620,6 +2622,9 @@ function afterChange(path) {
   }
   // The front starts as a copy of the rear, unless it already has a design of its own (it is not the fresh one).
   // A cup prints face down (face up, its face would be printed in the air over the skirt); a disc face up.
+  // A new diameter: the pattern grows or shrinks with it, so it keeps its look and stays inside the edge.
+  const od = /^inserts\.(rear|front)\.base\.od$/.exec(path);
+  if (od) { const was = JSON.parse(lastSnap).inserts[od[1]].base.od; scalePattern(d.inserts[od[1]], d.inserts[od[1]].base.od / was); }
   const form = /^inserts\.(rear|front)\.base\.form$/.exec(path);
   if (form) {
     const ins = d.inserts[form[1]];

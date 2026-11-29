@@ -65,3 +65,17 @@ test('the car has its own wheel size, inside the tyre; old files take the wheel 
   delete back.car.front.wheelD; // a car preset from before
   assert.equal(wheelDOf(back, 'front'), 18.5);
 });
+
+test('a pattern grows and shrinks with the insert, the centre hole staying the axle’s', async () => {
+  const { scalePattern, presetFor } = await import('../src/inserts.js');
+  const d = newDesign('1/24'), ins = structuredClone(d.inserts.rear);
+  Object.assign(ins, presetFor('5-spoke', ins.base));
+  ins.base.hubOn = true;
+  const rim = ins.layers[0].rim, hubD = ins.base.hubD, hole = ins.base.hole;
+  scalePattern(ins, 0.5);
+  ins.base.od /= 2;
+  assert.ok(Math.abs(ins.layers[0].rim - rim / 2) < 0.002, 'the spokes end where they did, as a share of the radius');
+  assert.ok(Math.abs(ins.base.hubD - hubD / 2) < 0.002);
+  assert.equal(ins.base.hole, hole);
+  assert.equal(build(ins).pieces, 1, 'still one piece');
+});

@@ -90,10 +90,24 @@ export const PRESETS = {
   'Plain': P({ lip: 0 }, []),
 };
 // A preset made for this insert: sizes scale with the insert, as the presets are drawn for a Ø11.8 one.
+// The lengths in a layer that grow and shrink with the insert's diameter (heights and counts do not).
+const LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD'];
+// The pattern of a flat disc or cup made k times as large across: its layers, a drawn shape's points, the outer
+// ring and the raised centre, so that it keeps its look on an insert of another diameter. The centre hole is the
+// axle's and stays.
+export function scalePattern(ins, k) {
+  if (!(k > 0) || Math.abs(k - 1) < 1e-9 || ins.base.form === 'model') return ins;
+  for (const L of ins.layers) {
+    for (const key of LEN) if (typeof L[key] === 'number') L[key] = round(L[key] * k);
+    if (Array.isArray(L.points)) L.points = L.points.map(([x, y]) => [round(x * k), round(y * k)]);
+  }
+  for (const key of ['lip', 'hubD', 'hubEdgeSize']) if (typeof ins.base[key] === 'number') ins.base[key] = round(ins.base[key] * k);
+  return ins;
+}
 export function presetFor(name, base) {
   const p = PRESETS[name];
   if (!p) throw Error('Not a pattern this app knows.');
-  const R = base.od / 2, k = R / 5.9, LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD'];
+  const R = base.od / 2, k = R / 5.9;
   const layers = p.layers.map((l) => {
     const out = { ...newLayer(l.type, R), ...l };
     for (const key of LEN) if (key in l) out[key] = round(l[key] * k);
