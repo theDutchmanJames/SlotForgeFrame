@@ -1409,4 +1409,19 @@ export const checks = [
     }, 4);
     assert.deepEqual(files.map((f) => f.name.replace(/^New chassis /, '')).sort(), ['chassis.stl', 'motor strap.stl', 'pod.stl', 'weight mould 1.stl']);
   }],
+
+  ['room for other gear sets: a spare axle hole is added and named, and an inline motor is told it cannot slide', async (app) => {
+    const { page, assert } = app;
+    await app.tool('pod', 'uprights');
+    await page.click('#panel [data-act=tile][data-v=axle]');
+    await app.idle();
+    await page.click('#panel [data-act=addoffset]:not([data-v])');
+    await app.idle();
+    assert.deepEqual((await app.feature('uprights')).params.offsets, [6]);
+    assert.ok((await app.notes()).some((n) => n.ok && n.title === 'The rear axle has 2 places for other gear sets'));
+    assert.match(await page.locator('#panel').innerText(), /wheelbase/);
+    await page.click('#panel [data-act=tile][data-v=motor]');
+    await app.idle();
+    assert.match(await page.locator('#panel').innerText(), /Only a sidewinder motor can slide/);
+  }],
 ];

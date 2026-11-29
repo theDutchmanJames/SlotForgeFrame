@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, bodyPlate, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontEnd, guidePlate, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -1017,6 +1017,27 @@ const ballRows = (f, th) => `
 const holderNote = (p) => `<div class="note ${p.holder === 'closed' ? 'ok' : 'warn'}">${p.holder === 'closed' ? '<b>Closed holders</b> are the strongest. Ream to fit and add a drop of glue.' : p.holder === 'snap' ? '<b>Snap-in holders</b> are only advised for PETG or nylon; they tend to crack in PLA.' : '<b>Clamp holders</b> are split at the top so they can be pinched or glued shut.'}</div>`;
 const tubeNote = (ball, front) => `<div class="note">An <b>axle tube</b> (Sloting Plus Combi Plus, or brass tubing) runs through both uprights, so they stand as far apart as the tube is long (end to end). Its diameter is what runs between them. ${ball ? 'Ball ends (Combi Plus Monoblock) sit in the spherical sockets; the length is taken over the balls.' : 'Straight ends (Combi Plus EVO: a Ø4.6–5 mm seat) sit flush with the outside of the uprights; glue them in.'}${front ? '' : ' It cannot be used with an inline motor, whose crown gear sits between the uprights.'}</div>`;
 
+// The uprights panel's rows for other gear sets: spare axle holes, or a sidewinder motor that slides.
+function gearPlaceRows(d, f) {
+  const p = f.params, side = d.drivetrain.layout === 'sidewinder', at = gearsAtPlaces(d) ?? [], wb = d.car.wheelbase;
+  let h = `<label class="f">Room for other gear sets</label>` + tiles(P(f, 'gearMove'), [
+    ['none', 'None', '<circle cx="17" cy="12" r="4"/>'],
+    ['axle', 'Spare axle holes', '<circle cx="11" cy="12" r="3.5"/><circle cx="17" cy="12" r="3.5"/><circle cx="23" cy="12" r="3.5"/>'],
+    ['motor', 'Motor slides', '<rect x="7" y="7" width="20" height="10" rx="2"/><path d="M4 12h4M26 12h4M5 10l-2 2 2 2M29 10l2 2-2 2"/>'],
+  ], 3);
+  if (p.gearMove === 'none') return h;
+  if (p.gearMove === 'motor' && !side) return h + '<div class="note warn">Only a sidewinder motor can slide for other gears: it moves across itself, in slots in its bulkheads. Inline and anglewinder motors would have to move along their own shaft; give them spare axle holes instead.</div>';
+  h += `<div class="lst"><div class="hdr"><span></span><span>Farther apart (+) or closer (−), mm</span><span></span><span></span></div>
+    ${p.offsets.map((o, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `offsets.${i}`)}" value="${f2(o)}"></span><span></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'offsets')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+    <div class="row"><button class="btn sm ghost" data-act="addoffset">${ico('plus')}Add a place</button></div>`;
+  const others = gearsFor(d).filter((g) => g.id !== d.drivetrain.gear && Math.abs(gearShift(d, g)) > 0.15 && !p.offsets.some((o) => Math.abs(o - gearShift(d, g)) <= 0.15));
+  if (others.length) h += `<div class="row">${others.map((g) => `<button class="btn sm ghost" data-act="addoffset" data-v="${gearShift(d, g)}" title="A place for this gear set">${ico('plus')}${esc(g.name.split(' · ')[0])} (${gearShift(d, g) > 0 ? '+' : ''}${f2(gearShift(d, g))})</button>`).join('')}</div>`;
+  h += kv(at.map((q) => [`${q.offset > 0 ? '+' : ''}${f2(q.offset)}${p.gearMove === 'axle' ? ` · wheelbase ${f2(wb + q.offset)}` : ''}`, q.gears.length ? q.gears.map((g) => esc(g.name.split(' · ')[0])).join(', ') : 'no gear set in the library']));
+  h += p.gearMove === 'axle'
+    ? '<div class="note">Each place gets the same seat as the drawn one, further back (+) or nearer the motor (−); the wheelbase changes with the axle. Seats need about their own size between their centres, so spare holes suit large changes only. The checks are made with the axle where it is drawn.</div>'
+    : '<div class="note">The motor\'s screw holes and the openings for its bosses become slots across the bulkheads, as far as the places reach. Loosen the screws, slide the motor to the gears you fit, and tighten them.</div>';
+  return h;
+}
 const PANELS = {
   wing: PANEL_WING,
   wingPlates: PANEL_WING_PLATES,
@@ -1328,6 +1349,7 @@ const PANELS = {
       ${spreadRow}
       <div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
       <div class="note">${Math.abs(p.raise || 0) > 1e-9 ? `The hole, and the motor with it, is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the rear tyres put it, so the rear of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the rear wheels move instead.` : 'Moving the hole sets the rear ride height: up lowers the rear of the chassis, down lifts it. The motor moves with the axle, so the gears still mesh.'}</div>
+      ${gearPlaceRows(d, f)}
       ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}
       <div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>
       ${ball ? '' : `<button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button>`}`;
@@ -2445,6 +2467,7 @@ const ACTIONS = {
   podlevel() { find(state.design.pod, 'base').params.drop = -find(state.design.chassis, 'outline').params.thickness; commit(); },
   podfit() { find(state.design.pod, 'base').params.sideways = podSideways(state.design); commit(); },
   centreposts() { find(state.design.chassis, 'bodyMounts').params.posts = centreMounts(state.design); commit(); },
+  addoffset(el) { const p = find(state.design.pod, 'uprights').params; p.offsets.push(el.dataset.v !== undefined ? +el.dataset.v : round((p.offsets.at(-1) ?? 0) + 6)); commit(); },
   addplatepost() { const p = find(state.design.chassis, 'bodyPlate').params; p.posts.push({ along: round(p.along), side: round(Math.max(0, p.width / 2 - p.sideW / 2), 1) }); commit(); },
   addpost() { find(state.design.chassis, 'bodyMounts').params.posts.push({ along: round(state.design.car.wheelbase / 2), side: 20 }); commit(); },
 };

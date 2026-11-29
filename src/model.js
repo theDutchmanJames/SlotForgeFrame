@@ -242,7 +242,11 @@ export function newDesign(scale = '1/32') {
       ecc: 0, eccMark: true, shoulder: false,
       // raise: the axle's hole moved up (+) or down (−) in the uprights from where the rear tyres put it, the motor
       // with it so the gears still mesh. Up lowers the rear of the chassis by as much.
-      raise: 0 }),
+      raise: 0,
+      // gearMove: room for other gear sets (as on Kasaboe's Evo3), by spare axle holes in the uprights ('axle') or by
+      // a sidewinder motor that slides in slotted bulkheads ('motor'). offsets: how much farther apart (mm) the motor
+      // and the axle are at each spare place; the drawn place is 0.
+      gearMove: 'none', offsets: [] }),
     // float: play for a pod that hangs on loosened screws: its screw holes are that much larger.
     feature('lugs', { patternX: 63.2, patternY: 20, rearBehindAxle: 6.6, lugD: 4.6, lugT: 2.0, hole: 2.3, float: 0 }),
   ];
@@ -300,6 +304,32 @@ function slide(rear, length, width, end, first, count, pitch, least = -Infinity)
   const ranges = merged.map(([a, b]) => [Math.max(a, least), b]).filter(([a, b]) => b >= a - 1e-9);
   return { slot, holes, ranges, fits: ranges.some(([a, b]) => a <= 1e-6 && b >= -1e-6), back: ranges.length ? Math.max(0, -ranges[0][0]) : 0, forward: ranges.length ? Math.max(0, ranges.at(-1)[1]) : 0, steps: ranges.length > 1 };
 }
+// Spare places for other gear sets: the rear axle in spare holes in the uprights ('axle'), or a sidewinder motor
+// that slides in slotted bulkheads ('motor'). offsets: how much farther apart the motor and the axle are at each
+// place, the drawn one (0) among them, smallest first. In spare holes the axle moves back by the offset (so the
+// wheelbase grows by it); a sliding motor moves forward by it.
+export function gearPlaces(d) {
+  const up = find(d.pod, 'uprights');
+  if (!on(up) || d.onePiece || d.pod.imported) return null;
+  const p = up.params, mode = p.gearMove;
+  if (mode !== 'axle' && !(mode === 'motor' && d.drivetrain.layout === 'sidewinder')) return null;
+  const offsets = [...new Set([0, ...(p.offsets ?? []).map((o) => round(o, 3))])].sort((a, b) => a - b);
+  return { mode, offsets, lo: offsets[0], hi: offsets.at(-1) };
+}
+// How much farther apart a gear set puts the motor and the axle than the one in use: the change in the
+// crown's radius inline, in the distance between the gears' centres otherwise.
+export function gearShift(d, g) {
+  const cur = gearOf(d), layout = d.drivetrain.layout;
+  return round(layout === 'inline' ? (g.gearD - cur.gearD) / 2 : meshCentre(g, layout) - meshCentre(cur, layout), 3);
+}
+// Which of the gear sets fit at each place (within 0.15 mm).
+export function gearsAtPlaces(d) {
+  const gp = gearPlaces(d);
+  if (!gp) return null;
+  const all = gearsFor(d).map((g) => ({ g, shift: gearShift(d, g) }));
+  return gp.offsets.map((o) => ({ offset: o, gears: all.filter((q) => Math.abs(q.shift - o) <= 0.15).map((q) => q.g) }));
+}
+
 // The floating body plate: where its four mounts are, how far it floats on them, and its outline from above.
 export function bodyPlate(d) {
   const f = find(d.chassis, 'bodyPlate');
@@ -649,9 +679,11 @@ export function podLayout(d) {
   const width = Math.max(base.width, on(up) ? uprightSpread(d) : 0);
   // The motor seat's footprint: the motor plus play and wall, turned as the motor is.
   const half = [m.length / 2 + seat.clear + seat.wall, m.width / 2 + seat.clear + seat.wall];
+  // A sliding motor's seat is wider across the motor by as far as it slides.
+  const gp = gearPlaces(d), slide = gp?.mode === 'motor' ? [gp.lo, gp.hi] : [0, 0];
   const seatFoot = d.drivetrain.layout === 'inline' || !on(find(d.pod, 'motorSeat')) ? null
-    : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [place.x + Math.cos(rad) * a * half[0] - Math.sin(rad) * b * half[1], place.y + Math.sin(rad) * a * half[0] + Math.cos(rad) * b * half[1]]);
-  const behind = on(up) ? holderSize(up.params) / 2 + up.params.wall + 0.1 : 0;
+    : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => { const v = b * half[1] + (b > 0 ? slide[1] : slide[0]); return [place.x + Math.cos(rad) * a * half[0] - Math.sin(rad) * v, place.y + Math.sin(rad) * a * half[0] + Math.cos(rad) * v]; });
+  const behind = (on(up) ? holderSize(up.params) / 2 + up.params.wall + 0.1 : 0) + (gp?.mode === 'axle' ? Math.max(0, gp.hi) : 0);
   return {
     points: [[frontX, hy], [frontX, -hy], [rearX, hy], [rearX, -hy]],
     x0: frontX + 3,
@@ -981,7 +1013,7 @@ export function decodeProject(text) {
 const LIMIT = 600;
 const CHOICES = {
   style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate'], gearMove: ['none', 'axle', 'motor'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE = {
@@ -1007,7 +1039,7 @@ function cleanParams(def, raw, type) {
       // An outline point may be marked as curved: a third entry, 1.
       const pts = Array.isArray(v) ? v.slice(0, 200).map((q) => { const xy = pair(q); if (xy && type === 'outline' && q[2]) xy.push(1); return xy; }).filter(Boolean) : [];
       out.points = pts.length >= (type === 'outline' ? 3 : 2) ? pts : dv.map((p) => [...p]);
-    } else if ((key === 'cross' || key === 'length') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
+    } else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
     else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)) })) : dv.map((q) => ({ ...q }));
     else if (typeof dv === 'boolean') out[key] = typeof v === 'boolean' ? v : dv;
     // A guide or bearing may be one of the design's own; cleanDesign checks that it exists.

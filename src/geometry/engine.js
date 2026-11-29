@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -271,7 +271,9 @@ export function createEngine(wasm) {
 
     // A sidewinder or anglewinder gear sits outside the pod, beside the wheel, and dips through the plate.
     const gs = gearSide(d);
-    const gearCut = gs && !imp && d.car.rear.tyreD / 2 + rearRaise(d) - gs.r < top + 0.3 ? rect(d.car.wheelbase - gs.r - 0.8, gs.y > 0 ? gs.yd - gs.t / 2 - 0.8 : -BIG, d.car.wheelbase + gs.r + 0.8, gs.y > 0 ? BIG : gs.yd + gs.t / 2 + 0.8) : null;
+    // With spare axle holes the gear can sit at any of them.
+    const axleAt = gearPlaces(d)?.mode === 'axle' ? gearPlaces(d) : { lo: 0, hi: 0 };
+    const gearCut = gs && !imp && d.car.rear.tyreD / 2 + rearRaise(d) - gs.r < top + 0.3 ? rect(d.car.wheelbase + axleAt.lo - gs.r - 0.8, gs.y > 0 ? gs.yd - gs.t / 2 - 0.8 : -BIG, d.car.wheelbase + axleAt.hi + gs.r + 0.8, gs.y > 0 ? BIG : gs.yd + gs.t / 2 + 0.8) : null;
 
     // An inline crown gear runs inside the pod, but reaches back past the pod's rear edge: the chassis is
     // cut free for it there. (The same slot the pod has in its floor.)
@@ -279,7 +281,7 @@ export function createEngine(wasm) {
     const crownCut = crown && d.car.rear.tyreD / 2 + rearRaise(d) - crown.gearD / 2 < top + 0.3 ? (() => {
       const R = crown.gearD / 2 + 0.8, side = d.drivetrain.drives === 'left' ? -1 : 1, o = podShift(d);
       const a = o + side * (crown.pinionD / 2 - 0.6), b = o + side * (crown.pinionD / 2 - 0.6 + 5);
-      return rect(d.car.wheelbase - R, Math.min(a, b), d.car.wheelbase + R, Math.max(a, b));
+      return rect(d.car.wheelbase + axleAt.lo - R, Math.min(a, b), d.car.wheelbase + axleAt.hi + R, Math.max(a, b));
     })() : null;
 
     // The kick-up a place on the plate is lifted by, if any.
@@ -958,12 +960,15 @@ export function createEngine(wasm) {
 
     const turn = (solid) => K(K(solid.rotate([0, 0, place.angle])).translate([place.x, place.y, z0]));
     const clear = seat?.params.clear ?? 0.3, wall = seat?.params.wall ?? 2;
+    // Spare places for other gear sets: axle holes along the car, or a sidewinder motor sliding across itself
+    // (in its own frame, +y moves it away from the axle by as much).
+    const places = gearPlaces(d), ax = places?.mode === 'axle' ? places : { lo: 0, hi: 0, offsets: [0] }, sl = places?.mode === 'motor' ? places : { lo: 0, hi: 0 };
 
     // Base plate with a window where the motor hangs through.
     let base2 = podBase(lay);
     base2 = K(K(K(base2.offset(-1, 'Round')).offset(1, 'Round')));
     const top2 = [base2];
-    const motorWin = K(K(K(CrossSection.square([m.length + 2 * clear, m.width + 2 * clear], true)).rotate(place.angle)).translate([place.x, place.y]));
+    const motorWin = K(K(rect(-m.length / 2 - clear, -m.width / 2 - clear + sl.lo, m.length / 2 + clear, m.width / 2 + clear + sl.hi).rotate(place.angle)).translate([place.x, place.y]));
     if (h.motorBottom < base.thickness + 0.2) base2 = K(base2.subtract(motorWin));
 
     // The gear needs a slot through the base and the brace.
@@ -971,13 +976,15 @@ export function createEngine(wasm) {
     const gearR = g.gearD / 2 + 0.8;
     // An inline crown runs between the bearing holders and needs a slot; other gears sit outside the pod.
     const gy0 = g.pinionD / 2 - 0.6;
-    const gearSlot = d.drivetrain.layout === 'inline' && h.axle - gearR < base.thickness + 0.2 ? box(wb - gearR, gy0, z0 - 1, wb + gearR, gy0 + 5, z0 + h.axle) : null;
+    const gearSlot = d.drivetrain.layout === 'inline' && h.axle - gearR < base.thickness + 0.2 ? box(wb + ax.lo - gearR, gy0, z0 - 1, wb + ax.hi + gearR, gy0 + 5, z0 + h.axle) : null;
 
     let solid = ext(base2, base.thickness, z0);
     const add = [], cut = [];
 
     if (on(seat)) {
-      const L = m.length / 2 + clear, W = m.width / 2 + clear;
+      const L = m.length / 2 + clear, W = m.width / 2 + clear, ya = sl.lo, yb = sl.hi;
+      // A hole across the bulkhead, or a slot as wide as the motor slides.
+      const across = (y, z, x0, x1, r) => (yb - ya > 0.01 ? u3([cylX(y + ya, z, x0, x1, r), cylX(y + yb, z, x0, x1, r), box(x0, y + ya, z - r, x1, y + yb, z + r)]) : cylX(y, z, x0, x1, r));
       // A motor turned end for end drives from its endbell: the two bulkheads swap their openings,
       // and the screw holes go with the can's face to the far end.
       const rev = d.drivetrain.reverse === true, fD = rev ? m.endD : m.bossD, rD = rev ? m.bossD : m.endD;
@@ -986,20 +993,22 @@ export function createEngine(wasm) {
       // tilted (30°) on the slimlines.
       const tilt = ((m.screwTilt || 0) * Math.PI) / 180, sy = (m.pitch / 2) * Math.cos(tilt), sz = (m.pitch / 2) * Math.sin(tilt);
       // A motor without screw holes (pitch 0) is held by the seat alone.
-      const screws = (x0, x1) => (!(m.pitch > 0) ? [] : [cylX(sy, h.shaft + sz, x0, x1, 1.1 + bfix / 2), cylX(-sy, h.shaft - sz, x0, x1, 1.1 + bfix / 2)]);
+      const screws = (x0, x1) => (!(m.pitch > 0) ? [] : [across(sy, h.shaft + sz, x0, x1, 1.1 + bfix / 2), across(-sy, h.shaft - sz, x0, x1, 1.1 + bfix / 2)]);
       // Shaft-side bulkhead, endbell-side bulkhead and two low side rails, in the motor's own frame.
-      const front = K(box(L, -W - wall, 0, L + wall, W + wall, fh)
-        .subtract(u3([cylX(0, h.shaft, L - 1, L + wall + 1, (fD + bfix + 0.1) / 2), box(L - 1, -(fD + bfix + 0.1) / 2, h.shaft, L + wall + 1, (fD + bfix + 0.1) / 2, fh + 1),
+      const front = K(box(L, -W - wall + ya, 0, L + wall, W + wall + yb, fh)
+        .subtract(u3([across(0, h.shaft, L - 1, L + wall + 1, (fD + bfix + 0.1) / 2), box(L - 1, -(fD + bfix + 0.1) / 2 + ya, h.shaft, L + wall + 1, (fD + bfix + 0.1) / 2 + yb, fh + 1),
           ...(rev ? [] : screws(L - 1, L + wall + 1))])));
-      const rear = K(box(-L - wall, -W - wall, 0, -L, W + wall, rh)
-        .subtract(u3([cylX(0, h.shaft, -L - wall - 1, -L + 1, (rD + bfix + 0.1) / 2), box(-L - wall - 1, -(rD + bfix + 0.1) / 2, h.shaft, -L + 1, (rD + bfix + 0.1) / 2, rh + 1),
+      const rear = K(box(-L - wall, -W - wall + ya, 0, -L, W + wall + yb, rh)
+        .subtract(u3([across(0, h.shaft, -L - wall - 1, -L + 1, (rD + bfix + 0.1) / 2), box(-L - wall - 1, -(rD + bfix + 0.1) / 2 + ya, h.shaft, -L + 1, (rD + bfix + 0.1) / 2 + yb, rh + 1),
           ...(rev ? screws(-L - wall - 1, -L + 1) : [])])));
       const railH = Math.min(Math.max(h.shaft - 1, base.thickness + 1), 5);
-      add.push(turn(u3([front, rear, box(-L - wall, W, 0, L + wall, W + wall, railH), box(-L - wall, -W - wall, 0, L + wall, -W, railH)])));
+      add.push(turn(u3([front, rear, box(-L - wall, W + yb, 0, L + wall, W + wall + yb, railH), box(-L - wall, -W - wall + ya, 0, L + wall, -W + ya, railH)])));
+      if (places?.mode === 'motor') notes.push({ ok: true, title: `The motor slides ${(sl.hi - sl.lo).toFixed(2)} mm for other gear sets`, text: 'Its screw holes and the openings for its bosses are slots across the bulkheads: loosen the screws, slide the motor to the gears you fit, and tighten them.' });
       // A strap over the motor's top: a bar across, a leg down each side to the rail, and an ear on each side
       // screwed into a block on the pod.
       const sp = seat.params;
-      if (sp.strap) {
+      if (sp.strap && places?.mode === 'motor') notes.push({ ok: false, soft: true, title: 'No strap on a sliding motor', text: 'The strap is left off while the motor slides for other gear sets: its screws hold it.' });
+      else if (sp.strap) {
         const x0 = sp.strapAt - sp.strapW / 2, x1 = sp.strapAt + sp.strapW / 2, out = W + wall, ear = out + sp.strapEar, hy = out + sp.strapEar / 2;
         // Heights in the motor's frame start at the pod's underside.
         const mt = h.motorBottom + m.height + sp.strapClear, zTop = mt + sp.strapT;
@@ -1023,13 +1032,13 @@ export function createEngine(wasm) {
       // The motor may clip a holder's corner (a shallow anglewinder does), but must leave the
       // bearing seat its wall: half the wall around the seat is kept clear.
       const keep = sd / 2 + p.wall / 2;
-      const feet = u2([rect(wb - keep, yi, wb + keep, yo), rect(wb - keep, -yo, wb + keep, -yi)]);
+      const feet = u2([rect(wb + ax.lo - keep, yi, wb + ax.hi + keep, yo), rect(wb + ax.lo - keep, -yo, wb + ax.hi + keep, -yi)]);
       if (K(feet.intersect(motorWin)).area() > 0.05)
         notes.push({ ok: false, title: 'The motor cuts into a bearing holder', text: 'Move the motor, widen the spread of the uprights, or thin them.' });
       for (const s of [1, -1]) {
         const a = Math.min(s * yi, s * yo), b = Math.max(s * yi, s * yo);
-        add.push(box(wb - hw, a, z0, wb + hw, b, zt));
-        if (p.buttress) add.push(box(wb - hw - 2.5, a, z0, wb + hw, b,Math.max(z0 + base.thickness, zc - sd / 2 - 0.5)));
+        add.push(box(wb + ax.lo - hw, a, z0, wb + ax.hi + hw, b, zt));
+        if (p.buttress) add.push(box(wb + ax.lo - hw - 2.5, a, z0, wb + ax.hi + hw, b,Math.max(z0 + base.thickness, zc - sd / 2 - 0.5)));
         if (p.lube) cut.push(cylZ(wb, s * (yo + yi) / 2, z0 - 1, zc, 0.6));
       }
       // What runs between the uprights: the axle, or an axle tube round it.
@@ -1040,7 +1049,7 @@ export function createEngine(wasm) {
       }
       const sr = holeR(sd, bfix);
       if (zc - sr < z0 + 0.6) notes.push({ ok: false, title: 'The axle sits too low in the pod', text: 'The bearing seat reaches the pod\'s floor. Raise the motor and axle in the pod (Pod › Base plate), or use larger rear tyres.' });
-      const yc = (yo + yi) / 2;
+      const yc = (yo + yi) / 2, seatFrom = cut.length;
       if (ball) {
         // A round socket in the middle of each upright, with a lip on both faces: the ball snaps in from
         // the wheel side, where slits let the lip give, and can tilt but not fall out.
@@ -1086,7 +1095,15 @@ export function createEngine(wasm) {
       cut.push(cylY(wb, zc, -inner, inner, between / 2 + 0.6));
       if (!ball && p.holder === 'snap') cut.push(box(wb - sr * 0.84, -yo - 1, zc, wb + sr * 0.84, yo + 1, zt + 1));
       if (!ball && p.holder === 'clamp') cut.push(box(wb - 0.4, -yo - 1, zc, wb + 0.4, yo + 1, zt + 1));
-      if (wb + hw > lay.x1 + 0.01) notes.push({ ok: false, title: 'Uprights overhang the pod', text: 'The bearing holders reach past the pod base. Move the rear screws back or thin the wall.' });
+      // The same seat again at each spare place for the axle.
+      if (places?.mode === 'axle') {
+        const seats = cut.slice(seatFrom);
+        for (const o of ax.offsets) if (Math.abs(o) > 1e-9) cut.push(...seats.map((c) => K(c.translate([o, 0, 0]))));
+        const gaps = ax.offsets.slice(1).map((o, i) => o - ax.offsets[i]), need = 2 * holderSize(p) / 2 + d.printer.minWall;
+        if (gaps.some((g) => g < need - 1e-9)) notes.push({ ok: false, title: 'The spare axle holes run into each other', text: `Seats of Ø${holderSize(p).toFixed(2)} need ${need.toFixed(1)} mm between their centres for a wall to stand between them. Put the places further apart, or leave one out.` });
+        else notes.push({ ok: true, title: `The rear axle has ${ax.offsets.length} places for other gear sets`, text: `From ${ax.lo.toFixed(2)} to +${ax.hi.toFixed(2)} mm; the wheelbase changes with the axle, from ${(wb + ax.lo).toFixed(1)} to ${(wb + ax.hi).toFixed(1)} mm. The checks are made with the axle where it is drawn.` });
+      }
+      if (wb + ax.hi + hw > lay.x1 + 0.01) notes.push({ ok: false, title: 'Uprights overhang the pod', text: 'The bearing holders reach past the pod base. Move the rear screws back or thin the wall.' });
     }
 
     // A pod that floats needs room to move in its opening as well as on its screws.
@@ -1111,7 +1128,7 @@ export function createEngine(wasm) {
     if (add.length) solid = K(solid.add(u3(add)));
     if (gearSlot) cut.push(gearSlot);
     // Keep the motor's own space free of pod material.
-    cut.push(turn(box(-m.length / 2 - clear, -m.width / 2 - clear, h.motorBottom - clear, m.length / 2 + clear, m.width / 2 + clear, h.motorBottom + m.height + 20)));
+    cut.push(turn(box(-m.length / 2 - clear, -m.width / 2 - clear + sl.lo, h.motorBottom - clear, m.length / 2 + clear, m.width / 2 + clear + sl.hi, h.motorBottom + m.height + 20)));
     solid = K(solid.subtract(u3(cut)));
     // Nothing of the pod hangs below its underside.
     solid = K(solid.intersect(box(-BIG, -BIG, z0, BIG, BIG, BIG)));
