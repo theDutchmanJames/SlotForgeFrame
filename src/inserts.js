@@ -19,15 +19,15 @@ const WHEELS = {
 };
 export function newBase(scale = '1/32') {
   const w = WHEELS[scale] ?? WHEELS['1/32'], clear = 0.1, od = round(w.pocketD - 2 * clear);
-  // hubUp: the centre raised that far above the face (0: not raised), hubD across, its top edge square, rounded or
+  // hubOn: the centre raised hubUp above the face, hubD across, its top edge square, rounded or
   // chamfered by hubEdgeSize.
   return { form: 'disc', ...w, clear, od, thick: round(Math.max(0.6, w.pocketDepth - 0.4)), dish: 0, lip: 0.5, sink: 0, hole: 2.6, skirt: 1.5, wall: 0.6, model: '', depth: 0,
-    hubUp: 0, hubD: round(od * 0.35, 1), hubEdge: 'round', hubEdgeSize: 0.3 };
+    hubOn: false, hubUp: 0.6, hubD: round(od * 0.35, 1), hubEdge: 'round', hubEdgeSize: 0.3 };
 }
 // The raised centre's outline in section, from the face (h = 0) to its top: [[r, h], ...] from the outer foot
 // in to the axis, the top edge as set. Its radius stays 0.2 mm inside the insert's edge; null when not raised.
 export function hubProfile(b) {
-  const up = Math.max(0, b.hubUp ?? 0), r = Math.min(Math.max(0.15, (b.hubD ?? 0) / 2), b.od / 2 - 0.2);
+  const up = b.hubOn ? Math.max(0, b.hubUp ?? 0) : 0, r = Math.min(Math.max(0.15, (b.hubD ?? 0) / 2), b.od / 2 - 0.2);
   if (up < 0.001 || r <= 0.15) return null;
   const e = b.hubEdge === 'square' ? 0 : Math.max(0, Math.min(b.hubEdgeSize ?? 0, up, r * 0.9));
   const pts = [[r, 0]];

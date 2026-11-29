@@ -73,11 +73,15 @@ try {
     async tool(menu, tool) {
       await page.click(`#menus [data-act=menu][data-menu="${menu}"]`);
       if (tool) await page.click(`#sub [data-act=tool][data-tool="${tool}"]`);
+      await app.unfold();
     },
+    // Opens every folded section of the panel (they stay open while the app runs).
+    unfold: () => page.evaluate(() => document.querySelectorAll('#panel .sec:not(.open) [data-act=sec]:not(:disabled)').forEach((b) => b.click())),
     // A field of the open panel, by the end of its path (for example "thickness" or "car.wheelbase").
     field: (ending) => page.locator(`#panel [data-path$="${ending}"]`).first(),
     // Types a value into a field and leaves it with Enter.
     async set(ending, value) {
+      await app.unfold();
       const f = app.field(ending);
       await f.fill(String(value));
       await f.press('Enter');

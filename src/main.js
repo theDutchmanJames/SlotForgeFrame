@@ -14,11 +14,12 @@ import { kickAreas } from './geometry/engine.js';
 import { encodeSTL, layFlat } from './geometry/stl.js';
 import { loadTheme, saveTheme, applyThemeState, toneOf } from './app-theme.js';
 import { createDialogs } from './dialogs.js';
-import { packMesh, unpackMesh } from './library-core.js';
+import { packMesh, unpackMesh, cleanItem } from './library-core.js';
+import { library } from './library.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, wheelDOf, builtIn, frontEnd, guidePlate, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -75,6 +76,9 @@ const state = {
   tab: 'chassis',
   insSel: 0, // the chosen layer of the insert being edited
   insPt: null, // the chosen point of a drawn layer
+  insFolder: null, // the gallery folder shown in the insert panel: 'pat', 'jiv' or 'lib' (null: as the insert is)
+  insLib: null, // the inserts in the library, for that gallery
+  secs: {}, // which folding sections of the panels are open: { key: true/false }
   insView: { wedge: false, wheel: true, car: false },
   insBuilt: null, // the insert as built: { key, data } or { key, error }
   wingBuilt: null, // the rear wing as built: { key, data } or { key, error }
@@ -359,6 +363,15 @@ function tiles(path, list, cols = 4) {
   return `<div class="tiles ${cols === 3 ? 't3' : ''}">${list.map(([v, label, svg]) => `<button class="tile ${v === cur ? 'on' : ''}" data-act="tile" data-path="${path}" data-v="${v}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`;
 }
 const head = (eyebrow, title, text = '') => `<div class="head"><span class="eyebrow">${eyebrow}</span><div class="cond">${title}</div>${text ? `<div class="muted">${text}</div>` : ''}</div>`;
+// A part of a panel that folds: its number and name, and when folded its values in a short line. Open or folded
+// stays as you left it while the app runs; o.open is how it starts. o.sw: the path of an on/off switch in its
+// header (off, the section shows as off and stays folded).
+function sec(key, title, sum, body, o = {}) {
+  const sw = o.sw ? !!getPath(o.sw) : true, open = sw && (state.secs[key] ?? o.open ?? !!o.sw);
+  return `<div class="sec ${open ? 'open' : ''} ${sw ? '' : 'off'}">
+    <div class="sec-hd"><button class="sec-t" data-act="sec" data-k="${esc(key)}" ${sw ? '' : 'disabled'}>${o.n != null ? `<span class="sec-n">${o.n}</span>` : ''}<b>${title}</b><span class="sec-sum">${sum ?? ''}</span>${o.sw ? '' : '<span class="sec-cv">›</span>'}</button>${o.sw ? `<label class="sw" title="${sw ? 'Turn off' : 'Turn on'}"><input type="checkbox" data-path="${o.sw}" ${sw ? 'checked' : ''}><i></i></label>` : ''}</div>
+    <div class="sec-bd">${body}</div></div>`;
+}
 const kv = (rows) => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
 const srcTag = (ok) => `<span class="src ${ok ? '' : 'un'}">${ok ? 'published' : 'unconfirmed'}</span>`;
 function enable(feat, text) {
@@ -652,7 +665,7 @@ function insertSteps() {
   if (m) {
     $('#tabs').innerHTML = $('#tabs').innerHTML.replace(/Layers · \d+/, 'Ready-made');
     $('#steps').innerHTML = `<div class="sp cur"><span class="n">1</span><span class="t">${esc(m.title)}<small>Ø${f2(ins.base.od)} × ${f2(ins.base.depth)}${ins.base.hole > 0 ? ` · axle hole Ø${f2(ins.base.hole)}` : ''}</small></span><span></span></div>
-      <div class="note">A ready-made design has no layers. Choose <b>Flat disc</b> or <b>Cup with skirt</b> in the panel to make your own pattern.</div>`;
+      <div class="note">A ready-made design has no layers. Pick one of the <b>Patterns</b> under Design in the panel to make your own.</div>`;
     return;
   }
   $('#steps').innerHTML = ins.layers.map((L, i) => `
@@ -662,55 +675,88 @@ function insertSteps() {
     </div>`).join('') || `<div class="note">No layers: a plain disc. Add one in the panel, or start from a pattern.</div>`;
 }
 const PANEL_INSERT = (d) => {
-  const ins = insCur(), b = ins.base, front = state.tool === 'insertFront', L = ins.layers[state.insSel], i = state.insSel, LP = (k) => IP(`layers.${i}.${k}`);
-  const fit = round(b.pocketD - 2 * b.clear, 3);
-  let h = head('Inserts', front ? 'Front insert' : 'Rear insert', 'A disc that presses into the pocket in the face of an aluminium wheel. Set the wheel first: the insert\'s size follows it.');
-  if (front) h += chk('Same insert front and rear', 'inserts.same') + (d.inserts.same ? '<div class="note">The front wheels use the rear insert: changes here change both. Untick to give the front its own.</div>' : '');
-  h += `<label class="f">The wheel</label><div class="g2">${num('Wheel diameter', IP('base.wheelD'), 'mm', { min: 4 })}${num('Pocket diameter', IP('base.pocketD'), 'mm', { min: 2, tag: ' ' + srcTag(false) })}${num('Pocket depth', IP('base.pocketDepth'), 'mm', { min: 0.2, tag: ' ' + srcTag(false) })}${num('Fit clearance', IP('base.clear'), 'mm')}</div>
-    ${Math.abs(fit - b.od) > 0.011 ? `<div class="note warn">For this pocket the insert should be Ø${f2(fit)}; it is Ø${f2(b.od)}. <button class="btn sm ghost" data-act="insfit">Make it Ø${f2(fit)}</button></div>` : `<div class="note ok">Ø${f2(b.od)}: the pocket less ${f2(b.clear)} mm all round. Measure your wheel's pocket, and print the calibration ring to tune the fit.</div>`}
-    <label class="f">The insert</label>` + tiles(IP('base.form'), [
-      ['disc', 'Flat disc', '<circle cx="17" cy="12" r="9"/><circle cx="17" cy="12" r="2"/>'],
-      ['cup', 'Cup with skirt', '<path d="M6 7h22M6 7v10h22V7"/><path d="M10 17v4M24 17v4"/>'],
-      ['model', 'Ready-made', '<circle cx="17" cy="12" r="9"/><path d="M17 3.5v6M17 14.5v6M8.5 12h6M19.5 12h6"/><circle cx="17" cy="12" r="2.4"/>'],
-    ], 3) + (b.form === 'model' ? modelPanel(ins) : `<div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${num('Dish (hollow face)', IP('base.dish'), 'mm', { min: 0 })}${num('Centre hole (0: none)', IP('base.hole'), 'mm', { min: 0 })}${num('Face depth (0: flush)', IP('base.sink'), 'mm', { min: 0 })}${b.sink > 0 ? num('Outer ring width', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}</div>
-    <label class="f">Raised centre</label><div class="g2">${num('Raised above the face (0: flat)', IP('base.hubUp'), 'mm', { min: 0 })}${b.hubUp > 0 ? num('Diameter', IP('base.hubD'), 'mm', { min: 0.3 }) : ''}</div>
-    ${b.hubUp > 0 ? `<div class="seg wide">${[['square', 'Square edge'], ['round', 'Rounded'], ['chamfer', 'Chamfered']].map(([v, t]) => segBtn(IP('base.hubEdge'), v, t)).join('')}</div>${b.hubEdge !== 'square' ? `<div class="g2">${num(b.hubEdge === 'round' ? 'Rounding radius' : 'Chamfer size', IP('base.hubEdgeSize'), 'mm', { min: 0 })}</div>` : ''}` : ''}
-    <label class="f">Start from a pattern <span class="muted">(replaces the layers; the wheel and the size stay)</span></label>
-    <div class="ins-presets">${PRESET_NAMES.map((n, k) => { const p = { base: b, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg>${esc(n)}</button>`; }).join('')}</div>
-    <label class="f">Add a layer</label><div class="ins-add">${LAYER_TYPES.map((t) => `<button class="btn sm ghost" data-act="insadd" data-t="${t}">${ico('plus')}${LAYER_NAMES[t]}</button>`).join('')}</div>`);
-  if (L && b.form !== 'model') {
-    h += `<div class="head" style="margin-top:6px"><span class="eyebrow">Layer ${i + 1}</span><div class="cond">${LAYER_NAMES[L.type]}</div></div>
-      <div class="seg wide">${MODES.map((m) => segBtn(LP('mode'), m, MODE_NAMES[m])).join('')}</div>`;
-    const depth = L.mode !== 'cut' ? num(L.mode === 'raise' ? 'Height' : 'Depth', LP('h'), 'mm', { min: 0.05 }) : '';
-    if (L.type === 'spokes') h += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From (hub radius)', LP('hub'))}${num('To (rim radius)', LP('rim'))}${num('Width at the hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at the rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap (0: single)', LP('split'), 'mm', { min: 0 })}${depth}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
-      <div class="note">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}.</div>`;
-    if (L.type === 'holes') h += `<div class="seg wide">${[['round', 'Round'], ['slot', 'Slot'], ['window', 'Window']].map(([v, t]) => segBtn(LP('shape'), v, t)).join('')}</div><div class="g2">${num('Holes', LP('count'), '', { min: 1, max: 48, int: true })}${num('At radius', LP('at'))}${num('Size', LP('size'), 'mm', { min: 0.1 })}${L.shape !== 'round' ? num('Length', LP('len'), 'mm', { min: 0.1 }) : ''}${depth}</div>`;
-    if (L.type === 'ring') h += `<div class="g2">${num('Radius', LP('r'))}${num('Width', LP('w'), 'mm', { min: 0.05 })}${depth}</div>`;
-    if (L.type === 'bolts') h += `<div class="g2">${num('Studs (0: none)', LP('count'), '', { min: 0, max: 24, int: true })}${num('On a circle of radius', LP('pcd'))}${num('Stud size', LP('d'), 'mm', { min: 0.05 })}${depth}</div><div class="seg wide">${[['none', 'No nut'], ['hex', 'Hex nut'], ['lock', 'Centre lock']].map(([v, t]) => segBtn(LP('nut'), v, t)).join('')}</div>${L.nut !== 'none' ? `<div class="g2">${num('Nut size', LP('nutD'), 'mm', { min: 0.2 })}</div>` : ''}`;
-    if (L.type === 'draw') h += `<div class="g2">${num('Copies round the insert', LP('count'), '', { min: 1, max: 48, int: true })}${depth}</div>
-      <div class="note">Drag the points of the shape in the view; it is copied round the insert. <b>One segment</b> (above the view) shows the wedge it should stay in. Or import an SVG: its first shape is fitted into the segment.</div>
-      <div class="row">${state.insPt != null ? `<span class="muted">Point ${state.insPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="insptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="insptdel" ${L.points.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="inssvg">${ico('import')}Import SVG…</button></div>`;
-    h += `<div class="row"><button class="btn sm ghost" data-act="insmove" data-v="-1" ${i > 0 ? '' : 'disabled'}>Move up</button><button class="btn sm ghost" data-act="insmove" data-v="1" ${i < ins.layers.length - 1 ? '' : 'disabled'}>Move down</button><button class="btn sm ghost" data-act="insdel" data-i="${i}">${ico('trash')}Remove</button></div>
-      <div class="note">Layers are made in order, top of the list first: a layer further down works on what the ones before it left.</div>`;
+  const ins = insCur(), b = ins.base, front = state.tool === 'insertFront', m = modelOf(ins), L = ins.layers[state.insSel], i = state.insSel, LP = (k) => IP(`layers.${i}.${k}`);
+  const fit = round(b.pocketD - 2 * b.clear, 3), K = (k) => `ins:${k}`;
+  let h = head('Inserts', front ? 'Front insert' : 'Rear insert', 'A disc that presses into the pocket in the face of an aluminium wheel.');
+  h += chk('Same insert front and rear', 'inserts.same') + (front && d.inserts.same ? '<div class="note">The front wheels use the rear insert: changes here change both. Untick to give the front its own.</div>' : '');
+  // 1. The design: a gallery in folders.
+  const folder = state.insFolder ?? (m ? 'jiv' : 'pat');
+  const tab = (f, label, n) => `<button class="${folder === f ? 'on' : ''}" data-act="insfolder" data-f="${f}">${label}${n != null ? ` <span class="c">${n}</span>` : ''}</button>`;
+  let gal;
+  if (folder === 'jiv') gal = MODEL_IDS.map((id) => {
+    const x = MODELS[id], r = x.R0 + 0.3;
+    return `<button class="ins-pre ${m && id === b.model ? 'on' : ''}" data-act="insmodel" data-p="${esc(id)}" title="${esc(x.title)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><path class="ins-base" fill-rule="evenodd" d="${ringPath(x.rings)}"/></svg><span>${esc(x.name)}</span></button>`;
+  }).join('');
+  else if (folder === 'lib') {
+    if (!state.insLib) loadInsLib();
+    const list = state.insLib ?? [];
+    gal = list.map((x) => `<button class="ins-pre" data-act="inslib" data-id="${esc(x.id)}" title="${esc(x.name)}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : '<svg viewBox="-6 -6 12 12"><circle class="ins-base" r="5.5"/></svg>'}<span>${esc(x.name)}</span></button>`).join('');
+    if (!state.insLib) gal = '<div class="muted">Looking in the library…</div>';
+    else if (!list.length) gal = '<div class="muted">No inserts of your own in the library yet. <b>Library…</b> under Print &amp; export saves this one.</div>';
+  } else gal = PRESET_NAMES.map((n, k) => { const p = { base: { ...b, form: b.form === 'model' ? 'disc' : b.form }, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join('');
+  const layersN = `${ins.layers.length} layer${ins.layers.length === 1 ? '' : 's'}`;
+  h += sec(K('design'), 'Design', m ? `Jivko · ${esc(m.name)}` : layersN, `
+    <div class="muted">Now: <b class="ink">${m ? `Jivko Design · ${esc(m.name)}` : `your own pattern, ${layersN}`}</b></div>
+    <div class="folders">${tab('pat', 'Patterns')}${tab('jiv', 'Jivko Design')}${tab('lib', 'My library')}</div>
+    <div class="ins-presets gal">${gal}</div>
+    <div class="hint">${folder === 'pat' ? 'A pattern replaces the layers; the wheel and the size stay.' : folder === 'jiv' ? 'Designed by Jivko, and included with the designer’s permission. Scaled across to your insert, the face keeps its height; your wheel, the size and the axle hole stay.' : 'Inserts you saved. Using one replaces this insert.'}</div>`, { n: 1, open: true });
+  // 2. The wheel.
+  h += sec(K('wheel'), 'Wheel', `Ø${f2(b.wheelD)} · pocket Ø${f2(b.pocketD)} × ${f2(b.pocketDepth)}`, `
+    <div class="g2">${num('Wheel Ø', IP('base.wheelD'), 'mm', { min: 4 })}${num('Fit clearance', IP('base.clear'), 'mm')}${num('Pocket Ø', IP('base.pocketD'), 'mm', { min: 2, tag: ' ' + srcTag(false) })}${num('Pocket depth', IP('base.pocketDepth'), 'mm', { min: 0.2, tag: ' ' + srcTag(false) })}</div>
+    ${Math.abs(fit - b.od) > 0.011 ? `<div class="note warn">For this pocket the insert should be Ø${f2(fit)}; it is Ø${f2(b.od)}. <button class="btn sm ghost" data-act="insfit">Make it Ø${f2(fit)}</button></div>` : `<div class="note ok">Ø${f2(b.od)}: the pocket less ${f2(b.clear)} mm all round. Measure your wheel’s pocket, and print the calibration ring to tune the fit.</div>`}`, { n: 2 });
+  // 3. The shape, or for a ready-made design its size.
+  if (m) {
+    const min = minDepth(m), k = modelScale(m, b);
+    h += sec(K('shape'), 'Size', `Ø${f2(b.od)} × ${f2(b.depth)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
+      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Depth', IP('base.depth'), 'mm', { min })}${num('Axle hole', IP('base.hole'), 'mm', { min: 0 })}</div>
+      <div class="hint">Axle hole 0: none. The diameter scales the design across only: the face stays ${f2(m.faceDepth)} mm deep, as drawn, and the depth changes the plain back behind it (at least ${f2(min)} mm in all). At this size the solid hub is Ø${f2(2 * m.hubR * k)}.</div>`, { n: 3, open: true });
+  } else {
+    h += sec(K('shape'), 'Shape', `${b.form === 'cup' ? 'cup' : 'disc'} Ø${f2(b.od)} × ${f2(b.thick)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
+      <div class="seg wide">${segBtn(IP('base.form'), 'disc', 'Flat disc')}${segBtn(IP('base.form'), 'cup', 'Cup with skirt')}</div>
+      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${num('Centre hole', IP('base.hole'), 'mm', { min: 0 })}${num('Dish', IP('base.dish'), 'mm', { min: 0 })}${num('Face depth', IP('base.sink'), 'mm', { min: 0 })}${b.sink > 0 ? num('Outer ring', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}</div>
+      <div class="hint">Centre hole 0: closed. Dish: a shallow hollow in the face. Face depth 0: flush; deeper, the face sinks inside an outer ring that stands up round it.</div>`, { n: 3 });
+    // 4. The raised centre, with its switch in the header.
+    const hub = hubProfile(b);
+    h += sec(K('hub'), 'Raised centre', b.hubOn ? `${f2(b.hubUp)} · Ø${f2(b.hubD)} · ${b.hubEdge === 'square' ? 'square' : `${b.hubEdge === 'round' ? 'round' : 'chamfer'} ${f2(b.hubEdgeSize)}`}` : 'off', `
+      <div class="g2">${num('Height', IP('base.hubUp'), 'mm', { min: 0 })}${num('Diameter', IP('base.hubD'), 'mm', { min: 0.3 })}</div>
+      <div class="seg wide">${[['square', 'Square'], ['round', 'Rounded'], ['chamfer', 'Chamfered']].map(([v, t]) => segBtn(IP('base.hubEdge'), v, t)).join('')}</div>
+      ${b.hubEdge !== 'square' ? `<div class="g2">${num(b.hubEdge === 'round' ? 'Radius' : 'Chamfer', IP('base.hubEdgeSize'), 'mm', { min: 0 })}</div>` : ''}
+      <div class="hint">${hub ? 'Above the face. The layers work on it too: a nut sits on top of it, cut spokes run into it.' : 'Give it a height and a diameter to raise it.'}</div>`, { n: 4, sw: IP('base.hubOn') });
+    // 5. The pattern's layers: the list, the chosen one's settings, and new ones.
+    let lay = ins.layers.length ? `<div class="lyrs">${ins.layers.map((x, k) => `<div class="lyr ${k === i ? 'on' : ''}" data-act="inssel" data-i="${k}"><span class="n">${k + 1}</span><span class="t">${LAYER_NAMES[x.type]} <small>${esc(layerLine(x))}</small></span><span class="m">${MODE_NAMES[x.mode]}</span><button class="iconbtn" data-act="insdel" data-i="${k}" title="Remove this layer">${ico('x')}</button></div>`).join('')}</div>` : '<div class="note">No layers: a plain disc. Add one below, or start from a pattern under Design.</div>';
+    if (L) {
+      const depth = L.mode !== 'cut' ? num(L.mode === 'raise' ? 'Height' : 'Depth', LP('h'), 'mm', { min: 0.05 }) : '';
+      lay += `<div class="lyr-ed"><div class="t">Layer ${i + 1} · ${LAYER_NAMES[L.type]}</div><div class="seg wide">${MODES.map((x) => segBtn(LP('mode'), x, MODE_NAMES[x])).join('')}</div>`;
+      if (L.type === 'spokes') lay += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From radius', LP('hub'))}${num('To radius', LP('rim'))}${num('Width at hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap', LP('split'), 'mm', { min: 0 })}${depth}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
+        <div class="hint">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}. Split gap 0: single spokes.</div>`;
+      if (L.type === 'holes') lay += `<div class="seg wide">${[['round', 'Round'], ['slot', 'Slot'], ['window', 'Window']].map(([v, t]) => segBtn(LP('shape'), v, t)).join('')}</div><div class="g2">${num('Holes', LP('count'), '', { min: 1, max: 48, int: true })}${num('At radius', LP('at'))}${num('Size', LP('size'), 'mm', { min: 0.1 })}${L.shape !== 'round' ? num('Length', LP('len'), 'mm', { min: 0.1 }) : ''}${depth}</div>`;
+      if (L.type === 'ring') lay += `<div class="g2">${num('Radius', LP('r'))}${num('Width', LP('w'), 'mm', { min: 0.05 })}${depth}</div>`;
+      if (L.type === 'bolts') lay += `<div class="g2">${num('Studs', LP('count'), '', { min: 0, max: 24, int: true })}${num('On radius', LP('pcd'))}${num('Stud size', LP('d'), 'mm', { min: 0.05 })}${depth}</div><div class="seg wide">${[['none', 'No nut'], ['hex', 'Hex nut'], ['lock', 'Centre lock']].map(([v, t]) => segBtn(LP('nut'), v, t)).join('')}</div>${L.nut !== 'none' ? `<div class="g2">${num('Nut size', LP('nutD'), 'mm', { min: 0.2 })}</div>` : ''}<div class="hint">Studs 0: a nut only.</div>`;
+      if (L.type === 'draw') lay += `<div class="g2">${num('Copies round', LP('count'), '', { min: 1, max: 48, int: true })}${depth}</div>
+        <div class="hint">Drag the points of the shape in the view; it is copied round the insert. <b>One segment</b> (above the view) shows the wedge it should stay in. Or import an SVG: its first shape is fitted into the segment.</div>
+        <div class="row">${state.insPt != null ? `<span class="muted">Point ${state.insPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="insptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="insptdel" ${L.points.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="inssvg">${ico('import')}Import SVG…</button></div>`;
+      lay += `<div class="row"><button class="btn sm ghost" data-act="insmove" data-v="-1" ${i > 0 ? '' : 'disabled'}>Move up</button><button class="btn sm ghost" data-act="insmove" data-v="1" ${i < ins.layers.length - 1 ? '' : 'disabled'}>Move down</button></div></div>`;
+    }
+    lay += `<div class="ins-add"><span class="muted">Add</span>${LAYER_TYPES.map((t) => `<button class="btn sm ghost" data-act="insadd" data-t="${t}">${ico('plus')}${LAYER_NAMES[t]}</button>`).join('')}</div>
+      <div class="hint">Layers are made in order, top of the list first: a layer further down works on what the ones before it left.</div>`;
+    h += sec(K('layers'), 'Pattern layers', ins.layers.length ? `${ins.layers.length} · ${[...new Set(ins.layers.map((x) => LAYER_NAMES[x.type].toLowerCase()))].join(', ')}` : 'none', lay, { n: 5, open: true });
   }
-  h += `<label class="f">Print</label>${b.form === 'model' ? '<div class="note">Printed as it stands: the flat back on the bed, the face up.</div>' : chk('Print face down (the face needs to be flat)', IP('faceDown'))}
+  // The last: printing and export.
+  h += sec(K('print'), 'Print & export', `${m || !ins.faceDown ? 'face up' : 'face down'} · set of 4`, `
+    ${m ? '<div class="hint">Printed as it stands: the flat back on the bed, the face up.</div>' : chk('Print face down (the face needs to be flat)', IP('faceDown'))}
     ${directional(ins) ? chk('Mirror the left-hand pair', IP('mirror')) : ''}
-    <div class="note">${!directional(ins) ? 'The set is two rear and two front inserts on one plate.' : ins.mirror !== false ? 'This pattern turns one way, so the set has two of it and two mirrored, one for each side of the car.' : 'This pattern turns one way; all four are the same, so the two sides of the car turn opposite ways.'} Small details print best with a 0.25 mm nozzle, or on a resin printer.</div>
-    <div class="row"><button class="btn primary" data-act="exportinserts">${ico('export')}Export the set of 4</button><button class="btn sm ghost" data-act="inscar">${ico('car')}See it on the car</button><button class="btn sm ghost" data-act="tool" data-tool="insertRing">${ico('coupon')}Calibration ring</button><button class="btn sm ghost" data-act="library" data-kind="insert">${ico('library')}Library</button></div>`;
+    <div class="hint">${!directional(ins) ? 'The set is two rear and two front inserts on one plate.' : ins.mirror !== false ? 'This pattern turns one way, so the set has two of it and two mirrored, one for each side of the car.' : 'This pattern turns one way; all four are the same, so the two sides of the car turn opposite ways.'} Small details print best with a 0.25 mm nozzle, or on a resin printer.</div>
+    <div class="row"><button class="btn primary" data-act="exportinserts">${ico('export')}Export the set of 4</button><button class="btn sm ghost" data-act="tool" data-tool="insertRing">${ico('coupon')}Calibration ring</button></div>
+    <div class="row"><button class="btn sm ghost" data-act="inscar">${ico('car')}See it on the car</button><button class="btn sm ghost" data-act="library" data-kind="insert">${ico('library')}Library…</button></div>`, { n: m ? 4 : 6 });
   return h;
 };
-// The ready-made part of the insert panel: the designs to choose from, and their size.
-function modelPanel(ins) {
-  const b = ins.base, m = modelOf(ins), min = minDepth(m), k = modelScale(m, b), hub = 2 * m.hubR * k;
-  const tile = (id) => {
-    const x = MODELS[id], r = x.R0 + 0.3, path = ringPath(x.rings);
-    return `<button class="ins-pre ${id === b.model ? 'on' : ''}" data-act="insmodel" data-p="${esc(id)}" title="${esc(x.title)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><path class="ins-base" fill-rule="evenodd" d="${path}"/></svg>${esc(x.name)}</button>`;
-  };
-  return `<label class="f">Design <span class="muted">(${esc(m.maker)})</span></label>
-    <div class="ins-presets">${MODEL_IDS.map(tile).join('')}</div>
-    <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Depth', IP('base.depth'), 'mm', { min })}${num('Axle hole (0: none)', IP('base.hole'), 'mm', { min: 0 })}</div>
-    <div class="note">The diameter scales the design across only: the face stays ${f2(m.faceDepth)} mm deep, as drawn, and the depth changes the plain back behind it (at least ${f2(min)} mm in all). At this size the solid hub is Ø${f2(hub)}.</div>
-    <div class="note">Designed by Jivko, and included with the designer's permission.</div>`;
+// The inserts you saved in the library, for the gallery's My library folder: fetched when the folder opens.
+function loadInsLib() {
+  if (state.insLibBusy) return;
+  state.insLibBusy = true;
+  library.list().then((list) => { state.insLib = list.filter((x) => x.kind === 'insert' && !x.builtin); })
+    .catch(() => { state.insLib = []; })
+    .finally(() => { state.insLibBusy = false; if (state.tool === 'insertRear' || state.tool === 'insertFront') renderPanel(); });
 }
 // ------------------------------------------------------------ one-piece chassis
 const OP_TEXT = {
@@ -2131,8 +2177,23 @@ const ACTIONS = {
     state.insSel = j;
     commit();
   },
+  sec(el) { const k = el.dataset.k, box = el.closest('.sec'); state.secs[k] = !box.classList.contains('open'); box.classList.toggle('open', state.secs[k]); },
+  insfolder(el) { state.insFolder = el.dataset.f; if (el.dataset.f === 'lib') state.insLib = null; renderPanel(); },
+  async inslib(el) {
+    try {
+      const stored = await library.get(el.dataset.id);
+      if (!stored) throw Error('This insert is no longer in the library.');
+      const item = cleanItem(stored, cleanPart), d = state.design;
+      d.inserts[insKey()] = cleanInsert(item.data.insert, d.scale);
+      state.insSel = 0;
+      state.insPt = null;
+      commit();
+      toast(`${item.name} is the ${insKey()} insert now.`);
+    } catch (e) { toast(e.message); }
+  },
   inspreset(el) {
     const ins = insCur(), p = presetFor(el.dataset.p, ins.base);
+    if (p.base.form === 'model') Object.assign(p.base, { form: 'disc', model: '' });
     Object.assign(ins, { base: p.base, layers: p.layers });
     state.insSel = 0;
     state.insPt = null;

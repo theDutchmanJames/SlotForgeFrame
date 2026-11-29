@@ -206,6 +206,50 @@ select.num { font: 500 12.5px var(--font-ui); color: var(--ink); }
 .pair .ph { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .pair .ph .ico { color: #6fb6ff; }
 .pair .ph .lock { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+/* Fields in a grid line up on their boxes, however long a label is. */
+.g2, .g3 { align-items: end; }
+.hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.ink { color: var(--ink); }
+/* A folding section of a panel: a card with a header that opens and closes it; folded, its values in a short line. */
+.sec { border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--bg) 35%, var(--panel)); flex-shrink: 0; }
+.sec-hd { display: flex; align-items: center; gap: 6px; padding-right: 10px; }
+.sec-t { flex: 1; min-width: 0; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 9px 10px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; border-radius: 11px; }
+.sec-t:disabled { cursor: default; }
+.sec-t b { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sec-n { width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 10%, var(--panel)); font: 600 10.5px var(--font-ui); display: grid; place-items: center; color: var(--muted); }
+.sec-sum { font: 500 11.5px var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; min-width: 0; }
+.sec-cv { color: var(--muted); font-size: 15px; line-height: 1; transition: transform .15s; }
+.sec.open .sec-cv { transform: rotate(90deg); }
+.sec.open .sec-sum { visibility: hidden; }
+.sec-bd { display: none; padding: 0 11px 12px; flex-direction: column; gap: 10px; }
+.sec.open > .sec-bd { display: flex; }
+.sec.off .sec-t b, .sec.off .sec-n { opacity: .6; }
+/* An on/off switch. */
+.sw { position: relative; flex-shrink: 0; cursor: pointer; }
+.sw input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.sw i { display: block; width: 30px; height: 17px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 20%, var(--panel)); position: relative; transition: background .15s; }
+.sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--ink); transition: left .15s; }
+.sw input:checked + i { background: var(--accent-fill); }
+.sw input:checked + i::after { left: 15px; background: var(--on-accent); }
+.sw input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Folders over a gallery. */
+.folders { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+.folders button { border: 0; background: none; color: var(--muted); padding: 5px 7px 7px; font: 500 12px var(--font-ui); white-space: nowrap; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 5px; align-items: center; }
+.folders button:hover { color: var(--ink); }
+.folders button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.folders .c { font: 600 10px var(--font-mono); color: var(--muted); background: color-mix(in srgb, var(--ink) 8%, var(--panel)); border-radius: 6px; padding: 0 5px; }
+/* A list of numbered items to pick from, as the insert's layers. */
+.lyrs { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.lyr { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 8px; align-items: center; padding: 5px 6px 5px 9px; border-bottom: 1px solid var(--line); font-size: 12.5px; cursor: pointer; color: var(--ink2); }
+.lyr:last-child { border-bottom: 0; }
+.lyr:hover { background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
+.lyr.on { background: var(--sel); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+.lyr .n { color: var(--muted); font: 600 11px var(--font-mono); }
+.lyr .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyr small { color: var(--muted); }
+.lyr .m { font: 600 9.5px var(--font-ui); text-transform: uppercase; letter-spacing: .08em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.lyr-ed { border-top: 1px dashed var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 9px; }
+.lyr-ed .t { font-size: 12.5px; font-weight: 600; color: var(--ink); }
 
 /* ---------- library */
 .lrow { cursor: default; }

@@ -11,20 +11,20 @@ wasm.setup();
 const engine = createEngine(wasm);
 const bad = (notes) => notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
 const build = (ins) => engine.insert({ insert: ins, nozzle: 0.4, axleD: 2.38 });
-const withHub = (over) => { const ins = structuredClone(newDesign('1/24').inserts.rear); ins.layers = []; Object.assign(ins.base, over); return ins; };
+const withHub = (over) => { const ins = structuredClone(newDesign('1/24').inserts.rear); ins.layers = []; Object.assign(ins.base, { hubOn: true }, over); return ins; };
 
 test('a new insert has a flat centre, and old files come in the same', () => {
   const b = newDesign().inserts.rear.base;
-  assert.equal(b.hubUp, 0);
+  assert.equal(b.hubOn, false);
   assert.equal(hubProfile(b), null);
   const old = cleanInsert({ base: { od: 11.8 } });
-  assert.equal(old.base.hubUp, 0);
+  assert.equal(old.base.hubOn, false);
   assert.equal(old.base.hubEdge, 'round');
   assert.equal(cleanInsert({ base: { hubEdge: 'star' } }).base.hubEdge, 'round');
 });
 
 test('the raised centre stands out of the face, as high and wide as set, for every edge', () => {
-  const flat = build(withHub({}));
+  const flat = build(withHub({ hubOn: false }));
   for (const hubEdge of ['square', 'round', 'chamfer']) {
     const ins = withHub({ hubUp: 0.6, hubD: 5, hubEdge, hubEdgeSize: 0.3 }), out = build(ins);
     assert.equal(out.pieces, 1, hubEdge);

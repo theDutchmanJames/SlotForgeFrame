@@ -934,6 +934,13 @@ export const checks = [
     assert.equal((await insert()).rear.faceDown, true);
     await page.click('#panel [data-act=tile][data-path="inserts.rear.base.form"][data-v=disc]');
     assert.equal((await insert()).rear.faceDown, false);
+    // The raised centre is switched on in its section's header, and the section opens.
+    await page.click('#panel .sec .sw');
+    await built();
+    assert.equal((await insert()).rear.base.hubOn, true);
+    assert.equal(await page.locator('#panel .sec.open input[data-path="inserts.rear.base.hubUp"]').count(), 1);
+    await page.click('#panel .sec .sw');
+    assert.equal((await insert()).rear.base.hubOn, false);
     // A layer is added and changed; only the insert is built again, not the car.
     await app.state(() => { window.builtBefore = window.slotforgeFrame.state.built; });
     await page.click('#panel [data-act=insadd][data-t=holes]');
@@ -995,9 +1002,11 @@ export const checks = [
     const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state, b = s.insBuilt; return b?.data && b.key === JSON.stringify([s.design.inserts.rear, s.design.printer.nozzle, s.design.car.axleD]); }, null, { timeout: 30000 });
     const rear = () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.inserts.rear)));
     await app.tool('inserts', 'insertRear');
-    await page.click('#panel [data-act=tile][data-path="inserts.rear.base.form"][data-v=model]');
+    // The ready-made designs are a folder of the panel's gallery.
+    await page.click('#panel [data-act=insfolder][data-f=jiv]');
+    await page.click('#panel [data-act=insmodel][data-p="jivko-abstract"]');
     await built();
-    assert.equal((await rear()).base.model, 'jivko-abstract', 'the first design');
+    assert.equal((await rear()).base.model, 'jivko-abstract');
     assert.equal(await page.locator('#panel [data-act=insmodel]').count(), 10);
     // Another design keeps the wheel and the size; the depth stops where the face starts.
     const od = (await rear()).base.od;
@@ -1185,7 +1194,8 @@ export const checks = [
     assert.equal(await page.locator('#viewbar [data-act=insview][data-k=car][data-v="1"].on').count(), 1, 'on the car');
     // Another design: the wheels get it.
     const before = await app.state(() => window.slotforgeFrame.state.carIns.key);
-    await page.click('#panel [data-act=tile][data-v=model]');
+    await page.click('#panel [data-act=insfolder][data-f=jiv]');
+    await page.click('#panel [data-act=insmodel][data-p="jivko-abstract"]');
     await page.waitForFunction((k) => { const c = window.slotforgeFrame.state.carIns; return c?.meshes?.rear && c.key !== k; }, before, { timeout: 30000 });
     // In the car's own 3D view there is a switch for them.
     await app.tool('car', 'wheels');
