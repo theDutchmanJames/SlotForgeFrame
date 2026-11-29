@@ -1966,7 +1966,7 @@ function carWheels() {
       const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
       return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
     });
-    const wkey = JSON.stringify([key, wheels]);
+    const wkey = JSON.stringify([key, wheels, wheelDOf(d, 'front'), wheelDOf(d, 'rear')]);
     if (viewport.wheelsKey !== wkey || !meshes) { viewport.wheelsKey = meshes ? wkey : null; viewport.setWheels(list); }
   };
   if (state.carIns?.key === key) return place(state.carIns.meshes);
