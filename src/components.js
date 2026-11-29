@@ -64,6 +64,13 @@ export const BEARINGS = {
   ecc06: bearing({ name: 'Eccentric bushing 3/32", 0.6 mm (Sloting Plus SP051201) · seat Ø4.8', seat: 4.8, width: 2.5, flangeD: 0, flangeT: 0, ecc: 0.6, confirmed: false }),
   ball3: bearing({ name: 'Ball bearing 3 mm axle · seat Ø6', seat: 6.0, width: 2.5, flangeD: 0, flangeT: 0, confirmed: true }),
   mf63: bearing({ name: 'Flanged ball bearing 3 mm (NSK MF63ZZ) · seat Ø6', seat: 6.0, width: 2.5, flangeD: 7.2, flangeT: 0.6, confirmed: true }),
+  // 1:24 (research of 2026-11-29). BRM, Plafit and Scaleauto run 3 mm axles in flanged 3 × 6 bearings; their own
+  // pages give no width or flange, so the standard MF63 sizes stand in until measured. US 1:24 (H&R) runs 1/8"
+  // axles in 1/4" bushings: the chassis hole is 1/4" (Professor Motor PMTR1177). Scaleauto's SC-1353 is a nylon
+  // eccentric with a flange on each side, about 0.5 mm of travel, for a 5 mm seat.
+  brm410: bearing({ name: 'Flanged ball bearing 3 × 6 mm (BRM S-410, Plafit PL8261) · seat Ø6', seat: 6.0, width: 2.5, flangeD: 7.2, flangeT: 0.6, confirmed: false }),
+  hr18: bearing({ name: 'Bushing 1/8" axle, 1/4" outside (H&R, US 1:24) · seat Ø6.35', seat: 6.35, width: 3.2, flangeD: 0, flangeT: 0, confirmed: false }),
+  sc1353: bearing({ name: 'Eccentric nylon bushing 3/32", 0.5 mm (Scaleauto SC-1353) · seat Ø5', seat: 5.0, width: 2.5, flangeD: 6.5, flangeT: 0.6, flanges: 2, ecc: 0.5, confirmed: false }),
 };
 
 export const GUIDES = {
