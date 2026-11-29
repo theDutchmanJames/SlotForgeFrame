@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
+import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -50,9 +50,9 @@ test('the front axle runs in bearings: a seat from the library, a flange recess,
   assert.equal(partsLayout(d).bushes.filter((b) => b.x === fa.along && b.flange).length, 2, 'and their flanges');
   fa.wall = 0.3;
   assert.ok(engine.build(d).notes.some((n) => /Thin wall round the front bearings/.test(n.title)));
-  // In bearings, the front axle is always a through axle.
+  // In bearings, stub axles end where their length takes them (see the BRM test below).
   fa.wall = 1.5; fa.independent = true;
-  assert.equal(partsLayout(d).axles[0].inner, null);
+  assert.equal(partsLayout(d).axles[0].inner, frontStubs(d).inner);
 });
 
 test('the front bearing uprights take every seat the rear ones do', () => {
@@ -90,6 +90,41 @@ test('the front bearing uprights take every seat the rear ones do', () => {
   // All of it is kept in a file.
   const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).chassis, 'frontAxle').params;
   assert.deepEqual([back.tube, back.tubeLen, back.form, back.holder, back.flangeAt], [true, 40, 'straight', 'closed', 'both']);
+});
+
+test('front stub axles in bearings, with camber, as on BRM 1/24 chassis', () => {
+  const d = newDesign('1/24'), fa = find(d.chassis, 'frontAxle').params;
+  fa.mount = 'bearing';
+  useFrontBearing(fa, BEARINGS[fa.bearing]);
+  fa.independent = true;
+  // BRM's 17.5 mm stub (S-416K) from the outside of the wheel reaches the inside of the default uprights.
+  assert.equal(fa.stubLen, 17.5);
+  const st = frontStubs(d), bad = () => engine.build(d).notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
+  assert.equal(st.inner, d.car.front.inOut + d.car.front.tyreW / 2 - 17.5);
+  assert.ok(st.inner <= fa.spread / 2 - fa.bThick / 2 + 1e-9);
+  assert.deepEqual(bad(), []);
+  const axle = partsLayout(d).axles[0];
+  assert.equal(axle.inner, st.inner, 'two stubs are drawn');
+  // Camber leans each seat, and the wheel and bearing drawn with it.
+  const straight = volumeOf(engine.build(d).chassis);
+  fa.camber = -2;
+  const leant = engine.build(d);
+  assert.deepEqual(leant.notes.filter((n) => !n.ok && !n.soft).map((n) => n.title), []);
+  assert.ok(Math.abs(volumeOf(leant.chassis) - straight) > 0.001, 'the seats lean');
+  const parts = partsLayout(d), front = parts.wheels.filter((w) => w.x === 0);
+  assert.deepEqual(front.map((w) => w.tilt), [-2, 2]);
+  assert.ok(parts.bushes.filter((b) => b.x === fa.along).every((b) => Math.abs(b.tilt) === 2));
+  assert.equal(parts.axles[0].camber, -2);
+  // Too short a stub stops inside the upright; too long, the two meet.
+  fa.stubLen = 12;
+  assert.ok(bad().includes('The front stub axles stop inside the uprights'));
+  fa.stubLen = 40;
+  assert.ok(bad().includes('The front stub axles meet in the middle'));
+  // No axle tube with stubs, and the settings are kept in a file.
+  fa.stubLen = 17.5; fa.tube = true;
+  assert.ok(!partsLayout(d).bushes.some((b) => b.y === 0));
+  const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).chassis, 'frontAxle').params;
+  assert.deepEqual([back.independent, back.camber, back.stubLen], [true, -2, 17.5]);
 });
 
 test('the weight and its balance work without a pod: built in, and one piece', () => {

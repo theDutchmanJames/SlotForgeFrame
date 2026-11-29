@@ -175,7 +175,10 @@ export function newDesign(scale = '1/32') {
     feature('frontAxle', { along: 0, spread: S(34.5, 46), width: 5, thick: 3, slot: true, grub: 1.6, travel: 0, grubTop: false, independent: false,
       mount: 'bracket', bearing: p.bearing, seat: BEARINGS[p.bearing].seat, bThick: S(4, 6, 3), wall: 1.5, flange: false, flangeD: 6.0, flangeT: 0.6,
       flangeAt: 'out', flangeRecess: true, holder: 'closed', form: 'straight', ballD: 3.8, ballW: 2.0, opening: 3.2, slits: 4, slitW: 0.6,
-      ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0 }),
+      ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0,
+      // In bearings with a stub axle per wheel (BRM S-411k/a), each stub is stubLen long from the outside of its wheel
+      // (BRM S-416: 15.5, 17.5, 20 mm), and its seat may lean by `camber` degrees: negative leans the wheel's top in.
+      camber: 0, stubLen: S(15.5, 17.5) }),
     feature('podMounts', { hole: 1.8, padD: 5.8 }),
     // One mount on the centre line between the guide and the front axle, one on it behind the rear axle.
     feature('bodyMounts', { posts: [{ along: S(-9.5, -12), side: 0 }, { along: wb + 16.6, side: 0 }], padD: 6.6, hole: 2.5, recessD: 4.5, recessDepth: 1.0, height: 4 }),
@@ -250,6 +253,10 @@ export function useFrontBearing(p, b) {
 }
 // With one axle tube through both front uprights, the tube sets their spread (centre to centre): flush with its
 // straight ends, or each socket round a ball end.
+// Front stub axles in bearings: where each stub ends inside (from the centre line), and the camber its seat gives.
+export const frontStubs = (d) => { const f = frontBearings(d); return f?.independent ? { inner: round(d.car.front.inOut + d.car.front.tyreW / 2 - f.stubLen, 3), camber: f.camber || 0, pivot: f.spread / 2 } : null; };
+// One axle tube needs one through axle.
+export const frontTube = (p) => p.tube === true && p.independent !== true;
 export const frontTubeSpread = (p) => round((p.form === 'sphere' ? p.tubeLen - p.ballW + p.bThick : p.tubeLen) - p.bThick, 3);
 
 // A one-piece design: the chassis and the motor bay in one part (onepiece.js). It starts as Peter's 1:43 chassis.
@@ -573,6 +580,7 @@ export function podLayout(d) {
 // Where a front stub axle ends, from the centre line, when each front wheel has its own; null for one through axle.
 export function frontStub(d) {
   const f = find(d.chassis, 'frontAxle');
+  if (on(f) && f.params.independent && f.params.mount === 'bearing') return Math.max(0.3, frontStubs(d).inner);
   return on(f) && f.params.independent && f.params.mount !== 'bearing' ? Math.max(1, f.params.spread / 2 - Math.max(f.params.thick, 5) / 2 - 1) : null;
 }
 // The middle of a closed mesh's weight and its volume: { x, y, z, volume }.
@@ -610,7 +618,7 @@ export function partsLayout(d) {
     wheels: [],
     axles: [
       // With a stub axle per wheel, each ends just inside its bracket.
-      { x: find(d.chassis, 'frontAxle')?.params.along ?? 0, z: z0 + h.frontAxle, half: d.car.front.inOut + d.car.front.tyreW / 2, d: d.car.axleD, inner: frontStub(d) },
+      { x: find(d.chassis, 'frontAxle')?.params.along ?? 0, z: z0 + h.frontAxle, half: d.car.front.inOut + d.car.front.tyreW / 2, d: d.car.axleD, inner: frontStub(d), camber: frontStubs(d)?.camber ?? 0, pivot: frontStubs(d)?.pivot ?? 0 },
       { x: wb, z: z0 + h.axle, half: d.car.rear.inOut + d.car.rear.tyreW / 2, d: d.car.axleD },
     ],
     motor: { ...place, z: z0 + h.shaft, length: m.length, width: m.width, height: m.height },
@@ -619,8 +627,9 @@ export function partsLayout(d) {
     gear: null,
     guide: on(guide) ? { x: guide.params.along, y: guide.params.side, length: guideOf(d, guide.params.guide)?.bladeL ?? 21 } : null,
   };
+  const lean = frontStubs(d);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]])
-    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2, d: w.tyreD, w: w.tyreW });
+    for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2, d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
   // The gear sits on the rear axle: beside the pinion (inline), or by a bearing holder.
   const side = gearSide(d);
   // A spur gear is shown as it is: a thin toothed disc by the wheel and a narrow boss that points in to the bearing.
@@ -643,11 +652,11 @@ export function partsLayout(d) {
   const fb = frontBearings(d);
   if (fb) {
     const z = z0 + h.frontAxle, yc = fb.spread / 2, half = fb.bThick / 2, b = bearingOf(d, fb.bearing);
-    if (fb.tube) out.bushes.push({ x: fb.along, y: 0, z, d: fb.tubeD, w: 2 * yc });
-    for (const s of [1, -1]) out.bushes.push(fb.form === 'sphere' ? { x: fb.along, y: s * yc, z, d: fb.ballD, w: fb.ballW } : { x: fb.along, y: s * yc, z, d: fb.seat, w: fb.tube ? fb.bThick : Math.min(fb.bThick, b?.width ?? fb.bThick) });
+    if (frontTube(fb)) out.bushes.push({ x: fb.along, y: 0, z, d: fb.tubeD, w: 2 * yc });
+    for (const s of [1, -1]) out.bushes.push(fb.form === 'sphere' ? { x: fb.along, y: s * yc, z, d: fb.ballD, w: fb.ballW } : { x: fb.along, y: s * yc, z, d: fb.seat, w: frontTube(fb) ? fb.bThick : Math.min(fb.bThick, b?.width ?? fb.bThick), ...(fb.independent && fb.camber ? { tilt: s * fb.camber, py: s * yc, pz: z } : {}) });
     if (flanged(fb)) for (const at of flangeSides(fb)) {
       const face = at === 'in' ? yc - half : yc + half, into = at === 'in' ? 1 : -1, t = fb.flangeT, mid = face + (fb.flangeRecess ? into : -into) * t / 2;
-      for (const s of [1, -1]) out.bushes.push({ x: fb.along, y: s * mid, z, d: fb.flangeD, w: t, flange: true });
+      for (const s of [1, -1]) out.bushes.push({ x: fb.along, y: s * mid, z, d: fb.flangeD, w: t, flange: true, ...(fb.independent && fb.camber ? { tilt: s * fb.camber, py: s * yc, pz: z } : {}) });
     }
   }
   out.gearBoss = null;
@@ -882,7 +891,7 @@ const RANGE = {
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
-  wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
+  wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
   root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v, def, key) => {

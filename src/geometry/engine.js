@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -428,8 +428,11 @@ export function createEngine(wasm) {
       // on either face, sunk or proud; an eccentric bushing's mark; a shoulder; and one axle tube through both.
       const p = axle.params, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.frontAxle, R = holderSize(p) / 2 + p.wall, half = p.bThick / 2, sr = holeR(sd, bfix);
       const yc = p.spread / 2, yo = yc + half, yi = Math.max(0.5, yc - half), zt = zc + R, x = p.along;
+      // A stub axle per wheel (no tube then), its seat leaning by the camber.
+      const stubs = frontStubs(d), tube = frontTube(p);
       // What runs between the uprights: the axle, or an axle tube round it.
-      const between = p.tube ? p.tubeD : d.car.axleD;
+      const between = tube ? p.tubeD : d.car.axleD;
+      const seatFrom = cut.length;
       for (const s of [1, -1]) {
         add.push(box(x - R, s * yc - half, z0, x + R, s * yc + half, zc), cylY(x, zc, s * yc - half, s * yc + half, R));
         if (p.lube) cut.push(cylZ(x, s * yc, z0 - 1, zc, 0.6));
@@ -440,7 +443,7 @@ export function createEngine(wasm) {
         if (p.bThick < p.ballW + 0.4) notes.push({ ok: false, title: 'The front uprights are too thin for the ball', text: `A ball ${p.ballW} mm wide needs uprights at least ${(p.ballW + 0.4).toFixed(1)} mm thick, so that a lip is left on both sides of it.` });
         if (p.opening >= p.ballD - 0.2) notes.push({ ok: false, title: 'The front ball can fall out of its socket', text: `The opening (Ø${p.opening}) has to be smaller than the ball (Ø${p.ballD}): about 0.5 mm is usual.` });
         if (p.opening < d.car.axleD + 0.3) notes.push({ ok: false, title: 'The front opening is too small for the axle', text: `The axle (Ø${d.car.axleD}) needs room to tilt with the ball: make the opening at least Ø${(d.car.axleD + 0.3).toFixed(2)}.` });
-      } else if (p.shoulder && !p.tube) {
+      } else if (p.shoulder && !tube) {
         // The seat goes in from the wheel side only as deep as the bearing; a smaller hole goes on through.
         const wide = bearingOf(d, p.bearing)?.width ?? p.bThick - 0.6, deep = Math.min(wide, p.bThick - 0.6), stop = Math.max(between / 2 + 0.6, sr - 0.5);
         for (const s of [1, -1]) cut.push(cylY(x, zc, s > 0 ? yo - deep : -yo - 1, s > 0 ? yo + 1 : -yo + deep, sr), cylY(x, zc, s > 0 ? yi - 0.01 : -yo - 1, s > 0 ? yo + 1 : -yi + 0.01, stop));
@@ -461,9 +464,25 @@ export function createEngine(wasm) {
         if (p.flangeRecess && p.bThick - t * flangeSides(p).length < 1) notes.push({ ok: false, title: 'The front upright is too thin for the flange recess', text: `With the recess, ${(p.bThick - t * flangeSides(p).length).toFixed(1)} mm of the upright is left to hold the seat: at least 1 mm is needed. Thicken the uprights, or let the flange stand out of the face.` });
         if (zc - p.flangeD / 2 < z0 - 0.01) notes.push({ ok: false, title: 'The front flange reaches below the chassis', text: 'The front axle sits too low for a flange this big. Use bigger front tyres, or a smaller flange.' });
       }
-      // The axle, or the tube, runs free between the uprights. A tube with ball ends runs into the sockets.
-      const inner = p.tube && ball ? yc : yi - 0.01;
-      cut.push(cylY(x, zc, -inner, inner, holeR(between + 0.6, bfix)));
+      if (stubs) {
+        // Each stub runs on past the upright's inside to its end, with room round it.
+        for (const s of [1, -1]) if (stubs.inner < yi) cut.push(cylY(x, zc, s > 0 ? stubs.inner - 0.5 : -yi + 0.01, s > 0 ? yi - 0.01 : -stubs.inner + 0.5, holeR(d.car.axleD + 0.6, bfix)));
+        // Camber: each side's seat, and all cut round it, leans about the middle of its upright.
+        if (stubs.camber) {
+          const seats = cut.splice(seatFrom);
+          for (const piece of seats) {
+            const bb = piece.boundingBox(), s = bb.min[1] + bb.max[1] >= 0 ? 1 : -1;
+            cut.push(K(K(K(piece.translate([0, -s * yc, -zc])).rotate([s * stubs.camber, 0, 0])).translate([0, s * yc, zc])));
+          }
+        }
+        if (stubs.inner > yi + 0.01) notes.push({ ok: false, title: 'The front stub axles stop inside the uprights', text: `Each stub ends ${(stubs.inner - yi).toFixed(1)} mm short of the upright's inside face, so it is not held all the way through the bearing. Use longer stubs (${(d.car.front.inOut + d.car.front.tyreW / 2 - yi).toFixed(1)} mm at least), or move the uprights out.` });
+        if (stubs.inner < 0.3) notes.push({ ok: false, title: 'The front stub axles meet in the middle', text: 'The two stubs are too long to pass each other. Use shorter stubs, or one through axle.' });
+        if (Math.abs(stubs.camber) > 0.01 && p.bThick * Math.tan((Math.abs(stubs.camber) * Math.PI) / 180) > p.wall * 0.8) notes.push({ ok: false, soft: true, title: 'The camber eats into the wall round the front seats', text: 'Leaning the seat this far leaves little wall at its ends. Thicken the wall, or use less camber.' });
+      } else {
+        // The axle, or the tube, runs free between the uprights. A tube with ball ends runs into the sockets.
+        const inner = tube && ball ? yc : yi - 0.01;
+        cut.push(cylY(x, zc, -inner, inner, holeR(between + 0.6, bfix)));
+      }
       // A snap-in holder opens at the top so the bearing presses in; a clamp is split there.
       const gap = ball ? 0 : p.holder === 'snap' ? sr * 0.84 : p.holder === 'clamp' ? 0.4 : 0;
       if (gap) for (const s of [1, -1]) cut.push(box(x - gap, s * yc - half - 0.5, zc, x + gap, s * yc + half + 0.5, zt + 1));

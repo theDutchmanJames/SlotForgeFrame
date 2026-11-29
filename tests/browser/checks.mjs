@@ -1138,6 +1138,16 @@ export const checks = [
     await page.uncheck('#panel input[data-path$=".tube"]');
     await page.click('#panel [data-act=tile][data-v=closed]');
     await settled();
+    // Stub axles with camber, as BRM's: the tube goes, the stub length and camber come.
+    await page.check('#panel input[data-path$=".independent"]');
+    await settled();
+    assert.equal(await page.locator('#panel input[data-path$=".tube"]').count(), 0, 'no tube with stubs');
+    await page.fill('#panel input[data-path$=".camber"]', '-2');
+    await page.press('#panel input[data-path$=".camber"]', 'Enter');
+    await settled();
+    assert.equal((await app.feature('frontAxle')).params.camber, -2);
+    await page.uncheck('#panel input[data-path$=".independent"]');
+    await settled();
     // And back to a separate pod.
     await app.tool('pod', 'base');
     await page.click('#panel [data-act=builtin][data-v="0"]');

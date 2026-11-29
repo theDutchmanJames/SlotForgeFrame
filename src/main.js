@@ -18,7 +18,7 @@ import { packMesh, unpackMesh } from './library-core.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
-  newId, newDesign, newOnePieceDesign, builtIn, frontBearings, useFrontBearing, frontTubeSpread, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.js';
 import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.js';
@@ -1144,16 +1144,20 @@ const PANELS = {
       // The same seats as the rear uprights.
       const b = bearingOf(d, p.bearing), ball = p.form === 'sphere';
       return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind +
-        `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${p.tube ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
-        ${p.tube ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}
+        `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${frontTube(p) ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
+        ${frontTube(p) ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}
         <label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
         (ball ? ballRows(f, 'bThick')
         : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
         <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Upright thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>
-        ${p.tube ? '' : flangeRows(f, p, b, true) + moreRows(f, p, true)}
+        ${frontTube(p) ? '' : flangeRows(f, p, b, true) + moreRows(f, p, true)}
         ${holderNote(p)}`) + `
-        ${chk('One axle tube through both uprights', P(f, 'tube'))}
-        ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}
+        ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
+        ${p.independent ? `<div class="g2">${num('Stub length, from the outside of the wheel', P(f, 'stubLen'), 'mm', { min: 3 })}${num('Camber (−: the wheel\'s top leans in)', P(f, 'camber'), '°', { min: -10, max: 10 })}</div>
+        ${kv([['Each stub ends, from the centre line', f2(frontStubs(d).inner)], ['Inside face of the uprights', f2(p.spread / 2 - p.bThick / 2)]])}
+        <div class="note">As BRM's camber holders (S-411k, S-411a) with their stub axles (S-416: 15.5, 17.5 or 20 mm): each wheel turns on its own stub in its own bearing, so the two can run at different speeds. With camber the seat leans about the middle of the upright, and the wheel with it. BRM doesn't publish the angle; 1 to 2° is a common start.</div>`
+        : `${chk('One axle tube through both uprights', P(f, 'tube'))}
+        ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}`}
         ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}
         ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}
         <div class="note">The axle stands at the middle of the front tyres. Plafit's front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>
@@ -1823,7 +1827,7 @@ function carWheels() {
   const place = (meshes) => {
     const list = wheels.map((w) => {
       const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
-      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, wheelD: Math.min(b.wheelD, w.d - 1), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]) };
+      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, wheelD: Math.min(b.wheelD, w.d - 1), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
     });
     const wkey = JSON.stringify([key, wheels]);
     if (viewport.wheelsKey !== wkey || !meshes) { viewport.wheelsKey = meshes ? wkey : null; viewport.setWheels(list); }
@@ -2352,7 +2356,7 @@ function afterChange(path) {
   // (An axle tube sets the spread of the uprights, and the gear sits outside them: it is placed again too.)
   const fa = find(d.chassis, 'frontAxle');
   if (path === `f.${fa.id}.bearing` || (path === `f.${fa.id}.mount` && fa.params.mount === 'bearing')) useFrontBearing(fa.params, bearingOf(d, fa.params.bearing));
-  if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && fa.params.tube) fa.params.spread = frontTubeSpread(fa.params);
+  if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && frontTube(fa.params)) fa.params.spread = frontTubeSpread(fa.params);
   else if (path.endsWith('.bearing')) { const f = find(d.pod, 'uprights'); useBearing(f.params, bearingOf(d, f.params.bearing)); }
   // Things that move the gear out: a tube that sets the spread, or a flange standing out of the uprights.
   const upF = find(d.pod, 'uprights'), up = upF.params, ofUprights = path.startsWith(`f.${upF.id}.`);

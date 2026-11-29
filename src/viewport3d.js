@@ -102,14 +102,23 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     return mesh;
   }
 
+  // A part along Y leaned by `deg` about the car's X axis through (py, pz): a front wheel with camber, its stub and bearing.
+  function lean(mesh, deg, py, pz) {
+    if (!deg) return mesh;
+    const a = (deg * Math.PI) / 180, dy = mesh.position.y - py, dz = mesh.position.z - pz;
+    mesh.position.y = py + dy * Math.cos(a) - dz * Math.sin(a);
+    mesh.position.z = pz + dy * Math.sin(a) + dz * Math.cos(a);
+    mesh.rotation.x = a;
+    return mesh;
+  }
   function setParts(p) {
     clear(groups.parts);
     if (!p) return;
     const g = groups.parts;
-    for (const w of p.wheels) g.add(cyl(w.d, w.w, w.x, w.y, w.z));
+    for (const w of p.wheels) g.add(lean(cyl(w.d, w.w, w.x, w.y, w.z), w.tilt, w.py, w.pz));
     for (const a of p.axles) {
       if (a.inner == null) g.add(cyl(a.d, a.half * 2, a.x, 0, a.z));
-      else for (const s of [1, -1]) g.add(cyl(a.d, a.half - a.inner, a.x, (s * (a.half + a.inner)) / 2, a.z));
+      else for (const s of [1, -1]) g.add(lean(cyl(a.d, a.half - a.inner, a.x, (s * (a.half + a.inner)) / 2, a.z), s * (a.camber || 0), s * (a.pivot || 0), a.z));
     }
     const m = new THREE.Mesh(new THREE.BoxGeometry(p.motor.length, p.motor.width, p.motor.height), mats.part);
     m.rotation.z = (p.motor.angle * Math.PI) / 180;
@@ -120,7 +129,7 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     g.add(cyl(p.pinion.d, p.pinion.length, p.pinion.x, p.pinion.y, p.pinion.z, p.pinion.angle));
     g.add(cyl(p.gear.d, p.gear.width, p.gear.x, p.gear.y, p.gear.z));
     if (p.gearBoss) g.add(cyl(p.gearBoss.d, p.gearBoss.width, p.gearBoss.x, p.gearBoss.y, p.gearBoss.z));
-    for (const b of p.bushes ?? []) g.add(cyl(b.d, b.w, b.x, b.y, b.z));
+    for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));
     if (p.guide) {
       const blade = new THREE.Mesh(new THREE.BoxGeometry(p.guide.length, 1.8, 7), mats.part);
       blade.position.set(p.guide.x - 2, p.guide.y, -3.5);
@@ -133,13 +142,16 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
   function setWheels(list) {
     clear(groups.wheels);
     for (const w of list ?? []) {
+      // A front wheel with camber leans, with its insert, about the middle of its upright (py, pz).
+      const holder = w.tilt ? new THREE.Group() : groups.wheels, oy = w.tilt ? w.py : 0, oz = w.tilt ? w.pz : 0;
+      if (w.tilt) { holder.position.set(0, oy, oz); holder.rotation.x = (w.tilt * Math.PI) / 180; groups.wheels.add(holder); }
       // The aluminium wheel: a disc as wide as the tyre with a pocket in its outer face, turned about the axle (three's Y).
       const R = w.wheelD / 2, P = Math.min(w.pocketD / 2, R - 0.1), half = w.tyreW / 2, pd = Math.min(w.pocketDepth, w.tyreW - 0.2);
       const prof = [[0.01, -half], [R, -half], [R, half], [P, half], [P, half - pd], [0.01, half - pd]].map(([r, y]) => new THREE.Vector2(r, y));
       const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), mats.rim);
       rim.scale.y = w.side;
-      rim.position.set(w.x, w.y, w.z);
-      groups.wheels.add(rim);
+      rim.position.set(w.x, w.y - oy, w.z - oz);
+      holder.add(rim);
       if (!w.mesh) continue;
       // The insert: its back on the bottom of the pocket, its face out.
       let geo = new THREE.BufferGeometry();
@@ -149,8 +161,8 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
       const ins = new THREE.Mesh(geo, mats.carInsert);
       if (w.mirror) ins.scale.x = -1;
       ins.rotation.x = w.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      ins.position.set(w.x, w.y + w.side * (half - pd), w.z);
-      groups.wheels.add(ins);
+      ins.position.set(w.x, w.y + w.side * (half - pd) - oy, w.z - oz);
+      holder.add(ins);
     }
     draw();
   }
