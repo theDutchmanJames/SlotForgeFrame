@@ -56,3 +56,29 @@ test('the library is a file that is still there after reopening', () => {
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('Your designs are kept in a table of their own, listed newest first without their text', () => {
+  const lib = new Library('', ':memory:');
+  const design = (over = {}) => ({ id: 'd1', name: 'Nissan GTP', scale: '1/24', updated: 1000, info: { everSaved: false }, thumb: { vb: [0, 0, 1, 1], plate: 'M0 0Z' }, text: '{"format":"x"}', ...over });
+  lib.putDesign(design());
+  lib.putDesign(design({ id: 'd2', name: 'AFX Camaro', scale: '1/64', updated: 2000 }));
+  assert.deepEqual(lib.listDesigns().map((d) => [d.id, d.scale]), [['d2', '1/64'], ['d1', '1/24']]);
+  assert.equal(lib.listDesigns()[0].text, undefined, 'the list leaves the design itself out');
+  assert.equal(lib.getDesign('d1').text, '{"format":"x"}');
+  assert.deepEqual(lib.getDesign('d1').info, { everSaved: false });
+  assert.equal(lib.list().length, 0, 'designs are not parts of the library');
+  assert.throws(() => lib.putDesign(design({ id: 'bad id!' })), /valid id/);
+  assert.throws(() => lib.putDesign(design({ text: '' })), /empty/);
+  assert.equal(lib.removeDesign('d1').removed, true);
+  assert.equal(lib.getDesign('d1'), null);
+  lib.close();
+});
+
+test('parts keep their scale, 1/43 and 1/64 included', () => {
+  const lib = new Library('', ':memory:');
+  lib.put(item({ id: 'h', scale: '1/64' }));
+  lib.put(item({ id: 'p', scale: '1/43' }));
+  assert.equal(lib.get('h').scale, '1/64');
+  assert.equal(lib.get('p').scale, '1/43');
+  lib.close();
+});

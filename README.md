@@ -60,6 +60,10 @@ Frame works along eight menus, roughly in the order you build a car: **Car, Outl
 
 Every panel is laid out the same way: its settings in numbered sections that fold, in the order you work through them. A folded section shows its values in one short line, so a long panel stays short and you see at a glance how it is set. The longer explanations wait in a folded **How it works** section at the end; warnings stay in sight.
 
+### Home
+
+Frame opens on **Home**. The design you had open waits in a large **Carry on** card, with its picture, scale, motor, whether Final check passes and whether it has changes not yet saved to a file. Tiles start a new 1/32, 1/24, 1/64 (HO) or 1/43 one-piece design, or one from a library chassis or from a body's STL. **Your designs** holds every design you have worked on, kept by Frame with a picture of its outline, so a design can be reopened even if you never saved it to a file: filter them by scale, find one by name, sort them, and open, save to a file, duplicate, rename or remove each one. Starting or opening another design no longer replaces the one you had: both stay in the list. The **Home** button in the top bar goes back to it at any time; Settings › **Start on** opens Frame on the last design instead.
+
 ### Start from your car
 
 - **1/32 and 1/24:** start a new chassis in either scale, with matching starting values. **1/43:** start from Peter's 1:43 Chassis, a one-piece chassis (see below).

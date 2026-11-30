@@ -61,7 +61,8 @@ try {
       answer = true;
       dialogs.length = 0;
       await page.goto(artifact.href);
-      await page.evaluate(() => localStorage.clear());
+      // Most checks work in a design: start on it rather than on Home (the Home check says otherwise).
+      await page.evaluate(() => { localStorage.clear(); localStorage.setItem('slotforge-frame.startOn', 'last'); });
       await page.goto(artifact.href);
       await app.idle();
     },

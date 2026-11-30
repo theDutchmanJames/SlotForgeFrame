@@ -174,16 +174,11 @@ export const checks = [
     await app.tool('car', 'wheels');
     await app.set('car.wheelbase', 80);
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), false);
-    // New asks first, because the change is not saved to a file. Saying no keeps the design.
-    app.answer(false);
-    await page.click('[data-act=pop][data-pop=new]');
-    await page.click('[data-act=new][data-scale="1/24"]');
-    assert.equal((await app.design()).scale, '1/32');
-    assert.equal(app.dialogs.length, 1);
-    app.answer(true);
+    // New does not ask: the changed design is kept in Your designs (Home).
     await page.click('[data-act=pop][data-pop=new]');
     await page.click('[data-act=new][data-scale="1/24"]');
     await app.idle();
+    assert.equal(app.dialogs.length, 0);
     assert.equal((await app.design()).scale, '1/24');
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), true, 'nothing to undo in a new design');
     await page.locator('#topview').click({ position: { x: 5, y: 5 } });
@@ -1481,5 +1476,58 @@ export const checks = [
     await page.click('#panel [data-act=tile][data-v=motor]');
     await app.idle();
     assert.match(await page.locator('#panel').innerText(), /Only a sidewinder motor can slide/);
+  }],
+  ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
+    const { page, assert } = app;
+    const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();
+    await page.evaluate(() => localStorage.setItem('slotforge-frame.startOn', 'home'));
+    await page.reload();
+    await app.idle();
+    assert.equal(await page.locator('#home').isVisible(), true, 'Frame opens on Home');
+    assert.equal(await page.locator('#menus').isVisible(), false);
+    assert.equal(await page.locator('#home .carry h1').innerText(), 'NEW CHASSIS');
+    assert.deepEqual(await names(), [], 'an untouched new design is not kept');
+    // A 1/24 design from its tile, changed, is kept.
+    await page.click('#home [data-act=homenew][data-scale="1/24"]');
+    await app.idle();
+    assert.equal(await page.locator('#home').isVisible(), false);
+    assert.equal((await app.design()).scale, '1/24');
+    await app.tool('car', 'wheels');
+    await app.set('car.wheelbase', 104);
+    await page.fill('#name', 'Nissan GTP');
+    await page.press('#name', 'Enter');
+    await page.click('#top [data-act=home]');
+    await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 1);
+    assert.deepEqual(await names(), ['Nissan GTP']);
+    assert.equal(await page.locator('#home .dc .st').innerText(), 'Only kept here');
+    assert.equal(await page.locator('#home .dc.open .badge').innerText(), 'OPEN NOW');
+    // Starting another does not ask: the first stays in the list.
+    await page.click('#home [data-act=homenew][data-scale="1/64"]');
+    await app.idle();
+    await page.fill('#name', 'AFX Camaro');
+    await page.press('#name', 'Enter');
+    await page.click('#top [data-act=home]');
+    await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 2);
+    assert.deepEqual((await names()).sort(), ['AFX Camaro', 'Nissan GTP']);
+    assert.equal(app.dialogs.length, 0);
+    // Filtered by scale, then opened.
+    await page.click('#home [data-act=homescale][data-v="1/24"]');
+    assert.deepEqual(await names(), ['Nissan GTP']);
+    await page.click('#home .dc [data-act=homeopen] >> nth=1');
+    await app.idle();
+    const d = await app.design();
+    assert.deepEqual([d.name, d.scale, d.car.wheelbase], ['Nissan GTP', '1/24', 104]);
+    // A restart comes back to Home, with this design to carry on.
+    await page.reload();
+    await app.idle();
+    assert.equal(await page.locator('#home .carry h1').innerText(), 'NISSAN GTP');
+    // Settings › Start on: the last design.
+    await page.click('#top [data-act=settings]');
+    await page.check('.settings-dialog [name=starton][value=last]');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await app.idle();
+    assert.equal(await page.locator('#home').isVisible(), false);
+    assert.equal((await app.design()).name, 'Nissan GTP');
   }],
 ];

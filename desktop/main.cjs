@@ -49,7 +49,9 @@ function smokeTest(win) {
                 desktop: window.slotforgeDesktop?.desktop === true,
                 updates: !!window.UpdateUI && typeof window.slotforgeDesktop?.updateCheck === 'function',
                 settings: !!document.querySelector('#top [data-act=settings]:not([hidden])'),
-                library: await window.slotforgeDesktop.library('list').then((r) => Array.isArray(r.value)) }))()`,
+                library: await window.slotforgeDesktop.library('list').then((r) => Array.isArray(r.value)),
+                home: !!document.querySelector('#home'),
+                designs: await window.slotforgeDesktop.library('designs').then((r) => Array.isArray(r.value)) }))()`,
           )
           .then((page) => write({ page }), fail),
       4000,
@@ -89,6 +91,10 @@ if (!app.requestSingleInstanceLock()) {
       if (action === 'get') return { value: lib.get(payload?.id) };
       if (action === 'put') return { value: lib.put(payload?.item) };
       if (action === 'remove') return { value: lib.remove(payload?.id) };
+      if (action === 'designs') return { value: lib.listDesigns() };
+      if (action === 'design') return { value: lib.getDesign(payload?.id) };
+      if (action === 'putdesign') return { value: lib.putDesign(payload?.design) };
+      if (action === 'removedesign') return { value: lib.removeDesign(payload?.id) };
       throw Error('Unknown library action.');
     } catch (e) {
       return { error: e.message };

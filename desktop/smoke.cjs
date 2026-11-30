@@ -42,6 +42,8 @@ else {
   if (!p.plate) problems.push('The top view shows no plate.');
   if (!p.desktop) problems.push('The desktop bridge is missing.');
   if (!p.library) problems.push('The library file could not be opened.');
+  if (!p.home) problems.push('Home is missing.');
+  if (!p.designs) problems.push('Your designs could not be read.');
   if (!p.updates) problems.push('The update check is missing.');
   if (!p.settings) problems.push('The Settings button is missing.');
   if (!String(data.profile || '').startsWith(tmp)) problems.push('The app did not keep its data in the given folder: ' + data.profile);

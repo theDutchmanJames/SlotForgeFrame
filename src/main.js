@@ -6,6 +6,7 @@ import { featuresOf, ANCHOR_TYPES, COPY_TYPES, setReference, syncReferences, tra
 import './theme.css';
 import './style.css';
 import './app.css';
+import './home.css';
 import './update-basics.css';
 import './update-window.css';
 import EngineWorker from './geometry/engine.worker.js?worker&inline';
@@ -16,6 +17,7 @@ import { loadTheme, saveTheme, applyThemeState, toneOf } from './app-theme.js';
 import { createDialogs } from './dialogs.js';
 import { packMesh, unpackMesh, cleanItem } from './library-core.js';
 import { library } from './library.js';
+import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, WHATS_NEW } from './home.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
 import {
@@ -39,6 +41,7 @@ import './update-ui.js';
 
 const VERSION = typeof __FRAME_VERSION__ === 'string' ? __FRAME_VERSION__ : 'dev';
 const AUTOSAVE = 'slotforge-frame.current';
+const CURRENT_ID = 'slotforge-frame.currentId'; // which of Your designs the design in AUTOSAVE is
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ico = (id, cls = '') => `<svg class="ico ${cls}"><use href="#i-${id}"/></svg>`;
@@ -98,6 +101,17 @@ const state = {
   ui: { trace: { mode: 'inside', extend: 0.5, edge: 1.5, gap: 1.5, band: 6, wellSide: 1, wellEnd: 1.5, headroom: 1 } }, // settings of tools that are not part of the design
   tracing: false,
   theme: loadTheme(),
+  // Home: shown or not; the design's place in Your designs; and the page's own choices.
+  home: false,
+  designId: newDesignId(),
+  everSaved: false, // the design has been saved to, or opened from, a file
+  touched: false, // changed since it was started: an untouched new design is not kept in Your designs
+  changedAt: Date.now(),
+  homeList: [],
+  homeLib: { rows: [] },
+  homeFilter: { scale: 'all', query: '', sort: 'latest' },
+  homeMenu: null,
+  homeRename: null,
 };
 const history = createHistory();
 let lastSnap = JSON.stringify(state.design);
@@ -177,6 +191,8 @@ function rebuild(delay = 60) {
     renderView();
     renderPanel();
     renderStatus();
+    keepSoon(200);
+    if (state.home) renderHomePage();
   }, delay);
 }
 
@@ -226,7 +242,9 @@ async function useMesh(key, mesh) {
 }
 let autosaveFailed = false;
 function autosave() {
+  keepSoon();
   try {
+    localStorage.setItem(CURRENT_ID, state.designId);
     localStorage.setItem(AUTOSAVE, projectText());
     autosaveFailed = false;
   } catch {
@@ -262,6 +280,8 @@ function commit() {
   history.push(lastSnap);
   lastSnap = JSON.stringify(state.design);
   state.saved = false;
+  state.touched = true;
+  state.changedAt = Date.now();
   autosave();
   renderSoon();
   if (carPart(state.design) !== before) rebuild();
@@ -277,16 +297,25 @@ function restore(snap) {
   state.design = JSON.parse(snap);
   lastSnap = snap;
   state.saved = false;
+  state.touched = true;
+  state.changedAt = Date.now();
   clampSelection();
   autosave();
   render();
   rebuild();
 }
-function replaceDesign(design) {
+// `from`: where the design comes from, for its place in Your designs: { id, saved, everSaved, updated } of an entry
+// in the list or of a file just opened ({ saved: true, everSaved: true }); a new design has none.
+function replaceDesign(design, from = {}) {
   state.design = design;
+  state.designId = from.id ?? newDesignId();
+  state.everSaved = !!from.everSaved;
+  state.touched = !!(from.id || from.everSaved);
+  state.changedAt = from.updated ?? Date.now();
+  kept = null;
   lastSnap = JSON.stringify(design);
   state.built = null;
-  state.saved = true;
+  state.saved = from.saved ?? true;
   state.selPoint = 0;
   state.sel = {};
   state.editorSelection = [];
@@ -295,6 +324,154 @@ function replaceDesign(design) {
   autosave();
   render();
   rebuild(0);
+}
+
+// ------------------------------------------------------------ Your designs (Home)
+
+// What a card in Your designs says about the open design.
+function designInfo() {
+  const d = state.design, bad = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()].filter((r) => !r.ok && !r.soft).length;
+  return {
+    kind: d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
+    detail: d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`,
+    bad: state.error ? 0 : bad, error: !!state.error, busy: !!state.busy && !state.built,
+    saved: state.saved && state.everSaved, everSaved: state.everSaved,
+  };
+}
+const openEntry = () => ({ id: state.designId, name: state.design.name, scale: state.design.scale, updated: state.changedAt, info: designInfo(), thumb: designThumb(state.design, state.built, (w) => wheelDOf(state.design, w)) });
+
+// The open design is kept in Your designs a moment after each change, and when it has been built again
+// (its picture and Final check). An untouched new design is not kept.
+let keepTimer = 0, kept = null, keepFailed = false, keeping = Promise.resolve(true);
+function keepSoon(delay = 700) {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => void keepNow(), delay);
+}
+function keepNow() {
+  clearTimeout(keepTimer);
+  keeping = keeping.then(async () => {
+    if (!state.touched) return true;
+    const entry = { ...openEntry(), text: projectText() };
+    // Built pictures wait for the build: an entry without one keeps the one it had.
+    if (!entry.thumb && kept?.id === entry.id) entry.thumb = kept.thumb;
+    const sig = JSON.stringify(entry);
+    if (kept?.sig === sig) return true;
+    try {
+      await designs.put(entry);
+      kept = { id: entry.id, sig, thumb: entry.thumb };
+      try { localStorage.setItem(CURRENT_ID, entry.id); } catch { /* the next start keeps it under a new id */ }
+      keepFailed = false;
+      if (state.home) refreshHome();
+      return true;
+    } catch (e) {
+      if (!keepFailed) toast(`This design could not be kept in Your designs: ${e.message} Save it to a file.`, true);
+      keepFailed = true;
+      return false;
+    }
+  });
+  return keeping;
+}
+// Before another design takes its place: kept, or (if it cannot be) asked about when not saved to a file.
+async function letGo(question) {
+  if (await keepNow()) return true;
+  return state.saved || confirm(question);
+}
+
+const layoutRows = (items) => {
+  const n = (k) => items.filter((x) => x.kind === k).length;
+  return [['Chassis', n('chassis')], ['Pods', n('pod')], ['Wheel inserts', n('insert'), `+ ${Object.keys(INSERT_PRESETS).length + MODEL_IDS.length} built in`], ['Rear wings', n('wing')], ['Motors, gears, bearings', `${n('motor')} · ${n('gear')} · ${n('bearing')}`], ['Rule sets', n('rules')]];
+};
+let homeLoad = 0;
+async function refreshHome() {
+  const token = ++homeLoad;
+  const [list, lib] = await Promise.all([designs.list().catch(() => []), library.list().catch(() => [])]);
+  if (token !== homeLoad) return;
+  state.homeList = list;
+  state.homeLib = { rows: layoutRows(lib) };
+  renderHomePage();
+}
+function renderHomePage() {
+  const box = $('#home');
+  if (!box || !state.home) return;
+  if (state.homeRename && $('#homename')) return; // not while a name is being typed
+  const open = openEntry();
+  // The open design's card shows it as it is now; the others as they were kept.
+  const list = [...state.homeList.filter((x) => x.id !== open.id), ...(state.touched ? [open] : [])];
+  const p = state.design.printer;
+  const q = document.activeElement?.id === 'homeq' ? document.activeElement.selectionStart : null;
+  box.innerHTML = renderHome({
+    open, list, filter: state.homeFilter, menu: state.homeMenu, version: VERSION, library: state.homeLib,
+    printer: { name: p.name || 'My printer', line: `${MATERIALS[p.material].name} · ${f2(p.nozzle)} nozzle · holes +${f2(p.holeFix)} mm` },
+  });
+  if (state.homeRename) {
+    const card = box.querySelector(`.dc [data-act=homeopen][data-id="${CSS.escape(state.homeRename)}"]`)?.closest('.dc')?.querySelector('.dc-body b');
+    if (card) {
+      card.outerHTML = `<input class="name" id="homename" data-id="${esc(state.homeRename)}" value="${esc(card.textContent)}" aria-label="Design name" spellcheck="false">`;
+      const inp = $('#homename');
+      inp.focus();
+      inp.select();
+    }
+  }
+  if (q !== null) { const inp = $('#homeq'); inp.focus(); inp.setSelectionRange(q, q); }
+}
+function showHome(on) {
+  state.home = on;
+  state.homeMenu = state.homeRename = null;
+  state.pop = null;
+  bodyForNew = false;
+  $('#app').classList.toggle('at-home', on);
+  $('#home').hidden = !on;
+  renderTop();
+  if (on) {
+    renderHomePage();
+    keepNow().then(refreshHome);
+  } else {
+    render();
+    // The 3D view was hidden: let it take its size again.
+    dispatchEvent(new Event('resize'));
+  }
+}
+let bodyForNew = false; // the body file being chosen starts a new design (Home › From a body)
+async function startNew(make) {
+  if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
+  replaceDesign(make());
+  return true;
+}
+// Another design of Your designs, by its id: opened in place of this one.
+async function openKept(id) {
+  if (id === state.designId) return showHome(false);
+  const entry = await designs.get(id);
+  if (!entry) { toast('That design is no longer in Your designs.', true); return refreshHome(); }
+  if (!(await letGo('Open another design? Changes that are not saved to a file will be lost.'))) return;
+  try {
+    const { design, lost } = await readProject(entry.text);
+    design.name = entry.name || design.name;
+    replaceDesign(design, { id: entry.id, saved: !!entry.info?.saved, everSaved: !!entry.info?.everSaved, updated: entry.updated });
+    showHome(false);
+    if (lost.length) toast(`The imported ${lost.join(' and ')} had no usable model and was left out.`, true);
+  } catch (e) {
+    toast(`That design could not be opened: ${e.message}`, true);
+  }
+}
+async function renameKept(id, value) {
+  state.homeRename = null;
+  const name = value.trim().slice(0, 80);
+  if (name && id === state.designId) {
+    if (name !== state.design.name) { state.design.name = name; commit(); }
+  } else if (name) {
+    const entry = await designs.get(id);
+    if (entry && entry.name !== name) {
+      // The name is kept in the design itself too, so a file saved from the list carries it.
+      let text = entry.text;
+      try { text = JSON.stringify({ ...JSON.parse(text), name }); } catch { /* the list's name is enough */ }
+      await designs.put({ ...entry, name, text }).catch((e) => toast(e.message, true));
+    }
+  }
+  refreshHome();
+}
+async function keptEntry(id) {
+  if (id === state.designId) { await keepNow(); return { ...openEntry(), text: projectText() }; }
+  return designs.get(id);
 }
 
 function download(bytes, name, type = 'application/octet-stream') {
@@ -417,6 +594,7 @@ const bodyNotes = () => {
 function skeleton() {
   $('#app').innerHTML = `
     <header class="pb" id="top"></header>
+    <div id="home" hidden></div>
     <nav class="tools" id="menus"></nav>
     <div class="sub" id="sub"></div>
     <div class="ws">
@@ -453,7 +631,15 @@ function settingsDialog() {
   settingsBox.innerHTML = `<div class="dialog-heading"><div><p class="help-crumb">SlotForge Frame</p><h2 id="settings-title">Settings</h2></div>
     <button type="button" class="btn quiet" aria-label="Close">✕</button></div><div class="settings-body"></div>`;
   settingsBox.querySelector('.btn.quiet').onclick = () => settingsBox.close();
-  settingsBox.querySelector('.settings-body').append(updatesHolder);
+  const start = Object.assign(document.createElement('section'), { className: 'st-start' });
+  start.innerHTML = `<h3>Start on</h3><p>What Frame shows when it opens.</p>
+    <div class="st-choice" role="radiogroup" aria-label="Start on">
+      <label><input type="radio" name="starton" value="home"><span><b>Home</b><small>Carry on, start a new design, or pick one of yours</small></span></label>
+      <label><input type="radio" name="starton" value="last"><span><b>The last design</b><small>Straight back into what you had open</small></span></label>
+    </div>`;
+  start.addEventListener('change', (e) => { if (e.target.name === 'starton') { setStartOn(e.target.value); toast(e.target.value === 'last' ? 'Frame will open on the last design.' : 'Frame will open on Home.'); } });
+  settingsBox.querySelector('.settings-body').append(start);
+  if (globalThis.slotforgeDesktop?.updateCheck) settingsBox.querySelector('.settings-body').append(updatesHolder);
   document.body.append(settingsBox);
   return settingsBox;
 }
@@ -462,12 +648,34 @@ function settingsDialog() {
 
 function renderTop() {
   const d = state.design, tone = toneOf(state.theme);
-  $('#top').innerHTML = `
-    <div class="brand" aria-label="SlotForge Frame">
+  const brand = `<div class="brand" aria-label="SlotForge Frame">
       <img class="brand-icon" src="${iconUrl}" alt="">
       <span class="brand-copy"><span class="brand-wordmark"><img class="wm-dark" src="${wordmarkDark}" width="446" height="87" alt=""><img class="wm-light" src="${wordmarkLight}" width="446" height="87" alt=""></span><small>BUILT FROM THE GROUND UP</small></span>
-    </div>
+    </div>`;
+  const toneSwitch = `<div class="tone-switch" role="group" aria-label="Theme">
+        <button data-act="tone" data-tone="light" aria-pressed="${tone === 'light'}">${ico('sun')}<span>Light</span></button>
+        <button data-act="tone" data-tone="dark" aria-pressed="${tone === 'dark'}">${ico('moon')}<span>Dark</span></button>
+      </div>`;
+  if (state.home) {
+    $('#top').innerHTML = `${brand}
     <span class="vline"></span>
+    <nav class="modes" aria-label="Where you are">
+      <button class="mode on" data-act="home" aria-current="page">${ico('home')}<span>Home</span></button>
+      <button class="mode" data-act="carryon" title="Back to ${esc(d.name)}">${ico('outline')}<span>${esc(d.name)}</span></button>
+      <button class="mode" data-act="library" data-kind="chassis">${ico('library')}<span>Library</span></button>
+    </nav>
+    <div class="end">
+      <button class="btn ghost" data-act="open">${ico('open')}Open a file…</button>
+      <span class="vline"></span>
+      ${toneSwitch}
+      <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
+    </div>`;
+    return;
+  }
+  $('#top').innerHTML = `
+    ${brand}
+    <span class="vline"></span>
+    <button class="btn icon ghost homebtn" data-act="home" title="Home: your designs, and new ones">${ico('home')}</button>
     <div class="who">
       <span class="eyebrow">${esc(d.scale)} · ${d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Chassis, motor mount built in' : 'Chassis + pod'}</span>
       <input class="name" id="name" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
@@ -483,11 +691,8 @@ function renderTop() {
       <button class="btn icon" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
       <span class="vline"></span>
       <button class="btn" data-act="tool" data-tool="check">${ico('final')}Final check</button>
-      <button class="btn icon ghost" data-act="settings" title="Settings" ${globalThis.slotforgeDesktop?.updateCheck ? '' : 'hidden'}>${ico('settings')}</button>
-      <div class="tone-switch" role="group" aria-label="Theme">
-        <button data-act="tone" data-tone="light" aria-pressed="${tone === 'light'}">${ico('sun')}<span>Light</span></button>
-        <button data-act="tone" data-tone="dark" aria-pressed="${tone === 'dark'}">${ico('moon')}<span>Dark</span></button>
-      </div>
+      <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
+      ${toneSwitch}
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
         <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
         ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
@@ -2360,9 +2565,9 @@ const ACTIONS = {
     find(state.design.pod, 'base').params.builtIn = el.dataset.v === '1';
     commit();
   },
-  newonepiece() {
+  async newonepiece() {
     state.pop = null;
-    replaceDesign(newOnePieceDesign());
+    if (!(await startNew(newOnePieceDesign))) return renderTop();
     setTool('op-main');
     render();
     toast("Peter's 1:43 Chassis: every size as Peter drew it. Change any of them in One piece.");
@@ -2406,7 +2611,59 @@ const ACTIONS = {
   library(el) { dialogs.openLibrary(el.dataset.kind || 'pod'); },
   setfix(el) { setPath(el.dataset.path, +el.dataset.v); commit(); },
   gearangle() { state.design.drivetrain.angle = null; commit(); },
-  settings() { const box = settingsDialog(); if (!box.open) box.showModal(); },
+  settings() {
+    const box = settingsDialog();
+    for (const r of box.querySelectorAll('[name=starton]')) r.checked = r.value === startOn();
+    if (!box.open) box.showModal();
+  },
+  // ---- Home
+  home() { showHome(true); },
+  carryon() { showHome(false); },
+  async homenew(el) {
+    const ok = el.dataset.onepiece ? await startNew(newOnePieceDesign) : await startNew(() => newDesign(el.dataset.scale));
+    if (!ok) return;
+    showHome(false);
+    if (el.dataset.onepiece) { setTool('op-main'); render(); }
+  },
+  homeopen(el) { void openKept(el.dataset.id); },
+  homemenu(el) { state.homeMenu = state.homeMenu === el.dataset.id ? null : el.dataset.id; renderHomePage(); },
+  async homesave(el) {
+    state.homeMenu = null;
+    if (el.dataset.id === state.designId) return ACTIONS.save();
+    const entry = await designs.get(el.dataset.id);
+    if (!entry) return refreshHome();
+    download(entry.text, (entry.name.replace(/[\/:*?"<>|]+/g, ' ').trim() || 'chassis') + '.frame', 'application/json');
+    await designs.put({ ...entry, info: { ...entry.info, saved: true, everSaved: true } }).catch((e) => toast(e.message, true));
+    refreshHome();
+  },
+  async homecopy(el) {
+    state.homeMenu = null;
+    const entry = await keptEntry(el.dataset.id);
+    if (!entry) return refreshHome();
+    try {
+      await designs.put({ ...entry, id: newDesignId(), name: `${entry.name} copy`.slice(0, 80), updated: Date.now(), info: { ...entry.info, saved: false, everSaved: false } });
+      toast(`${entry.name} copy is in Your designs.`);
+    } catch (e) { toast(e.message, true); }
+    refreshHome();
+  },
+  homerename(el) { state.homeMenu = null; state.homeRename = el.dataset.id; renderHomePage(); },
+  async homeremove(el) {
+    state.homeMenu = null;
+    const entry = state.homeList.find((x) => x.id === el.dataset.id);
+    if (!entry || entry.id === state.designId) return renderHomePage();
+    if (!confirm(`Remove "${entry.name}" from Your designs? This cannot be undone. Files you saved it to stay where they are.`)) return renderHomePage();
+    await designs.remove(entry.id).catch((e) => toast(e.message, true));
+    refreshHome();
+  },
+  homescale(el) { state.homeFilter.scale = el.dataset.v; renderHomePage(); },
+  async homelibnew() {
+    if (!(await startNew(() => newDesign(state.design.onePiece ? '1/32' : state.design.scale)))) return;
+    showHome(false);
+    dialogs.openLibrary('chassis');
+  },
+  homebodynew() { bodyForNew = true; $('#bodyfile').click(); },
+  homeprinter() { showHome(false); setTool('printer'); render(); },
+  homeexport() { showHome(false); state.pop = 'export'; renderTop(); },
   async tracebody() {
     const placed = bodyPlaced().placed, design = state.design;
     if (!placed || state.tracing) return;
@@ -2532,16 +2789,18 @@ const ACTIONS = {
   },
   undo() { restore(history.undo(lastSnap)); },
   redo() { restore(history.redo(lastSnap)); },
-  new(el) {
+  async new(el) {
     state.pop = null;
-    if (!state.saved && !confirm('Start a new design? Changes that are not saved to a file will be lost.')) return renderTop();
-    replaceDesign(newDesign(el.dataset.scale));
+    if (!(await startNew(() => newDesign(el.dataset.scale)))) return renderTop();
   },
   open() { $('#file').click(); },
   save() {
     download(projectText(), fileBase() + '.frame', 'application/json');
     state.saved = true;
+    state.everSaved = state.touched = true;
+    keepSoon(0);
     renderTop();
+    if (state.home) renderHomePage();
   },
   export(el) {
     state.pop = null;
@@ -2770,10 +3029,11 @@ async function openFile(input) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  if (!state.saved && !confirm('Open another design? Changes that are not saved to a file will be lost.')) return;
+  if (!(await letGo('Open another design? Changes that are not saved to a file will be lost.'))) return;
   try {
     const { design, lost } = await readProject(await file.text());
-    replaceDesign(design);
+    replaceDesign(design, { saved: true, everSaved: true });
+    if (state.home) showHome(false);
     toast(lost.length ? `Opened ${file.name}, but the imported ${lost.join(' and ')} had no usable model and was left out.` : `Opened ${file.name}.`, lost.length > 0);
   } catch (e) {
     toast(e.message, true);
@@ -2874,7 +3134,22 @@ function wire() {
     if (el.dataset.act !== 'pop' && state.pop && !el.closest('.popmenu')) { state.pop = null; renderTop(); }
     ACTIONS[el.dataset.act]?.(el);
   });
+  // Home: finding, ordering and renaming designs.
+  app.addEventListener('input', (e) => {
+    if (e.target.id === 'homeq') { state.homeFilter.query = e.target.value; renderHomePage(); }
+  });
+  app.addEventListener('keydown', (e) => {
+    if (e.target.id !== 'homename') return;
+    if (e.key === 'Enter') e.target.blur();
+    if (e.key === 'Escape') { state.homeRename = null; renderHomePage(); }
+  });
+  app.addEventListener('focusout', (e) => {
+    if (e.target.id === 'homename' && state.homeRename) void renameKept(e.target.dataset.id, e.target.value);
+  });
   app.addEventListener('change', (e) => {
+    if (e.target.id === 'homesort') { state.homeFilter.sort = e.target.value; return renderHomePage(); }
+    if (e.target.id === 'homename') { if (state.homeRename) void renameKept(e.target.dataset.id, e.target.value); return; }
+    if (e.target.id === 'homeq') return;
     if (e.target.matches('input[type=checkbox][data-act=toggle]')) return ACTIONS.toggle(e.target);
     onChange(e);
   });
@@ -2904,12 +3179,20 @@ function wire() {
   $('#file').addEventListener('change', onChange);
   const bodyFile = Object.assign(document.createElement('input'), { type: 'file', id: 'bodyfile', accept: '.stl', hidden: true });
   document.body.append(bodyFile);
+  bodyFile.addEventListener('cancel', () => { bodyForNew = false; });
   bodyFile.addEventListener('change', async () => {
-    const file = bodyFile.files?.[0];
+    const file = bodyFile.files?.[0], fresh = bodyForNew;
     bodyFile.value = '';
+    bodyForNew = false;
     if (!file) return;
     try {
       const mesh = readSTL(new Uint8Array(await file.arrayBuffer()));
+      // Home › From a body: a new 1/32 design, with the body on it and the From body tool open.
+      if (fresh) {
+        if (!(await startNew(() => newDesign('1/32')))) return;
+        showHome(false);
+        setTool('trace');
+      }
       const key = 'b' + Date.now().toString(36);
       state.meshes[key] = mesh;
       state.design.body = { mesh: key, name: file.name.replace(/\.stl$/i, '').slice(0, 80), shift: 0, lift: rideClearance(state.design), ...bodyGuess(mesh) };
@@ -2949,9 +3232,16 @@ render();
       const { design } = await readProject(text);
       state.design = design;
       lastSnap = JSON.stringify(design);
+      // Its place in Your designs. A design kept by an older Frame, without one, joins the list now.
+      const id = localStorage.getItem(CURRENT_ID), entry = id ? await designs.get(id).catch(() => null) : null;
+      if (id) state.designId = id;
+      state.touched = true;
+      state.everSaved = !!entry?.info?.everSaved;
+      if (entry) { state.saved = !!entry.info?.saved; state.changedAt = entry.updated; }
       render();
     }
   } catch { /* a damaged autosave is ignored; the default design stays */ }
+  if (startOn() === 'home') showHome(true);
   rebuild(0);
 })();
 // For the desktop start-up test and for debugging.
