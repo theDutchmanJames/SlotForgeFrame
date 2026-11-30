@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: Home preview</title>
+<link rel="icon" href="./assets/slotforge-chassis.svg">
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./anvil-style.css">
+<style>
+/* Home: where Frame opens. Laid out after Foundry's Home: start something new, carry on, your work, and a side column. */
+html, body { height: auto !important; overflow: auto !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 var(--font-ui); }
+#app.homeapp { height: auto !important; overflow: visible !important; display: flex !important; grid-template-rows: none !important; }
+.homeapp { display: flex; flex-direction: column; min-height: 100vh; height: auto; }
+.brand-name { font: italic 700 27px/1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; color: var(--ink); }
+.brand-copy.text { grid-template-columns: auto; gap: 3px; }
+.pb { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.pb .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.modes { display: flex; gap: 4px; }
+.mode { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--font-ui); cursor: pointer; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode:hover { background: var(--quiet-hover); color: var(--ink); }
+.mode.on { background: var(--sel); color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
+.ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico.big { width: 26px; height: 26px; color: var(--accent-text); }
+#i-dots circle { fill: currentColor; }
+
+.home { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); gap: 24px; max-width: 1440px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 24px 28px 32px; align-items: start; }
+.gap { margin-top: 26px !important; }
+.eyebrow { display: block; }
+.home h1 { margin: 4px 0 8px; font: italic 700 30px/1 var(--font-title); text-transform: uppercase; }
+.home h2 { margin: 2px 0 0; font: italic 700 24px/1 var(--font-title); text-transform: uppercase; }
+.home h3.eyebrow { margin: 0 0 10px; }
+
+.carry { display: grid; grid-template-columns: 300px 1fr; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; box-shadow: inset 0 3px var(--accent); }
+.carry-pic { background: var(--canvas); display: grid; place-items: center; padding: 12px; border-right: 1px solid var(--line); }
+.carry-pic svg { width: 100%; }
+.carry-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.chips .ico { width: 13px; height: 13px; }
+.chips .ok, .st.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--line)); }
+.chips .un, .st.un { color: var(--warn-text); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+.news { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 8px; }
+.newt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.newt:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: inset 0 3px var(--accent); }
+.newt-pic { width: 100%; height: 70px; margin-bottom: 6px; border-radius: 8px; background: var(--canvas); display: grid; place-items: center; }
+.newt-pic svg { height: 70px; }
+.newt b { font: italic 700 20px/1 var(--font-title); }
+.newt span { font-weight: 600; }
+.newt small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.news2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.tile div { flex: 1; display: flex; flex-direction: column; }
+.tile div span { color: var(--muted); font-size: 12px; }
+
+.head { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.sp { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 0 10px; height: 30px; font: 600 12px var(--font-ui); cursor: pointer; }
+.seg button.on { background: var(--sel); color: var(--ink); }
+.search { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.search input { border: 0; background: transparent; color: var(--ink); font: inherit; width: 120px; outline: none; }
+.sel { height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; padding: 0 6px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.dc { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.dc:hover, .dc.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: inset 0 3px var(--accent); }
+.dc-pic { position: relative; background: var(--canvas); border-bottom: 1px solid var(--line); padding: 6px; }
+.dc-pic svg { width: 100%; display: block; }
+.badge { position: absolute; top: 8px; left: 8px; font: 700 10px/1 var(--font-ui); letter-spacing: .1em; text-transform: uppercase; padding: 4px 7px; border-radius: 6px; background: var(--accent-fill); color: var(--on-accent); }
+.dc-body { padding: 10px 12px 4px; display: flex; flex-direction: column; gap: 2px; }
+.dc-body b { font-size: 15px; }
+.dc-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.st.bad { color: var(--accent-text); }
+.st.kept { color: var(--muted); }
+.dc-foot { display: flex; align-items: center; padding: 8px 12px 12px; }
+
+.home-side { display: flex; flex-direction: column; gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px 16px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-bottom: 12px; font-size: 13px; }
+.kv span { color: var(--muted); }
+.kv small { color: var(--muted); font-weight: 400; }
+.wide { width: 100%; }
+.printer { display: flex; gap: 14px; align-items: center; }
+.printer svg { width: 64px; flex: none; }
+.printer .pl { fill: var(--canvas); stroke: var(--line); stroke-width: 1.5; }
+.printer .pc { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 1; }
+.printer div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.printer span { color: var(--muted); font-size: 12px; }
+.printer .btn { margin-top: 6px; }
+.news-list { margin: 0 0 10px; padding-left: 18px; } .news-list li { margin: 3px 0; }
+.tip { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.tip p { margin: 0 0 10px; }
+.mono { font-family: var(--font-mono, ui-monospace, monospace); }
+
+/* sketches */
+svg .pl { fill: color-mix(in srgb, var(--ink) 16%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 62%, var(--canvas)); stroke-width: 1.4; stroke-linejoin: round; }
+svg .hole { fill: var(--canvas); }
+svg .pod { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1; }
+svg .mot { fill: color-mix(in srgb, var(--accent) 45%, transparent); stroke: none; }
+svg .wh { fill: color-mix(in srgb, var(--ink) 30%, var(--canvas)); }
+svg .ax { stroke: var(--muted); stroke-width: .8; stroke-dasharray: 3 2; }
+svg .gd { fill: #6fb6ff; }
+
+.plan { max-width: 1440px; margin: 0 auto; padding: 8px 28px 60px; box-sizing: border-box; }
+.plan h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 10px 0 10px; border-top: 1px dashed var(--line); padding-top: 22px; }
+.plan .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.plan .box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.plan .box h3 { margin: 0 0 4px; font-size: 15px; }
+
+@media (max-width: 1100px) { .home { grid-template-columns: 1fr; } .news { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px) { .carry { grid-template-columns: 1fr; } .carry-pic { border-right: 0; border-bottom: 1px solid var(--line); } .news, .news2 { grid-template-columns: 1fr; } .pb { flex-wrap: wrap; } .home, .plan { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="3 3"/><path d="M9 7 4 12l5 5zM15 7l5 5-5 5z"/></symbol>
+  <symbol id="i-section" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M12 3v18" stroke-dasharray="3 3"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M4 16 16 4l4 4L8 20zM9 13l2 2M12 10l2 2"/></symbol>
+  <symbol id="i-final" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></symbol>
+  <symbol id="i-outline" viewBox="0 0 24 24"><path d="M7 3h10l2 4v4l-2 2v6l2 2H5l2-2v-6L5 11V7z"/></symbol>
+  <symbol id="i-shape" viewBox="0 0 24 24"><path d="M3 17h11l7-5"/><path d="M14 17v3M17.5 14.5v5M21 12v8" /></symbol>
+  <symbol id="i-fill" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></symbol>
+  <symbol id="i-feature" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></symbol>
+  <symbol id="i-pod" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="2"/><path d="M9 9h6v6H9z"/><path d="M3 15h18"/></symbol>
+  <symbol id="i-body" viewBox="0 0 24 24"><path d="M3 16v-3l3-1 3-4h7l4 4 1 1v3z"/><circle cx="8" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V4h12v5M6 17H4v-7h16v7h-2"/><path d="M8 14h8v6H8z"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5v14M8 5v14M12 5l5 14M19 5v14" /></symbol>
+  <symbol id="i-kick" viewBox="0 0 24 24"><path d="M3 17h11l7-6"/><path d="M14 13v8" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-profile" viewBox="0 0 24 24"><path d="M3 17h5l3-3h5l5-4"/><path d="M3 21h18" stroke-dasharray="3 3"/></symbol>
+  <symbol id="i-level" viewBox="0 0 24 24"><path d="M3 18h5v-5h8v5h5"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 24 24"><path d="M3 19h18M5 19l2-10M19 19l-2-10"/></symbol>
+  <symbol id="i-rib" viewBox="0 0 24 24"><path d="M3 19h18M6 19l5-9v9M13 19l5-9v9"/></symbol>
+  <symbol id="i-tunnel" viewBox="0 0 24 24"><path d="M4 19V9h7v10M13 19V9h7v10M2 19h20"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 19V6h16v13"/><path d="M8 10h3v5H8zM13 10h3v5h-3zM2 19h20"/></symbol>
+  <symbol id="i-round" viewBox="0 0 24 24"><path d="M4 20V11a7 7 0 0 1 7-7h9"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M3 8h8v8H3zM13 8h8v8h-8z"/><path d="M11 12h2"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M12 11v10M9 21h6"/></symbol>
+  <symbol id="i-axle" viewBox="0 0 24 24"><path d="M3 12h18"/><rect x="2" y="7" width="4" height="10" rx="1"/><rect x="18" y="7" width="4" height="10" rx="1"/></symbol>
+  <symbol id="i-post" viewBox="0 0 24 24"><path d="M4 4h16"/><path d="M8 4c1.5 0 1.5 2 1.5 3v13h5V7c0-1 0-3 1.5-3"/></symbol>
+  <symbol id="i-pocket" viewBox="0 0 24 24"><path d="M3 8h5v8h8V8h5"/></symbol>
+  <symbol id="i-wire" viewBox="0 0 24 24"><path d="M3 18c6 0 4-12 9-12s3 12 9 12"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-motor" viewBox="0 0 24 24"><rect x="4" y="7" width="12" height="10" rx="2"/><path d="M16 12h5M8 7v10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></symbol>
+  <symbol id="i-bearing" viewBox="0 0 24 24"><circle cx="12" cy="11" r="4"/><path d="M5 20v-7a7 7 0 0 1 14 0v7M3 20h18"/></symbol>
+  <symbol id="i-lug" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><circle cx="4" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="18" r="2"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-coupon" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="8" cy="12" r="1.5"/><circle cx="12.5" cy="12" r="2"/><circle cx="17.5" cy="12" r="2.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 15l2-5h14l2 5v3H3z"/><circle cx="7.5" cy="18" r="1.6"/><circle cx="16.5" cy="18" r="1.6"/></symbol>
+</svg>
+
+<div id="app" class="homeapp">
+  <header class="pb">
+    <div class="brand">
+      <img class="brand-icon" src="./assets/slotforge-chassis.svg" alt="">
+      <div class="brand-copy text">
+        <span class="brand-name">Frame</span>
+        <small>BUILT FROM THE GROUND UP</small>
+      </div>
+    </div>
+    <span class="vline"></span>
+    <nav class="modes" aria-label="Where you are">
+      <button class="mode on"><svg class="ico"><use href="#i-home"/></svg>Home</button>
+      <button class="mode"><svg class="ico"><use href="#i-outline"/></svg>McLaren MP4-12C</button>
+      <button class="mode"><svg class="ico"><use href="#i-library"/></svg>Library</button>
+    </nav>
+    <div class="end">
+      <button class="btn ghost"><svg class="ico"><use href="#i-open"/></svg>Open a file…</button>
+      <span class="vline"></span>
+      <div class="tone-switch" role="group" aria-label="Theme">
+        <button data-tone="light" aria-pressed="false"><svg class="ico"><use href="#i-sun"/></svg><span>Light</span></button>
+        <button data-tone="dark" aria-pressed="true"><svg class="ico"><use href="#i-moon"/></svg><span>Dark</span></button>
+      </div>
+      <button class="btn icon ghost" title="Settings"><svg class="ico"><use href="#i-settings"/></svg></button>
+    </div>
+  </header>
+
+  <div class="home">
+    <section class="home-main">
+      <!-- carry on -->
+      <article class="carry">
+        <div class="carry-pic" data-thumb="mclaren"></div>
+        <div class="carry-body">
+          <span class="eyebrow">Carry on where you stopped</span>
+          <h1>McLaren MP4-12C</h1>
+          <div class="chips"><span>1/32</span><span>Chassis + pod</span><span>Inline · short can</span><span>Edited 12 minutes ago</span></div>
+          <div class="chips"><span class="ok"><svg class="ico"><use href="#i-check"/></svg>Final check passes</span><span class="un"><svg class="ico"><use href="#i-warn"/></svg>Changed since you saved it to a file</span></div>
+          <div class="row">
+            <button class="btn primary"><svg class="ico"><use href="#i-outline"/></svg>Carry on</button>
+            <button class="btn ghost"><svg class="ico"><use href="#i-save"/></svg>Save to a file…</button>
+            <button class="btn ghost"><svg class="ico"><use href="#i-export"/></svg>Export STL</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- new -->
+      <div class="eyebrow gap">Start a new design</div>
+      <div class="news">
+        <button class="newt"><span class="newt-pic" data-thumb="n32"></span><b>1/32</b><span>Chassis and pod</span><small>Slot.it, NSR and Scaleauto pods; or the motor built in</small></button>
+        <button class="newt"><span class="newt-pic" data-thumb="n24"></span><b>1/24</b><span>Chassis and pod</span><small>Larger motors, 3 mm axles, flanged bearings</small></button>
+        <button class="newt"><span class="newt-pic" data-thumb="n64"></span><b>1/64 HO</b><span>One part, N20 can</span><small>Pickup shoes, guide pin, traction magnets</small></button>
+        <button class="newt"><span class="newt-pic" data-thumb="n43"></span><b>1/43</b><span>One piece</span><small>Peter's 1:43 chassis to change</small></button>
+      </div>
+      <div class="news2">
+        <div class="tile"><svg class="ico big"><use href="#i-library"/></svg><div><b>From a library chassis</b><span>A chassis you saved, or one shared with you.</span></div><button class="btn sm">Choose…</button></div>
+        <div class="tile"><svg class="ico big"><use href="#i-body"/></svg><div><b>From a body</b><span>Open the body's STL; Frame draws the outline under it.</span></div><button class="btn sm">Open a body STL…</button></div>
+      </div>
+
+      <!-- your designs -->
+      <div class="head gap">
+        <div><span class="eyebrow">Your designs</span><h2>Pick a design</h2></div>
+        <span class="sp"></span>
+        <div class="seg"><button class="on">All</button><button>1/24</button><button>1/32</button><button>1/43</button><button>1/64</button></div>
+        <label class="search"><svg class="ico"><use href="#i-search"/></svg><input placeholder="Find a design"></label>
+        <select class="sel"><option>Latest first</option><option>By name</option><option>By scale</option></select>
+      </div>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <aside class="home-side">
+      <section class="card">
+        <h3 class="eyebrow">Library</h3>
+        <div class="kv">
+          <span>Chassis</span><b>4</b><span>Pods</span><b>3</b><span>Wheel inserts</span><b>6 <small>+ 39 patterns</small></b><span>Rear wings</span><b>2</b><span>Motors, gears, bearings</span><b>11 · 18 · 9</b><span>Rule sets</span><b>5</b>
+        </div>
+        <button class="btn ghost sm wide"><svg class="ico"><use href="#i-library"/></svg>Open the Library</button>
+      </section>
+      <section class="card">
+        <h3 class="eyebrow">This printer</h3>
+        <div class="printer">
+          <svg viewBox="0 0 60 60"><rect x="4" y="4" width="52" height="52" rx="3" class="pl"/><path d="M14 22 L46 22 L46 38 L14 38 Z" class="pc"/></svg>
+          <div><b class="mono">Bambu Lab P1S</b><span>256 × 256 mm plate · 0.4 nozzle</span><span>Fit: +0.15 mm on holes</span>
+          <button class="btn ghost sm">Change</button></div>
+        </div>
+      </section>
+      <section class="card">
+        <h3 class="eyebrow">What's new in 0.9.0</h3>
+        <ul class="news-list">
+          <li><b>1/64 HO</b> chassis with pickup shoes and a guide pin</li>
+          <li>Ten more wheel inserts: BBS, OZ, HRE, Enkei…</li>
+          <li>The guide on a sprung tongue</li>
+        </ul>
+        <button class="btn ghost sm">All release notes</button>
+      </section>
+      <section class="card tip">
+        <h3 class="eyebrow">First time?</h3>
+        <p>Start a <b>1/32</b> chassis: it opens with a Slot.it inline pod and a plain outline. Change the outline to fit your body, then <b>Final check</b> tells you when it's ready to print.</p>
+        <button class="btn sm">Show me round</button>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<main class="plan">
+  <h2>How it works</h2>
+  <div class="cols">
+    <div class="box"><h3>Where you land</h3>Frame opens on Home. <b>Home</b> sits in the top bar beside the design you have open and the Library, so you can step out and back without losing anything. Settings › Start on: <i>Home</i> (default) or <i>the last design</i>, as now.</div>
+    <div class="box"><h3>Your designs</h3>Frame keeps every design you work on in its own list (in the same database as the Library, on your computer), with a picture of its outline. So a design can be reopened from Home even if you never saved it to a file. Saving to a file still works as now, for sharing and backups.</div>
+    <div class="box"><h3>Each card</h3>A top view of the chassis and pod, the name, scale, layout and motor, when it was last changed, and whether Final check passes. <b>⋯</b>: Save to a file, Duplicate, Rename, Remove from the list (asks first; the file on disk is never touched).</div>
+    <div class="box"><h3>New and Open</h3>The New and Open buttons in the design's top bar stay. Opening a file adds it to Your designs. Starting a new design no longer replaces the one you had: both stay in the list.</div>
+    <div class="box"><h3>Carry on</h3>The big card is the design open last (what the app restores today). It warns when it has changes not yet saved to a file.</div>
+    <div class="box"><h3>Not in this first step</h3>Folders for designs, and a list of recent files on disk by path: the desktop app opens files through the browser's own file dialog, which doesn't give Frame the path back.</div>
+  </div>
+</main>
+
+<script>
+// Frame's own top-view sketches: chassis plate (grey), pod (accent), wheels.
+const S = {
+  mclaren: { L: 112, W: 58, nose: 14, tail: 6, pod: [70, 34, 26], wb: 78, wheel: [26, 10], scale: 1 },
+  n32: { L: 112, W: 56, nose: 12, tail: 6, pod: [70, 34, 26], wb: 78, wheel: [26, 10] },
+  n24: { L: 150, W: 76, nose: 18, tail: 8, pod: [96, 44, 36], wb: 102, wheel: [34, 14] },
+  n64: { L: 60, W: 30, nose: 6, tail: 3, pod: [20, 16, 12], wb: 38, wheel: [13, 6], ho: 1 },
+  n43: { L: 84, W: 44, nose: 10, tail: 4, pod: [0, 0, 0], wb: 62, wheel: [20, 8], one: 1 },
+  porsche: { L: 118, W: 60, nose: 16, tail: 4, pod: [70, 36, 26], wb: 82, wheel: [27, 11], aw: 1 },
+  gt40: { L: 108, W: 62, nose: 10, tail: 8, pod: [70, 34, 26], wb: 76, wheel: [26, 10], sw: 1 },
+  gtp: { L: 152, W: 78, nose: 22, tail: 6, pod: [96, 44, 36], wb: 104, wheel: [34, 14] },
+  ho: { L: 62, W: 31, nose: 8, tail: 3, pod: [20, 16, 12], wb: 40, wheel: [13, 6], ho: 1 },
+  peter: { L: 84, W: 44, nose: 10, tail: 4, pod: [0, 0, 0], wb: 62, wheel: [20, 8], one: 1 },
+  nissan: { L: 116, W: 60, nose: 12, tail: 10, pod: [70, 34, 26], wb: 82, wheel: [26, 10] },
+};
+function sketch(s, w = 220, h = 120) {
+  const pad = 8, sc = Math.min((w - 2 * pad) / (s.L + 2 * s.wheel[1]), (h - 2 * pad) / (s.W + 2 * s.wheel[1]));
+  const cx = w / 2, cy = h / 2, X = (x) => cx + (x - s.L / 2) * sc, Y = (y) => cy + y * sc, hw = s.W / 2;
+  const rear = s.L - s.tail - 10, front = rear - s.wb;
+  const plate = `M${X(0)} ${Y(-hw + s.nose)} L${X(s.nose)} ${Y(-hw)} L${X(s.L - s.tail)} ${Y(-hw)} L${X(s.L)} ${Y(-hw + s.tail)} L${X(s.L)} ${Y(hw - s.tail)} L${X(s.L - s.tail)} ${Y(hw)} L${X(s.nose)} ${Y(hw)} L${X(0)} ${Y(hw - s.nose)} Z`;
+  const wheel = (x, side) => `<rect class="wh" x="${X(x - s.wheel[0] / 2)}" y="${side < 0 ? Y(-hw - s.wheel[1] + 2) : Y(hw - 2)}" width="${s.wheel[0] * sc}" height="${s.wheel[1] * sc}" rx="${2 * sc}"/>`;
+  let pod = '';
+  if (!s.one) {
+    const [pl, pw, mw] = s.pod, px = rear - pl * 0.72;
+    pod = `<rect class="hole" x="${X(px - 2)}" y="${Y(-pw / 2 - 2)}" width="${(pl + 4) * sc}" height="${(pw + 4) * sc}" rx="${2 * sc}"/><rect class="pod" x="${X(px)}" y="${Y(-pw / 2)}" width="${pl * sc}" height="${pw * sc}" rx="${2 * sc}"/>`;
+    const mx = s.sw ? rear - 14 : s.aw ? rear - 30 : px + 2, ml = s.sw ? 14 : 26;
+    pod += s.sw ? `<rect class="mot" x="${X(rear - 7)}" y="${Y(-mw / 2)}" width="${12 * sc}" height="${mw * sc}" rx="${2 * sc}"/>`
+      : `<rect class="mot" x="${X(mx)}" y="${Y(-mw / 4)}" width="${ml * sc}" height="${mw / 2 * sc}" rx="${2 * sc}" ${s.aw ? `transform="rotate(-12 ${X(mx + ml / 2)} ${Y(0)})"` : ''}/>`;
+  } else {
+    pod = `<rect class="mot" x="${X(rear - 26)}" y="${Y(-6)}" width="${20 * sc}" height="${12 * sc}" rx="${2 * sc}"/>`;
+  }
+  const guide = s.ho ? `<circle class="gd" cx="${X(s.nose * 0.9)}" cy="${Y(0)}" r="${1.4 * sc}"/>` : `<rect class="gd" x="${X(s.nose * 0.5)}" y="${Y(-1.5)}" width="${10 * sc}" height="${3 * sc}" rx="${1 * sc}"/>`;
+  const ax = `<line class="ax" x1="${X(front)}" y1="${Y(-hw - 3)}" x2="${X(front)}" y2="${Y(hw + 3)}"/><line class="ax" x1="${X(rear)}" y1="${Y(-hw - 3)}" x2="${X(rear)}" y2="${Y(hw + 3)}"/>`;
+  return `<svg viewBox="0 0 ${w} ${h}">${ax}${wheel(front, -1)}${wheel(front, 1)}${wheel(rear, -1)}${wheel(rear, 1)}<path class="pl" d="${plate}"/>${pod}${guide}</svg>`;
+}
+document.querySelectorAll('[data-thumb]').forEach((el) => { el.innerHTML = sketch(S[el.dataset.thumb], el.classList.contains('newt-pic') ? 150 : 260, el.classList.contains('newt-pic') ? 70 : 150); });
+const D = [
+  ['mclaren', 'McLaren MP4-12C', '1/32', 'Inline · short can', '12 minutes ago', 'un', 'Changed since saved'],
+  ['porsche', 'Porsche 962C', '1/32', 'Anglewinder · Slot.it V12/4', 'yesterday', 'ok', 'Saved to a file'],
+  ['gtp', 'Nissan GTP ZX-T', '1/24', 'Inline · Falcon 7', '3 days ago', 'ok', 'Saved to a file'],
+  ['ho', 'AFX Camaro', '1/64', 'One part · N20', '5 days ago', 'kept', 'Only kept here'],
+  ['gt40', 'Ford GT40 Mk II', '1/32', 'Sidewinder · long can', '2 weeks ago', 'ok', 'Saved to a file'],
+  ['peter', 'Datsun 240Z', '1/43', "One piece · from Peter's", '3 weeks ago', 'bad', 'Final check: 2 problems'],
+  ['nissan', 'Mazda 787B', '1/32', 'Inline · short can', '18 Oct 2026', 'ok', 'Saved to a file'],
+];
+document.getElementById('cards').innerHTML = D.map(([t, n, sc, lay, when, st, stTxt], i) => `<article class="dc${i === 0 ? ' open' : ''}">
+  <div class="dc-pic" data-t="${t}">${sketch(S[t], 240, 120)}${i === 0 ? '<span class="badge">Open now</span>' : ''}</div>
+  <div class="dc-body"><span class="eyebrow">${sc} · ${lay}</span><b>${n}</b>
+  <div class="dc-meta"><span>${when}</span><span class="st ${st}">${stTxt}</span></div></div>
+  <div class="dc-foot"><button class="btn sm">Open</button><span class="sp"></span><button class="btn icon sm ghost" title="Save to a file, Duplicate, Rename, Remove from the list"><svg class="ico"><use href="#i-dots"/></svg></button></div>
+</article>`).join('');
+document.querySelectorAll('.tone-switch button').forEach((b) => b.onclick = () => {
+  document.documentElement.dataset.tone = document.documentElement.dataset.theme = b.dataset.tone;
+  document.querySelectorAll('.tone-switch button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+});
+</script>
+</body>
+</html>
