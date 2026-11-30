@@ -101,7 +101,9 @@ Every panel is laid out the same way: its settings in numbered sections that fol
 
 ### Guide, front axle and mounts
 
-- **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle.
+- **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle. Hold it in a boss, in a guide plate, or on a **sprung tongue**: a strip joined to the plate behind the guide with a gap round it, so the guide can rise over a bump without lifting the car. Final check says how far it rises for a light push, and warns when it is too thin to print or a body post stands on it.
+- **Round the pod:** where the pod or its motor reaches past the outline, the plate steps out in a flat-topped bulge with straight sides (at an angle you set), clear of the tyres, instead of a point round the motor's corner.
+- **A taller outer rail:** Fill › Rails › Outer rail height lets the frame's edge stand taller than the plate, stiff for its weight, as on the Ninco + Slot.it frame; beside the pod it stays at the plate's height so the pod drops in.
 - **Front axle brackets:** their spread, height and wall, with an axle slot that fits your printer. Give the axle travel up and down, grub screws from below and above, or a stub axle for each wheel.
 - **Front axle in bearings:** the same seats as the rear uprights. A new 1:24 design starts this way, in flanged 3 × 6 mm bearings, as BRM, Plafit and Scaleauto chassis do. Choose a straight seat or a spherical socket; a closed, snap-in or clamp holder; and a flange on either face, sunk or proud. You can also add an eccentric bushing's mark, a shoulder, lube holes, a cross brace, or one axle tube through both uprights.
 - **Stub axles with camber:** in bearings, each front wheel can turn on its own stub axle, as on BRM's 1:24 chassis. Set the stub's length from the outside of the wheel, and lean each seat by the camber you want; the wheels lean with it in 3D.

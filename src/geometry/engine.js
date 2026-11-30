@@ -247,6 +247,10 @@ export function createEngine(wasm) {
     if (bp) for (const [x, y] of bp.mounts) pads.push(disc(x, y, bp.p.mountD / 2 + margin * 0.5));
     // A guide plate lies on solid plate along its length, as far as it slides.
     const gp = imp ? null : guidePlate(d);
+    // A guide on a sprung tongue: the tongue's shape, and solid plate round its gap.
+    const gq = find(c, 'guide')?.params, tongue = !imp && !gp && on(find(c, 'guide')) && gq.holds === 'tongue'
+      ? u2([disc(gq.along, gq.side, gq.tongueW / 2), rect(gq.along, gq.side - gq.tongueW / 2, gq.along + gq.tongueL, gq.side + gq.tongueW / 2)]) : null;
+    if (tongue) pads.push(K(tongue.offset(Math.max(0.2, gq.tongueGap) + Math.max(d.printer.minWall, 1.6), 'Round')));
     if (gp) pads.push(rect(gp.front - gp.forward, gp.y - gp.p.plateW / 2, gp.rear + gp.back, gp.y + gp.p.plateW / 2));
     const uprightY = on(axle) ? [axle.params.spread / 2, -axle.params.spread / 2] : [];
     if (on(axle)) for (const y of uprightY) {
@@ -314,6 +318,26 @@ export function createEngine(wasm) {
     if (around && crownCut) around = u2([around, K(crownCut.offset(ringW, 'Miter'))]);
     if (around) {
       const drawn = plate.area();
+      // Where the pod reaches past the outline, the plate steps out round it in a bulge with straight sides
+      // (as on the Ninco + Slot.it frame) rather than hugging the pod's corner in a point.
+      const angle = Math.min(85, Math.max(0, fillP.bulge ?? 0));
+      if (angle > 0.5 && !imp) {
+        const run = 1 / Math.tan((angle * Math.PI) / 180), bulges = [];
+        for (const piece of K(around.subtract(plate)).decompose().map(K)) {
+          if (piece.area() < 0.05) continue;
+          const pts = piece.toPolygons().flat(), ys = pts.map((q) => q[1]), xs = pts.map((q) => q[0]);
+          const up = Math.max(...ys) + Math.min(...ys) > 0 ? 1 : -1, far = up > 0 ? Math.max(...ys) : -Math.min(...ys), near = (up > 0 ? Math.min(...ys) : -Math.max(...ys)) - 1;
+          const spread = Math.max(0, far - near) * run;
+          // A flat top as wide as the pod reaches out, and sides that fall back to the outline at the angle.
+          const x0 = Math.min(...xs), x1 = Math.max(...xs);
+          bulges.push(K(poly([[x0, up * far], [x1, up * far], [x1 + spread, up * near], [x0 - spread, up * near]]).hull()));
+        }
+        // Never out over a tyre: the bulge stops 0.8 short of each.
+        const clear = [];
+        for (const [x, wh] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]])
+          for (const sg of [1, -1]) { const yi = wh.inOut - wh.tyreW / 2 - 0.8; clear.push(rect(x - wh.tyreD / 2 - 0.8, sg > 0 ? yi : -BIG, x + wh.tyreD / 2 + 0.8, sg > 0 ? BIG : -yi)); }
+        if (bulges.length) plate = K(plate.add(K(u2(bulges).subtract(u2(clear)))));
+      }
       plate = K(plate.add(around));
       if (plate.area() > drawn + 0.5)
         notes.push({ ok: true, title: 'The plate is widened round the pod', text: 'The outline is narrower than the pod and its gear there. The chassis is carried round them by a rail, so that the pod stays enclosed.' });
@@ -323,9 +347,11 @@ export function createEngine(wasm) {
     const kick = find(c, 'kickup');
     let base = plate;
     const style = imp ? 'closed' : on(fill) ? fp.style : 'closed';
+    let rim = null;
     if (style === 'frame' || style === 'lattice') {
       const w = Math.max(d.printer.minWall, fp.railWidth);
       const inner = K(plate.offset(-Math.max(d.printer.minWall, fp.outerRail), 'Miter'));
+      rim = K(plate.subtract(inner));
       const parts = [K(plate.subtract(inner)), ...pads];
       for (const f of shapes('rail')) parts.push(both2(strip(f.params.points, Math.max(d.printer.minWall, f.params.width)), f.params.mirror));
       if (around) parts.push(around);
@@ -457,6 +483,19 @@ export function createEngine(wasm) {
       const p = guide.params;
       add.push(cylZ(p.along, p.side, z0, top + p.bossH, p.bossD / 2));
       cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
+      if (tongue) {
+        // The guide on a sprung tongue: a gap round it, open only at its root, and the tongue thinned from below.
+        const gap = Math.max(0.2, p.tongueGap);
+        cut.push(ext(K(K(tongue.offset(gap, 'Round')).subtract(tongue).subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t + p.bossH + 2, z0 - 1));
+        if (p.tongueT < t - 0.05) cut.push(ext(K(tongue.subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t - p.tongueT + 1, z0 - 1));
+        const T = Math.min(p.tongueT, t), E = { petg: 2100, pla: 3500, abs: 2200, nylon: 1700 }[d.printer.material] ?? 2100;
+        const L = p.tongueL, I = (p.tongueW * T ** 3) / 12, perN = L ** 3 / (3 * E * I);
+        notes.push({ ok: true, title: `The guide rises ${perN.toFixed(2)} mm under 1 N`, text: `Its tongue is ${L} × ${p.tongueW} × ${T} mm in ${d.printer.material.toUpperCase()}: a finger's light push (about 100 g) lifts the guide that far. Thinner or longer is softer.` });
+        if (T < 2 * d.printer.nozzle) notes.push({ ok: false, title: 'The guide tongue is very thin', text: `${T} mm is less than two layers of ${d.printer.nozzle} mm lines across: it may print weak. Make it thicker, or use a finer nozzle.` });
+        if (on(posts) && postPts.some(([x, y]) => K(tongue.intersect(disc(x, y, posts.params.padD / 2))).area() > 0.01))
+          notes.push({ ok: false, soft: true, title: 'A body post stands on the guide tongue', text: 'The body would move with the guide. Move the post (Features › Body mounts) behind the tongue, or make the tongue shorter.' });
+        if (p.tongueW < p.bossD) notes.push({ ok: false, soft: true, title: 'The guide tongue is narrower than its boss', text: `The boss is Ø${p.bossD}; the tongue ${p.tongueW} mm wide.` });
+      }
     }
     if (on(axle) && axle.params.mount === 'bearing') {
       // Bearing uprights, as on metal chassis: a block up to the axle with a round top, the seat through it.
@@ -584,6 +623,14 @@ export function createEngine(wasm) {
       for (const f of shapes('cutout').filter((x) => x.params.sink > 0.01)) {
         const shape = freeShape(f), deep = Math.min(f.params.sink, t - 0.4);
         if (shape && deep > 0.05) cut.push(ext(shape, deep + 1, top - deep));
+      }
+      // A taller outer rail: the frame's edge stands up to outerH from the plate's underside, except on a kick-up.
+      if (rim && fp.outerH > t + 0.05) {
+        let r = rim;
+        for (const { f, front } of activeKicks(d)) r = K(r.subtract(front ? rect(-BIG, -BIG, f.params.fold, BIG) : rect(f.params.fold, -BIG, BIG, BIG)));
+        // Beside the pod it stays at the plate's height, so the pod drops in past it.
+        if (on(opening) && hole2) r = K(r.subtract(K(hole2.offset(ringW + 1.5, 'Round'))));
+        add.push(ext(r, fp.outerH - t + 0.3, top - 0.3));
       }
       // A holder: a wall round a pocket the size of the magnet or weight, standing on the plate.
       for (const f of shapes('holder')) {

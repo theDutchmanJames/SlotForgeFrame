@@ -216,13 +216,19 @@ export function newDesign(scale = '1/32') {
   design.chassis.features = [
     feature('outline', { points: defaultOutline(wb, scale), thickness: p.plate, round: 1.0, bevelTop: 0, bevelBottom: 0 }),
     feature('podOpening', { gap: 0.5 }),
-    feature('fill', { style: 'frame', railWidth: 1.6, outerRail: 2.4, pad: 1.6, cross: proposeCross(design, 2, wb), length: [S(23, 30)], spine: true, axleRail: true, guideRail: true, tail: true, struts: 'fan', latticeCell: 7 }),
+    // outerH: the outer rail stands this tall from the track side (0: the plate's thickness), as on the Ninco + Slot.it frame.
+    // bulge: where the pod reaches past the outline, the plate steps out round it with straight sides at this angle
+    // to the edge (0: it only hugs the pod).
+    feature('fill', { style: 'frame', railWidth: 1.6, outerRail: 2.4, outerH: 0, bulge: 45, pad: 1.6, cross: proposeCross(design, 2, wb), length: [S(23, 30)], spine: true, axleRail: true, guideRail: true, tail: true, struts: 'fan', latticeCell: 7 }),
     // holds: the guide in a boss on the plate, or in a guide plate of its own ('plate', as on Kasaboe's Evo
     // chassis): a strip plateL long, plateW wide and plateT thick that lies on the chassis, the guide's hole at
     // its front end and a slot (plateSlot x plateSlotW, ending plateSlotEnd short of its rear end) for a screw
     // into a row of plateHoles holes, platePitch apart, the first plateHoleFrom behind the guide, drilled
     // plateScrew. Loosen the screw and the guide slides along the car. Print it short, normal or long.
     feature('guide', { guide: p.guide, along: S(-19, -24, -5.5), side: 0, hole: GUIDES[p.guide].hole, bossD: S(6.3, 8), bossH: 5.8, padD: 11,
+      // 'tongue': the boss on a tongue in an opening of its own, joined to the plate tongueL behind the guide, tongueW wide
+      // and tongueT thick (thinner than the plate, from below: softer), with tongueGap round it. It bends to let the guide rise.
+      tongueL: S(14, 18), tongueW: S(6.5, 8), tongueT: S(1.0, 1.4), tongueGap: 0.8,
       holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5) }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
@@ -1099,10 +1105,11 @@ export function decodeProject(text) {
 const LIMIT = 600;
 const CHOICES = {
   style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE = {
+  outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],

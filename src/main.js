@@ -1272,7 +1272,7 @@ const PANELS = {
       ['frame', 'Frame', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M3 12h28M12 4v16M22 4v16"/>'],
       ['lattice', 'Lattice', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M5 4l12 16M17 4l12 16M17 4L5 20M29 4L17 20"/>'],
     ], 3) + (frame || lat ? S('rails', 'Rails', `${f2(p.railWidth)} · outer ${f2(p.outerRail)} · pad ${f2(p.pad)}`, `
-      <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>`, { open: true }) : '') + (frame ?
+      <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Outer rail height (0: the plate’s)', P(f, 'outerH'), 'mm', { min: 0, max: 20 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>`, { open: true }) : '') + (frame ?
       S('extra', 'Rails to add', [p.spine && 'centre', p.axleRail && 'axle', p.guideRail && 'nose', p.tail && 'tail'].filter(Boolean).join(' · ') || 'none', `
       ${chk('Centre rail', P(f, 'spine'))}
       ${chk('Rail under the front axle, between the brackets', P(f, 'axleRail'))}
@@ -1287,6 +1287,9 @@ const PANELS = {
         ${p.length.map((y, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `length.${i}`)}" data-min="0" value="${f2(y)}"><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'length')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="addlength">${ico('plus')}Length rail</button></div>
       <div class="hint">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>`) : '') + (p.style === 'closed' ? `<div class="note">A completely filled plate: the stiffest and the simplest to print.</div>` : '') +
+      S('podround', 'Round the pod', p.bulge > 0 ? `bulge, sides at ${f2(p.bulge)}°` : 'hugs the pod', `
+      <div class="g2">${num('Bulge sides, angle to the edge (0: hug the pod)', P(f, 'bulge'), '°', { min: 0, max: 85 })}</div>
+      <div class="note">Where the pod or its motor reaches past the outline, the plate steps out round it: a flat-topped bulge whose sides fall back to the outline at this angle, staying clear of the tyres. At 0 it only follows the pod's corners.</div>`) +
       (state.built ? kv([['Chassis weight', weight('chassis') + ' in ' + MATERIALS[d.printer.material].name]]) : '');
   },
   guide(d) {
@@ -1309,7 +1312,10 @@ const PANELS = {
       <label class="f">The guide is held in</label>` + tiles(P(f, 'holds'), [
         ['boss', 'A boss', '<rect x="3" y="15" width="28" height="4"/><rect x="13" y="7" width="8" height="8"/><path d="M17 4v16"/>'],
         ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
-      ], 3), { open: true }) + plateRows + `
+        ['tongue', 'A sprung tongue', '<path d="M3 17h28"/><path d="M8 17c0-6 4-6 6-6h12"/><rect x="11" y="7" width="6" height="6" rx="1"/><path d="M14 4v12"/>'],
+      ], 3), { open: true }) + plateRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
+      <div class="g2">${num('Length, guide to root', P(f, 'tongueL'), 'mm', { min: 3 })}${num('Width', P(f, 'tongueW'), 'mm', { min: 1 })}${num('Thickness', P(f, 'tongueT'), 'mm', { min: 0.3 })}${num('Gap round it', P(f, 'tongueGap'), 'mm', { min: 0.2 })}</div>
+      <div class="note">The boss sits on a tongue joined to the plate behind it, with a gap all round, so the guide can rise over a bump in the track without lifting the car. Thinner than the plate, from below, it bends more easily. Final check says how far it rises for a light push.</div>`, { open: true }) : '') + `
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
       <button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>` +
       about('<div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>',
