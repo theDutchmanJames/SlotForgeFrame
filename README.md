@@ -101,7 +101,7 @@ Every panel is laid out the same way: its settings in numbered sections that fol
 
 ### Guide, front axle and mounts
 
-- **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle. Hold it in a boss, in a guide plate, or on a **sprung tongue**: a strip joined to the plate behind the guide with a gap round it, so the guide can rise over a bump without lifting the car. Final check says how far it rises for a light push, and warns when it is too thin to print or a body post stands on it.
+- **Guide holder:** for the common guides, or your own sizes, anywhere ahead of the front axle. Hold it in a boss, in a guide plate, or on a **sprung tongue**: a strip joined to the plate behind the guide with a gap round it, so the guide can rise over a bump without lifting the car. Final check says how far it rises for a light push, and warns when it is too thin to print. Choosing the tongue moves a body post that stands on it back behind its root.
 - **Round the pod:** where the pod or its motor reaches past the outline, the plate steps out in a flat-topped bulge with straight sides (at an angle you set), clear of the tyres, instead of a point round the motor's corner.
 - **A taller outer rail:** Fill › Rails › Outer rail height lets the frame's edge stand taller than the plate, stiff for its weight, as on the Ninco + Slot.it frame; beside the pod it stays at the plate's height so the pod drops in.
 - **Front axle brackets:** their spread, height and wall, with an axle slot that fits your printer. Give the axle travel up and down, grub screws from below and above, or a stub axle for each wheel.

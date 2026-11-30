@@ -217,6 +217,18 @@ export const checks = [
     assert.equal(d.chassis.features.find((f) => f.type === 'holder').params.side, 5);
   }],
 
+  ['the guide on a sprung tongue takes the front body post back with it', async (app) => {
+    const { page, assert } = app;
+    await app.tool('features', 'guide');
+    await page.click('#panel [data-path$=".holds"][data-v="tongue"], #panel [data-v="tongue"]');
+    await app.idle();
+    const d = await app.design(), g = d.chassis.features.find((f) => f.type === 'guide').params;
+    assert.equal(g.holds, 'tongue');
+    const post = d.chassis.features.find((f) => f.type === 'bodyMounts').params.posts[0];
+    assert.ok(post.along > g.along + g.tongueL, `the post at ${post.along} is behind the tongue`);
+    assert.doesNotMatch(await page.locator('#status').innerText(), /problem/);
+  }],
+
   ['a pop-up menu closes when you click elsewhere', async (app) => {
     const { page, assert } = app;
     await page.click('[data-act=pop][data-pop=export]');

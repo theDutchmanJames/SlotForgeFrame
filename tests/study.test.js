@@ -69,3 +69,18 @@ test('the guide can sit on a sprung tongue, which says how far it rises', () => 
   assert.ok(hard(engine.build(soft).notes).includes('The guide tongue is very thin'));
   assert.equal(cleanDesign(JSON.parse(JSON.stringify(d))).chassis.features.find((f) => f.type === 'guide').params.holds, 'tongue');
 });
+
+test('choosing the tongue moves a body post on it back behind the tongue', async () => {
+  const { postsOffTongue } = await import('../src/model.js');
+  const d = newDesign(), g = find(d.chassis, 'guide').params, posts = find(d.chassis, 'bodyMounts').params.posts;
+  const rear = posts[1].along;
+  assert.equal(postsOffTongue(d), 0, 'a boss moves nothing');
+  g.holds = 'tongue';
+  assert.equal(postsOffTongue(d), 1);
+  assert.ok(posts[0].along > g.along + g.tongueL, 'behind the root');
+  assert.equal(posts[1].along, rear, 'the rear post stays');
+  const out = engine.build(d);
+  assert.ok(!out.notes.some((n) => n.title === 'A body post stands on the guide tongue'));
+  assert.deepEqual(hard(out.notes), []);
+  assert.equal(postsOffTongue(d), 0, 'nothing left to move');
+});

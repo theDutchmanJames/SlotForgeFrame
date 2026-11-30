@@ -401,6 +401,20 @@ export function bodyPlate(d) {
   return { p, x0: p.along - p.length / 2, x1: p.along + p.length / 2, half: p.width / 2, mounts: [[p.along - hx, hy], [p.along - hx, -hy], [p.along + hx, hy], [p.along + hx, -hy]], float: Math.max(0, (p.plateHole - p.screw) / 2) };
 }
 // The guide plate: the guide's hole at its front end, its slot, the holes in the chassis, and how far it slides.
+// The guide on a sprung tongue: a body post that stands on the tongue, or in its gap, moves back behind the
+// tongue's root, where the plate is solid, so the body does not move with the guide. Returns how many moved.
+export function postsOffTongue(d) {
+  const g = find(d.chassis, 'guide'), posts = find(d.chassis, 'bodyMounts');
+  if (!on(g) || g.params.holds !== 'tongue' || !posts) return 0;
+  const p = g.params, gap = Math.max(0.2, p.tongueGap), r = posts.params.padD / 2, root = p.along + p.tongueL;
+  let moved = 0;
+  for (const q of posts.params.posts) {
+    const onIt = q.along + r > p.along - p.tongueW / 2 - gap && q.along - r < root && [q.side, -q.side].some((y) => Math.abs(y - p.side) < p.tongueW / 2 + gap + r);
+    if (onIt) { q.along = round(root + r + 0.5, 2); moved++; }
+  }
+  return moved;
+}
+
 export function guidePlate(d) {
   const f = find(d.chassis, 'guide');
   if (!on(f) || f.params.holds !== 'plate' || d.onePiece || d.chassis.imported) return null;
