@@ -1147,7 +1147,7 @@ const PANELS = {
   wheels(d) {
     const h = heights(d), c = d.car, w2 = (w) => `tyre Ø${f2(c[w].tyreD)} × ${f2(c[w].tyreW)} · wheel Ø${f2(wheelDOf(d, w))}`;
     return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') +
-      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}</div>`, { open: true }) +
+      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}${num('Axle holes printed small, to drill (0: as drawn)', 'car.drillUnder', 'mm', { min: 0, max: 1 })}</div>`, { open: true }) +
       ['front', 'rear'].map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
       ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}</div>
         <div class="note">The pickup shoes and the magnets over the rails go here. No HO track maker publishes its rail spacing: measure your track from the middle of the slot to the middle of a rail.</div>`)}
@@ -1157,7 +1157,7 @@ const PANELS = {
   },
   rules(d) {
     return head('Car', 'Rules', 'Limits the Final check compares this design with.') + `
-      <div class="g2">${num('Widest allowed', 'rules.maxWidth')}${num('Longest allowed (0: no limit)', 'rules.maxLength', 'mm', { min: 0 })}${num('Longest guide lead', 'rules.guideLeadMax')}${num('Least clearance', 'rules.minClearance')}</div>
+      <div class="g2">${num('Widest allowed', 'rules.maxWidth')}${num('Longest allowed (0: no limit)', 'rules.maxLength', 'mm', { min: 0 })}${num('Highest allowed, body on (0: no limit)', 'rules.maxHeight', 'mm', { min: 0 })}${num('Most traction magnets (0: no limit)', 'rules.maxMagnets', '', { int: 1, min: 0, max: 20 })}${num('Longest guide lead', 'rules.guideLeadMax')}${num('Least clearance', 'rules.minClearance')}</div>
       <div class="note">The starting values are the ${d.scale} defaults. Type in your own club's limits, or pick a rule set from the library.</div>
       <button class="btn sm ghost" data-act="library" data-kind="rules">${ico('library')}Rule sets in the library</button>`;
   },
@@ -1519,6 +1519,8 @@ const PANELS = {
   holder(d) {
     const b = state.built ? balance(d, state.built) : null;
     return multi('holder', 'Features', 'Magnet and ballast holders', 'A walled pocket on the plate for a magnet or a weight.', (f) => `
+      <label class="f">It holds</label>
+      <div class="seg wide">${segBtn(P(f, 'what'), 'weight', 'A weight')}${segBtn(P(f, 'what'), 'ceramic', 'Ceramic magnet')}${segBtn(P(f, 'what'), 'polymer', 'Polymer magnet')}${segBtn(P(f, 'what'), 'neo', 'Neodymium')}</div>
       <div class="seg">${segBtn(P(f, 'shape'), 'round', 'Round')}${segBtn(P(f, 'shape'), 'bar', 'Bar')}</div>
       <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from centre', P(f, 'side'))}
         ${f.params.shape === 'bar' ? num('Length', P(f, 'length'), 'mm', { min: 1 }) + num('Width', P(f, 'width'), 'mm', { min: 1 }) : num('Diameter', P(f, 'd'), 'mm', { min: 1 })}

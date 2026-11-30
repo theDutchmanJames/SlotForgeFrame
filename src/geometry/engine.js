@@ -462,7 +462,7 @@ export function createEngine(wasm) {
       // Bearing uprights, as on metal chassis: a block up to the axle with a round top, the seat through it.
       // The seats are the rear uprights' own: straight or a spherical socket; closed, snap-in or clamp; a flange
       // on either face, sunk or proud; an eccentric bushing's mark; a shoulder; and one axle tube through both.
-      const p = axle.params, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.frontAxle, R = holderSize(p) / 2 + p.wall, half = p.bThick / 2, sr = holeR(sd, bfix);
+      const p = axle.params, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.frontAxle, R = holderSize(p) / 2 + p.wall, half = p.bThick / 2, sr = holeR(sd - drillUnder(d), bfix);
       const yc = p.spread / 2, yo = yc + half, yi = Math.max(0.5, yc - half), zt = zc + R, x = p.along;
       // A stub axle per wheel (no tube then), its seat leaning by the camber.
       const stubs = frontStubs(d), tube = frontTube(p);
@@ -536,7 +536,7 @@ export function createEngine(wasm) {
         if (p.grub > 0) cut.push(cylZ(p.along, y, z0 - 1, zc, holeR(p.grub, fix)));
         if (fromTop) cut.push(cylZ(p.along, y, zc, zt + 1, holeR(p.grub, fix)));
       }
-      const sw = holeR(ad + 0.1, bfix);
+      const sw = holeR(ad + 0.1 - drillUnder(d), bfix);
       // The axle's hole, or with travel a slot that tall. Open at the top when "slot" is on, unless a grub screw closes it from above.
       cut.push(cylY(p.along, zc - up, -BIG, BIG, sw));
       if (travel > 0.01) cut.push(cylY(p.along, zc + up, -BIG, BIG, sw), box(p.along - sw, -BIG, zc - up, p.along + sw, BIG, zc + up));
@@ -1070,7 +1070,7 @@ export function createEngine(wasm) {
         const bz = z0 + Math.max(base.thickness, Math.min(h.axle - between / 2 - 1.2, 5));
         add.push(box(wb - 1.2, -yi, z0, wb + 1.2, yi, bz));
       }
-      const sr = holeR(sd, bfix);
+      const sr = holeR(sd - drillUnder(d), bfix);
       if (zc - sr < z0 + 0.6) notes.push({ ok: false, title: 'The axle sits too low in the pod', text: 'The bearing seat reaches the pod\'s floor. Raise the motor and axle in the pod (Pod › Base plate), or use larger rear tyres.' });
       const yc = (yo + yi) / 2, seatFrom = cut.length;
       if (ball) {
@@ -1429,6 +1429,21 @@ export function createEngine(wasm) {
     return { chassis: meshOf(solid), pod: null, split: null, top: { chassis: polysOf(K(solid.project())), pod: [], window: [] }, notes, volume: solid.volume() };
   }
 
+  // Axle holes and bearing seats printed that much under size, to be drilled or reamed to size (as HWP's HO chassis are).
+  const drillUnder = (d) => Math.max(0, d.car.drillUnder || 0);
+  function drillNote(d, notes) {
+    if (drillUnder(d) > 0) notes.push({ ok: false, soft: true, title: `Axle holes printed ${drillUnder(d)} mm small`, text: `Drill them to size after printing: the rear to Ø${find(d.pod, 'uprights').params.seat}, the front to Ø${(frontAxleD(d) + 0.1).toFixed(2)} (or the seat of its bearing).` });
+  }
+
+  // The highest point of the car without its body, above the track: the printed parts, the motor and the tyres,
+  // against the rule set's height limit (0: none). The body has to fit within what is left.
+  function heightNote(d, solids, notes) {
+    if (!(d.rules.maxHeight > 0)) return;
+    const m = motorOf(d), h = heights(d), z0 = d.car.clearance - podRide(d);
+    const high = Math.max(...solids.map((x) => x.boundingBox().max[2]), z0 + h.shaft + m.height / 2, d.car.front.tyreD, d.car.rear.tyreD);
+    notes.push({ ok: high <= d.rules.maxHeight, title: `Height ${high.toFixed(1)} mm without the body`, text: high <= d.rules.maxHeight ? `Limit: ${d.rules.maxHeight} mm with the body on, so the body has ${(d.rules.maxHeight - high).toFixed(1)} mm above the highest part.` : `Limit: ${d.rules.maxHeight} mm with the body on. Lower the motor mount, the uprights or the posts, or use smaller tyres.` });
+  }
+
   // A pod built into the chassis: the pod's opening closes round it (overlapping it a little), there are no lugs
   // and no screws, and the two are one part. The motor's and the gear's room is cut as for a pod.
   function buildBuiltIn(design) {
@@ -1446,6 +1461,8 @@ export function createEngine(wasm) {
     if (floating && K(floating.solid.intersect(mount)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
     // With a sliding front end the motor mount is part of the chassis behind it.
     const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
+    heightNote(d, [solid], notes);
+    drillNote(d, notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     notes.push(pieces > 1
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
@@ -1467,6 +1484,8 @@ export function createEngine(wasm) {
           throw Error(`The ${name} came out empty. One of its sizes leaves nothing to build; undo the last change.`);
       const floating = chassis.extras.find((e) => e.name === 'body plate');
       if (floating && K(floating.solid.intersect(pod.strap ? u3([pod.solid, pod.strap]) : pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the pod', text: 'The pod or its motor stands up into the plate. Move the plate\'s side bands out past the pod, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
+      heightNote(design, [chassis.solid, pod.solid], notes);
+      drillNote(design, notes);
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }

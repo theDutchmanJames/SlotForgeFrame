@@ -30,7 +30,7 @@ export const PROFILES = {
   '1/43': { axleD: 2.0, bearing: 'ball', guide: 'slotit', maxWidth: 46, guideLeadMax: 75, minClearance: 0.5, plate: 1.2 },
   // 1/64 (HO): HOPRA's National Rules (2025): at most 1.3125" (33.3) wide and 3" (76.2) long. HO has no guide-lead
   // rule; 60 leaves room. A 1/16" (1.59) rear axle in a plain hole, a guide pin, pickup shoes on the rails.
-  '1/64': { axleD: 1.59, bearing: 'ho116', guide: 'pin', maxWidth: 33.3, maxLength: 76.2, guideLeadMax: 60, minClearance: 0.4, plate: 1.2 },
+  '1/64': { axleD: 1.59, bearing: 'ho116', guide: 'pin', maxWidth: 33.3, maxLength: 76.2, maxHeight: 19, maxMagnets: 2, guideLeadMax: 60, minClearance: 0.4, plate: 1.2 },
 };
 export const SCALES = Object.keys(PROFILES);
 
@@ -84,7 +84,8 @@ export function newShape(type, d) {
     rail: { points: [[mid - 14, 16], [mid + 14, 28]], width: 1.6, mirror: true },
     // A walled pocket for a magnet or a weight. deep: how tall the magnet is; floor: plate left under it (0 = open underneath); mass: what you put in, in grams.
     // mould: also a casting mould for the weight (mouldWall round it, mouldPlay smaller all round than the pocket).
-    holder: { along: mid, side: d.scale === '1/24' ? 31 : 23.5, shape: 'round', d: 6.2, length: 12, width: 5, deep: 3, wall: 1.2, floor: 0.4, mass: 0, mirror: true, mould: false, mouldWall: 3, mouldPlay: 0.2 },
+    // what: a weight, or a traction magnet of ceramic, polymer or neodymium (rule sets limit how many, HOPRA their kind).
+    holder: { along: mid, side: d.scale === '1/24' ? 31 : 23.5, what: 'weight', shape: 'round', d: 6.2, length: 12, width: 5, deep: 3, wall: 1.2, floor: 0.4, mass: 0, mirror: true, mould: false, mouldWall: 3, mouldPlay: 0.2 },
     // Two small posts that hold a lead wire between them.
     wire: { along: 8, side: 11, gap: 1.4, height: 3, length: 3, wall: 1, mirror: true },
     // A low tray that a digital chip lies in.
@@ -122,7 +123,7 @@ function hoDefaults(d) {
   mounts.enabled = false;
   // Two traction magnets over the rails, between the shoes and the motor.
   const mag = newShape('holder', d);
-  Object.assign(mag.params, { along: 13.5, side: d.track.rail, shape: 'round', d: 3.2, deep: 1.6, wall: 0.8, floor: 0, mirror: true });
+  Object.assign(mag.params, { along: 13.5, side: d.track.rail, what: 'ceramic', shape: 'round', d: 3.2, deep: 1.6, wall: 0.8, floor: 0, mirror: true });
   d.chassis.features.push(mag);
   for (const along of [12, round(wb - 12)]) { const t = newShape('tab', d); Object.assign(t.params, { along, length: 4, reach: 1, rise: 0, mirror: true }); d.chassis.features.push(t); }
   Object.assign(P('chassis', 'kickup'), { strakes: 0, strakeT: 0.6 });
@@ -180,13 +181,15 @@ export function newDesign(scale = '1/32') {
     // A rear wing for the body (wings.js).
     wing: newWing(scale),
     printer: { name: 'My printer', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
-    rules: { maxWidth: p.maxWidth, maxLength: p.maxLength ?? 0, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
+    rules: { maxWidth: p.maxWidth, maxLength: p.maxLength ?? 0, maxHeight: p.maxHeight ?? 0, maxMagnets: p.maxMagnets ?? 0, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
     car: {
       wheelbase: wb,
       clearance: H(0.8, S(2.0, 2.5, 1.5)),
       axleD: p.axleD,
       // The axle in front, when it is thinner than the rear one (HO: about 0.047"); 0 for the same.
       frontAxleD: H(1.2, 0),
+      // Axle holes and bearing seats printed this much under size, to drill or ream to size afterwards (0: as drawn).
+      drillUnder: 0,
       // wheelD: the aluminium wheel's outer diameter, inside the tyre.
       front: H({ tyreD: 9.8, wheelD: 6.5, tyreW: 3.5, inOut: 14 }, { tyreD: S(19.5, 25.5, 16.5), wheelD: S(15.8, 21, 11.5), tyreW: S(9, 8, 6), inOut: S(25.5, 33.5, 17) }),
       rear: H({ tyreD: 11.2, wheelD: 6.7, tyreW: 5, inOut: 13.5 }, { tyreD: S(20.5, 27.5, 17), wheelD: S(15.8, 21, 11.5), tyreW: S(10.5, 13, 7), inOut: S(25.75, 33, 17.5) }),
@@ -987,8 +990,17 @@ export function couponHoles(d) {
 // The longest a rule set allows (0: no limit), and at 1/64 HOPRA's shortest wheelbase (1.250").
 export const HO_MIN_WHEELBASE = 31.75;
 const out_soft = (add, title, text) => add(false, title, text, true);
+// Traction magnets: how many the rule set allows (0: no limit; a mirrored holder holds two), and at 1/64 HOPRA's
+// kinds: ceramic or polymer, neodymium only in its Neo-Mod and Unlimited classes.
+export const magnetsOf = (d) => d.chassis.features.filter((f) => f.type === 'holder' && on(f) && f.params.what !== 'weight' && f.params.what);
+function magnetChecks(d, add) {
+  const mags = magnetsOf(d), n = mags.reduce((k, f) => k + (f.params.mirror ? 2 : 1), 0);
+  if (d.rules.maxMagnets > 0 && n > 0) add(n <= d.rules.maxMagnets, `${n} traction magnet${n === 1 ? '' : 's'}`, `Limit for this rule set: ${d.rules.maxMagnets}.`);
+  if (d.scale === '1/64' && mags.some((f) => f.params.what === 'neo')) out_soft(add, 'Neodymium magnets', 'HOPRA allows neodymium magnets only in its Neo-Mod and Unlimited classes; the others take ceramic or polymer ones.');
+}
 function lengthChecks(d, s, add) {
   if (d.scale === '1/64' && d.printer.nozzle > 0.3) out_soft(add, 'A finer nozzle suits 1/64', `With a ${d.printer.nozzle} nozzle the small walls and holes of an HO chassis are only a few lines wide. A 0.25 nozzle (Print › Printer) prints them truer; nylon (SLS / MJF) from a print service is what most HO chassis are made of.`);
+  magnetChecks(d, add);
   if (d.rules.maxLength > 0) add(s.length <= d.rules.maxLength, `Length ${s.length.toFixed(1)} mm`, `Limit: ${d.rules.maxLength} mm.`);
   if (d.scale === '1/64') add(s.wheelbase >= HO_MIN_WHEELBASE, `Wheelbase ${s.wheelbase.toFixed(1)} mm`, `HOPRA's shortest: ${HO_MIN_WHEELBASE} mm (1.250").`);
 }
@@ -1012,6 +1024,11 @@ export function checks(d) {
     : `The motor would sit ${(-under).toFixed(2)} mm below the underside. Use bigger rear tyres, less clearance or less offset.`);
   const low = rideClearance(d) + (flush ? 0 : under);
   add(low >= d.rules.minClearance, `Ground clearance ${low.toFixed(2)} mm`, `Limit for this rule set: ${d.rules.minClearance} mm.`);
+  // With pickup shoes the rails stand proud of the track (HO): the underside, and a magnet open underneath, pass over them.
+  if (on(find(d.chassis, 'shoes'))) {
+    const over = low - d.track.railH;
+    add(over >= 0.1, `${over.toFixed(2)} mm over the rails`, over >= 0.1 ? `The rails stand ${d.track.railH} mm proud of the track (Car › Track).` : `The rails stand ${d.track.railH} mm proud of the track, so the underside would ride on them. Raise the ride (Car › Ground clearance or bigger rear tyres).`);
+  }
   // A front axle hole moved up lowers the front of the chassis by as much.
   const raise = frontRaise(d);
   if (Math.abs(raise) > 1e-9) {
@@ -1081,7 +1098,7 @@ export function decodeProject(text) {
 
 const LIMIT = 600;
 const CHOICES = {
-  style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'],
+  style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
   holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
@@ -1169,9 +1186,9 @@ export function cleanDesign(raw) {
   section(d.printer, raw.printer, { nozzle: [0.1, 2], holeFix: [-0.5, 1], boreFix: [-0.5, 1], minWall: [0.2, 5], bridge: [0, 200], overhang: [0, 89] });
   if (Object.hasOwn(MATERIALS, raw.printer?.material)) d.printer.material = raw.printer.material;
   d.printer.name = label(raw.printer?.name, d.printer.name);
-  section(d.rules, raw.rules, { maxWidth: [1, 500], maxLength: [0, 1000], guideLeadMax: [1, 1000], minClearance: [0, 50] });
+  section(d.rules, raw.rules, { maxWidth: [1, 500], maxLength: [0, 1000], maxHeight: [0, 500], maxMagnets: [0, 20], guideLeadMax: [1, 1000], minClearance: [0, 50] });
   section(d.track, raw.track, { rail: [0, 40], railH: [0, 3] });
-  section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10], frontAxleD: [0, 10] });
+  section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10], frontAxleD: [0, 10], drillUnder: [0, 1] });
   const tyre = { tyreD: [4, 100], wheelD: [2, 100], tyreW: [1, 60], inOut: [2, 200] };
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);

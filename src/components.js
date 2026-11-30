@@ -116,16 +116,16 @@ export const PRINTERS = {
 
 // Limits a club or series sets. The Final check compares the design with the chosen set.
 export const RULESETS = {
-  bscra32gt: { name: 'BSCRA 1/32 Sports / GT', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.5, confirmed: true },
-  bscra32saloon: { name: 'BSCRA 1/32 Saloon', maxWidth: 64, maxLength: 0, guideLeadMax: 107, minClearance: 0.5, confirmed: true },
-  bscra32f1: { name: 'BSCRA 1/32 F1', maxWidth: 68, maxLength: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: true },
-  club075: { name: 'Club 1/32, 0.75 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: true },
-  club1: { name: 'Club 1/32, 1 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 1.0, confirmed: true },
-  endurance025: { name: 'Endurance 1/32, 0.25 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.25, confirmed: true },
-  hopra64: { name: 'HOPRA 1/64 (HO)', maxWidth: 33.3, maxLength: 76.2, guideLeadMax: 60, minClearance: 0.4, confirmed: true },
-  hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, maxLength: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
-  sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, maxLength: 0, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
-  bscra24: { name: 'BSCRA 1/24', maxWidth: 83, maxLength: 0, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
+  bscra32gt: { name: 'BSCRA 1/32 Sports / GT', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.5, confirmed: true },
+  bscra32saloon: { name: 'BSCRA 1/32 Saloon', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 107, minClearance: 0.5, confirmed: true },
+  bscra32f1: { name: 'BSCRA 1/32 F1', maxWidth: 68, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: true },
+  club075: { name: 'Club 1/32, 0.75 mm clearance', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: true },
+  club1: { name: 'Club 1/32, 1 mm clearance', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 1.0, confirmed: true },
+  endurance025: { name: 'Endurance 1/32, 0.25 mm clearance', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.25, confirmed: true },
+  hopra64: { name: 'HOPRA 1/64 (HO)', maxWidth: 33.3, maxLength: 76.2, maxHeight: 19, maxMagnets: 2, guideLeadMax: 60, minClearance: 0.4, confirmed: true },
+  hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
+  sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
+  bscra24: { name: 'BSCRA 1/24', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
 };
 
 // Wheelbases of well-known cars, to start a chassis from, and their other sizes where the maker publishes
@@ -231,8 +231,8 @@ export const KINDS = {
   },
   rules: {
     one: 'Rule set', many: 'Rule sets', group: 'Setup',
-    fields: [['maxWidth', 'Widest allowed', [1, 500], 'mm'], ['maxLength', 'Longest allowed (0: no limit)', [0, 1000], 'mm'], ['guideLeadMax', 'Longest guide lead', [1, 1000], 'mm'], ['minClearance', 'Least clearance', [0, 50], 'mm']],
-    fresh: { name: 'My club', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: false },
+    fields: [['maxWidth', 'Widest allowed', [1, 500], 'mm'], ['maxLength', 'Longest allowed (0: no limit)', [0, 1000], 'mm'], ['maxHeight', 'Highest allowed, body on (0: no limit)', [0, 500], 'mm'], ['maxMagnets', 'Most traction magnets (0: no limit)', [0, 20], '', true], ['guideLeadMax', 'Longest guide lead', [1, 1000], 'mm'], ['minClearance', 'Least clearance', [0, 50], 'mm']],
+    fresh: { name: 'My club', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: false },
     line: (c) => `width ${c.maxWidth} · lead ${c.guideLeadMax} · clearance ${c.minClearance}`,
   },
   car: {

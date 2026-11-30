@@ -791,7 +791,7 @@ export const checks = [
       await app.idle();
     };
     await use('rules', 'BSCRA 1/32 F1');
-    assert.deepEqual((await app.design()).rules, { maxWidth: 68, maxLength: 0, guideLeadMax: 110, minClearance: 0.5 });
+    assert.deepEqual((await app.design()).rules, { maxWidth: 68, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5 });
     await use('printer', 'PLA+');
     assert.equal((await app.design()).printer.material, 'pla');
     assert.match(await page.locator('#status').innerText(), /PLA\+/);

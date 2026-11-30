@@ -111,3 +111,50 @@ test('a 1/64 chassis is kept as 1/64 in the library', () => {
   const item = cleanItem({ kind: 'chassis', name: 'HO', scale: '1/64', data: { car: d.car, rules: d.rules, features: d.chassis.features } }, cleanPart);
   assert.equal(item.scale, '1/64');
 });
+
+test('the car\'s height without its body is held to the rule set\'s limit', () => {
+  const d = newDesign('1/64');
+  assert.equal(d.rules.maxHeight, 19);
+  const note = engine.build(d).notes.find((n) => n.title.startsWith('Height'));
+  assert.ok(note?.ok, note?.title);
+  const high = Number(note.title.match(/[\d.]+/)[0]);
+  assert.ok(high >= d.car.rear.tyreD && high < 19, `${high}`);
+  d.rules.maxHeight = 8;
+  assert.ok(hard(engine.build(d).notes).some((t) => t.startsWith('Height')));
+  assert.ok(!engine.build(newDesign('1/32')).notes.some((n) => n.title.startsWith('Height')), 'no limit unless set');
+});
+
+test('traction magnets are counted against the rule set, and neodymium is flagged at 1/64', () => {
+  const d = newDesign('1/64');
+  assert.equal(d.rules.maxMagnets, 2);
+  assert.ok(checks(d).find((n) => n.title === '2 traction magnets')?.ok);
+  const more = structuredClone(d), extra = structuredClone(more.chassis.features.find((f) => f.type === 'holder'));
+  extra.id = 'extra'; extra.params.along = 30; extra.params.mirror = false;
+  more.chassis.features.push(extra);
+  assert.ok(checks(more).some((n) => n.title === '3 traction magnets' && !n.ok));
+  // A weight is not a magnet.
+  extra.params.what = 'weight';
+  assert.ok(checks(more).find((n) => n.title === '2 traction magnets')?.ok);
+  const neo = structuredClone(d);
+  neo.chassis.features.find((f) => f.type === 'holder').params.what = 'neo';
+  assert.ok(checks(neo).some((n) => n.title === 'Neodymium magnets' && n.soft));
+  assert.equal(cleanDesign(JSON.parse(JSON.stringify(neo))).chassis.features.find((f) => f.type === 'holder').params.what, 'neo');
+});
+
+test('axle holes can be printed small, to drill to size', () => {
+  const d = newDesign('1/64'), exact = engine.build(d);
+  const small = structuredClone(d);
+  small.car.drillUnder = 0.2;
+  const out = engine.build(small);
+  assert.ok(out.volume > exact.volume, 'less taken out for the holes');
+  assert.ok(out.notes.some((n) => n.title === 'Axle holes printed 0.2 mm small' && n.soft));
+  assert.equal(cleanDesign(JSON.parse(JSON.stringify(small))).car.drillUnder, 0.2);
+});
+
+test('with pickup shoes the underside has to pass over the rails', () => {
+  const d = newDesign('1/64');
+  assert.ok(checks(d).find((n) => n.title.endsWith('over the rails'))?.ok);
+  d.track.railH = 0.7;
+  assert.ok(checks(d).some((n) => n.title.endsWith('over the rails') && !n.ok));
+  assert.ok(!checks(newDesign('1/32')).some((n) => n.title.endsWith('over the rails')), 'only with shoes');
+});
