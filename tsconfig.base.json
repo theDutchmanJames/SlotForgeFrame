@@ -1,0 +1,18 @@
+// Shared by tsconfig.json (the page), tsconfig.desktop.json and tsconfig.tools.json.
+// TypeScript's full strict mode plus Livery's four extra checks. Node and Electron run the
+// .ts / .cts files directly by stripping the types, so only erasable TypeScript is used.
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2023",
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  }
+}

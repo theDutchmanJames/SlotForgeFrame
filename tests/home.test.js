@@ -1,7 +1,7 @@
 // Home: what its cards say, how Your designs are found and ordered, and the pictures.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { when, standing, shownDesigns, thumbOf, thumbSVG, SAMPLES, renderHome } from '../src/home.js';
+import { when, standing, shownDesigns, thumbOf, thumbSVG, SAMPLES, renderHome } from '../src/home.ts';
 
 test('when a design was changed, in words', () => {
   const now = new Date(2026, 10, 30, 15, 0).getTime();

@@ -1,0 +1,3282 @@
+// @ts-nocheck
+// SlotForge Frame: the workspace. Layout and look follow docs/ui-reference/workspace.html.
+import './editor-tools.css';
+import { referencePanel, arrangePanel, inspectPanel } from './editor-panel.ts';
+import { featureRegions } from './feature-regions.ts';
+import { featuresOf, ANCHOR_TYPES, COPY_TYPES, setReference, syncReferences, translateFeature, operateSelection } from './feature-tools.ts';
+import './theme.css';
+import './style.css';
+import './app.css';
+import './home.css';
+import './help.css';
+import './update-basics.css';
+import './update-window.css';
+import EngineWorker from './geometry/engine.worker.ts?worker&inline';
+import { createViewport } from './viewport3d.ts';
+import { kickAreas } from './geometry/engine.ts';
+import { encodeSTL, layFlat } from './geometry/stl.ts';
+import { loadTheme, saveTheme, applyThemeState, toneOf } from './app-theme.ts';
+import { createDialogs } from './dialogs.ts';
+import { packMesh, unpackMesh, cleanItem } from './library-core.ts';
+import { library } from './library.ts';
+import { createHelp, topicOfTool } from './help.ts';
+import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, WHATS_NEW } from './home.ts';
+import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
+import { readSTL } from './geometry/stl-read.ts';
+import {
+  newId, newDesign, newOnePieceDesign, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, frontBearings, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, unconfirmed, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
+} from './model.ts';
+import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ, cleanWing } from './wings.ts';
+import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.ts';
+// The pages of a one-piece chassis: the main settings first, then each part with all of its own.
+const OP_PAGES = ['main', ...ONE_PIECE_PARTS], OP_NAMES = { main: 'Chassis', ...ONE_PIECE_NAMES };
+import { newInserts, ringSizes, RING_COUNT, PRESETS as INSERT_PRESETS, LAYER_TYPES, LAYER_NAMES, MODES, MODE_NAMES, presetFor, scalePattern, patternZone, rezone, newLayer, layerShape, hubProfile, circle as insCircle, directional, mirrored, insertOf, fitToSegment, cleanInsert, MODELS, MODEL_IDS, modelOf, modelInsert, minDepth, modelScale } from './inserts.ts';
+// ?inline: the pictures are built into the page, which is the only file the desktop app ships.
+import iconUrl from './assets/slotforge-frame.svg?inline';
+import wordmarkDark from './assets/frame-dark.svg?inline';
+import wordmarkLight from './assets/frame-light.svg?inline';
+import markDark from './assets/slotforge-dark.svg?inline';
+import markLight from './assets/slotforge-light.svg?inline';
+// Kept last: the built page must not begin with this file's wrapper function, which the
+// single-file build would mistake for Vite's module loader and cut away.
+import './update-ui.ts';
+
+const VERSION = typeof __FRAME_VERSION__ === 'string' ? __FRAME_VERSION__ : 'dev';
+const AUTOSAVE = 'slotforge-frame.current';
+const CURRENT_ID = 'slotforge-frame.currentId'; // which of Your designs the design in AUTOSAVE is
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ico = (id, cls = '') => `<svg class="ico ${cls}"><use href="#i-${id}"/></svg>`;
+const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
+const f2 = (v) => (Number.isFinite(v) ? String(round(v, 2)) : '–');
+// Lengths are kept in millimetres. With inches chosen, the fields you type in and the main sizes are shown in inches.
+const inches = () => state.design.units === 'in';
+const inch3 = (v) => (Number.isFinite(v) ? String(round(v / 25.4, 3)) : '–');
+const len = (v, f = f1) => (inches() ? inch3(v) : f(v));
+const lenUnit = () => (inches() ? 'in' : 'mm');
+// Along-the-car positions are kept from the front axle. With the rear axle chosen as zero they are shown, and typed,
+// counting forward from the rear axle: the front axle then reads +wheelbase. `origin` is where the rear axle stands
+// in the field's own frame (the wheelbase, or for a one-piece chassis its distance from the plate's front).
+const rearZero = () => state.design.zero === 'rear';
+const zeroAt = (origin = true) => (origin === true ? state.design.car.wheelbase : origin);
+const zl = (label) => (!rearZero() ? label : label.replace(/^Ahead of the front axle$/, 'Along, from rear axle').replace(/from (the )?front axle/, 'from $1rear axle').replace(/from the front$/, 'from the rear axle'));
+// A length field for an along position, not built by num().
+const axv = (v, origin = true) => (rearZero() ? `data-ax="${zeroAt(origin)}" ${lv(zeroAt(origin) - v)}` : lv(v));
+const axf = (v, origin = true) => (rearZero() ? `data-ax="${zeroAt(origin)}" value="${f2(zeroAt(origin) - v)}"` : `value="${f2(v)}"`);
+// An along position in a readout: from the front axle (behind it is positive) or from the rear axle (ahead of it is positive).
+const alongText = (x) => (rearZero() ? `${f1(Math.abs(state.design.car.wheelbase - x))} mm ${x <= state.design.car.wheelbase ? 'ahead of' : 'behind'} the rear axle` : `${f1(Math.abs(x))} mm ${x < 0 ? 'ahead of' : 'behind'} the front axle`);
+// A length field that is not built by num(): its value, marked when it is in inches.
+const lv = (v) => (inches() ? `data-in="1" value="${inch3(v)}"` : `value="${f2(v)}"`);
+
+// ------------------------------------------------------------ state
+
+const state = {
+  design: newDesign('1/32'),
+  meshes: {}, // imported parts' models: { key: { positions, indices } }
+  menu: 'fill',
+  tool: 'fill',
+  view: 'top',
+  focus: 'both',
+  show: { parts: true, track: true, body: true, solid: false, inserts: true },
+  tab: 'chassis',
+  insSel: 0, // the chosen layer of the insert being edited
+  insPt: null, // the chosen point of a drawn layer
+  insFolder: null, // the gallery folder shown in the insert panel: 'pat', 'jiv' or 'lib' (null: as the insert is)
+  insLib: null, // the inserts in the library, for that gallery
+  secs: {}, // which folding sections of the panels are open: { key: true/false }
+  insView: { wedge: false, wheel: true, car: false },
+  insBuilt: null, // the insert as built: { key, data } or { key, error }
+  wingBuilt: null, // the rear wing as built: { key, data } or { key, error }
+  wingPt: null, // the chosen point of your own endplate
+  pop: null,
+  built: null,
+  busy: false,
+  error: null,
+  saved: true,
+  selPoint: 0,
+  editorSelection: [],
+  arrange: {dx:10,dy:0,name:'My assembly'},
+  inspection: {axis:'',at:0,flip:false,pointMode:false,distance:null,pair:'pod',range:20,result:null,error:null,busy:false,reset:0},
+  sel: {}, // the chosen one of each shaping feature: { rib: id, … }
+  coupon: null, // the calibration coupon for this design, once built: { key, data }
+  measure: { on: false, a: null, b: null }, // the measuring tool in the top view: two points
+  ui: { trace: { mode: 'inside', extend: 0.5, edge: 1.5, gap: 1.5, band: 6, wellSide: 1, wellEnd: 1.5, headroom: 1 } }, // settings of tools that are not part of the design
+  tracing: false,
+  theme: loadTheme(),
+  // Home: shown or not; the design's place in Your designs; and the page's own choices.
+  home: false,
+  designId: newDesignId(),
+  everSaved: false, // the design has been saved to, or opened from, a file
+  touched: false, // changed since it was started: an untouched new design is not kept in Your designs
+  changedAt: Date.now(),
+  homeList: [],
+  homeLib: { rows: [] },
+  homeFilter: { scale: 'all', query: '', sort: 'latest' },
+  homeMenu: null,
+  homeRename: null,
+};
+const history = createHistory();
+let lastSnap = JSON.stringify(state.design);
+let viewport = null, dialogs = null;
+
+// Menus and their tools. A tool edits one feature (or one part of the design).
+const MENUS = [
+  ['car', 'Car', 'car', [['wheels', 'Wheels and axles', 'axle'], ['rules', 'Rules', 'final']]],
+  ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['trace', 'From body', 'body']]],
+  ['shape', 'Shape', 'shape', [['kickup', 'Kick-up', 'kick'], ['kickfront', 'Front kick-up', 'kick'], ['profile', 'Side profile', 'profile'], ['rib', 'Rib / strake', 'rib'], ['wall', 'Edge wall', 'wall'], ['tunnel', 'Tunnel', 'tunnel'], ['panel', 'Upright panel', 'panel'], ['level', 'Level / pocket', 'level'], ['split', 'Split part', 'split']]],
+  ['fill', 'Fill', 'fill', [['fill', 'Fill style', 'fill'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
+  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['shoes', 'Pickup shoes', 'lug'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
+  ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
+  ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], { main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' }[part]])],
+  ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
+  ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
+  ['wings', 'Wings', 'wing', [['wing', 'Wing', 'wing'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and mounting', 'lug'], ['wingPrint', 'Print', 'print']]],
+  ['print', 'Print', 'print', [['printer', 'Printer', 'print'], ['coupon', 'Calibration coupon', 'coupon'], ['inspect', 'Clearance inspection', 'ruler']]],
+];
+const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs']);
+// A one-piece design has no drawn chassis and no pod: the One piece menu takes their place.
+const DRAWN_MENUS = new Set(['outline', 'shape', 'fill', 'features', 'pod']);
+const menusFor = (d) => MENUS.filter(([id]) => (d.onePiece ? !DRAWN_MENUS.has(id) : id !== 'onepiece'));
+const opMode = () => state.menu === 'onepiece' && !!state.design.onePiece;
+const opPart = () => (state.tool?.startsWith('op-') ? state.tool.slice(3) : 'main');
+// The shaping feature being edited: the chosen one, or the first of its kind.
+function chosen(type) {
+  const list = shapesOf(state.design, type);
+  return list.find((f) => f.id === state.sel[type]) ?? list[0] ?? null;
+}
+const featureOf = (tool) => (MULTI.includes(tool) ? chosen(tool) : find(state.design.chassis, tool) ?? find(state.design.pod, tool) ?? null);
+const menuOf = (tool) => MENUS.find((m) => m[3].some((t) => t[0] === tool))?.[0];
+
+// ------------------------------------------------------------ engine
+
+const worker = new EngineWorker();
+const pending = new Map();
+let callId = 0, engineReady = false;
+worker.onmessage = ({ data }) => {
+  if (data.ready) { engineReady = true; return; }
+  if (data.failed) { state.error = 'The geometry engine could not start: ' + data.failed; renderView(); return; }
+  const p = pending.get(data.id);
+  if (!p) return;
+  pending.delete(data.id);
+  data.error ? p.reject(Error(data.error)) : p.resolve(data.value);
+};
+const call = (method, args) => new Promise((resolve, reject) => {
+  const id = ++callId;
+  pending.set(id, { resolve, reject });
+  worker.postMessage({ id, method, args });
+});
+
+let buildToken = 0, buildTimer = 0;
+function rebuild(delay = 60) {
+  invalidateInspection();
+  clearTimeout(buildTimer);
+  state.busy = true;
+  renderStatus();
+  buildTimer = setTimeout(async () => {
+    const token = ++buildToken;
+    try {
+      const value = await call('build', state.design);
+      if (token !== buildToken) return;
+      // With a body loaded: does it run into the chassis or the pod anywhere, in 3D?
+      const shell = bodyPlaced().placed;
+      const clash = shell ? await call('bodyClash', { body: { positions: shell.positions, indices: shell.indices }, parts: [value.chassis, value.pod] }).catch(() => null) : null;
+      if (token !== buildToken) return;
+      state.built = value;
+      state.clash = clash;
+      state.error = null;
+    } catch (e) {
+      if (token !== buildToken) return;
+      state.error = e.message;
+    }
+    state.busy = false;
+    syncViewport();
+    renderView();
+    renderPanel();
+    renderStatus();
+    keepSoon(200);
+    if (state.home) renderHomePage();
+  }, delay);
+}
+
+// ------------------------------------------------------------ changes, undo, files
+
+// The project as text: the design, plus the models of any imported parts it uses.
+const packed = new Map(); // packed once per imported model, not on every change
+function projectText() {
+  const meshes = {};
+  for (const key of [state.design.chassis.imported?.mesh, state.design.pod.imported?.mesh, state.design.body?.mesh]) {
+    if (!key || !state.meshes[key]) continue;
+    if (!packed.has(key)) packed.set(key, packMesh(state.meshes[key]));
+    meshes[key] = packed.get(key);
+  }
+  return JSON.stringify({ ...JSON.parse(encodeProject(state.design)), meshes });
+}
+// Reads a project: checks the design, and hands the models of its imported parts to the engine.
+// An imported part whose model is missing or damaged is dropped; `lost` names it.
+async function readProject(text) {
+  const design = decodeProject(text), lost = [];
+  let packed = {};
+  try { packed = JSON.parse(text).meshes ?? {}; } catch { /* decodeProject already refused bad text */ }
+  for (const part of ['chassis', 'pod']) {
+    const imp = design[part].imported;
+    if (!imp) continue;
+    try {
+      await useMesh(imp.mesh, unpackMesh(packed[imp.mesh]));
+    } catch {
+      delete design[part].imported;
+      lost.push(part);
+    }
+  }
+  // The body is only looked at, never built with, so its model stays in the page.
+  if (design.body) {
+    try {
+      state.meshes[design.body.mesh] = unpackMesh(packed[design.body.mesh]);
+    } catch {
+      delete design.body;
+      lost.push('body');
+    }
+  }
+  return { design, lost };
+}
+async function useMesh(key, mesh) {
+  await call('setMesh', { key, positions: mesh.positions, indices: mesh.indices });
+  state.meshes[key] = mesh;
+}
+let autosaveFailed = false;
+function autosave() {
+  keepSoon();
+  try {
+    localStorage.setItem(CURRENT_ID, state.designId);
+    localStorage.setItem(AUTOSAVE, projectText());
+    autosaveFailed = false;
+  } catch {
+    // Storage is blocked or full (large imported models). Drop the stale copy and say so once.
+    try { localStorage.removeItem(AUTOSAVE); } catch { /* nothing more to do */ }
+    if (!autosaveFailed) toast('This design is too large to keep between sessions. Save it to a file before you close the app.', true);
+    autosaveFailed = true;
+  }
+}
+// Re-drawing replaces the buttons. While the mouse is down (a field just lost focus to a click),
+// wait for the click to land first.
+let pointerDown = false, renderDue = false;
+function renderSoon() {
+  if (pointerDown) renderDue = true;
+  else render();
+}
+// Models no design can reach any more are handed back.
+function dropUnusedMeshes() {
+  const used = new Set([state.design.chassis.imported?.mesh, state.design.pod.imported?.mesh, state.design.body?.mesh].filter(Boolean));
+  for (const key of Object.keys(state.meshes))
+    if (!used.has(key)) {
+      delete state.meshes[key];
+      packed.delete(key);
+      call('dropMesh', { key }).catch(() => {});
+    }
+}
+
+// The design less its inserts: when only an insert changed, the chassis and the pod need no new build.
+const carPart = (d) => JSON.stringify({ ...d, inserts: null, wing: null });
+function commit() {
+  syncReferences(state.design);
+  const before = carPart(JSON.parse(lastSnap));
+  history.push(lastSnap);
+  lastSnap = JSON.stringify(state.design);
+  state.saved = false;
+  state.touched = true;
+  state.changedAt = Date.now();
+  autosave();
+  renderSoon();
+  if (carPart(state.design) !== before) rebuild();
+  rebuildInsert();
+  rebuildWing();
+}
+function clampSelection() {
+  const pts = find(state.design.chassis, 'outline').params.points;
+  state.selPoint = Math.max(0, Math.min(state.selPoint, pts.length - 1));
+}
+function restore(snap) {
+  if (!snap) return;
+  state.design = JSON.parse(snap);
+  lastSnap = snap;
+  state.saved = false;
+  state.touched = true;
+  state.changedAt = Date.now();
+  clampSelection();
+  autosave();
+  render();
+  rebuild();
+}
+// `from`: where the design comes from, for its place in Your designs: { id, saved, everSaved, updated } of an entry
+// in the list or of a file just opened ({ saved: true, everSaved: true }); a new design has none.
+function replaceDesign(design, from = {}) {
+  state.design = design;
+  state.designId = from.id ?? newDesignId();
+  state.everSaved = !!from.everSaved;
+  state.touched = !!(from.id || from.everSaved);
+  state.changedAt = from.updated ?? Date.now();
+  kept = null;
+  lastSnap = JSON.stringify(design);
+  state.built = null;
+  state.saved = from.saved ?? true;
+  state.selPoint = 0;
+  state.sel = {};
+  state.editorSelection = [];
+  history.clear(); // undo never reaches back into another design
+  dropUnusedMeshes();
+  autosave();
+  render();
+  rebuild(0);
+}
+
+// ------------------------------------------------------------ Your designs (Home)
+
+// What a card in Your designs says about the open design.
+function designInfo() {
+  const d = state.design, bad = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()].filter((r) => !r.ok && !r.soft).length;
+  return {
+    kind: d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
+    detail: d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`,
+    bad: state.error ? 0 : bad, error: !!state.error, busy: !!state.busy && !state.built,
+    saved: state.saved && state.everSaved, everSaved: state.everSaved,
+  };
+}
+const openEntry = () => ({ id: state.designId, name: state.design.name, scale: state.design.scale, updated: state.changedAt, info: designInfo(), thumb: designThumb(state.design, state.built, (w) => wheelDOf(state.design, w)) });
+
+// The open design is kept in Your designs a moment after each change, and when it has been built again
+// (its picture and Final check). An untouched new design is not kept.
+let keepTimer = 0, kept = null, keepFailed = false, keeping = Promise.resolve(true);
+function keepSoon(delay = 700) {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => void keepNow(), delay);
+}
+function keepNow() {
+  clearTimeout(keepTimer);
+  keeping = keeping.then(async () => {
+    if (!state.touched) return true;
+    const entry = { ...openEntry(), text: projectText() };
+    // Built pictures wait for the build: an entry without one keeps the one it had.
+    if (!entry.thumb && kept?.id === entry.id) entry.thumb = kept.thumb;
+    const sig = JSON.stringify(entry);
+    if (kept?.sig === sig) return true;
+    try {
+      await designs.put(entry);
+      kept = { id: entry.id, sig, thumb: entry.thumb };
+      try { localStorage.setItem(CURRENT_ID, entry.id); } catch { /* the next start keeps it under a new id */ }
+      keepFailed = false;
+      if (state.home) refreshHome();
+      return true;
+    } catch (e) {
+      if (!keepFailed) toast(`This design could not be kept in Your designs: ${e.message} Save it to a file.`, true);
+      keepFailed = true;
+      return false;
+    }
+  });
+  return keeping;
+}
+// Before another design takes its place: kept, or (if it cannot be) asked about when not saved to a file.
+async function letGo(question) {
+  if (await keepNow()) return true;
+  return state.saved || confirm(question);
+}
+
+const layoutRows = (items) => {
+  const n = (k) => items.filter((x) => x.kind === k).length;
+  return [['Chassis', n('chassis')], ['Pods', n('pod')], ['Wheel inserts', n('insert'), `+ ${Object.keys(INSERT_PRESETS).length + MODEL_IDS.length} built in`], ['Rear wings', n('wing')], ['Motors, gears, bearings', `${n('motor')} · ${n('gear')} · ${n('bearing')}`], ['Rule sets', n('rules')]];
+};
+let homeLoad = 0;
+async function refreshHome() {
+  const token = ++homeLoad;
+  const [list, lib] = await Promise.all([designs.list().catch(() => []), library.list().catch(() => [])]);
+  if (token !== homeLoad) return;
+  state.homeList = list;
+  state.homeLib = { rows: layoutRows(lib) };
+  renderHomePage();
+}
+function renderHomePage() {
+  const box = $('#home');
+  if (!box || !state.home) return;
+  if (state.homeRename && $('#homename')) return; // not while a name is being typed
+  const open = openEntry();
+  // The open design's card shows it as it is now; the others as they were kept.
+  const list = [...state.homeList.filter((x) => x.id !== open.id), ...(state.touched ? [open] : [])];
+  const p = state.design.printer;
+  const q = document.activeElement?.id === 'homeq' ? document.activeElement.selectionStart : null;
+  box.innerHTML = renderHome({
+    open, list, filter: state.homeFilter, menu: state.homeMenu, version: VERSION, library: state.homeLib,
+    printer: { name: p.name || 'My printer', line: `${MATERIALS[p.material].name} · ${f2(p.nozzle)} nozzle · holes +${f2(p.holeFix)} mm` },
+  });
+  if (state.homeRename) {
+    const card = box.querySelector(`.dc [data-act=homeopen][data-id="${CSS.escape(state.homeRename)}"]`)?.closest('.dc')?.querySelector('.dc-body b');
+    if (card) {
+      card.outerHTML = `<input class="name" id="homename" data-id="${esc(state.homeRename)}" value="${esc(card.textContent)}" aria-label="Design name" spellcheck="false">`;
+      const inp = $('#homename');
+      inp.focus();
+      inp.select();
+    }
+  }
+  if (q !== null) { const inp = $('#homeq'); inp.focus(); inp.setSelectionRange(q, q); }
+}
+function showHome(on) {
+  state.home = on;
+  state.homeMenu = state.homeRename = null;
+  state.pop = null;
+  bodyForNew = false;
+  $('#app').classList.toggle('at-home', on);
+  $('#home').hidden = !on;
+  renderTop();
+  if (on) {
+    renderHomePage();
+    keepNow().then(refreshHome);
+  } else {
+    render();
+    // The 3D view was hidden: let it take its size again.
+    dispatchEvent(new Event('resize'));
+  }
+}
+let bodyForNew = false; // the body file being chosen starts a new design (Home › From a body)
+async function startNew(make) {
+  if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
+  replaceDesign(make());
+  return true;
+}
+// Another design of Your designs, by its id: opened in place of this one.
+async function openKept(id) {
+  if (id === state.designId) return showHome(false);
+  const entry = await designs.get(id);
+  if (!entry) { toast('That design is no longer in Your designs.', true); return refreshHome(); }
+  if (!(await letGo('Open another design? Changes that are not saved to a file will be lost.'))) return;
+  try {
+    const { design, lost } = await readProject(entry.text);
+    design.name = entry.name || design.name;
+    replaceDesign(design, { id: entry.id, saved: !!entry.info?.saved, everSaved: !!entry.info?.everSaved, updated: entry.updated });
+    showHome(false);
+    if (lost.length) toast(`The imported ${lost.join(' and ')} had no usable model and was left out.`, true);
+  } catch (e) {
+    toast(`That design could not be opened: ${e.message}`, true);
+  }
+}
+async function renameKept(id, value) {
+  state.homeRename = null;
+  const name = value.trim().slice(0, 80);
+  if (name && id === state.designId) {
+    if (name !== state.design.name) { state.design.name = name; commit(); }
+  } else if (name) {
+    const entry = await designs.get(id);
+    if (entry && entry.name !== name) {
+      // The name is kept in the design itself too, so a file saved from the list carries it.
+      let text = entry.text;
+      try { text = JSON.stringify({ ...JSON.parse(text), name }); } catch { /* the list's name is enough */ }
+      await designs.put({ ...entry, name, text }).catch((e) => toast(e.message, true));
+    }
+  }
+  refreshHome();
+}
+async function keptEntry(id) {
+  if (id === state.designId) { await keepNow(); return { ...openEntry(), text: projectText() }; }
+  return designs.get(id);
+}
+
+function download(bytes, name, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const fileBase = () => state.design.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'chassis';
+
+function toast(text, bad = false) {
+  const el = Object.assign(document.createElement('div'), { className: 'toast' + (bad ? ' bad' : ''), textContent: text });
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), bad ? 7000 : 3500);
+}
+
+// ------------------------------------------------------------ paths into the design
+
+function resolvePath(path) {
+  const keys = path.split('.');
+  let node;
+  if (keys[0] === 'f') {
+    const id = keys[1];
+    const feat = [...state.design.chassis.features, ...state.design.pod.features].find((x) => x.id === id);
+    node = feat?.params;
+    keys.splice(0, 2);
+  } else if (keys[0] === 'ui') node = state; // a tool's own settings, kept out of the design
+  else node = state.design;
+  for (let i = 0; i < keys.length - 1 && node; i++) node = node[keys[i]];
+  return [node, keys[keys.length - 1]];
+}
+const getPath = (path) => {
+  const [node, key] = resolvePath(path);
+  return node?.[key];
+};
+function setPath(path, value) {
+  const [node, key] = resolvePath(path);
+  if (node) node[key] = value;
+}
+
+// ------------------------------------------------------------ small HTML pieces
+
+const P = (feat, key) => `f.${feat.id}.${key}`;
+function num(label, path, unit = 'mm', o = {}) {
+  let v = getPath(path);
+  const ax = rearZero() && o.ax !== undefined ? zeroAt(o.ax) : undefined;
+  if (ax !== undefined) { label = zl(label); v = ax - v; o = { ...o, neg: 0 }; }
+  const axa = ax !== undefined ? `data-ax="${ax}" ` : '';
+  if (o.neg) v = -v;
+  if (o.one) v += 1; // shown counting from 1, kept counting from 0
+  const inch = inches() && (unit === 'mm' || o.len);
+  // A link button stands beside the name, not on a row of its own.
+  if (o.link) { label = `<span class="lt">${label}${o.link}</span>`; }
+  if (inch) return `<label class="fx">${label}${o.tag ?? ''}<span class="num"><input data-path="${path}" ${axa}data-in="1" ${o.neg ? 'data-neg="1"' : ''} ${o.max !== undefined ? `data-max="${o.max}"` : ''} ${o.min !== undefined ? `data-min="${o.min}"` : ''} value="${inch3(v)}" inputmode="decimal" spellcheck="false" ${o.dis ? 'disabled' : ''}>${unit ? '<small>in</small>' : ''}</span></label>`;
+  return `<label class="fx">${label}${o.tag ?? ''}<span class="num"><input data-path="${path}" ${axa}${o.neg ? 'data-neg="1"' : ''} ${o.int ? 'data-int="1"' : ''} ${o.one ? 'data-one="1"' : ''} ${o.max !== undefined ? `data-max="${o.max}"` : ''} ${o.min !== undefined ? `data-min="${o.min}"` : ''} value="${f2(v)}" inputmode="decimal" spellcheck="false" ${o.dis ? 'disabled' : ''}>${unit ? `<small>${unit}</small>` : ''}</span></label>`;
+}
+const chk = (label, path) => `<label class="chk"><input type="checkbox" data-path="${path}" ${getPath(path) ? 'checked' : ''}>${label}</label>`;
+function sel(label, path, options) {
+  const cur = getPath(path);
+  return `<label class="f">${label}<select class="num" data-path="${path}">${Object.entries(options).map(([v, t]) => `<option value="${esc(v)}" ${v === String(cur) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+}
+function tiles(path, list, cols = 4) {
+  const cur = getPath(path);
+  return `<div class="tiles ${cols === 3 ? 't3' : ''}">${list.map(([v, label, svg]) => `<button class="tile ${v === cur ? 'on' : ''}" data-act="tile" data-path="${path}" data-v="${v}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`;
+}
+// A panel's title, with the "? Help F1" pill when Help has an article for the tool.
+const helpPill = () => (topicOfTool(state.tool) ? '<button type="button" class="help-pill" data-act="helphere" title="Help for this tool (F1)"><span class="q">?</span>Help<kbd>F1</kbd></button>' : '');
+const head = (eyebrow, title, text = '') => `<div class="head"><span class="eyebrow">${eyebrow}</span><div class="cond">${title}</div>${text ? `<div class="muted">${text}</div>` : ''}${helpPill()}</div>`;
+// A part of a panel that folds: its number and name, and when folded its values in a short line. Open or folded
+// stays as you left it while the app runs; o.open is how it starts. o.sw: the path of an on/off switch in its
+// header (off, the section shows as off and stays folded).
+function sec(key, title, sum, body, o = {}) {
+  const sw = o.sw ? !!getPath(o.sw) : true, open = sw && (state.secs[key] ?? o.open ?? !!o.sw);
+  return `<div class="sec ${open ? 'open' : ''} ${sw ? '' : 'off'}">
+    <div class="sec-hd"><button class="sec-t" data-act="sec" data-k="${esc(key)}" ${sw ? '' : 'disabled'}>${o.n != null ? `<span class="sec-n">${o.n}</span>` : ''}<b>${title}</b><span class="sec-sum">${sum ?? ''}</span>${o.sw ? '' : '<span class="sec-cv">›</span>'}</button>${o.sw ? `<label class="sw" title="${sw ? 'Turn off' : 'Turn on'}"><input type="checkbox" data-path="${o.sw}" ${sw ? 'checked' : ''}><i></i></label>` : ''}</div>
+    <div class="sec-bd">${body}</div></div>`;
+}
+// A section of the open panel: numbered in order, open or folded as you left it on this page (the first one
+// starts open unless o.open says otherwise).
+let secN = 0;
+const S = (id, title, sum, body, o = {}) => { secN += 1; return sec(`${state.tool}:${id}`, title, sum, body, { n: secN, open: secN === 1, ...o }); };
+// The panel's longer explanations, in a folded section at the end.
+const about = (...notes) => { const b = notes.filter(Boolean).join(''); return b ? sec(`${state.tool}:about`, 'How it works', '', b, { open: false }) : ''; };
+const kv = (rows) => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
+const srcTag = (ok) => `<span class="src ${ok ? '' : 'un'}">${ok ? 'published' : 'unconfirmed'}</span>`;
+function enable(feat, text) {
+  return `<label class="chk"><input type="checkbox" data-act="toggle" data-f="${feat.id}" ${on(feat) ? 'checked' : ''}>${text}</label>`;
+}
+
+// ------------------------------------------------------------ the body from Anvil
+
+// The body where it sits on the car, and its outline from above; worked out again only when something moved.
+let bodyCache = { key: null, placed: null, hull: [], arches: null };
+function bodyPlaced() {
+  const b = state.design.body, mesh = b && state.meshes[b.mesh];
+  if (!mesh) return (bodyCache = { key: null, placed: null, hull: [], arches: null });
+  const key = JSON.stringify([b, state.design.car.wheelbase]);
+  if (bodyCache.key !== key) {
+    const placed = placeBody(mesh, b, state.design.car.wheelbase);
+    bodyCache = { key, placed, hull: hullOf(placed.positions), arches: findArches(placed) };
+  }
+  return bodyCache;
+}
+const bodyNotes = () => {
+  const { hull, arches } = bodyPlaced();
+  if (!hull.length || !state.built) return [];
+  const axles = archNote(state.design, arches);
+  // A body that stands on the chassis is meant to have the plate under its edge, or beyond it.
+  const fit = bodyFit(hull, state.built.top.chassis, state.design).filter((r) => !(state.design.body?.onPlate && /^The chassis (sticks out of|stays inside) the body/.test(r.title)));
+  if (state.design.body?.onPlate) fit.unshift({ ok: true, title: 'The body stands on the chassis', text: 'The plate was traced to lie under the body. Its edge may show beside the body, as you set it.' });
+  const hit = state.clash, where = hit?.at ? `${alongText(hit.at[0])}, ${f1(Math.abs(hit.at[1]))} mm ${Math.abs(hit.at[1]) < 0.3 ? 'from' : hit.at[1] > 0 ? 'right of' : 'left of'} the centre line, ${f1(hit.at[2])} mm above the track` : '';
+  const solid = !hit ? [] : hit.area >= 1
+    ? [{ ok: false, title: 'The body runs into the chassis', text: `Body and chassis are in each other's way over ${f1(hit.area)} mm², by up to ${f1(hit.depth)} mm. The worst place is ${where}. Lower or switch off what stands there (a kick-up, a post, a wall), pull the outline in, or raise the body.` }]
+    : [{ ok: true, title: 'The body clears the chassis', text: 'Checked in 3D: nothing of the chassis or the pod reaches into the body.' }];
+  return [...fit, ...solid, ...(axles ? [axles] : [])];
+};
+
+// ------------------------------------------------------------ skeleton
+
+function skeleton() {
+  $('#app').innerHTML = `
+    <header class="pb" id="top"></header>
+    <div id="home" hidden></div>
+    <nav class="tools" id="menus"></nav>
+    <div class="sub" id="sub"></div>
+    <div class="ws">
+      <div class="view" id="view">
+        <div class="grid"></div>
+        <div id="gl" hidden></div>
+        <svg class="draw" id="topview"></svg>
+        <div class="float views" id="viewbar"></div>
+        <div class="float errbar" id="err" hidden></div>
+        <div class="float checks" id="lights"></div>
+        <div class="float inset" id="insec" hidden></div>
+      </div>
+      <aside class="side">
+        <div class="panel" id="panel"></div>
+        <div class="parttabs" id="tabs"></div>
+        <div class="stepsbox"><div class="steps" id="steps"></div></div>
+      </aside>
+    </div>
+    <footer class="status" id="status"></footer>`;
+  viewport = createViewport($('#gl'), {onPick: pickEditorFeature, onMove: moveEditorFeature, onMeasure: distance => {state.inspection.distance=distance;renderPanel();}});
+}
+
+// ------------------------------------------------------------ settings
+
+// Settings (desktop app): Updates, the shared SlotForge update card (update-ui.js).
+// The update window itself opens by itself when a newer version is published.
+let settingsBox = null;
+const updatesHolder = Object.assign(document.createElement('div'), { className: 'st-updates' });
+function settingsDialog() {
+  if (settingsBox) return settingsBox;
+  settingsBox = document.createElement('dialog');
+  settingsBox.className = 'update-dialog settings-dialog';
+  settingsBox.setAttribute('aria-labelledby', 'settings-title');
+  settingsBox.innerHTML = `<div class="dialog-heading"><div><p class="help-crumb">SlotForge Frame</p><h2 id="settings-title">Settings</h2></div>
+    <button type="button" class="btn quiet" aria-label="Close">✕</button></div><div class="settings-body"></div>`;
+  settingsBox.querySelector('.btn.quiet').onclick = () => settingsBox.close();
+  const start = Object.assign(document.createElement('section'), { className: 'st-start' });
+  start.innerHTML = `<h3>Start on</h3><p>What Frame shows when it opens.</p>
+    <div class="st-choice" role="radiogroup" aria-label="Start on">
+      <label><input type="radio" name="starton" value="home"><span><b>Home</b><small>Carry on, start a new design, or pick one of yours</small></span></label>
+      <label><input type="radio" name="starton" value="last"><span><b>The last design</b><small>Straight back into what you had open</small></span></label>
+    </div>`;
+  start.addEventListener('change', (e) => { if (e.target.name === 'starton') { setStartOn(e.target.value); toast(e.target.value === 'last' ? 'Frame will open on the last design.' : 'Frame will open on Home.'); } });
+  settingsBox.querySelector('.settings-body').append(start);
+  if (globalThis.slotforgeDesktop?.updateCheck) settingsBox.querySelector('.settings-body').append(updatesHolder);
+  document.body.append(settingsBox);
+  return settingsBox;
+}
+
+// ------------------------------------------------------------ top bar, menus
+
+function renderTop() {
+  const d = state.design, tone = toneOf(state.theme);
+  const brand = `<div class="brand" aria-label="SlotForge Frame">
+      <img class="brand-icon" src="${iconUrl}" alt="">
+      <span class="brand-copy"><span class="brand-wordmark"><img class="wm-dark" src="${wordmarkDark}" width="446" height="87" alt=""><img class="wm-light" src="${wordmarkLight}" width="446" height="87" alt=""></span><small>BUILT FROM THE GROUND UP</small></span>
+    </div>`;
+  const toneSwitch = `<div class="tone-switch" role="group" aria-label="Theme">
+        <button data-act="tone" data-tone="light" aria-pressed="${tone === 'light'}">${ico('sun')}<span>Light</span></button>
+        <button data-act="tone" data-tone="dark" aria-pressed="${tone === 'dark'}">${ico('moon')}<span>Dark</span></button>
+      </div>`;
+  if (state.home) {
+    $('#top').innerHTML = `${brand}
+    <span class="vline"></span>
+    <nav class="modes" aria-label="Where you are">
+      <button class="mode on" data-act="home" aria-current="page">${ico('home')}<span>Home</span></button>
+      <button class="mode" data-act="carryon" title="Back to ${esc(d.name)}">${ico('outline')}<span>${esc(d.name)}</span></button>
+      <button class="mode" data-act="library" data-kind="chassis">${ico('library')}<span>Library</span></button>
+    </nav>
+    <div class="end">
+      <button class="btn ghost" data-act="open">${ico('open')}Open a file…</button>
+      <span class="vline"></span>
+      ${toneSwitch}
+      <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides"><span class="help-q">?</span>Help</button>
+      <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
+    </div>`;
+    return;
+  }
+  $('#top').innerHTML = `
+    ${brand}
+    <span class="vline"></span>
+    <button class="btn icon ghost homebtn" data-act="home" title="Home: your designs, and new ones">${ico('home')}</button>
+    <div class="who">
+      <span class="eyebrow">${esc(d.scale)} · ${d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Chassis, motor mount built in' : 'Chassis + pod'}</span>
+      <input class="name" id="name" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
+      <span class="note">${d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's design" : "Peter's design"}` : d.pod.imported ? 'Imported pod: ' + esc(d.pod.imported.name) : esc(layoutName(d)) + ' · ' + esc(motorOf(d).name)}${d.chassis.imported ? ' · imported chassis: ' + esc(d.chassis.imported.name) : ''}</span>
+    </div>
+    <div class="end">
+      <span class="state ${state.saved ? '' : 'busy'}">${state.saved ? ico('check') + 'Saved' : 'Not saved to a file'}</span>
+      <span class="pop"><button class="btn ghost" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
+      <button class="btn ghost" data-act="open">${ico('open')}Open</button>
+      <button class="btn ghost" data-act="save">${ico('save')}Save</button>
+      <span class="vline"></span>
+      <button class="btn icon" data-act="undo" title="Undo (Ctrl+Z)" ${history.canUndo ? '' : 'disabled'}>${ico('undo')}</button>
+      <button class="btn icon" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
+      <span class="vline"></span>
+      <button class="btn" data-act="tool" data-tool="check">${ico('final')}Final check</button>
+      <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides (F1: help for this tool)"><span class="help-q">?</span>Help</button>
+      <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
+      ${toneSwitch}
+      <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
+        <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
+        ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
+        <button data-act="export" data-what="both">${ico('export')}Both, as two files</button>`}
+        <button data-act="exportinserts">${ico('insert')}Wheel inserts, set of 4</button>
+        <button data-act="exportwing">${ico('wing')}Rear wing</button></div>` : ''}</span>
+    </div>`;
+}
+const layoutName = (d) => ({ inline: 'Inline', sidewinder: 'Sidewinder', anglewinder: 'Anglewinder' })[d.drivetrain.layout];
+function weight(part) {
+  const v = state.built?.[part]?.volume;
+  return v ? `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g` : '';
+}
+
+function renderMenus() {
+  // A menu the design does not have (the chassis menus of a one-piece design, or the other way round) gives way.
+  if (state.menu && !menusFor(state.design).some((m) => m[0] === state.menu)) setTool(state.design.onePiece ? 'op-main' : 'outline');
+  const VLINE = new Set(['outline', 'onepiece', 'pod', 'body', 'inserts']);
+  $('#menus').innerHTML = menusFor(state.design).map(([id, name, icon]) => `${VLINE.has(id) ? '<span class="vline"></span>' : ''}<button class="tbtn ${state.menu === id ? 'on' : ''}" data-act="menu" data-menu="${id}">${ico(icon)}${name}</button>`).join('') +
+    `<div class="end"><button class="tbtn" data-act="importstl">${ico('import')}Import STL</button><span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Library</button></div>`;
+  const menu = MENUS.find((m) => m[0] === state.menu);
+  $('#sub').innerHTML = menu
+    ? `<span class="gl">${menu[1]}</span>` + menu[3].map(([id, name, icon]) => `<button class="tbtn ${state.tool === id ? 'on' : ''}" data-act="tool" data-tool="${id}">${ico(icon)}${name}</button>`).join('') +
+      (menu[0] === 'pod' ? `<span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Use a library pod</button>` : '') +
+      (menu[0] === 'outline' || menu[0] === 'onepiece' ? `<span class="vline"></span><button class="tbtn" data-act="library" data-kind="chassis">${ico('library')}Use a library chassis</button>` : '')
+    : `<span class="gl">Final check</span><span class="hint">What to look at before you print.</span>`;
+}
+
+// ------------------------------------------------------------ panels
+
+
+// ------------------------------------------------------------ wheel inserts
+// The Inserts menu has a workspace of its own: the insert's face in the view, its section in the inset,
+// its layers in the list on the right, and the insert alone in 3D.
+const insMode = () => state.menu === 'inserts';
+// Which insert the tools edit: the front's own, or the rear's (shared while both are the same).
+const insKey = () => (state.tool === 'insertFront' && !state.design.inserts.same ? 'front' : 'rear');
+const insCur = () => state.design.inserts[insKey()];
+const IP = (key) => `inserts.${insKey()}.${key}`;
+const PRESET_NAMES = Object.keys(INSERT_PRESETS);
+
+let insToken = 0, insTimer = 0;
+function rebuildInsert(delay = 40) {
+  if (!insMode()) return;
+  clearTimeout(insTimer);
+  insTimer = setTimeout(async () => {
+    const token = ++insToken, ins = insCur(), key = JSON.stringify([ins, state.design.printer.nozzle, state.design.car.axleD]);
+    if (state.insBuilt?.key !== key) {
+      try {
+        const data = await call('insert', { insert: ins, nozzle: state.design.printer.nozzle, axleD: state.design.car.axleD });
+        if (token !== insToken) return;
+        state.insBuilt = { key, data };
+      } catch (e) {
+        if (token !== insToken) return;
+        state.insBuilt = { key, error: e.message };
+      }
+    }
+    syncViewport();
+    renderStatus();
+    renderSteps();
+  }, delay);
+}
+
+// The face of an insert as SVG: its base, then each layer through a mask (white: its area, black: what it keeps).
+// `id` keeps the masks of several drawings on one page apart.
+function insertFace(ins, id = 'f', o = {}) {
+  const b = ins.base, R = b.od / 2, defs = [], out = [], box = R + 30, m = modelOf(ins);
+  // A ready-made model: its back as seen from the front, with its openings, scaled to the diameter.
+  if (m) {
+    const k = modelScale(m, b);
+    out.push(`<path class="ins-base" fill-rule="evenodd" d="${ringPath(m.rings.map((r) => r.map(([x, y]) => [x * k, y * k])))}"/>`);
+    if (b.hole > 0) out.push(`<circle class="ins-cut" r="${b.hole / 2}"/>`);
+    return { defs: '', body: out.join('') };
+  }
+  // A spider is only its pattern: nothing beyond the ends of its spokes.
+  const reachOut = b.form === 'stem' ? Math.max(0, ...ins.layers.filter((l) => l.type === 'spokes' && l.mode === 'cut' && l.count > 0).map((l) => l.rim)) : 0;
+  out.push(`<circle class="ins-base" r="${reachOut || R}"/>`);
+  if (b.dish > 0) {
+    // A dish or cone darkens toward the middle; a dome lightens.
+    defs.push(b.faceForm === 'dome' ? `<radialGradient id="${id}dish" cx=".42" cy=".38"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity=".15"/></radialGradient>`
+      : `<radialGradient id="${id}dish"><stop offset="0" stop-color="#000" stop-opacity="${b.faceForm === 'cone' ? '.45' : '.32'}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`);
+    out.push(`<circle r="${Math.max(0.1, R - b.lip)}" fill="url(#${id}dish)"/>`);
+  }
+  // A face sunk below the outer ring, or an edge wall: the ring stands above it.
+  if ((b.sink > 0 || b.rimUp > 0) && b.lip > 0) out.push(`<path class="ins-raise" fill-rule="evenodd" d="${ringPath([insCircle(0, 0, R), insCircle(0, 0, Math.max(0.05, R - b.lip))])}"/>`);
+  // The raised centre stands above the face; the layers after it work on it too.
+  const hub = hubProfile(b);
+  if (hub) out.push(`<circle class="ins-raise" r="${hub.r}"/>`);
+  const apart = [];
+  ins.layers.forEach((L, i) => {
+    const s = layerShape(L, R);
+    if (s.apart) apart.push(s.apart);
+    if (s.top?.length) apart.push(s.top);
+    if (!s.add.length) return;
+    // Rounded corners: blurred and cut back sharp again, which rounds them as the engine does.
+    const rnd = L.round > 0.01 ? `<filter id="${id}r${i}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${L.round * 0.55}"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter>` : '';
+    defs.push(`${rnd}<mask id="${id}m${i}" maskUnits="userSpaceOnUse" x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"><g ${rnd ? `filter="url(#${id}r${i})"` : ''}><path fill="#fff" d="${ringPath(s.add)}"/>${s.sub.length ? `<path fill="#000" d="${ringPath(s.sub)}"/>` : ''}</g></mask>`);
+    out.push(`<rect class="ins-${L.mode}" mask="url(#${id}m${i})" x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"/>`);
+    if (o.sel === i) out.push(`<path class="ins-selline" d="${ringPath(s.add)}${s.sub.length ? ringPath(s.sub) : ''}"/>`);
+  });
+  // A spinner printed apart sits on the face all the same.
+  for (const rs of apart) out.push(`<path class="ins-raise" d="${ringPath(rs)}"/>`);
+  if (b.hole > 0) out.push(`<circle class="ins-cut" r="${b.hole / 2}"/>`);
+  return { defs: defs.join(''), body: out.join('') };
+}
+function insertSVG() {
+  const ins = insCur(), b = ins.base, R = b.od / 2, L = ins.layers[state.insSel], v = state.insView;
+  const span = v.wheel ? b.wheelD / 2 + 4.6 : R + 2.2;
+  const svg = $('#topview');
+  svg.setAttribute('viewBox', `${-span * 1.25} ${-span} ${span * 2.5} ${span * 2}`);
+  const f = insertFace(ins, 'v', { sel: state.insSel });
+  const out = [];
+  if (v.wheel) out.push(`<circle class="ins-tyre" r="${b.wheelD / 2 + 2.4}"/><circle class="ins-alu" r="${b.wheelD / 2}"/><circle class="ins-pocket" r="${b.pocketD / 2}"/>`);
+  out.push(f.body);
+  // One segment: the wedge the selected layer is drawn in, the rest dimmed.
+  const n = L ? (L.type === 'spokes' && L.crossed ? 2 : 1) * (L.count || 0) : 0;
+  if (v.wedge && n > 0 && L.type !== 'ring') {
+    const a0 = -Math.PI / 2 - Math.PI / n, a1 = a0 + (2 * Math.PI) / n, r = R + 0.7, p = (a) => `${round(r * Math.cos(a), 3)} ${round(r * Math.sin(a), 3)}`;
+    out.push(`<path class="ins-dimout" fill-rule="evenodd" d="M${-span * 2} ${-span * 2}H${span * 2}V${span * 2}H${-span * 2}ZM0 0L${p(a0)}A${r} ${r} 0 0 1 ${p(a1)}Z"/><path class="ins-wedge" d="M0 0L${p(a0)}A${r} ${r} 0 0 1 ${p(a1)}Z"/>`);
+  }
+  // A drawn layer: the points of the copy that points up, each with a handle.
+  if (L?.type === 'draw') {
+    const hs = span * 0.011;
+    out.push(`<path class="ins-pen" d="M${L.points.map((q) => q.join(' ')).join('L')}Z"/>`);
+    L.points.forEach((q, i) => out.push(`<rect class="hd ${i === state.insPt ? 'on' : ''}" data-drag="ipt" data-i="${i}" x="${q[0] - hs}" y="${q[1] - hs}" width="${2 * hs}" height="${2 * hs}"/>`));
+  }
+  const y = (v.wheel ? b.wheelD / 2 + 2.4 : R) + 0.9, t = span * 0.045;
+  out.push(`<path class="ins-dim" d="M${-R} ${y}H${R}M${-R} ${y - 0.3}v.6M${R} ${y - 0.3}v.6"/><text class="ins-dimt" style="font-size:${t}px" x="0" y="${y + t * 1.15}">Ø${f2(b.od)}</text>`);
+  svg.innerHTML = `<defs>${f.defs}</defs>${out.join('')}`;
+  insertSection();
+}
+// The wheel cut through its middle: the pocket, the insert in it (face out, to the left), and the axle.
+function insertSection() {
+  const host = $('#insec');
+  if (!host) return;
+  const ins = insCur(), b = ins.base, R = b.od / 2, P = b.pocketD / 2, pd = b.pocketDepth, wr = b.wheelD / 2, W = Math.max(6, pd + 4.5);
+  const m = modelOf(ins);
+  if (m) return modelSection(host, ins, m);
+  const back = b.form === 'cup' ? b.skirt : 0, t = b.thick, sink = Math.min(Math.max(0, b.sink), t - 0.4);
+  const hub = hubProfile(b), raise = Math.max(0, b.rimUp || 0, b.faceForm === 'dome' ? b.dish - sink : 0, hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => l.h - sink));
+  const face = pd - back - t; // where the outer ring's top lies, measured in from the wheel's outer face (0)
+  let s = `<rect class="ins-tyre" x="0" y="${-wr - 2.2}" width="${W}" height="2.2"/><rect class="ins-tyre" x="0" y="${wr}" width="${W}" height="2.2"/>`;
+  s += `<path class="ins-alu" d="M0 ${-wr}H${W}V${wr}H0V${P}H${pd}V${-P}H0Z"/><rect class="ins-cut" x="${pd}" y="${-d2(state.design.car.axleD)}" width="${W - pd + 0.01}" height="${2 * d2(state.design.car.axleD)}"/>`;
+  // The insert: the outer ring, the face (sunk or flush), the dish, the skirt and the centre hole.
+  const lip = sink > 0 || b.rimUp > 0 ? Math.max(0, b.lip) : 0, top = face, f = top + sink, dome = b.faceForm === 'dome', dish = dome ? Math.max(0, b.dish) : Math.min(b.dish, t - sink - 0.4);
+  let path = `M${top + t} ${-R}H${top}V${-R + lip}H${f}`;
+  path += dish <= 0.01 ? `V${R - lip}` : b.faceForm === 'cone' ? `L${f + dish} 0L${f} ${R - lip}` : `Q${f + (dome ? -2 : 2) * dish} 0 ${f} ${R - lip}`;
+  path += `H${top}V${R}H${top + t}Z`;
+  s += `<path class="ins-part" d="${path}"/>`;
+  // The raised centre, out of the face to the left.
+  if (hub) {
+    const at = ([r, h]) => `${f2(f - h)} ${f2(r)}`, side = hub.pts.map(at), other = [...hub.pts].reverse().map(([r, h]) => at([-r, h]));
+    s += `<path class="ins-raise" d="M${f + dish + 0.02} ${f2(hub.r)}L${side.join('L')}L${other.join('L')}L${f + dish + 0.02} ${f2(-hub.r)}Z"/>`;
+  }
+  if (back) s += `<path class="ins-part" d="M${top + t} ${-R}h${back}v${b.wall}h${-back}ZM${top + t} ${R}h${back}v${-b.wall}h${-back}Z"/>`;
+  // An edge wall standing up round the face, and the stem of a spider.
+  if (b.rimUp > 0) s += `<path class="ins-part" d="M${top} ${-R}h${-b.rimUp}v${Math.max(0.2, b.lip)}h${b.rimUp}ZM${top} ${R}h${-b.rimUp}v${-Math.max(0.2, b.lip)}h${b.rimUp}Z"/>`;
+  if (b.form === 'stem') s += `<rect class="ins-part" x="${top + t - 0.01}" y="${-b.stemD / 2}" width="${b.stemLen}" height="${b.stemD}"/>`;
+  const out = 0.5 + (hub ? hub.up - sink : 0);
+  if (b.hole > 0) s += `<rect class="ins-cut" x="${top - out}" y="${-b.hole / 2}" width="${t + out + 0.02}" height="${b.hole}"/>`;
+  const where = top - raise < -0.01 ? `stands ${f2(raise - top)} out of the wheel` : `${f2(top - raise)} below the wheel's face`;
+  host.innerHTML = `<div class="top"><span class="eyebrow">Section</span><span class="muted">${b.form === 'cup' ? 'cup with skirt' : 'flat disc'}</span></div><svg viewBox="${-1} ${-wr - 2.6} ${W + 2} ${2 * wr + 5.2}">${s}</svg>
+    <div class="muted ins-sec">Wheel Ø${f2(b.wheelD)} · pocket Ø${f2(b.pocketD)} × ${f2(pd)}<br>Face out to the left: ${where}</div>`;
+}
+const d2 = (v) => v / 2;
+// A ready-made model in the wheel: its back on the bottom of the pocket, its face (as drawn) out to the left.
+function modelSection(host, ins, m) {
+  const b = ins.base, R = b.od / 2, P = b.pocketD / 2, pd = b.pocketDepth, wr = b.wheelD / 2, depth = b.depth;
+  const top = pd - depth, W = Math.max(6, pd + 4.5), x0 = Math.min(-1, top - 1), fd = m.faceDepth;
+  let s = `<rect class="ins-tyre" x="0" y="${-wr - 2.2}" width="${W}" height="2.2"/><rect class="ins-tyre" x="0" y="${wr}" width="${W}" height="2.2"/>`;
+  s += `<path class="ins-alu" d="M0 ${-wr}H${W}V${wr}H0V${P}H${pd}V${-P}H0Z"/><rect class="ins-cut" x="${pd}" y="${-d2(state.design.car.axleD)}" width="${W - pd + 0.01}" height="${2 * d2(state.design.car.axleD)}"/>`;
+  // The face keeps its height: it is drawn apart from the back, which is what the depth changes.
+  s += `<rect class="ins-part" x="${top + fd}" y="${-R}" width="${depth - fd}" height="${2 * R}"/><rect class="ins-raise" x="${top}" y="${-R}" width="${fd}" height="${2 * R}"/>`;
+  if (b.hole > 0) s += `<rect class="ins-cut" x="${top - 0.5}" y="${-b.hole / 2}" width="${depth + 0.52}" height="${b.hole}"/>`;
+  const where = top < -0.01 ? `stands ${f2(-top)} out of the wheel` : `${f2(top)} below the wheel's face`;
+  host.innerHTML = `<div class="top"><span class="eyebrow">Section</span><span class="muted">${esc(m.name)}</span></div><svg viewBox="${x0} ${-wr - 2.6} ${W - x0 + 1} ${2 * wr + 5.2}">${s}</svg>
+    <div class="muted ins-sec">Wheel Ø${f2(b.wheelD)} · pocket Ø${f2(b.pocketD)} × ${f2(pd)}<br>Face ${f2(fd)} deep, back ${f2(depth - fd)} · ${where}</div>`;
+}
+function insertLights() {
+  const c = state.insBuilt, notes = c?.data?.notes ?? [], bad = notes.filter((n) => !n.ok && !n.soft).length, soft = notes.filter((n) => !n.ok && n.soft).length;
+  if (c?.error) return `<span><i class="dot bad"></i>${esc(c.error)}</span>`;
+  const shown = notes.filter((n) => !n.ok).slice(0, 2);
+  return (shown.length ? shown : notes.slice(0, 1)).map((n) => `<span><i class="dot ${n.ok ? 'ok' : n.soft ? 'w' : 'bad'}"></i>${esc(n.title)}</span>`).join('') +
+    `<span><i class="dot ${bad ? 'bad' : soft ? 'w' : 'ok'}"></i>${c?.data ? (bad ? `${bad} problem${bad > 1 ? 's' : ''}` : `${c.data.pieces === 1 ? 'One piece' : ''} · ${(c.data.volume / 1000 * MATERIALS[state.design.printer.material].density).toFixed(2)} g`) : 'Building…'}</span>`;
+}
+const layerLine = (L) => L.type === 'spokes' ? `${L.count}${L.split ? ' split' : ''}${L.crossed ? ' crossed' : ''}${L.curve ? ', bent ' + L.curve + '°' : ''}`
+  : L.type === 'holes' ? `${L.count} ${L.shape}${L.count === 1 ? '' : 's'} at r ${f2(L.at)}`
+  : L.type === 'ring' ? `at r ${f2(L.r)}, ${f2(L.w)} wide`
+  : L.type === 'nuts' ? (L.count === 1 ? `centre nut Ø${f2(L.d)} × ${f2(L.h)}` : `${L.count} ${L.nutShape} nuts Ø${f2(L.d)} × ${f2(L.h)}`)
+  : L.type === 'bolts' ? `${L.count} stud${L.count === 1 ? '' : 's'} · ${L.nut === 'none' ? 'no nut' : L.nut === 'hex' ? 'hex nut' : L.nut === 'spinner' ? `${L.ears}-ear spinner${L.apart ? ', apart' : ''}` : 'centre lock'}`
+  : `${L.count} × your shape · ${L.points.length} points`;
+function insertSteps() {
+  const ins = insCur(), d = state.design;
+  $('#tabs').innerHTML = `<button class="on">Layers · ${ins.layers.length}</button><button data-act="tool" data-tool="${state.tool === 'insertFront' ? 'insertRear' : 'insertFront'}">${state.tool === 'insertFront' ? 'Rear' : 'Front'} insert${d.inserts.same ? ' (same)' : ''}</button>`;
+  const m = modelOf(ins);
+  if (m) {
+    $('#tabs').innerHTML = $('#tabs').innerHTML.replace(/Layers · \d+/, 'Ready-made');
+    $('#steps').innerHTML = `<div class="sp cur"><span class="n">1</span><span class="t">${esc(m.title)}<small>Ø${f2(ins.base.od)} × ${f2(ins.base.depth)}${ins.base.hole > 0 ? ` · axle hole Ø${f2(ins.base.hole)}` : ''}</small></span><span></span></div>
+      <div class="note">A ready-made design has no layers. Pick one of the <b>Patterns</b> under Design in the panel to make your own.</div>`;
+    return;
+  }
+  $('#steps').innerHTML = ins.layers.map((L, i) => `
+    <div class="sp ${i === state.insSel ? 'cur' : ''}" data-act="inssel" data-i="${i}">
+      <span class="n">${i + 1}</span><span class="t">${LAYER_NAMES[L.type]} · ${MODE_NAMES[L.mode].toLowerCase()}<small>${esc(layerLine(L))}</small></span><span></span>
+      <button data-act="insdel" data-i="${i}" title="Remove this layer">${ico('trash')}</button>
+    </div>`).join('') || `<div class="note">No layers: a plain disc. Add one in the panel, or start from a pattern.</div>`;
+}
+const PANEL_INSERT = (d) => {
+  const ins = insCur(), b = ins.base, front = state.tool === 'insertFront', m = modelOf(ins), L = ins.layers[state.insSel], i = state.insSel, LP = (k) => IP(`layers.${i}.${k}`);
+  const fit = round(b.pocketD - 2 * b.clear, 3), K = (k) => `ins:${k}`;
+  let h = head('Inserts', front ? 'Front insert' : 'Rear insert', 'A disc that presses into the pocket in the face of an aluminium wheel.');
+  h += chk('Same insert front and rear', 'inserts.same') + (front && d.inserts.same ? '<div class="note">The front wheels use the rear insert: changes here change both. Untick to give the front its own.</div>' : '');
+  // 1. The design: a gallery in folders.
+  const folder = state.insFolder ?? (m ? 'jiv' : 'pat');
+  const tab = (f, label, n) => `<button class="${folder === f ? 'on' : ''}" data-act="insfolder" data-f="${f}">${label}${n != null ? ` <span class="c">${n}</span>` : ''}</button>`;
+  let gal;
+  if (folder === 'jiv') gal = MODEL_IDS.map((id) => {
+    const x = MODELS[id], r = x.R0 + 0.3;
+    return `<button class="ins-pre ${m && id === b.model ? 'on' : ''}" data-act="insmodel" data-p="${esc(id)}" title="${esc(x.title)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><path class="ins-base" fill-rule="evenodd" d="${ringPath(x.rings)}"/></svg><span>${esc(x.name)}</span></button>`;
+  }).join('');
+  else if (folder === 'lib') {
+    if (!state.insLib) loadInsLib();
+    const list = state.insLib ?? [];
+    gal = list.map((x) => `<button class="ins-pre" data-act="inslib" data-id="${esc(x.id)}" title="${esc(x.name)}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : '<svg viewBox="-6 -6 12 12"><circle class="ins-base" r="5.5"/></svg>'}<span>${esc(x.name)}</span></button>`).join('');
+    if (!state.insLib) gal = '<div class="muted">Looking in the library…</div>';
+    else if (!list.length) gal = '<div class="muted">No inserts of your own in the library yet. <b>Library…</b> under Print &amp; export saves this one.</div>';
+  } else gal = PRESET_NAMES.map((n, k) => { const p = { base: { ...b, form: b.form === 'model' ? 'disc' : b.form }, ...presetFor(n, b) }, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}" title="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join('');
+  const layersN = `${ins.layers.length} layer${ins.layers.length === 1 ? '' : 's'}`;
+  h += sec(K('design'), 'Design', m ? `Jivko · ${esc(m.name)}` : layersN, `
+    <div class="muted">Now: <b class="ink">${m ? `Jivko Design · ${esc(m.name)}` : `your own pattern, ${layersN}`}</b></div>
+    <div class="folders">${tab('pat', 'Patterns')}${tab('jiv', 'Jivko Design')}${tab('lib', 'My library')}</div>
+    <div class="ins-presets gal">${gal}</div>
+    <div class="hint">${folder === 'pat' ? 'A pattern replaces the layers; the wheel and the size stay.' : folder === 'jiv' ? 'Designed by Jivko, and included with the designer’s permission. Scaled across to your insert, the face keeps its height; your wheel, the size and the axle hole stay.' : 'Inserts you saved. Using one replaces this insert.'}</div>`, { n: 1, open: true });
+  // 2. The wheel.
+  h += sec(K('wheel'), 'Wheel', `Ø${f2(b.wheelD)} · pocket Ø${f2(b.pocketD)} × ${f2(b.pocketDepth)}`, `
+    <div class="g2">${num('Wheel Ø', IP('base.wheelD'), 'mm', { min: 4 })}${num('Fit clearance', IP('base.clear'), 'mm')}${num('Pocket Ø', IP('base.pocketD'), 'mm', { min: 2, tag: ' ' + srcTag(false) })}${num('Pocket depth', IP('base.pocketDepth'), 'mm', { min: 0.2, tag: ' ' + srcTag(false) })}</div>
+    ${Math.abs(fit - b.od) > 0.011 ? `<div class="note warn">For this pocket the insert should be Ø${f2(fit)}; it is Ø${f2(b.od)}. <button class="btn sm ghost" data-act="insfit">Make it Ø${f2(fit)}</button></div>` : `<div class="note ok">Ø${f2(b.od)}: the pocket less ${f2(b.clear)} mm all round. Measure your wheel’s pocket, and print the calibration ring to tune the fit.</div>`}`, { n: 2 });
+  // 3. The shape, or for a ready-made design its size.
+  const zone = patternZone(ins);
+  if (zone) state.ui.insZone = { centre: round(2 * zone.c, 3), ring: round(zone.R - zone.o, 3) };
+  if (m) {
+    const min = minDepth(m), k = modelScale(m, b);
+    h += sec(K('shape'), 'Size', `Ø${f2(b.od)} × ${f2(b.depth)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
+      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Depth', IP('base.depth'), 'mm', { min })}${num('Axle hole', IP('base.hole'), 'mm', { min: 0 })}</div>
+      <div class="hint">Axle hole 0: none. The diameter scales the design across only: the face stays ${f2(m.faceDepth)} mm deep, as drawn, and the depth changes the plain back behind it (at least ${f2(min)} mm in all). At this size the solid hub is Ø${f2(2 * m.hubR * k)}.</div>`, { n: 3, open: true });
+  } else {
+    h += sec(K('shape'), 'Shape', `${b.form === 'cup' ? 'cup' : 'disc'} Ø${f2(b.od)} × ${f2(b.thick)}${b.hole > 0 ? ` · hole ${f2(b.hole)}` : ''}`, `
+      <div class="seg wide">${segBtn(IP('base.form'), 'disc', 'Flat disc')}${segBtn(IP('base.form'), 'cup', 'Cup with skirt')}${segBtn(IP('base.form'), 'stem', 'Spider on a stem')}</div>
+      <div class="g2">${num('Diameter', IP('base.od'), 'mm', { min: 2 })}${num('Thickness', IP('base.thick'), 'mm', { min: 0.3 })}${zone ? num('Centre Ø', 'ui.insZone.centre', 'mm', { min: 0 }) + num('Outer ring', 'ui.insZone.ring', 'mm', { min: 0 }) : ''}${num('Centre hole', IP('base.hole'), 'mm', { min: 0 })}${num('Face depth', IP('base.sink'), 'mm', { min: 0 })}${num('Edge wall up', IP('base.rimUp'), 'mm', { min: 0 })}${b.sink > 0 || b.rimUp > 0 ? num('Edge width', IP('base.lip'), 'mm', { min: 0 }) : ''}${b.form === 'cup' ? num('Skirt length', IP('base.skirt'), 'mm', { min: 0.3 }) + num('Skirt wall', IP('base.wall'), 'mm', { min: 0.3 }) : ''}${b.form === 'stem' ? num('Stem Ø', IP('base.stemD'), 'mm', { min: 0.5 }) + num('Stem length', IP('base.stemLen'), 'mm', { min: 0.3 }) : ''}</div>
+      ${zone ? '<div class="hint"><b>Diameter</b> scales the whole pattern. Then <b>Centre Ø</b> sets the solid middle inside the openings (the bolts, the nut and the raised centre grow with it) and <b>Outer ring</b> the solid band round them: the openings stretch between the two.</div>' : ''}
+      <label class="f">Face</label><div class="seg wide">${segBtn(IP('base.faceForm'), 'round', 'Round dish')}${segBtn(IP('base.faceForm'), 'cone', 'Cone')}${segBtn(IP('base.faceForm'), 'dome', 'Dome')}</div>
+      <div class="g2">${num(b.faceForm === 'dome' ? 'Dome height' : b.faceForm === 'cone' ? 'Cone depth' : 'Dish depth', IP('base.dish'), 'mm', { min: 0 })}</div>
+      <div class="hint">Centre hole 0: closed. Face depth sinks the face into the insert, inside an edge; Edge wall up stands that edge higher, for a deep wheel. A cone falls to the centre (a concave wheel), a dome rises (a moon disc). ${b.form === 'stem' ? 'A spider is only its pattern: the ring beyond the spokes is taken away, and the stem goes into the wheel’s centre bore.' : ''}</div>`, { n: 3 });
+    // 4. The raised centre, with its switch in the header.
+    const hub = hubProfile(b);
+    h += sec(K('hub'), 'Raised centre', b.hubOn ? `${f2(b.hubUp)} · Ø${f2(b.hubD)} · ${b.hubEdge === 'square' ? 'square' : `${b.hubEdge === 'round' ? 'round' : 'chamfer'} ${f2(b.hubEdgeSize)}`}` : 'off', `
+      <div class="g2">${num('Height', IP('base.hubUp'), 'mm', { min: 0 })}${num('Diameter', IP('base.hubD'), 'mm', { min: 0.3 })}</div>
+      <div class="seg wide">${[['square', 'Square'], ['round', 'Rounded'], ['chamfer', 'Chamfered']].map(([v, t]) => segBtn(IP('base.hubEdge'), v, t)).join('')}</div>
+      ${b.hubEdge !== 'square' ? `<div class="g2">${num(b.hubEdge === 'round' ? 'Radius' : 'Chamfer', IP('base.hubEdgeSize'), 'mm', { min: 0 })}</div>` : ''}
+      <div class="hint">${hub ? 'Above the face. The layers work on it too: a nut sits on top of it, cut spokes run into it.' : 'Give it a height and a diameter to raise it.'}</div>`, { n: 4, sw: IP('base.hubOn') });
+    // 5. The pattern's layers: the list, the chosen one's settings, and new ones.
+    let lay = ins.layers.length ? `<div class="lyrs">${ins.layers.map((x, k) => `<div class="lyr ${k === i ? 'on' : ''}" data-act="inssel" data-i="${k}"><span class="n">${k + 1}</span><span class="t">${LAYER_NAMES[x.type]} <small>${esc(layerLine(x))}</small></span><span class="m">${MODE_NAMES[x.mode]}</span><button class="iconbtn" data-act="insdel" data-i="${k}" title="Remove this layer">${ico('x')}</button></div>`).join('')}</div>` : '<div class="note">No layers: a plain disc. Add one below, or start from a pattern under Design.</div>';
+    if (L) {
+      const depth = L.mode !== 'cut' ? num(L.mode === 'raise' ? 'Height' : 'Depth', LP('h'), 'mm', { min: 0.05 }) : '';
+      lay += `<div class="lyr-ed"><div class="t">Layer ${i + 1} · ${LAYER_NAMES[L.type]}</div>${L.type === 'nuts' ? '' : `<div class="seg wide">${MODES.map((x) => segBtn(LP('mode'), x, MODE_NAMES[x])).join('')}</div>`}`;
+      if (L.type === 'spokes') lay += `<div class="g2">${num('Spokes', LP('count'), '', { min: 1, max: 48, int: true })}${num('Bend', LP('curve'), '°', { min: -120, max: 120 })}${num('From radius', LP('hub'))}${num('To radius', LP('rim'))}${num('Width at hub', LP('wHub'), 'mm', { min: 0.05 })}${num('Width at rim', LP('wRim'), 'mm', { min: 0.05 })}${num('Split gap', LP('split'), 'mm', { min: 0 })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}${num('Twist', LP('twist'), 'mm', { min: 0 })}</div>
+        <div class="seg wide">${segBtn(LP('tip'), 'square', 'Square ends')}${segBtn(LP('tip'), 'round', 'Round ends')}</div>${chk('Crossed: a second set bent the other way, for a mesh', LP('crossed'))}
+        <div class="hint">The spokes are what stays; the gaps between them are ${L.mode === 'cut' ? 'cut through' : L.mode === 'recess' ? 'sunk in' : 'raised'}. Split gap 0: single spokes. Round corners rounds the windows between them (Fuchs, Minilite). Twist lowers each spoke's leading edge, as a fan blade. Round ends suit a spider, whose spokes stand free.</div>`;
+      if (L.type === 'holes') lay += `<div class="seg wide">${[['round', 'Round'], ['slot', 'Slot'], ['window', 'Window'], ['arc', 'Arc']].map(([v, t]) => segBtn(LP('shape'), v, t)).join('')}</div><div class="g2">${num('Holes', LP('count'), '', { min: 1, max: 48, int: true })}${num('At radius', LP('at'))}${num(L.shape === 'round' ? 'Size' : 'Width', LP('size'), 'mm', { min: 0.1 })}${L.shape !== 'round' ? num('Length', LP('len'), 'mm', { min: 0.1 }) : ''}${depth}${L.shape !== 'round' ? num('Round corners', LP('round'), 'mm', { min: 0 }) : ''}</div>${L.shape === 'arc' ? '<div class="hint">An arc slot follows its circle: the kidney-shaped windows of a Halibrand, or the slots of a steel wheel.</div>' : ''}`;
+      if (L.type === 'ring') lay += `<div class="g2">${num('Radius', LP('r'))}${num('Width', LP('w'), 'mm', { min: 0.05 })}${depth}</div>`;
+      if (L.type === 'bolts') lay += `<div class="g2">${num('Studs', LP('count'), '', { min: 0, max: 24, int: true })}${num('On radius', LP('pcd'))}${num('Stud size', LP('d'), 'mm', { min: 0.05 })}${depth}</div>${L.count > 0 ? `<div class="seg wide">${segBtn(LP('head'), 'round', 'Round studs')}${segBtn(LP('head'), 'hex', 'Hex bolt heads')}</div>` : ''}
+        <div class="seg wide">${[['none', 'No nut'], ['hex', 'Hex nut'], ['lock', 'Centre lock'], ['spinner', 'Spinner']].map(([v, t]) => segBtn(LP('nut'), v, t)).join('')}</div>
+        ${L.nut !== 'none' ? `<div class="g2">${num(L.nut === 'spinner' ? 'Middle Ø' : 'Nut size', LP('nutD'), 'mm', { min: 0.2 })}${L.nut === 'spinner' ? num('Ears', LP('ears'), '', { min: 2, max: 4, int: true }) + num('Ear length', LP('earLen'), 'mm', { min: 0.1 }) : ''}</div>` : ''}
+        ${L.nut === 'spinner' ? chk('Print the spinner apart, on two pegs', LP('apart')) + (L.apart ? `<div class="g2">${num('Peg Ø', LP('pegD'), 'mm', { min: 0.2 })}${num('Peg length', LP('pegLen'), 'mm', { min: 0.2 })}</div><div class="hint">Apart, the spinner is a part of its own, as high as this layer: print it in another colour or on a resin printer, then push its pegs into the holes in the face and glue it. <b>Export the set of 4</b> writes the spinners as a file of their own.</div>` : '<div class="hint">A knock-off spinner, raised from the face with the insert. Tick above to print it apart.</div>') : ''}
+        <div class="hint">Studs 0: a nut only.</div>`;
+      if (L.type === 'nuts') lay += `<div class="seg wide">${[1, 3, 4, 5, 6, 8].map((c) => `<button class="${L.count === c ? 'on' : ''}" data-act="tile" data-path="${LP('count')}" data-v="${c}" data-num="1">${c === 1 ? 'Centre nut' : c}</button>`).join('')}</div>
+        <div class="g2">${num('Nuts', LP('count'), '', { min: 1, max: 8, int: true })}${L.count > 1 ? num('On radius', LP('pcd'), 'mm', { min: 0 }) : ''}${num(L.nutShape === 'hex' ? 'Size (across flats)' : 'Diameter', LP('d'), 'mm', { min: 0.1 })}${num('Height', LP('h'), 'mm', { min: 0.05 })}</div>
+        <div class="seg wide">${segBtn(LP('nutShape'), 'hex', 'Hex nuts')}${segBtn(LP('nutShape'), 'round', 'Round nuts')}</div>
+        ${chk('The end of the stud showing', LP('stud'))}${L.stud ? `<div class="g2">${num('Stud Ø', LP('studD'), 'mm', { min: 0.05 })}${num('Stud out of the nut', LP('studH'), 'mm', { min: 0.02 })}</div>` : ''}
+        <div class="hint">One nut is a big centre nut; two to eight stand round the middle on the circle you set, the first straight up. They sit on the face, or on the raised centre where they lie on it.</div>`;
+      if (L.type === 'draw') lay += `<div class="g2">${num('Copies round', LP('count'), '', { min: 1, max: 48, int: true })}${depth}${num('Round corners', LP('round'), 'mm', { min: 0 })}</div>
+        <div class="hint">Drag the points of the shape in the view; it is copied round the insert. <b>One segment</b> (above the view) shows the wedge it should stay in. Or import an SVG: its first shape is fitted into the segment.</div>
+        <div class="row">${state.insPt != null ? `<span class="muted">Point ${state.insPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="insptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="insptdel" ${L.points.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="inssvg">${ico('import')}Import SVG…</button></div>`;
+      lay += `<div class="row"><button class="btn sm ghost" data-act="insmove" data-v="-1" ${i > 0 ? '' : 'disabled'}>Move up</button><button class="btn sm ghost" data-act="insmove" data-v="1" ${i < ins.layers.length - 1 ? '' : 'disabled'}>Move down</button></div></div>`;
+    }
+    lay += `<div class="ins-add"><span class="muted">Add</span>${LAYER_TYPES.map((t) => `<button class="btn sm ghost" data-act="insadd" data-t="${t}">${ico('plus')}${LAYER_NAMES[t]}</button>`).join('')}</div>
+      <div class="hint">Layers are made in order, top of the list first: a layer further down works on what the ones before it left.</div>`;
+    h += sec(K('layers'), 'Pattern layers', ins.layers.length ? `${ins.layers.length} · ${[...new Set(ins.layers.map((x) => LAYER_NAMES[x.type].toLowerCase()))].join(', ')}` : 'none', lay, { n: 5, open: true });
+  }
+  // The last: printing and export.
+  h += sec(K('print'), 'Print & export', `${m || !ins.faceDown ? 'face up' : 'face down'} · set of 4`, `
+    ${m ? '<div class="hint">Printed as it stands: the flat back on the bed, the face up.</div>' : chk('Print face down (the face needs to be flat)', IP('faceDown'))}
+    ${directional(ins) ? chk('Mirror the left-hand pair', IP('mirror')) : ''}
+    <div class="hint">${!directional(ins) ? 'The set is two rear and two front inserts on one plate.' : ins.mirror !== false ? 'This pattern turns one way, so the set has two of it and two mirrored, one for each side of the car.' : 'This pattern turns one way; all four are the same, so the two sides of the car turn opposite ways.'} Small details print best with a 0.25 mm nozzle, or on a resin printer.</div>
+    <div class="row"><button class="btn primary" data-act="exportinserts">${ico('export')}Export the set of 4</button><button class="btn sm ghost" data-act="tool" data-tool="insertRing">${ico('coupon')}Calibration ring</button></div>
+    <div class="row"><button class="btn sm ghost" data-act="inscar">${ico('car')}See it on the car</button><button class="btn sm ghost" data-act="library" data-kind="insert">${ico('library')}Library…</button></div>`, { n: m ? 4 : 6 });
+  return h;
+};
+// The inserts you saved in the library, for the gallery's My library folder: fetched when the folder opens.
+function loadInsLib() {
+  if (state.insLibBusy) return;
+  state.insLibBusy = true;
+  library.list().then((list) => { state.insLib = list.filter((x) => x.kind === 'insert' && !x.builtin); })
+    .catch(() => { state.insLib = []; })
+    .finally(() => { state.insLibBusy = false; if (state.tool === 'insertRear' || state.tool === 'insertFront') renderPanel(); });
+}
+// ------------------------------------------------------------ one-piece chassis
+const OP_TEXT = {
+  main: 'The sizes most chassis need. The settings that follow these, and every other size, are on the part pages.',
+  plate: 'The floor: narrow at the front and the back, the side pans full width in the middle, and the walls along the sides.',
+  guide: 'A round post for the guide, joined to the motor bay by a spine with room for the front axle.',
+  front: 'Two eyes each side, each with a round seat and two small key slots so a bushing cannot turn. Rails join them to the side walls.',
+  motor: 'An inline motor lying in an oval cradle; the floor is open under it, so the motor sits low. A wall at each end, with a slot for the shaft.',
+  gear: 'Room for the crown gear on the rear axle, with a ramp down from the motor bay and a slot through the floor.',
+  rear: 'As the front: two eyes each side. The wheelbase sets where they are, and the gear well and the end of the plate move with them.',
+  mounts: 'Holes through the side pans for the body; one pair can stand on a boss.',
+};
+// A setting's name, with its part when the name alone does not say it: "Rear axle: axle height".
+const opLabel = (path) => { if (path === 'mounts.at') return 'Body mount holes'; const [pt, k] = path.split('.'), main = MAIN_FIELDS.find(([q]) => q === path); return main ? main[1] : `${ONE_PIECE_NAMES[pt]}: ${(ONE_PIECE_FIELDS[pt]?.find((f) => f[0] === k)?.[1] ?? k).replace(/^./, (c) => c.toLowerCase())}`; };
+const PANEL_ONEPIECE = (d) => {
+  const P = d.onePiece;
+  if (!P) return PANELS.check(d);
+  const part = opPart(), changed = changedFromPeter(P), inPage = (c) => (part === 'main' ? MAIN_FIELDS.some(([q]) => q === c) || c === 'mounts.at' : c.startsWith(part + '.')), mine = changed.filter(inPage);
+  let h = head('One piece', OP_NAMES[part], OP_TEXT[part]);
+  h += `<div class="note ${changed.length ? 'warn' : 'ok'}">${changed.length ? `Changed from Peter's design: ${changed.length} setting${changed.length > 1 ? 's' : ''}.` : "Exactly Peter's design."} <button class="btn sm ghost" data-act="opreset" ${changed.length ? '' : 'disabled'}>Back to Peter's</button></div>`;
+  // Settings measured from the plate's front turn to the rear axle with it chosen as zero (the rear axle stands at front.at + wheelbase).
+  const opAx = P.front.at + P.rear.wheelbase;
+  // One setting: measured from the rear axle when that is the zero, greyed out while it follows another, with its link button.
+  const field = (path, label) => {
+    const [pt, k] = path.split('.'), link = linkOf(path), linked = isLinked(P, path), along = (/from the front$/.test(label) && pt !== 'front') || path === 'motor.from';
+    const tag = link ? ` <button class="linkbtn ${linked ? 'on' : ''}" data-act="oplink" data-path="${path}" aria-pressed="${linked}" title="${linked ? `Follows ${esc(opLabel(link[1]))}. Click to set it yourself.` : `Set by hand. Click to make it follow ${esc(opLabel(link[1]))} again.`}">${ico('link')}</button>` : '';
+    return num(path === 'motor.from' && rearZero() ? 'Cradle starts, from the rear axle' : label, `onePiece.${pt}.${k}`, 'mm', { ...(along ? { ax: opAx } : { min: 0 }), link: tag, dis: linked });
+  };
+  // The motor: picking one fits the cradle to it. The motors are the library's, built-in and your own.
+  if (part === 'main' || part === 'motor') h += sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button></div>`;
+  if (part === 'main') {
+    h += `<div class="g2">${MAIN_FIELDS.map(([path, label]) => field(path, label)).join('')}</div>`;
+    h += `<label class="f">${zl('Body mount holes, from the front')}</label><div class="g2">${P.mounts.at.map((_, i) => num(`Hole ${i + 1}`, `onePiece.mounts.at.${i}`, 'mm', { ax: opAx })).join('')}</div>`;
+    const links = LINKS.filter(([to]) => isLinked(P, to)).length;
+    h += `<div class="note">${links} setting${links === 1 ? '' : 's'} on the part pages follow${links === 1 ? 's' : ''} these, marked ${ico('link')}: the side walls and the motor cradle start with the side pans, the rear plate, axle height and seats are the front's, and the guide spine is as high as the post.</div>`;
+  } else {
+    // The part's main and linked settings first; the rest folded away under More settings.
+    const top = ONE_PIECE_FIELDS[part].filter(([k]) => MAIN_FIELDS.some(([q]) => q === `${part}.${k}`) || linkOf(`${part}.${k}`)), more = ONE_PIECE_FIELDS[part].filter((f) => !top.includes(f));
+    const open = more.some(([k]) => mine.includes(`${part}.${k}`));
+    if (top.length) h += `<div class="g2">${top.map(([k, label]) => field(`${part}.${k}`, label)).join('')}</div>`;
+    if (more.length) h += S('more', 'More settings', `${more.length} setting${more.length === 1 ? '' : 's'}${more.some(([k]) => mine.includes(`${part}.${k}`)) ? ' · changed' : ''}`, `<div class="g2">${more.map(([k, label]) => field(`${part}.${k}`, label)).join('')}</div>`, { open });
+  }
+  if (part === 'mounts') {
+    h += `<label class="f">${zl('Holes, from the front')}</label><div class="g2">${P.mounts.at.map((_, i) => num(`Hole ${i + 1}`, `onePiece.mounts.at.${i}`, 'mm', { ax: opAx })).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="opmount" data-v="1" ${P.mounts.at.length < 6 ? '' : 'disabled'}>${ico('plus')}Add a hole</button><button class="btn sm ghost" data-act="opmount" data-v="-1" ${P.mounts.at.length ? '' : 'disabled'}>${ico('trash')}Remove the last</button></div>
+      <label class="f">Boss under</label><div class="seg wide"><button class="${P.mounts.boss < 0 ? 'on' : ''}" data-act="setfix" data-path="onePiece.mounts.boss" data-v="-1">None</button>${P.mounts.at.map((_, i) => `<button class="${P.mounts.boss === i ? 'on' : ''}" data-act="setfix" data-path="onePiece.mounts.boss" data-v="${i}">Hole ${i + 1}</button>`).join('')}</div>`;
+  }
+  if (part === 'rear') h += `<div class="note">At 1/43 a ${f2(P.rear.wheelbase)} mm wheelbase is ${f2((P.rear.wheelbase * 43) / 1000)} m on the real car. The rear axle stands at the middle of the rear tyres (Car › Wheels and axles), and the chassis rides ${f2(rideHeight(P, d.car.rear.tyreD))} mm above the track.</div>`;
+  if (part === 'motor') h += `<div class="note">Peter drew the cradle for a short slimline motor (FF-030). Picking a motor sets the cradle's length, width and height and the shaft slot to it, with the room Peter's cradle gives an FF-030; the back wall stays put, so a longer motor reaches further forward. You can still change every size by hand.</div>`;
+  if (mine.length) h += `<div class="note">Peter's: ${mine.map((c) => { const [pt, k] = c.split('.'); return `${esc(opLabel(c))} ${Array.isArray(PETER[pt][k]) ? PETER[pt][k].join(', ') : f2(PETER[pt][k])}`; }).join(' · ')} ${part === 'main' ? '' : `<button class="btn sm ghost" data-act="opreset" data-part="${part}">Back to Peter's for this part</button>`}</div>`;
+  h += `<div class="note">${esc(P.name)}${P.name === PETER.name ? " was designed by Peter (SlotForum) and is included with the designer's permission." : ", from Peter's 1:43 Chassis by Peter (SlotForum)."}</div>`;
+  return h;
+};
+// The parts of a one-piece chassis, in the list on the right.
+function opSteps() {
+  const P = state.design.onePiece, changed = changedFromPeter(P);
+  $('#tabs').innerHTML = `<button class="on">Parts · ${ONE_PIECE_PARTS.length}</button>`;
+  $('#steps').innerHTML = OP_PAGES.map((part, i) => {
+    const n = changed.filter((c) => (part === 'main' ? MAIN_FIELDS.some(([q]) => q === c) || c === 'mounts.at' : c.startsWith(part + '.'))).length;
+    return `<div class="sp ${opPart() === part && opMode() ? 'cur' : ''}" data-act="tool" data-tool="op-${part}"><span class="n">${i ? i : '•'}</span><span class="t">${OP_NAMES[part]}<small>${n ? `${n} changed from Peter's` : "as Peter's"}</small></span><span></span></div>`;
+  }).join('');
+}
+// A one-piece chassis from above, as it stands on the car (front axle at x = 0), with the chosen part marked.
+function onePieceSVG() {
+  const d = state.design, P = d.onePiece, L = opLayout(P), built = state.built?.top, parts = partsLayout(d), s = summary(d);
+  const X = (y) => y - P.front.at, half = Math.max(s.width / 2, P.plate.panW / 2);
+  const vb = [s.minX - 12, -half - 14, s.maxX - s.minX + 24, 2 * half + 28];
+  const out = [];
+  if (built) out.push(`<path class="plate fill" fill-rule="evenodd" d="${ringPath(built.chassis)}"/>`);
+  if (state.show.parts) {
+    out.push('<g class="lay-parts" pointer-events="none">');
+    for (const a of parts.axles) out.push(`<line class="part line" x1="${a.x}" y1="${-a.half}" x2="${a.x}" y2="${a.half}"/>`);
+    for (const w of parts.wheels) out.push(`<rect class="part" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"/>`);
+    out.push(rotRect(parts.motor.x, parts.motor.y, parts.motor.length, parts.motor.width, 0, 'part'));
+    out.push(`<line class="part line" x1="${parts.shaft.x0}" y1="0" x2="${parts.shaft.x1}" y2="0"/>`);
+    out.push(`<rect class="part" x="${parts.gear.x - parts.gear.d / 2}" y="${parts.gear.y - parts.gear.width / 2}" width="${parts.gear.d}" height="${parts.gear.width}" rx=".6"/>`);
+    out.push('</g>');
+  }
+  if (opMode()) {
+    const part = opPart(), r = (y0, y1, x0, x1) => `<rect class="op-sel" x="${X(y0)}" y="${x0}" width="${y1 - y0}" height="${x1 - x0}"/>`, c = (y, x, dd) => `<circle class="op-sel" cx="${X(y)}" cy="${x}" r="${dd / 2}"/>`;
+    const pl = P.plate, f = P.front, re = P.rear, m = P.motor, mt = P.mounts, both = (fn) => [fn(1), fn(-1)].join('');
+    const mark = {
+      main: r(pl.arcAt, L.panTo, -pl.frontW / 2, pl.frontW / 2) + r(pl.panFrom, L.panTo, -pl.panW / 2, pl.panW / 2) + r(L.panTo, pl.length, -pl.rearW / 2, pl.rearW / 2),
+      plate: r(pl.arcAt, L.panTo, -pl.frontW / 2, pl.frontW / 2) + r(pl.panFrom, L.panTo, -pl.panW / 2, pl.panW / 2) + r(L.panTo, pl.length, -pl.rearW / 2, pl.rearW / 2),
+      guide: c(P.guide.at, 0, P.guide.d) + r(P.guide.at, L.bellFrom - m.frontWall, -P.guide.spineW / 2, P.guide.spineW / 2),
+      front: both((sg) => r(L.frontY - f.outer / 2, L.frontY + f.outer / 2, sg > 0 ? f.inner : -f.inner - f.thick, sg > 0 ? f.inner + f.thick : -f.inner)),
+      motor: r(L.bellFrom, L.bayTo + m.rearWall, -m.width / 2, m.width / 2),
+      gear: r(L.wellFrom, pl.length - pl.back, -(pl.rearW / 2 - pl.wall), pl.rearW / 2 - pl.wall),
+      rear: both((sg) => r(L.rearY - re.outer / 2, L.rearY + re.outer / 2, sg > 0 ? re.inner : -re.inner - re.thick, sg > 0 ? re.inner + re.thick : -re.inner)),
+      mounts: mt.at.map((y) => both((sg) => c(y, sg * mt.x, mt.hole + 1))).join(''),
+    }[part];
+    out.push(mark);
+  }
+  const dy = half + 7;
+  out.push(`<path class="dim" d="M0 ${dy}H${d.car.wheelbase}M0 ${dy - 1}v2M${d.car.wheelbase} ${dy - 1}v2"/><text class="lbl" x="${d.car.wheelbase / 2}" y="${dy + 4}" text-anchor="middle">wheelbase ${f2(d.car.wheelbase)}</text>`);
+  const svg = $('#topview');
+  svg.setAttribute('viewBox', vb.join(' '));
+  svg.innerHTML = out.join('');
+  if (opMode()) onePieceSide();
+}
+// The one-piece chassis from the side, in the inset: the axles, the motor and the ride height.
+function onePieceSide() {
+  const host = $('#insec');
+  if (!host) return;
+  const d = state.design, P = d.onePiece, L = opLayout(P), ride = rideHeight(P, d.car.rear.tyreD), parts = partsLayout(d), X = (y) => y - P.front.at;
+  const pl = P.plate, top = Math.max(P.front.height + P.front.outer / 2, pl.wallH) + ride + 1;
+  let s = `<path class="track" d="M${X(-2)} 0H${X(pl.length + 2)}"/>`;
+  for (const w of parts.wheels.filter((q) => q.y > 0)) s += `<circle class="part" cx="${w.x}" cy="${-w.z}" r="${w.d / 2}"/>`;
+  s += `<rect class="plate fill" x="${X(0)}" y="${-(ride + pl.panT)}" width="${pl.length}" height="${pl.panT}"/>`;
+  s += `<rect class="plate fill" x="${X(pl.wallFrom)}" y="${-(ride + pl.wallH)}" width="${pl.length - pl.wallFrom}" height="${pl.wallH}"/>`;
+  s += `<rect class="plate fill" x="${X(P.guide.at - P.guide.d / 2)}" y="${-(ride + P.guide.h)}" width="${P.guide.d}" height="${P.guide.h}"/>`;
+  for (const [y, e] of [[L.frontY, P.front], [L.rearY, P.rear]]) s += `<circle class="plate fill" cx="${X(y)}" cy="${-(ride + e.height)}" r="${e.outer / 2}"/><circle class="hole" cx="${X(y)}" cy="${-(ride + e.height)}" r="${e.hole / 2}"/>`;
+  const m = parts.motor;
+  s += `<rect class="part" x="${m.x - m.length / 2}" y="${-(m.z + m.height / 2)}" width="${m.length}" height="${m.height}" rx="1"/>`;
+  const W = X(pl.length + 3) - X(-3);
+  host.innerHTML = `<div class="top"><span class="eyebrow">From the side</span><span class="muted">${f2(ride)} up</span></div><svg viewBox="${X(-3)} ${-top - 9} ${W} ${top + 11}">${s}</svg>
+    <div class="muted ins-sec">Axles ${f2(P.front.height)} / ${f2(P.rear.height)} above the underside · tyres Ø${f2(d.car.front.tyreD)} / Ø${f2(d.car.rear.tyreD)}</div>`;
+}
+
+const PANEL_RING = (d) => {
+  const ins = d.inserts, sizes = ringSizes(ins.ring), mid = (RING_COUNT - 1) / 2;
+  const ends = ins.same ? [['rear', 'Which one fitted?']] : [['rear', 'Which one fitted the rear wheels?'], ['front', 'Which one fitted the front wheels?']];
+  return head('Inserts', 'Calibration ring', `${RING_COUNT} plain discs round a middle size you set. Press each into your wheel: the one that goes in firmly and stays is the size to print.`) +
+    S('discs', 'The discs', `${RING_COUNT} from Ø${f2(sizes[0])} to Ø${f2(sizes.at(-1))}`, `<div class="g2">${num('Middle disc (your best guess)', 'inserts.ring.centre', 'mm', { min: 2, max: 50 })}${num('Step between discs', 'inserts.ring.step', 'mm', { min: 0.01, max: 0.5 })}</div>
+    <div class="row"><button class="btn sm ghost" data-act="insringfrom" data-k="rear">Use the ${ins.same ? 'insert' : 'rear insert'}'s size (Ø${f2(ins.rear.base.od)})</button>${ins.same ? '' : `<button class="btn sm ghost" data-act="insringfrom" data-k="front">Use the front's (Ø${f2(ins.front.base.od)})</button>`}</div>
+    <div class="kv">${sizes.map((s, i) => `<span>Disc ${i + 1}${i === mid ? ' (middle)' : ''}</span><b>Ø${f2(s)}</b>`).join('')}</div>
+    <button class="btn primary" data-act="exportring">${ico('export')}Export the calibration ring</button>`, { open: true }) +
+    S('fitted', 'Which one fitted', '', `${ends.map(([k, t]) => `<label class="f">${t}</label><div class="seg wide">${sizes.map((s, i) => `<button data-act="insring" data-k="${k}" data-v="${s}" title="Ø${f2(s)}">${i + 1}</button>`).join('')}</div>`).join('')}`, { open: true }) + `
+    <div class="note">Picking one sets ${ins.same ? 'the inserts' : 'that insert'} to the size of that disc, and the clearance to match the pocket. The list shows the sizes the ring is made with: set the middle size before you export it, and leave it while you try the discs.</div>`;
+};
+
+
+// ------------------------------------------------------------ rear wings
+// The Wings menu has a workspace of its own, as Inserts does: the wing from behind and from the side
+// in the view, its parts in the list on the right, and the wing alone in 3D.
+const wingMode = () => state.menu === 'wings';
+const partMode = () => insMode() || wingMode();
+const wingKey = () => JSON.stringify([state.design.wing, state.design.printer.nozzle, state.design.rules.maxWidth]);
+let wingToken = 0, wingTimer = 0;
+function rebuildWing(delay = 40) {
+  if (!wingMode()) return;
+  clearTimeout(wingTimer);
+  wingTimer = setTimeout(async () => {
+    const token = ++wingToken, key = wingKey();
+    if (state.wingBuilt?.key !== key) {
+      try {
+        const data = await call('wing', { wing: state.design.wing, nozzle: state.design.printer.nozzle, maxWidth: state.design.rules.maxWidth });
+        if (token !== wingToken) return;
+        state.wingBuilt = { key, data };
+      } catch (e) {
+        if (token !== wingToken) return;
+        state.wingBuilt = { key, error: e.message };
+      }
+    }
+    syncViewport();
+    renderStatus();
+  }, delay);
+}
+// Side-view points (x, z) as an SVG path, up on screen being up.
+const sidePath = (pts, dx = 0) => 'M' + pts.map(([x, z]) => `${round(x + dx, 3)} ${round(-z, 3)}`).join('L') + 'Z';
+// The wing from the side, starting at `dx`: body, endplate, wing, flap, Gurney flap, one leg and its pins.
+function wingSideSVG(w, dx = 0, o = {}) {
+  const sd = wingSide(w), b = sd.box, out = [], f = sd.leg.foot[0];
+  const x0 = Math.min(b.x0, f - w.legD) - 2, x1 = Math.max(b.x1, f + w.legD) + 2;
+  if (!o.bare) out.push(`<path class="wg-body" d="${sidePath([[x0, deckZ(w, x0)], [x1, deckZ(w, x1)], [x1, deckZ(w, x1) - w.wall], [x0, deckZ(w, x0) - w.wall]], dx)}"/>`);
+  out.push(`<path class="wg-plate" d="${sidePath(sd.plate, dx)}"/>`);
+  for (const sh of [sd.main.pts, sd.flap?.pts, sd.gurney]) if (sh) out.push(`<path class="wg-wing" d="${sidePath(sh, dx)}"/>`);
+  out.push(`<path class="wg-leg" d="${sidePath(sd.leg.outline, dx)}"/>`);
+  if (!o.bare) {
+    for (const p of pinsOf(w, sd)) {
+      out.push(`<rect class="wg-pin" x="${p.x - w.pinD / 2 + dx}" y="${-p.z}" width="${w.pinD}" height="${p.below}"/>`);
+      if (w.fix === 'melt') out.push(`<ellipse class="wg-stake" cx="${p.x + dx}" cy="${-p.z + w.wall + w.pinD * 0.3}" rx="${w.pinD * 0.95}" ry="${w.pinD * 0.38}"/>`);
+    }
+    if ((w.fix === 'melt' && w.collar) || w.fix === 'glue') {
+      const h = w.legD / 2 + (w.fix === 'glue' ? 0.6 : 0.5);
+      out.push(`<path class="${w.fix === 'glue' ? 'wg-glue' : 'wg-leg'}" d="${sidePath([[f - h, deckZ(w, f - h)], [f + h, deckZ(w, f + h)], [f + h, deckZ(w, f + h) + 0.4], [f - h, deckZ(w, f - h) + 0.4]], dx)}"/>`);
+    }
+  }
+  const low = Math.min(deckZ(w, x0), deckZ(w, x1)) - w.wall - w.pinD - 1;
+  return { body: out.join(''), x0: x0 + dx, x1: x1 + dx, z0: o.bare ? Math.min(b.z0, deckZ(w, f)) - 0.5 : low, z1: Math.max(b.z1, sd.leg.top) + 1, sd };
+}
+// The wing from behind: the span, the endplates, the legs and their pins under the body's skin.
+function wingRearSVG(w, dx = 0) {
+  const sd = wingSide(w), half = w.span / 2, T = w.plateT, out = [], fz = sd.leg.foot[1];
+  const zs = (pts) => [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+  const W = half + T + 3;
+  out.push(`<rect class="wg-body" x="${-W + dx}" y="${-fz}" width="${2 * W}" height="${w.wall}"/>`);
+  for (const sh of [sd.main.pts, sd.flap?.pts, sd.gurney]) if (sh) { const [a, b] = zs(sh); out.push(`<rect class="wg-wing" x="${-half + dx}" y="${-b}" width="${w.span}" height="${b - a}"/>`); }
+  const [p0, p1] = zs(sd.plate);
+  for (const s of [1, -1]) out.push(`<rect class="wg-plate" x="${(s > 0 ? half : -half - T) + dx}" y="${-p1}" width="${T}" height="${p1 - p0}"/>`);
+  const legTop = w.legs === 'swan' ? sd.leg.top : sd.leg.att[1];
+  for (const y of legYs(w)) {
+    out.push(`<rect class="wg-leg" x="${y - w.legW / 2 + dx}" y="${-legTop}" width="${w.legW}" height="${legTop - fz}"/>`);
+    if (w.pins > 0) out.push(`<rect class="wg-pin" x="${y - w.pinD / 2 + dx}" y="${-fz}" width="${w.pinD}" height="${w.fix === 'melt' ? w.wall + w.pinD : Math.max(0.3, w.wall * 0.7)}"/>`);
+    if (w.fix === 'glue') { const h = w.legW / 2 + 0.5; out.push(`<rect class="wg-glue" x="${y - h + dx}" y="${-fz - 0.4}" width="${2 * h}" height="0.4"/>`); }
+    if (w.fix === 'melt' && w.pins > 0) out.push(`<ellipse class="wg-stake" cx="${y + dx}" cy="${-fz + w.wall + w.pinD * 0.3}" rx="${w.pinD * 0.95}" ry="${w.pinD * 0.38}"/>`);
+  }
+  return { body: out.join(''), x0: -W + dx, x1: W + dx, z0: fz - w.wall - w.pinD - 1, z1: Math.max(p1, legTop) + 1, sd, half, p1 };
+}
+function wingSVG() {
+  const w = state.design.wing, svg = $('#topview');
+  // From behind at the left, full size; from the side at the right, drawn larger (a wing is wide and shallow).
+  const rear = wingRearSVG(w, 0), side = wingSideSVG(w, 0), rw = rear.x1 - rear.x0, sw = side.x1 - side.x0;
+  const k = Math.min(4, Math.max(1, (rw * 0.55) / sw)), gap = rw * 0.1, ox = rear.x1 + gap - side.x0 * k;
+  const yTop = Math.min(-rear.z1, -side.z1 * k), yBot = Math.max(-rear.z0, -side.z0 * k), H = yBot - yTop, Wd = ox + side.x1 * k - rear.x0;
+  const fs = Math.max(H, Wd * 0.3) * 0.04, m = fs * 3;
+  svg.setAttribute('viewBox', `${rear.x0 - m} ${yTop - m} ${Wd + 2 * m} ${H + 2 * m}`);
+  const sd = side.sd, b = sd.box, out = [rear.body];
+  const ty = -rear.z1 - fs * 0.6;
+  out.push(`<path class="ins-dim" d="M${-rear.half} ${ty}H${rear.half}" style="stroke-width:${fs * 0.06}"/><text class="ins-dimt" style="font-size:${fs}px" x="0" y="${ty - fs * 0.35}">span ${f1(w.span)} · ${f1(w.span + 2 * w.plateT)} over the endplates</text>`);
+  out.push(`<text class="ins-lbl" style="font-size:${fs * 0.8}px" x="${rear.x0}" y="${-rear.z0 + fs * 1.2}">From behind</text>`);
+  // The side view in a group of its own scale; the handles of your own endplate are in it, so that dragging reads its coordinates.
+  const g = [side.body], fk = fs / k;
+  g.push(`<text class="ins-dimt" style="font-size:${fk}px" x="${(side.x0 + side.x1) / 2}" y="${-side.z1 - fk * 0.4}">chord ${f1(w.chord)} · ${f1(w.angle)}° · ${f1(w.height)} above the body</text>`);
+  g.push(`<text class="ins-lbl" style="font-size:${fk * 0.8}px" x="${side.x0}" y="${-side.z0 + fk * 1.2}">From the side, through a leg · ×${f1(k)}</text>`);
+  if (state.tool === 'wingPlates' && w.plate === 'own' && w.plateOwn) {
+    const hs = fk * 0.3, L = b.x1 - b.x0, Hb = b.z1 - b.z0;
+    w.plateOwn.forEach(([u, v], i) => { const x = b.x0 + u * L, z = b.z0 + v * Hb; g.push(`<rect class="hd ${i === state.wingPt ? 'on' : ''}" data-drag="wpt" data-i="${i}" x="${x - hs}" y="${-z - hs}" width="${2 * hs}" height="${2 * hs}" style="stroke-width:${hs * 0.25}"/>`); });
+  }
+  out.push(`<g id="wgside" transform="translate(${ox} 0) scale(${k})">${g.join('')}</g>`);
+  svg.innerHTML = out.join('');
+}
+function wingLights() {
+  const c = state.wingBuilt, notes = c?.data?.notes ?? [];
+  if (c?.error) return `<span><i class="dot bad"></i>${esc(c.error)}</span>`;
+  const bad = notes.filter((n) => !n.ok && !n.soft).length, soft = notes.filter((n) => !n.ok && n.soft).length, shown = notes.filter((n) => !n.ok).slice(0, 2);
+  return (shown.length ? shown : notes.slice(0, 1)).map((n) => `<span><i class="dot ${n.ok ? 'ok' : n.soft ? 'w' : 'bad'}"></i>${esc(n.title)}</span>`).join('') +
+    `<span><i class="dot ${bad ? 'bad' : soft ? 'w' : 'ok'}"></i>${c?.data ? (bad ? `${bad} problem${bad > 1 ? 's' : ''}` : `${((c.data.volume / 1000) * MATERIALS[state.design.printer.material].density).toFixed(2)} g`) : 'Building…'}</span>`;
+}
+const WING_TOOLS = [['wing', 'Wing'], ['wingPlates', 'Endplates'], ['wingLegs', 'Legs and mounting'], ['wingPrint', 'Print']];
+function wingLine(tool, w) {
+  if (tool === 'wing') return `${f1(w.span)} × ${f1(w.chord)} · ${f1(w.angle)}°${w.element2 ? ' · two elements' : ''}${w.gurney > 0 ? ' · Gurney' : ''}`;
+  if (tool === 'wingPlates') return `${ENDPLATES[w.plate]} · ${f1(w.plateT)} thick`;
+  if (tool === 'wingLegs') return `${w.count === 1 ? 'one' : 'two'} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'} · ${w.fix === 'melt' ? 'pins melted inside' : 'glued'}`;
+  return { one: 'one piece', kit: 'kit: legs apart', parts: 'all apart' }[w.printAs];
+}
+function wingSteps() {
+  const w = state.design.wing;
+  $('#tabs').innerHTML = `<button class="on">Rear wing · ${WING_TOOLS.length} parts</button>`;
+  $('#steps').innerHTML = WING_TOOLS.map(([t, name], i) => `<div class="sp ${state.tool === t ? 'cur' : ''}" data-act="tool" data-tool="${t}"><span class="n">${i + 1}</span><span class="t">${name}<small>${esc(wingLine(t, w))}</small></span><span></span><span></span></div>`).join('');
+}
+const W = (k) => `wing.${k}`;
+const PANEL_WING = (d) => {
+  const w = d.wing;
+  return head('Wings', 'Rear wing', 'A wing for the body, printed apart and fixed to it with pins through the body. Start from a wing, then make it yours.') +
+    S('start', 'Start from a wing', esc(d.scale), `
+    <div class="ins-presets wg-presets">${Object.keys(WING_PRESETS).map((n) => { const p = wingPreset(n, d.scale), s = wingSideSVG(p, 0, { bare: true }); return `<button class="ins-pre" data-act="wingpreset" data-p="${esc(n)}"><svg viewBox="${s.x0} ${-s.z1} ${s.x1 - s.x0} ${s.z1 - s.z0}">${s.body}</svg>${esc(n)}</button>`; }).join('')}</div>`, { open: true }) +
+    S('wing', 'The wing', `${f1(w.span)} × ${f1(w.chord)} · ${f1(w.angle)}°${w.gurney > 0 ? ' · Gurney' : ''}`, `<div class="g2">${num('Span (between the endplates)', W('span'), 'mm', { min: 5 })}${num('Chord (front to back)', W('chord'), 'mm', { min: 1 })}${num('Thickness', W('thick'), '% chord', { min: 2, max: 30 })}${num('Camber', W('camber'), '% chord', { min: 0, max: 15 })}${num('Angle', W('angle'), '°', { min: -10, max: 45 })}${num('Gurney flap', W('gurney'), 'mm', { min: 0 })}${num('Thinnest edge', W('edge'), 'mm', { min: 0.1 })}</div>
+    <div class="hint">Gurney flap 0: none. The thinnest edge keeps the trailing edge thick enough to print.</div>
+    <label class="f">Flat side <span class="muted">(to print the wing lying flat)</span></label><div class="seg wide">${Object.entries(FLAT_SIDES).map(([v, t]) => segBtn(W('flat'), v, t)).join('')}</div>`, { open: true }) +
+    S('flap', 'Flap', w.element2 ? `${f1(w.chord2)} · ${f1(w.angle2)}° · gap ${f2(w.gap)}` : 'none', `
+    ${chk('A second element behind it (a flap)', W('element2'))}
+    ${w.element2 ? `<div class="g2">${num('Flap chord', W('chord2'), 'mm', { min: 0.5 })}${num('Flap angle', W('angle2'), '°', { min: -10, max: 70 })}${num('Gap to the wing', W('gap'), 'mm', { min: 0 })}</div>` : ''}`) +
+    about('<div class="note">The section is a wing profile turned upside down, as on the real cars. At this scale it does nothing for grip: the angle and the flaps are there for the look.</div>');
+};
+const PLATE_ICONS = { gt3: '<path d="M7 18l4 2h16V5H10L7 8z"/>', rect: '<path d="M7 5h20v15H7z"/>', round: '<rect x="7" y="5" width="20" height="15" rx="4"/>', tall: '<path d="M7 21h20V4H14L7 7z"/>', own: '<path d="M7 19c3-12 9-16 20-14l-2 15z"/>' };
+const PANEL_WING_PLATES = (d) => {
+  const w = d.wing;
+  return head('Wings', 'Endplates', 'The plates at the ends of the wing. Choose a shape and size it round the wing.') +
+    S('shape', 'Shape and size', `${ENDPLATES[w.plate]} · ${f1(w.plateT)} thick`, tiles(W('plate'), Object.entries(ENDPLATES).filter(([k]) => k !== 'own' || w.plateOwn).map(([k, n]) => [k, n, PLATE_ICONS[k]]), 3) +
+    `<div class="g2">${num('Thickness', W('plateT'), 'mm', { min: 0.2 })}${num('Above the wing', W('above'), 'mm', { min: 0 })}${num('Below the wing', W('below'), 'mm', { min: 0 })}${num('Ahead of the wing', W('fwd'), 'mm', { min: 0 })}${num('Behind the wing', W('aft'), 'mm', { min: 0 })}</div>`, { open: true }) +
+    S('own', 'Your own shape', w.plate === 'own' ? `${w.plateOwn.length} points` : 'not used', `
+    <div class="row"><button class="btn sm ghost" data-act="wingownfrom">${ico('pen')}Start from this shape</button><button class="btn sm ghost" data-act="wingsvg">${ico('import')}Import SVG…</button></div>
+    ${w.plate === 'own' ? `<div class="row">${state.wingPt != null ? `<span class="muted">Point ${state.wingPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="wptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="wptdel" ${w.plateOwn.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button></div>
+      <div class="hint">Drag the points in the side view. The shape follows the wing: it stretches with the sizes above.</div>` : '<div class="hint">Start from one of the shapes above and change it point by point, or bring in an outline drawn elsewhere as an SVG.</div>'}`, { open: w.plate === 'own' });
+};
+const PANEL_WING_LEGS = (d) => {
+  const w = d.wing;
+  return head('Wings', 'Legs and mounting', 'How the wing stands on the body, and how it is fixed to it.') +
+    S('legs', 'Legs', `${w.count === 1 ? 'one' : 'two'} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'} · ${f1(w.height)} high`, tiles(W('legs'), [['swan', 'Swan neck', '<path d="M6 8h16M22 8c4 0 4 2 4 5v8M6 8v3"/>'], ['posts', 'Posts below', '<path d="M5 7h24M12 7v14M22 7v14"/>']], 3) +
+    `<div class="g2">${num('Legs', W('count'), '', { min: 1, max: 2, int: true })}${w.count === 2 ? num('Apart, centre to centre', W('spacing'), 'mm', { min: 0 }) : ''}${num('Height above the body', W('height'), 'mm', { min: 0.5 })}${num('Leg width (from behind)', W('legW'), 'mm', { min: 0.2 })}${num('Leg depth (from the side)', W('legD'), 'mm', { min: 0.5 })}${w.legs === 'posts' ? num('Lean', W('lean'), '°', { min: -45, max: 45 }) : ''}${num('Holds the wing at', W('attach'), '% chord', { min: 5, max: 95 })}</div>`, { open: true }) +
+    S('fix', 'Fixed to the body', `${w.fix === 'melt' ? 'pins melted inside' : 'glued'} · ${w.pins} pin${w.pins === 1 ? '' : 's'} per leg`, tiles(W('fix'), [['melt', 'Pins, melted inside', '<path d="M17 3v12M11 21c2-4 10-4 12 0"/>'], ['glue', 'Glued', '<path d="M8 15h18M12 15v-6h10v6"/><circle cx="17" cy="20" r="1.5"/>']], 3) +
+    `<div class="g2">${num('Pin diameter', W('pinD'), 'mm', { min: 0.3 })}${num('Pins per leg', W('pins'), '', { min: 0, max: 2, int: true })}${num('Body wall', W('wall'), 'mm', { min: 0.1, tag: ' ' + srcTag(false) })}${num('Body slope', W('deck'), '°', { min: -30, max: 30 })}</div>
+    ${w.fix === 'melt' ? chk('A collar on the body, so the wing always stands at the same height', W('collar')) + `<div class="hint">Each pin is as long as the wall and its own diameter (${f2(w.wall + w.pinD)} mm). Push the pins through, then melt the ends over from inside with a soldering iron: each becomes a small head that holds.</div>`
+      : `<div class="hint">${w.pins ? 'Short pins locate the wing; a' : 'No pins: a'} flat foot under each leg takes the glue. Thin CA glue on a printed or hard plastic body, a canopy glue on Lexan.</div>`}`, { open: true }) +
+    about('<div class="note">Measure the body’s wall where the wing goes: a hard plastic body is about 1 mm, Lexan much less. The slope is how steeply the body falls away towards the tail there. Pins per leg 0: none.</div>');
+};
+const PANEL_WING_PRINT = (d) => {
+  const w = d.wing, c = state.wingBuilt?.data;
+  return head('Wings', 'Print', 'In one piece, or in parts that fit together.') +
+    tiles(W('printAs'), [['one', 'One piece', '<path d="M5 8h24M10 8v10M24 8v10M5 5v6M29 5v6"/>'], ['kit', 'Kit: legs apart', '<path d="M5 8h24M5 5v6M29 5v6M10 13v8M24 13v8"/>'], ['parts', 'All apart', '<path d="M9 8h16M4 5v6M30 5v6M11 14v8M23 14v8"/>']], 3) +
+    `<div class="note">${{ one: 'In one piece the wing prints upside down, the top of the wing towards the bed and the legs pointing up. It is the strongest; the space under the wing needs supports.',
+      kit: 'As a kit the legs print lying on their side, which makes them strong, and the wing has a socket for each. Glue them in.',
+      parts: `All apart, the wing, both endplates and the legs print on their own. The endplates lie flat with a pocket the wing's end fits into, so their faces come out clean. ${w.flat === 'none' ? 'The wing is curved all round, so it prints upside down on its edges: give it a flat side (Wing › Flat side) to print it lying flat.' : `The wing lies on its flat ${w.flat === 'under' ? 'underside' : 'top'}.`} Glue it together; you can paint the parts first.` }[w.printAs]}</div>
+    ${c ? kv([['Weight', `${((c.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(2)} g in ${MATERIALS[d.printer.material].name}`], ['Over the endplates', `${f1(w.span + 2 * w.plateT)} mm`]]) : ''}
+    <div class="row"><button class="btn primary" data-act="exportwing">${ico('export')}Export the wing</button><button class="btn sm ghost" data-act="exportwingtemplate">${ico('ruler')}Drilling template</button><button class="btn sm ghost" data-act="library" data-kind="wing">${ico('library')}Library</button></div>
+    <div class="note">The <b>drilling template</b> is a thin strip with a hole for every pin and a notch on the car's centre line. Lay it on the body, notch to the front, and drill through.</div>`;
+};
+
+// The seat settings the rear uprights and the front bearing uprights share. `th` is the key of the upright's thickness.
+// A flanged bearing or bushing: any bearing can have one, set here or in the library.
+const flangeRows = (f, p, b, front = false) => {
+  const same = (k) => b?.confirmed !== false && Math.abs((b?.[k] ?? -1) - p[k]) < 0.011;
+  return chk('Flanged: the flange rests against the upright', P(f, 'flange')) + (p.flange ? `
+      <div class="g2">${num('Flange diameter', P(f, 'flangeD'), 'mm', { min: 1, tag: ' ' + srcTag(same('flangeD')) })}${num('Flange thickness', P(f, 'flangeT'), 'mm', { min: 0.1, tag: ' ' + srcTag(same('flangeT')) })}</div>
+      ${sel('Flange on the', P(f, 'flangeAt'), { out: 'Wheel side (takes the side load)', in: front ? 'Inside, towards the middle' : 'Motor side', both: 'Both sides (two flanges, the upright between them)' })}
+      ${chk('Sink the flange into the upright', P(f, 'flangeRecess'))}
+      ${p.flangeAt === 'both' ? '<div class="note">With <b>two flanges</b> the upright is held between them: make it as thick as the gap between the flanges. A snap-in holder lets the bearing go in from above.</div>' : ''}
+      <div class="note">${p.flangeRecess ? `The flange sits in a recess ${f2(p.flangeT)} mm deep and Ø${f2(p.flangeD)} wide, flush with the face; the holder grows round it when it is bigger than the seat.` : `The flange stands ${f2(p.flangeT)} mm out of the face${p.flangeAt === 'out' ? (front ? ', towards the wheel' : ', so the gear moves out by as much') : front ? ', towards the middle' : ', towards the motor'}.`} The body goes in the seat as before.</div>` : '');
+};
+// An eccentric bushing, and a shoulder for a bearing without a flange.
+const moreRows = (f, p, front = false) => `<div class="g2">${num('Eccentric offset (0: none)', P(f, 'ecc'), 'mm', { min: 0, max: 2 })}</div>
+      ${p.ecc > 0 ? chk('A mark on each upright to set the bushing against', P(f, 'eccMark')) + `<div class="note">An <b>eccentric bushing</b> turns in its seat to set the axle ${f2(p.ecc)} mm higher or lower. Turn both the same way (their marks mirror each other), then glue them.</div>` : ''}
+      ${chk(front ? 'A shoulder on the inside (for a bearing without a flange)' : 'A shoulder on the motor side (for a bearing without a flange)', P(f, 'shoulder'))}`;
+const SEAT_TILES = [
+  ['straight', 'Straight', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><path d="M13 7h8v8h-8z"/>'],
+  ['sphere', 'Spherical', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4.5"/><path d="M14.5 11h5"/>'],
+];
+const HOLDER_TILES = [
+  ['closed', 'Closed', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/>'],
+  ['snap', 'Snap-in', '<path d="M8 21V11a9 9 0 0 1 5-8M26 21V11a9 9 0 0 0-5-8M5 21h24"/><path d="M13.5 8a4 4 0 1 0 7 0"/>'],
+  ['clamp', 'Clamp', '<path d="M8 21V11a9 9 0 0 1 18 0v10M5 21h24"/><circle cx="17" cy="11" r="4"/><path d="M17 2v5"/>'],
+];
+const ballRows = (f, th) => `
+      <div class="g2">${num('Ball diameter', P(f, 'ballD'), 'mm', { min: 1.5, tag: ' ' + srcTag(false) })}${num('Ball width (flat to flat)', P(f, 'ballW'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}${num('Opening in the lip', P(f, 'opening'), 'mm', { min: 0.5 })}${num('Slits in the outer lip', P(f, 'slits'), '', { min: 0, int: true })}${num('Slit width', P(f, 'slitW'), 'mm', { min: 0.2 })}${num('Wall around the ball', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, th), 'mm', { min: 1 })}</div>
+      <div class="note">A <b>spherical bushing</b> (Slot.it CH14, Sloting Plus SP053025 and the like: a ball with flat sides) snaps into a round socket from the wheel side and tilts with the axle, so the two can never bind. The lip holds the ball: its opening is smaller than the ball, larger than the axle. 3.8 × 2 mm is Sloting Plus's published size; measure your own.</div>`;
+const holderNote = (p) => `<div class="note ${p.holder === 'closed' ? 'ok' : 'warn'}">${p.holder === 'closed' ? '<b>Closed holders</b> are the strongest. Ream to fit and add a drop of glue.' : p.holder === 'snap' ? '<b>Snap-in holders</b> are only advised for PETG or nylon; they tend to crack in PLA.' : '<b>Clamp holders</b> are split at the top so they can be pinched or glued shut.'}</div>`;
+const tubeNote = (ball, front) => `<div class="note">An <b>axle tube</b> (Sloting Plus Combi Plus, or brass tubing) runs through both uprights, so they stand as far apart as the tube is long (end to end). Its diameter is what runs between them. ${ball ? 'Ball ends (Combi Plus Monoblock) sit in the spherical sockets; the length is taken over the balls.' : 'Straight ends (Combi Plus EVO: a Ø4.6–5 mm seat) sit flush with the outside of the uprights; glue them in.'}${front ? '' : ' It cannot be used with an inline motor, whose crown gear sits between the uprights.'}</div>`;
+
+// The uprights panel's rows for other gear sets: spare axle holes, or a sidewinder motor that slides.
+function gearPlaceRows(d, f) {
+  const p = f.params, side = d.drivetrain.layout === 'sidewinder', at = gearsAtPlaces(d) ?? [], wb = d.car.wheelbase;
+  let h = `<label class="f">Room for other gear sets</label>` + tiles(P(f, 'gearMove'), [
+    ['none', 'None', '<circle cx="17" cy="12" r="4"/>'],
+    ['axle', 'Spare axle holes', '<circle cx="11" cy="12" r="3.5"/><circle cx="17" cy="12" r="3.5"/><circle cx="23" cy="12" r="3.5"/>'],
+    ['motor', 'Motor slides', '<rect x="7" y="7" width="20" height="10" rx="2"/><path d="M4 12h4M26 12h4M5 10l-2 2 2 2M29 10l2 2-2 2"/>'],
+  ], 3);
+  if (p.gearMove === 'none') return h;
+  if (p.gearMove === 'axle') h += `<div class="seg">${segBtn(P(f, 'axleForm'), 'holes', 'Separate holes')}${segBtn(P(f, 'axleForm'), 'slot', 'A slot with spacers')}</div>` + (p.axleForm === 'slot' ? `<div class="g2">${num('Spacers smaller than the slot, all round', P(f, 'spacerPlay'), 'mm', { min: 0, max: 1 })}</div>` : '');
+  if (p.gearMove === 'motor' && !side) return h + '<div class="note warn">Only a sidewinder motor can slide for other gears: it moves across itself, in slots in its bulkheads. Inline and anglewinder motors would have to move along their own shaft; give them spare axle holes instead.</div>';
+  h += `<div class="lst"><div class="hdr"><span></span><span>Farther apart (+) or closer (−), mm</span><span></span><span></span></div>
+    ${p.offsets.map((o, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `offsets.${i}`)}" value="${f2(o)}"></span><span></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'offsets')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+    <div class="row"><button class="btn sm ghost" data-act="addoffset">${ico('plus')}Add a place</button></div>`;
+  const others = gearsFor(d).filter((g) => g.id !== d.drivetrain.gear && Math.abs(gearShift(d, g)) > 0.15 && !p.offsets.some((o) => Math.abs(o - gearShift(d, g)) <= 0.15));
+  if (others.length) h += `<div class="row">${others.map((g) => `<button class="btn sm ghost" data-act="addoffset" data-v="${gearShift(d, g)}" title="A place for this gear set">${ico('plus')}${esc(g.name.split(' · ')[0])} (${gearShift(d, g) > 0 ? '+' : ''}${f2(gearShift(d, g))})</button>`).join('')}</div>`;
+  h += kv(at.map((q) => [`${q.offset > 0 ? '+' : ''}${f2(q.offset)}${p.gearMove === 'axle' ? ` · wheelbase ${f2(wb + q.offset)}` : ''}`, q.gears.length ? q.gears.map((g) => esc(g.name.split(' · ')[0])).join(', ') : 'no gear set in the library']));
+  h += p.gearMove === 'axle'
+    ? (p.axleForm === 'slot' ? '<div class="note">The seat becomes one slot along the car, from the nearest place to the farthest. For each place a set of spacers fills the slot ahead of and behind the bearing, so it cannot move: any change, however small. <b>Export › Pod STL</b> writes a set of spacers for each place; in 3D the set for the drawn place is fitted. The wheelbase changes with the axle; the checks are made with it where it is drawn.</div>'
+      : '<div class="note">Each place gets the same seat as the drawn one, further back (+) or nearer the motor (−); the wheelbase changes with the axle. Seats need about their own size between their centres, so spare holes suit large changes only: for small ones, use a slot with spacers. The checks are made with the axle where it is drawn.</div>')
+    : '<div class="note">The motor\'s screw holes and the openings for its bosses become slots across the bulkheads, as far as the places reach. Loosen the screws, slide the motor to the gears you fit, and tighten them.</div>';
+  return h;
+}
+const PANELS = {
+  wing: PANEL_WING,
+  wingPlates: PANEL_WING_PLATES,
+  wingLegs: PANEL_WING_LEGS,
+  wingPrint: PANEL_WING_PRINT,
+  ...Object.fromEntries(OP_PAGES.map((part) => [`op-${part}`, PANEL_ONEPIECE])),
+  insertRear: PANEL_INSERT,
+  insertFront: PANEL_INSERT,
+  insertRing: PANEL_RING,
+  wheels(d) {
+    const h = heights(d), c = d.car, w2 = (w) => `tyre Ø${f2(c[w].tyreD)} × ${f2(c[w].tyreW)} · wheel Ø${f2(wheelDOf(d, w))}`;
+    return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') +
+      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}${num('Axle holes printed small, to drill (0: as drawn)', 'car.drillUnder', 'mm', { min: 0, max: 1 })}</div>`, { open: true }) +
+      ['front', 'rear'].map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
+      ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}</div>
+        <div class="note">The pickup shoes and the magnets over the rails go here. No HO track maker publishes its rail spacing: measure your track from the middle of the slot to the middle of a rail.</div>`)}
+      ${kv([['Front axle above underside', f2(h.frontAxle)], ['Rear axle above underside', f2(h.axle)], ['Overall width', f1(summary(d).width)]])}
+      <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>` +
+      about('<div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance. The wheel Ø is the aluminium wheel’s outside, under the tyre: in 3D the rubber runs from it out to the tyre Ø.</div>');
+  },
+  rules(d) {
+    return head('Car', 'Rules', 'Limits the Final check compares this design with.') + `
+      <div class="g2">${num('Widest allowed', 'rules.maxWidth')}${num('Longest allowed (0: no limit)', 'rules.maxLength', 'mm', { min: 0 })}${num('Highest allowed, body on (0: no limit)', 'rules.maxHeight', 'mm', { min: 0 })}${num('Most traction magnets (0: no limit)', 'rules.maxMagnets', '', { int: 1, min: 0, max: 20 })}${num('Longest guide lead', 'rules.guideLeadMax')}${num('Least clearance', 'rules.minClearance')}</div>
+      <div class="note">The starting values are the ${d.scale} defaults. Type in your own club's limits, or pick a rule set from the library.</div>
+      <button class="btn sm ghost" data-act="library" data-kind="rules">${ico('library')}Rule sets in the library</button>`;
+  },
+  outline(d) {
+    const f = find(d.chassis, 'outline'), s = summary(d), pts = f.params.points, p = f.params;
+    return head('Outline', 'Draw the outline', 'Top view. You shape one side; the other side mirrors it. Drag the points, or type them in.') +
+      S('plate', 'Plate', `${f2(p.thickness)} thick · corners ${f2(p.round)}`, `<div class="g2">${num('Plate thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}${num('Bevel, top edge', P(f, 'bevelTop'), 'mm', { min: 0, max: 1.5 })}${num('Bevel, bottom edge', P(f, 'bevelBottom'), 'mm', { min: 0, max: 1.5 })}</div>`) +
+      S('points', 'Points', `${pts.length} points${pts.some((q) => q[2]) ? ` · ${pts.filter((q) => q[2]).length} curved` : ''}`, `
+      <div class="lst"><div class="hdr pt"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span><span></span></div>
+      ${pts.map((q, i) => `<div class="li pt ${i === state.selPoint ? 'sel' : ''}"><span class="n">${i + 1}</span>
+        <span class="num"><input data-path="${P(f, `points.${i}.0`)}" data-point="${i}" ${axv(q[0])}></span>
+        <span class="num"><input data-path="${P(f, `points.${i}.1`)}" data-point="${i}" data-min="0" ${lv(q[1])}></span>
+        <button class="iconbtn ${q[2] ? 'on' : ''}" data-act="curvepoint" data-i="${i}" title="${q[2] ? 'Curved: the outline bends past this point. Click for a corner.' : 'A corner. Click to curve the outline past this point.'}" aria-pressed="${q[2] ? 'true' : 'false'}">${ico('round')}</button>
+        <button class="iconbtn" data-act="delpoint" data-i="${i}" title="Remove this point" ${pts.length <= 3 ? 'disabled' : ''}>${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addpoint">${ico('plus')}Add a point after point ${state.selPoint + 1}</button><button class="btn sm ghost" data-act="curveall" data-v="${pts.every((q) => q[2]) ? 0 : 1}">${ico('round')}${pts.every((q) => q[2]) ? 'All corners' : 'Curve all'}</button></div>`, { open: true }) + `
+      ${kv([['Overall length', f1(s.length)], ['Plate width', f1(s.plateWidth)], ['Width limit', f1(d.rules.maxWidth)]])}` +
+      about('<div class="note">A <b>curved</b> point is not a corner: the outline bends past it, between the middles of the two lines that meet there. Move the point to shape the curve. A curved outline never reaches further than its points.</div>');
+  },
+  trace(d) {
+    const b = d.body, placed = bodyPlaced().placed, s = summary(d), t = state.ui.trace, under = t.mode === 'under';
+    const intro = head('Outline', 'From body', 'Traces the underside of the body from Anvil: its sides and both bumpers, drawn in at the wheels. The result is an outline you can go on shaping by hand.');
+    if (!b || !placed) return intro + `
+      <div class="note">Load the body first: export it from Anvil as an STL. It shows as a ghost over the chassis.</div>
+      <button class="btn primary" data-act="bodyload">${ico('open')}Load a body STL</button>`;
+    return intro + `
+      ${kv([['Body', esc(b.name)]])}` +
+      S('trace', 'Tracing', `${under ? `under · out ${f2(t.extend)}` : `inside · gap ${f2(t.gap)}`}`, `
+      ${sel('The chassis goes', 'ui.trace.mode', { inside: 'Inside the body', under: 'Under the body: the body stands on it' })}
+      <div class="g2">${under ? num('Reaches out from under the body', 'ui.trace.extend', 'mm', { min: -10, max: 10 }) : num('Gap to the body', 'ui.trace.gap', 'mm', { min: 0, max: 10 })}${under ? num('Height of the lower edge to follow', 'ui.trace.edge', 'mm', { min: 0.3, max: 80 }) : num('Height of body to look at', 'ui.trace.band', 'mm', { min: 0.5, max: 80 })}${num('Room beside the tyres', 'ui.trace.wellSide', 'mm', { min: 0, max: 10 })}${num('Room ahead of and behind the tyres', 'ui.trace.wellEnd', 'mm', { min: 0, max: 15 })}${under ? '' : num('Keep clear above the plate', 'ui.trace.headroom', 'mm', { min: 0, max: 30 })}</div>`, { open: true }) + `
+      <button class="btn primary" data-act="tracebody" ${state.tracing ? 'disabled' : ''}>${ico('body')}${state.tracing ? 'Tracing…' : 'Trace the body'}</button>
+      ${kv([['Outline now', `${f1(s.length)} × ${f1(s.plateWidth)} mm, ${find(d.chassis, 'outline').params.points.length} points`]])}
+      <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="outline">${ico('pen')}Edit the points</button><button class="btn sm ghost" data-act="tool" data-tool="body">${ico('body')}Place the body</button></div>` +
+      about(under ? `<div class="note">The plate follows the body's <b>lower edge</b>, where body and chassis meet, and reaches out from under it by the amount you set: 0 is flush with that edge, a negative amount keeps it that far inside. Only the lowest part of the body counts (the height you set, measured up from its lower edge at each place), so a bumper or wing that juts out higher up is not followed. Tracing also sets the body down on the plate (its underside ${f2(rideClearance(d) + find(d.chassis, 'outline').params.thickness)} mm above the track). The wheel arches are left open.</div>`
+        : '<div class="note">The outline stays the gap away from the body’s <b>inside</b>: its walls, sills and bumpers, as far up as the plate reaches plus what you <b>keep clear above the plate</b>. Raise that when a kick-up or a rib runs into the body. The wheel arches are left open over their whole length.</div>',
+      '<div class="note">The <b>height to look at</b> is measured up from the body’s lower edge at each place along the car. Keep it low to follow the sills and bumpers; raise it when the body’s lower edge is not level, or to take in the widest part of the sides.</div>',
+      '<div class="note">Tracing replaces the outline you have drawn; <b>Undo</b> brings it back. The guide holder, the kick-up folds and the cross rails move along when they would fall off the new shape. The body must sit right first: see <b>Body › Body and Anvil</b>.</div>');
+  },
+  kickup(d) { return kickPanel(d, 'kickup'); },
+  kickfront(d) { return kickPanel(d, 'kickfront'); },
+  profile(d) {
+    const f = find(d.chassis, 'profile'), lift = profileOf(d);
+    const s2 = summary(d), pts = f.params.points.slice().sort((a, b) => a[0] - b[0]);
+    const top = Math.max(1, ...pts.map((q) => q[1])), low = Math.min(0, ...pts.map((q) => q[1]));
+    // A small side view of the height line, stretched upward so that a few millimetres show.
+    const k = 14 / Math.max(1, top - low), y = (v) => 18 - (v - low) * k;
+    const line = [[s2.minX, pts[0]?.[1] ?? 0], ...pts, [s2.maxX, pts.at(-1)?.[1] ?? 0]].map((q) => `${q[0]},${y(q[1])}`).join(' ');
+    return head('Shape', 'Side profile', 'The plate follows a height line along the car: a stepped or rising floor. What stands on it stays upright.') + enable(f, 'Use a side profile') + `
+      <svg viewBox="${s2.minX - 2} 0 ${s2.maxX - s2.minX + 4} 22" style="width:100%;border:1px solid var(--line);border-radius:9px;background:var(--inset)"><line class="track" x1="${s2.minX}" y1="${y(low) + 2}" x2="${s2.maxX}" y2="${y(low) + 2}"/><polyline class="shp cur" stroke-width="1.2" points="${line}"/>${pts.map((q) => `<circle class="hd" cx="${q[0]}" cy="${y(q[1])}" r="1.2"/>`).join('')}</svg>` +
+      S('points', 'Height line', `${pts.length} points · up to ${f2(top)}`, `${pointList(f, 'Along, from front axle', 'Lift above the flat plate')}
+      ${lift.points.length ? '' : '<div class="note">Give at least two points, with a lift on one of them. Ahead of the first point and behind the last, the plate keeps the lift it has there.</div>'}`, { open: true }) + `
+      <div class="note warn"><b>Needs support when printed</b>, or print it as split parts: a plate that rises leaves the print bed.</div>` +
+      about('<div class="note">The pod stays where it is. Raise the plate only ahead of or behind the pod, unless the pod should sit proud of it.</div>');
+  },
+  split(d) {
+    const f = find(d.chassis, 'split'), parts = state.built?.split, p = f.params;
+    const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
+    return head('Shape', 'Split part', 'Cuts the chassis across into two print parts that key together with dovetails. Each part can then print in its own best position.') + enable(f, 'Split the chassis for printing') +
+      S('cut', 'The cut', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`, `<div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}</div>`, { open: true }) +
+      S('keys', 'Keys', `${p.tabs} · ${f2(p.neck)} to ${f2(p.head)} · play ${f2(p.play)}`, `<div class="g2">${num('Keys', P(f, 'tabs'), '', { int: 1, min: 1, max: 8 })}${num('Keys spread, each side of centre', P(f, 'spread'), 'mm', { min: 0 })}${num('Key depth', P(f, 'depth'), 'mm', { min: 1 })}
+        ${num('Key width at the cut', P(f, 'neck'), 'mm', { min: 1 })}${num('Key width at its head', P(f, 'head'), 'mm', { min: 1 })}${num('Play in the joint', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>`, { open: true }) + `
+      ${on(f) ? kv([['Front part', grams(parts?.front)], ['Rear part', grams(parts?.rear)]]) : ''}` +
+      about('<div class="note">The rear part carries the keys; the front part has the sockets. A frame or lattice gets a closed band at the cut to hold them. <b>Export › Chassis STL</b> then writes two files. Glue the joint.</div>',
+        '<div class="note">Drag the handle in the top view to move the cut. A key wider at its head than at the cut cannot pull out lengthwise.</div>');
+  },
+  bodyPlate(d) {
+    const f = find(d.chassis, 'bodyPlate'), p = f.params, bp = bodyPlate(d), ex = state.built?.extras ?? [];
+    const grams = (name) => { const m = ex.find((e) => e.name === name)?.mesh; return m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–'; };
+    return head('Features', 'Body plate', 'A plate of its own that the body mounts on, resting on four posts on the chassis. Its holes are larger than the screws, so the body floats on the chassis, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a floating body plate') +
+      S('plate', 'The plate', `${f2(p.length)} × ${f2(p.width)} × ${f2(p.thick)}`, `
+      <div class="g2">${num('Middle, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Length', P(f, 'length'), 'mm', { min: 2 })}${num('Width', P(f, 'width'), 'mm', { min: 2 })}${num('Thickness', P(f, 'thick'), 'mm', { min: 0.2 })}
+        ${num('Side bands, each', P(f, 'sideW'), 'mm', { min: 1 })}${num('Cross bar width', P(f, 'crossW'), 'mm', { min: 0 })}${num('Cross bar, from front axle', P(f, 'crossAt'), 'mm', { ax: true })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('mounts', 'Mounts on the chassis', `${f2(p.mountX)} × ${f2(p.mountY)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`, `
+      <div class="g2">${num('Mounts apart, along the car', P(f, 'mountX'), 'mm', { min: 0 })}${num('Mounts apart, across', P(f, 'mountY'), 'mm', { min: 0 })}${num('Mount diameter', P(f, 'mountD'), 'mm', { min: 1 })}${num('Mount height above the chassis', P(f, 'mountH'), 'mm', { min: 0 })}
+        ${num('Screw', P(f, 'screw'), 'mm', { min: 0.3 })}${num('Screw hole in the mounts', P(f, 'mountHole'), 'mm', { min: 0.3 })}${num('Hole in the plate (float)', P(f, 'plateHole'), 'mm', { min: 0.3 })}</div>
+      ${chk('Washers under the screw heads', P(f, 'washers'))}
+      ${p.washers ? `<div class="g2">${num('Washer outside', P(f, 'washerOD'), 'mm', { min: 1 })}${num('Washer hole', P(f, 'washerID'), 'mm', { min: 0.3 })}${num('Washer thickness', P(f, 'washerT'), 'mm', { min: 0.2 })}</div>` : ''}`) +
+      S('pockets', 'Pockets for lead', p.pocketL > 0 ? `${f2(p.pocketL)} × ${f2(p.pocketW)} × ${f2(p.pocketDeep)}${p.mould ? ' · mould' : ''}` : 'none', `
+      <div class="g2">${num('Pocket length', P(f, 'pocketL'), 'mm', { min: 0 })}${num('Pocket width', P(f, 'pocketW'), 'mm', { min: 0 })}${num('Pocket depth', P(f, 'pocketDeep'), 'mm', { min: 0 })}</div>
+      <div class="hint">Length 0: no pockets.</div>
+      ${p.pocketL > 0 ? chk('Also a casting mould for the pockets\' lead', P(f, 'mould')) : ''}
+      ${p.pocketL > 0 && p.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}`) +
+      S('posts', 'Holding the body', `${p.posts.length} post${p.posts.length === 1 ? '' : 's'}${p.bracket ? ' · brackets' : ''}`, `
+      <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
+      ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addplatepost">${ico('plus')}Add a body post</button></div>
+      ${p.posts.length ? `<div class="g2">${num('Post diameter', P(f, 'postD'), 'mm', { min: 1 })}${num('Post height above the plate', P(f, 'postH'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'postHole'), 'mm', { min: 0 })}</div>` : ''}
+      ${chk('Side brackets with pin holes for the body', P(f, 'bracket'))}
+      ${p.bracket ? `<div class="g2">${num('Bracket length', P(f, 'bracketL'), 'mm', { min: 1 })}${num('Bracket height', P(f, 'bracketH'), 'mm', { min: 0.5 })}${num('Bracket thickness', P(f, 'bracketT'), 'mm', { min: 0.4 })}${num('Pin hole', P(f, 'pinD'), 'mm', { min: 0 })}${num('Pin holes from the ends', P(f, 'pinEnd'), 'mm', { min: 0 })}${num('Pin holes below the top', P(f, 'pinDown'), 'mm', { min: 0 })}</div>` : ''}`) + `
+      ${on(f) ? kv([['Floats each way', bp ? len(bp.float, f2) : '–'], ['Body plate', grams('body plate')], ...(p.washers ? [['Washers, all four', grams('washers')]] : [])]) : ''}` +
+      about(`<div class="note">The four mounts stand on the chassis; screw the plate down through its larger holes, with a washer under each head, only so far that it still moves. Body posts and side brackets on the plate hold the body, so it rides with the plate. <b>Export › Chassis STL</b> writes the plate${p.washers ? ' and its washers' : ''} as files of their own. Rubber O-rings can take the place of the washers.</div>`);
+  },
+  frontEnd(d) {
+    const f = find(d.chassis, 'frontEnd'), p = f.params, fe = frontEnd(d), parts = state.built?.split, wb = d.car.wheelbase;
+    const grams = (m) => (m ? `${((m.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g` : '–');
+    const range = fe ? (fe.fits ? `${len(wb - fe.shorter, f2)} to ${len(wb + fe.longer, f2)} ${lenUnit()}${fe.steps ? ', in steps' : ''}` : 'the screws miss the holes') : '–';
+    return head('Features', 'Sliding front end', 'The front axle and the guide on a part of their own, held by two slotted arms that lie in channels on the chassis. Loosen two screws, slide the front, and the wheelbase changes, as on Kasaboe\'s Evo chassis.') + enable(f, 'Use a sliding front end') +
+      S('cut', 'The cut', `at ${f2(rearZero() ? wb - p.along : p.along)} · gap ${f2(p.gap)}`, `<div class="g2">${num('Cut, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Room to slide back (gap at the cut)', P(f, 'gap'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('arms', 'The arms', `${f2(p.armLen)} × ${f2(p.armW)} × ${f2(p.armT)} · at ±${f2(p.armSide)}`, `<div class="g2">${num('Arms, each side of centre', P(f, 'armSide'), 'mm', { min: 1 })}${num('Arm length, behind the cut', P(f, 'armLen'), 'mm', { min: 4 })}${num('Arm width', P(f, 'armW'), 'mm', { min: 1 })}${num('Arm thickness', P(f, 'armT'), 'mm', { min: 0.4 })}${num('Arm root, into the front part', P(f, 'armRoot'), 'mm', { min: 0.5 })}
+        ${num('Channel depth in the plate', P(f, 'channel'), 'mm', { min: 0 })}${num('Play round the arms', P(f, 'play'), 'mm', { min: 0, max: 1 })}</div>`) +
+      S('slots', 'Slots and screws', `slot ${f2(p.slotLen)} × ${f2(p.slotW)} · ${p.holes} hole${p.holes === 1 ? '' : 's'}`, `<div class="g2">${num('Slot length', P(f, 'slotLen'), 'mm', { min: 1 })}${num('Slot width', P(f, 'slotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the arm end', P(f, 'slotEnd'), 'mm', { min: 0.4 })}${num('Screw hole in the plate', P(f, 'screw'), 'mm', { min: 0.3 })}
+        ${num('Holes per arm', P(f, 'holes'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'pitch'), 'mm', { min: 0.5 })}${num('First hole behind the cut', P(f, 'holeFrom'), 'mm')}</div>
+      ${on(f) ? `<button class="btn sm ghost" data-act="feCentre">Centre the holes under the slots</button>` : ''}`) + `
+      ${on(f) ? kv([['Wheelbase it can be set to', range], ['Slides back', fe ? len(fe.shorter, f2) : '–'], ['Slides forward', fe ? len(fe.longer, f2) : '–'], ['Front part', grams(parts?.front)], ['Chassis', grams(parts?.rear)]]) : ''}` +
+      about('<div class="note">The front part ends <b>gap</b> ahead of the cut, so it can slide back that far before it meets the chassis. Its arms lie on the plate in channels as long as they need to slide; a frame or lattice gets closed plate there. <b>Export › Chassis STL</b> writes the two parts. M2 screws are usual: 2.2 mm slots and 1.8 mm holes for the screw to cut its thread.</div>',
+        '<div class="note">The front axle, the guide and what stands ahead of the cut go with the front part. Drag the handle in the top view to move the cut.</div>');
+  },
+  fill(d) {
+    const f = find(d.chassis, 'fill'), p = f.params;
+    const frame = p.style === 'frame', lat = p.style === 'lattice';
+    return head('Fill', 'Fill style', 'How the plate is filled between its outline and its features.') + tiles(P(f, 'style'), [
+      ['closed', 'Closed', '<rect x="3" y="4" width="28" height="16" rx="2" fill="currentColor" stroke="none" opacity=".5"/>'],
+      ['frame', 'Frame', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M3 12h28M12 4v16M22 4v16"/>'],
+      ['lattice', 'Lattice', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M5 4l12 16M17 4l12 16M17 4L5 20M29 4L17 20"/>'],
+    ], 3) + (frame || lat ? S('rails', 'Rails', `${f2(p.railWidth)} · outer ${f2(p.outerRail)} · pad ${f2(p.pad)}`, `
+      <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Outer rail height (0: the plate’s)', P(f, 'outerH'), 'mm', { min: 0, max: 20 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>`, { open: true }) : '') + (frame ?
+      S('extra', 'Rails to add', [p.spine && 'centre', p.axleRail && 'axle', p.guideRail && 'nose', p.tail && 'tail'].filter(Boolean).join(' · ') || 'none', `
+      ${chk('Centre rail', P(f, 'spine'))}
+      ${chk('Rail under the front axle, between the brackets', P(f, 'axleRail'))}
+      ${chk('Rail across the nose, from the guide holder to both sides', P(f, 'guideRail'))}
+      ${chk('Closed plate behind the rear wheels', P(f, 'tail'))}
+      ${sel('Nose struts, from the guide', P(f, 'struts'), { none: 'None', axle: 'To the front axle brackets', fan: 'To the brackets and the pod opening' })}`) +
+      S('cross', 'Cross and length rails', `${p.cross.length} cross · ${p.length.length} length`, `
+      <div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>${zl('Cross rails: along, from front axle')}</span><span></span></div>
+        ${p.cross.map((x, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `cross.${i}`)}" ${axf(x)}><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'cross')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addcross">${ico('plus')}Cross rail</button><button class="btn sm ghost" data-act="propose">${ico('fill')}Propose again</button></div>
+      <div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>Length rails: side, from centre (both sides)</span><span></span></div>
+        ${p.length.map((y, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `length.${i}`)}" data-min="0" value="${f2(y)}"><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'length')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addlength">${ico('plus')}Length rail</button></div>
+      <div class="hint">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>`) : '') + (p.style === 'closed' ? `<div class="note">A completely filled plate: the stiffest and the simplest to print.</div>` : '') +
+      S('podround', 'Round the pod', p.bulge > 0 ? `bulge, sides at ${f2(p.bulge)}°` : 'hugs the pod', `
+      <div class="g2">${num('Bulge sides, angle to the edge (0: hug the pod)', P(f, 'bulge'), '°', { min: 0, max: 85 })}</div>
+      <div class="note">Where the pod or its motor reaches past the outline, the plate steps out round it: a flat-topped bulge whose sides fall back to the outline at this angle, staying clear of the tyres. At 0 it only follows the pod's corners.</div>`) +
+      (state.built ? kv([['Chassis weight', weight('chassis') + ' in ' + MATERIALS[d.printer.material].name]]) : '');
+  },
+  guide(d) {
+    const f = find(d.chassis, 'guide'), p = f.params, s = summary(d);
+    const gp = guidePlate(d), plate = p.holds === 'plate';
+    const plateRows = plate ? S('plate', 'The plate', `${f2(p.plateL)} × ${f2(p.plateW)} × ${f2(p.plateT)} · slot ${f2(p.plateSlot)}`, `
+      <div class="g2">${num('Length', P(f, 'plateL'), 'mm', { min: 4 })}${num('Width', P(f, 'plateW'), 'mm', { min: 2 })}${num('Thickness', P(f, 'plateT'), 'mm', { min: 0.6 })}${num('Slot length', P(f, 'plateSlot'), 'mm', { min: 1 })}
+        ${num('Slot width', P(f, 'plateSlotW'), 'mm', { min: 0.5 })}${num('Slot ends short of the rear end', P(f, 'plateSlotEnd'), 'mm', { min: 0.4 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="gpLen" data-v="short">Short</button><button class="btn sm ghost" data-act="gpLen" data-v="normal">Normal</button><button class="btn sm ghost" data-act="gpLen" data-v="long">Long</button></div>`, { open: true }) +
+      S('holes', 'Screw holes in the chassis', `${p.plateHoles} · pitch ${f2(p.platePitch)} · Ø${f2(p.plateScrew)}`, `
+      <div class="g2">${num('Holes', P(f, 'plateHoles'), '', { int: 1, min: 1, max: 12 })}${num('Hole pitch', P(f, 'platePitch'), 'mm', { min: 0.5 })}${num('First hole behind the guide', P(f, 'plateHoleFrom'), 'mm')}${num('Screw hole', P(f, 'plateScrew'), 'mm', { min: 0.3 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="gpCentre">Centre the holes under the slot</button></div>`) +
+      (gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead - gp.back, f2)} to ${len(s.guideLead + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : '')
+      : S('boss', 'The boss', `Ø${f2(p.bossD)} × ${f2(p.bossH)} · pad Ø${f2(p.padD)}`, `
+      <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`, { open: true });
+    return head('Features', 'Guide holder', 'Where the guide turns. Every value is yours to set.') + enable(f, 'Use a guide holder') +
+      S('guide', 'Guide', `${esc(guideOf(d, p.guide)?.name ?? '')} · hole ${f2(p.hole)}`, sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
+      <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}
+        ${num('Hole', P(f, 'hole'), 'mm', { min: 1, tag: ' ' + srcTag(guideOf(d, p.guide)?.confirmed !== false) })}</div>
+      <label class="f">The guide is held in</label>` + tiles(P(f, 'holds'), [
+        ['boss', 'A boss', '<rect x="3" y="15" width="28" height="4"/><rect x="13" y="7" width="8" height="8"/><path d="M17 4v16"/>'],
+        ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
+        ['tongue', 'A sprung tongue', '<path d="M3 17h28"/><path d="M8 17c0-6 4-6 6-6h12"/><rect x="11" y="7" width="6" height="6" rx="1"/><path d="M14 4v12"/>'],
+      ], 3), { open: true }) + plateRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
+      <div class="g2">${num('Length, guide to root', P(f, 'tongueL'), 'mm', { min: 3 })}${num('Width', P(f, 'tongueW'), 'mm', { min: 1 })}${num('Thickness', P(f, 'tongueT'), 'mm', { min: 0.3 })}${num('Gap round it', P(f, 'tongueGap'), 'mm', { min: 0.2 })}</div>
+      <div class="note">The boss sits on a tongue joined to the plate behind it, with a gap all round, so the guide can rise over a bump in the track without lifting the car. Thinner than the plate, from below, it bends more easily. Final check says how far it rises for a light push.</div>`, { open: true }) : '') + `
+      ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
+      <button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>` +
+      about('<div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>',
+        plate ? '<div class="note">The plate lies on the chassis with the guide’s post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>' : '');
+  },
+  shoes(d) {
+    const f = find(d.chassis, 'shoes'), p = f.params, off = Math.abs(p.side - d.track.rail) > 0.3;
+    return head('Features', 'Pickup shoes', 'Two sprung copper shoes that ride on the rails and carry the current, as on HO cars.') + enable(f, 'Use pickup shoes') +
+      S('shoe', 'The shoes', `${f2(p.shoeL)} × ${f2(p.shoeW)} · ±${f2(p.side)} from the slot`, `
+      <div class="g2">${num('Shoe’s front, along from the front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from the slot', P(f, 'side'), 'mm', { min: 0.5 })}
+        ${num('Shoe length', P(f, 'shoeL'), 'mm', { min: 2 })}${num('Shoe width', P(f, 'shoeW'), 'mm', { min: 0.5 })}${num('Sunk into the underside', P(f, 'shoeSink'), 'mm', { min: 0, max: 3 })}${num('Room round the shoe', P(f, 'shoePlay'), 'mm', { min: 0, max: 1 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="onRails" data-id="${f.id}">On the rails (±${f2(d.track.rail)})</button></div>
+      ${off ? `<div class="note warn">The shoes sit ${f2(p.side)} mm from the slot; the track's rails ${f2(d.track.rail)} mm (Car › Wheels and axles › Track).</div>` : ''}`, { open: true }) +
+      S('hold', 'Hook, spring and lead', `hook ${f2(p.hookL)} · spring Ø${f2(p.springD)} × ${f2(p.springDeep)} · lead Ø${f2(p.wireD)}`, `
+      <div class="g2">${num('Hook window, at the shoe’s front', P(f, 'hookL'), 'mm', { min: 0 })}${num('Spring Ø', P(f, 'springD'), 'mm', { min: 0 })}${num('Spring pocket depth', P(f, 'springDeep'), 'mm', { min: 0 })}${num('Spring, from the shoe’s front', P(f, 'springAt'), 'mm', { min: 0 })}${num('Lead hole Ø (0: none)', P(f, 'wireD'), 'mm', { min: 0 })}</div>`) +
+      about('<div class="note">Each shoe lies in a shallow recess in the underside. Its front end hooks up through a window in the plate, and a coil spring in a pocket behind presses it down onto the rail; where the plate is too thin for the pocket, a boss on top makes room. The lead to the motor goes up through the hole beside the spring.</div>',
+        '<div class="note">Not published for any HO car: the shoe and spring sizes start from an Aurora T-Jet (a 3/8" step, a coil about 2.5 mm across) and the rail spacing is your track’s. Measure your own shoes and springs.</div>');
+  },
+  frontAxle(d) {
+    const f = find(d.chassis, 'frontAxle'), h = heights(d), p = f.params;
+    const kind = `<label class="f">The axle runs</label>` + tiles(P(f, 'mount'), [
+      ['bracket', 'In the uprights', '<rect x="6" y="6" width="5" height="12"/><rect x="23" y="6" width="5" height="12"/><path d="M3 10h28"/>'],
+      ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
+    ], 3);
+    const raiseNote = Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="hint">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>';
+    const height = S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)} · axle ${f2(h.frontAxle)} up`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>${raiseNote}`);
+    if (p.mount === 'bearing') {
+      // The same seats as the rear uprights.
+      const b = bearingOf(d, p.bearing), ball = p.form === 'sphere';
+      return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind +
+        S('place', 'Place', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · spread ${f2(p.spread)}`, `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${frontTube(p) ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
+        ${frontTube(p) ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}`, { open: true }) +
+        S('seat', 'Seat', ball ? `spherical Ø${f2(p.ballD)}` : `${esc(b?.name ?? '')} · ${p.holder}`, `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+        (ball ? ballRows(f, 'bThick')
+        : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
+        <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Upright thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>
+        ${frontTube(p) ? '' : flangeRows(f, p, b, true) + moreRows(f, p, true)}
+        ${holderNote(p)}`) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button></div>`) +
+        S('axle', 'Axle', p.independent ? `stub axles · camber ${f2(p.camber)}°` : p.tube ? `tube ${f2(p.tubeLen)}` : 'one axle', `
+        ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
+        ${p.independent ? `<div class="g2">${num('Stub length, from the outside of the wheel', P(f, 'stubLen'), 'mm', { min: 3 })}${num('Camber (−: the wheel\'s top leans in)', P(f, 'camber'), '°', { min: -10, max: 10 })}</div>
+        ${kv([['Each stub ends, from the centre line', f2(frontStubs(d).inner)], ['Inside face of the uprights', f2(p.spread / 2 - p.bThick / 2)]])}
+        <div class="note">As BRM's camber holders (S-411k, S-411a) with their stub axles (S-416: 15.5, 17.5 or 20 mm): each wheel turns on its own stub in its own bearing, so the two can run at different speeds. With camber the seat leans about the middle of the upright, and the wheel with it. BRM doesn't publish the angle; 1 to 2° is a common start.</div>`
+        : `${chk('One axle tube through both uprights', P(f, 'tube'))}
+        ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}`}
+        ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) + height + `
+        ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}` +
+        about('<div class="note">The axle stands at the middle of the front tyres. Plafit’s front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>');
+    }
+    return head('Features', 'Front axle bracket', 'Two uprights that carry the front axle.') + enable(f, 'Use front axle brackets') + kind +
+      S('brackets', 'Uprights', `spread ${f2(p.spread)} · ${f2(p.width)} × ${f2(p.thick)}`, `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}${num('Upright length', P(f, 'width'), 'mm', { min: 2 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}${num('Grub screw hole', P(f, 'grub'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('axle', 'Axle', `${p.slot ? 'open slot' : 'closed'} · travel ${f2(p.travel)}${p.independent ? ' · stub axles' : ''}`, `
+      ${chk('Open slot, so the axle drops in from above', P(f, 'slot'))}
+      <div class="g2">${num('Axle travel, up and down', P(f, 'travel'), 'mm', { min: 0, max: 6 })}</div>
+      ${chk('A second grub screw from above (closes the slot)', P(f, 'grubTop'))}
+      ${chk('Each front wheel on its own stub axle', P(f, 'independent'))}
+      ${p.grubTop && p.slot ? '<div class="note">With a grub screw from above the uprights are closed at the top: the axle goes in from the side.</div>' : ''}
+      ${p.independent ? `<div class="note">The uprights are at least 5 mm thick to hold a stub axle. Each stub ends ${f1(p.spread / 2 - Math.max(p.thick, 5) / 2 - 1)} mm from the centre line.</div>` : ''}`) + height + `
+      ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]])}` +
+      about('<div class="note">The grub screw hole runs up from underneath to the axle, for setting ride height with an M2 grub screw.</div>');
+  },
+  bodyMounts(d) {
+    const f = find(d.chassis, 'bodyMounts'), p = f.params;
+    return head('Features', 'Body mounts', 'Where the body screws on. A spot off the centre line makes a pair.') + enable(f, 'Use body mounts') +
+      S('spots', 'Spots', `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}`, `
+      <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
+      ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addpost">${ico('plus')}Add a mount</button><button class="btn sm ghost" data-act="centreposts" title="One mount between the guide and the front axle, one behind the rear axle">${ico('post')}Two on the centre line</button></div>`, { open: true }) +
+      S('posts', 'Posts', `Ø${f2(p.padD)} × ${f2(p.height)} · hole ${f2(p.hole)}`, `
+      <div class="g2">${num('Post diameter', P(f, 'padD'), 'mm', { min: 2 })}${num('Post height above plate', P(f, 'height'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      about('<div class="note">Drag the handles in the top view to move a mount. These spots are what SlotForge Anvil will build its body posts on.</div>');
+  },
+  podMounts(d) {
+    const f = find(d.chassis, 'podMounts'), l = find(d.pod, 'lugs').params;
+    return head('Features', 'Pod mounts', 'The screw points the pod sits on. Their positions come from the pod.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Use pod mounts') + `
+      <div class="g2">${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>
+      ${kv([['Pattern', `${f2(l.patternX)} × ${f2(l.patternY)}`], ['Screws', '4']])}
+      <div class="note">Change the pattern under <b>Pod › Mount lugs</b>. The hole is a pilot for a 2.2 mm self-tapping screw.</div>`;
+  },
+  podOpening(d) {
+    const f = find(d.chassis, 'podOpening'), lay = podLayout(d);
+    return head('Features', 'Pod opening', 'The cut-out the pod drops into. It follows the pod.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Cut the pod opening') + `
+      <div class="g2">${num('Gap around the pod', P(f, 'gap'), 'mm', { min: 0 })}</div>
+      ${kv([['Opening', `${f1(lay.x1 - lay.x0 + 2 * f.params.gap)} × ${f1((lay.widest ?? lay.width) + 2 * f.params.gap)}`]])}
+      <div class="note">The gap lets the pod float. More gap gives more movement.</div>`;
+  },
+  drivetrain(d) {
+    const h = heights(d), dt = d.drivetrain, g = gearOf(d), m = motorOf(d);
+    const inline = dt.layout === 'inline';
+    return head('Pod', 'Drivetrain', 'Sets where the motor and rear axle sit. The pod is built around them.') +
+      S('layout', 'Layout', `${dt.layout} · drives ${dt.drives}`, tiles('drivetrain.layout', [
+      ['inline', 'Inline', '<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M19 12h6M27 3v18"/>'],
+      ['sidewinder', 'Sidewinder', '<rect x="8" y="5" width="16" height="8" rx="2"/><path d="M24 9h4M4 19h26"/>'],
+      ['anglewinder', 'Anglewinder', '<rect x="7" y="5" width="16" height="8" rx="2" transform="rotate(-22 15 9)"/><path d="M4 20h26"/>'],
+    ], 3) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: 'Right rear wheel', left: 'Left rear wheel' }), { open: true }) +
+      S('parts', 'Motor and gears', `${esc(m.name)} · ${g.pinionT}:${g.gearT}`, sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') +
+      sel('Gear set', 'drivetrain.gear', choicesFor(d, 'gear')) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button><button class="btn sm ghost" data-act="library" data-kind="gear">${ico('library')}Gear sets</button></div>`, { open: true }) +
+      S('place', 'Where they sit', `offset ${f2(dt.offset)} · ${inline ? `face ${f2(dt.faceGap)}` : `centre ${f2(dt.centre)}`}`, `
+      <div class="g2">${num('Offset (axle above shaft)', 'drivetrain.offset')}
+        ${inline ? num('Motor face to axle', 'drivetrain.faceGap', 'mm', { min: 2, tag: ' ' + srcTag(false) }) : num(dt.layout === 'sidewinder' ? 'Shaft to axle' : 'Pinion ahead of the axle', 'drivetrain.centre', 'mm', { min: 2, tag: ' ' + srcTag(false) })}
+        ${num('Move motor along', 'drivetrain.shiftX')}${num('Move motor sideways', 'drivetrain.shiftY')}
+        ${dt.layout === 'anglewinder' ? `<label class="fx">Motor angle to the rear axle<span class="num"><input data-path="drivetrain.angle" data-min="0" data-max="45" value="${f2(motorAngle(d))}" inputmode="decimal" spellcheck="false"><small>°</small></span></label>` : ''}</div>
+      ${dt.layout === 'anglewinder' && Math.abs(motorAngle(d) - gearAngle(d)) > 0.5 ? `<div class="note warn">These gears are cut for <b>${gearAngle(d)}°</b>; the motor is set at ${f2(motorAngle(d))}°. <button class="btn sm ghost" data-act="gearangle">Follow the gears</button></div>` : ''}
+      <div class="note warn">${inline ? 'The motor-face distance' : 'The shaft-to-axle distance'} is <b>unconfirmed</b>: no maker publishes it. Measure a real pod if you can, and test-fit before racing.</div>`) + `
+      ${kv([['Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}`;
+  },
+  base(d) {
+    const f = find(d.pod, 'base'), lay = podLayout(d), p = f.params;
+    const inside = p.builtIn === true;
+    return head('Pod', 'Base plate', 'The floor of the pod, and how the motor mount is held.') + `
+      <label class="f">How the motor mount is held</label>
+      <div class="tiles t3" style="grid-template-columns:1fr 1fr">
+        <button class="tile ${inside ? '' : 'on'}" data-act="builtin" data-v="0"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><rect x="10" y="8" width="14" height="8" rx="1"/><circle cx="8" cy="8" r="1"/><circle cx="26" cy="16" r="1"/></svg>Separate pod</button>
+        <button class="tile ${inside ? 'on' : ''}" data-act="builtin" data-v="1"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><path d="M12 8v8M22 8v8M12 12h10"/></svg>Built into the chassis</button>
+      </div>
+      ${inside ? '<div class="hint">One part, as on Plafit- and Schöler-style metal chassis: the motor seat and the rear bearing uprights stand on the chassis plate. Mount lugs, pod mounts and the opening’s gap are not used, and Export gives one STL. Everything else in Pod works as before.</div>' : '<div class="hint">A pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</div>'}` +
+      S('plate', 'The plate', `${f2(p.width)} wide · ${f2(p.thickness)} thick${p.sideways ? ` · ${f2(p.sideways)} sideways` : ''}`, `
+      <div class="g2">${num('Width', P(f, 'width'), 'mm', { min: 8 })}${num('Thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Move the pod sideways', P(f, 'sideways'), 'mm', { min: -15, max: 15 })}</div>
+      ${(() => { const want = podSideways(d); return Math.abs(want - (p.sideways || 0)) > 0.05 ? `<div class="note warn">The gear runs free of the rear tyre with the pod moved <b>${f1(Math.abs(want))} mm to the ${want < 0 ? 'left' : 'right'}</b>${want === 0 ? ' (back on the centre line)' : ''}. <button class="btn sm ghost" data-act="podfit">Move it there</button></div>` : ''; })()}
+      <div class="hint">Sideways moves the whole pod with its motor, gear, bearing holders and screws: to the right (+) or the left (−) of the car. Use it when the gear comes too close to the rear tyre.</div>`, { open: true }) +
+      (inside ? '' : S('top', 'On top of the chassis', p.onTop ? `rests ${f2(p.rest)} · drop ${f2(p.drop)}` : 'no: in its opening', `
+      ${chk('The pod sits on top of the chassis', P(f, 'onTop'))}
+      ${p.onTop ? `<div class="g2">${num('Rests on the chassis by', P(f, 'rest'), 'mm', { min: 0, max: 10 })}${num('Motor and axle, up or down in the pod', P(f, 'drop'), 'mm', { min: -10, max: 10 })}</div>
+      ${kv([['The chassis rides above the track', f2(rideClearance(d))], ['Ground clearance asked for', f2(d.car.clearance)]])}
+      ${Math.abs(podRide(d)) > 0.005 ? `<div class="note warn">With the motor and axle at <b>${f2(p.drop)} mm</b> the chassis rides ${f2(Math.abs(podRide(d)))} mm ${podRide(d) > 0 ? 'lower' : 'higher'} than the ground clearance you asked for. Set them to <b>${f2(-find(d.chassis, 'outline').params.thickness)} mm</b> (the plate's thickness, downward) to keep it. <button class="btn sm ghost" data-act="podlevel">Do that</button></div>` : ''}
+      <div class="hint">On top, the pod rests on the chassis rails instead of dropping into its opening, as on the makers' chassis: the rails beside and behind the pod are wider by what it rests on. The motor and the axle then go down through the pod's floor by the plate's thickness, with the motor's screw holes and the bearing seats, so that they sit where they did.</div>` : ''}`)) + `
+      ${kv([['Length', f1(lay.x1 - lay.x0)], ['Width used', f1(lay.width)], ...(lay.seatFoot ? [['Widest, at the motor', f1(lay.widest)]] : [])])}` +
+      about('<div class="note">The base is never narrower than the bearing holders or the motor need. Its length follows the screw pattern.</div>');
+  },
+  motorSeat(d) {
+    const f = find(d.pod, 'motorSeat'), m = motorOf(d), p = f.params;
+    return head('Pod', 'Motor seat', 'Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.') + enable(f, 'Build the motor seat') +
+      S('seat', 'Bulkheads', `wall ${f2(p.wall)} · play ${f2(p.clear)}`, `<div class="g2">${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Play around the motor', P(f, 'clear'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('strap', 'Strap over the motor', p.strap ? `${f2(p.strapW)} × ${f2(p.strapT)} · gap ${f2(p.strapClear)}` : 'none', `
+      ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
+      ${p.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
+      <div class="hint">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}`) + `
+      ${kv([['Motor', m.name], ['Screw spacing', `${f2(m.pitch)}${m.screwTilt ? `, on a line at ${f2(m.screwTilt)}°` : ''}`], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
+  },
+  uprights(d) {
+    const f = find(d.pod, 'uprights'), p = f.params, b = bearingOf(d, p.bearing);
+    const ball = p.form === 'sphere';
+    const spreadRow = p.tube
+      ? kv([['Spread, outside (set by the tube)', f2(uprightSpread(d))]])
+      : `<div class="g2">${num('Spread, outside', P(f, 'spread'), 'mm', { min: 8 })}</div>${Math.abs(uprightSpread(d) - p.spread) > 0.01 ? kv([['Spread used (the motor lies between the holders)', f2(uprightSpread(d))]]) : ''}`;
+    return head('Pod', 'Axle uprights', 'The two holders for the rear axle. Both seats are cut in one pass, so they are always in line.') + enable(f, 'Build the axle uprights') +
+      S('seat', 'Seat', ball ? `spherical Ø${f2(p.ballD)}` : `${esc(b?.name ?? '')} · ${p.holder}`, `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
+      (ball ? ballRows(f, 'thick')
+      : sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<label class="f">Holder</label>` + tiles(P(f, 'holder'), HOLDER_TILES, 3) + `
+      <div class="g2">${num(p.tube ? 'Seat for the tube ends' : 'Seat diameter', P(f, 'seat'), 'mm', { min: 2, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Wall around seat', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}</div>
+      ${p.tube ? '' : flangeRows(f, p, b) + moreRows(f, p)}
+      ${holderNote(p)}<button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button>`), { open: true }) +
+      S('spread', 'Spread and tube', p.tube ? `tube ${f2(p.tubeLen)} × Ø${f2(p.tubeD)}` : `spread ${f2(uprightSpread(d))}`, `
+      ${chk('One axle tube through both uprights', P(f, 'tube'))}
+      ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>
+      ${tubeNote(ball, false)}` : ''}
+      ${spreadRow}`) +
+      S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)}`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
+      <div class="${Math.abs(p.raise || 0) > 1e-9 ? 'note' : 'hint'}">${Math.abs(p.raise || 0) > 1e-9 ? `The hole, and the motor with it, is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the rear tyres put it, so the rear of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the rear wheels move instead.` : 'Moving the hole sets the rear ride height: up lowers the rear of the chassis, down lifts it. The motor moves with the axle, so the gears still mesh.'}</div>`) +
+      S('gears', 'Room for other gear sets', p.gearMove === 'none' ? 'none' : `${p.gearMove === 'axle' ? (p.axleForm === 'slot' ? 'axle slot' : 'spare holes') : 'motor slides'} · ${p.offsets.length} place${p.offsets.length === 1 ? '' : 's'}`, gearPlaceRows(d, f)) +
+      S('extras', 'Extras', [p.brace && 'brace', p.buttress && 'buttress', p.lube && 'lube holes'].filter(Boolean).join(' · ') || 'none', `${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) +
+      about(`<div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>`);
+  },
+  lugs(d) {
+    const f = find(d.pod, 'lugs'), p = f.params;
+    return head('Pod', 'Mount lugs', 'The four screw points of the pod. The chassis takes its pod mounts from these.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Build the lugs') +
+      S('lugs', 'Lugs', `${f2(p.patternX)} × ${f2(p.patternY)} · float ${f2(p.float)}`, `
+      <div class="g2">${num('Pattern, along', P(f, 'patternX'), 'mm', { min: 10 })}${num('Pattern, across', P(f, 'patternY'), 'mm', { min: 4 })}${num('Rear screws behind the axle', P(f, 'rearBehindAxle'))}${num('Lug diameter', P(f, 'lugD'), 'mm', { min: 2 })}${num('Lug thickness', P(f, 'lugT'), 'mm', { min: 0.8 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Float: play on the screws', P(f, 'float'), 'mm', { min: 0, max: 2 })}</div>`, { open: true }) +
+      about('<div class="note">Float makes the pod’s screw holes that much larger, so a pod on loosened screws can move. The pod opening’s gap must leave half of it all round.</div>',
+        '<div class="note">The default 63.2 × 20 pattern was measured on printed Slot.it-compatible chassis and pods.</div>');
+  },
+  rib(d) {
+    return multi('rib', 'Shape', 'Ribs and strakes', 'A fin along a line you set, with its own height at each end. On top it stiffens; underneath it is a strake.', (f) => `
+      ${pointList(f, 'Along, from front axle', 'Side, from centre')}
+      <div class="seg">${segBtn(P(f, 'side'), 'top', 'On top')}${segBtn(P(f, 'side'), 'under', 'Underneath')}</div>
+      <div class="g2">${num('Height at the start', P(f, 'h0'), 'mm', { min: 0 })}${num('Height at the end', P(f, 'h1'), 'mm', { min: 0 })}${num('Thickness', P(f, 'width'), 'mm', { min: 0.4 })}${num('Rounded root', P(f, 'root'), 'mm', { min: 0, max: 5 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      ${f.params.side === 'under' ? '<div class="note warn">A rib underneath hangs below the plate and takes away ground clearance. Behind a kick-up fold it turns upward with the plate.</div>' : ''}`);
+  },
+  wall(d) {
+    const n = find(d.chassis, 'outline').params.points.length;
+    return multi('wall', 'Shape', 'Edge walls', 'A wall standing on part of the outline: flared sides, lips and end plates.', (f) => `
+      <div class="g2">${num('From outline point', P(f, 'from'), '', { int: 1, min: 1, max: n, one: 1 })}${num('To outline point', P(f, 'to'), '', { int: 1, min: 1, max: n, one: 1 })}
+        ${num('Height', P(f, 'height'), 'mm', { min: 0.4 })}${num('Thickness', P(f, 'thick'), 'mm', { min: 0.4 })}${num('Lean outward', P(f, 'lean'), '°', { min: -45, max: 60 })}${num('Rounded root', P(f, 'root'), 'mm', { min: 0, max: 5 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="note">The outline's points are numbered under <b>Outline › Draw</b>. A wall leaning outward past ${f2(d.printer.overhang)}° needs support when printed.</div>`);
+  },
+  tunnel() {
+    return multi('tunnel', 'Shape', 'Tunnels', 'A hollow box duct along the car, open at both ends.', (f) => `
+      <div class="g2">${num('Starts, from front axle', P(f, 'x0'), 'mm', { ax: true })}${num('Ends, from front axle', P(f, 'x1'), 'mm', { ax: true })}${num('Side, from centre', P(f, 'side'), 'mm', { min: 0 })}${num('Width', P(f, 'width'), 'mm', { min: 2 })}${num('Height', P(f, 'height'), 'mm', { min: 2 })}${num('Wall', P(f, 'wall'), 'mm', { min: 0.4 })}</div>
+      ${chk('Open floor (cut the plate away inside)', P(f, 'openFloor'))}${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="note warn">The roof is a bridge of ${f2(Math.max(0, f.params.width - 2 * f.params.wall))} mm. Your printer's longest bridge is set to ${f2(state.design.printer.bridge)} mm.</div>`);
+  },
+  panel() {
+    return multi('panel', 'Shape', 'Upright panels', 'A wall across the car with windows in it: a rear frame or a fence.', (f) => `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Width across the car', P(f, 'width'), 'mm', { min: 2 })}${num('Height', P(f, 'height'), 'mm', { min: 1 })}${num('Thickness', P(f, 'thick'), 'mm', { min: 0.4 })}${num('Windows', P(f, 'windows'), '', { int: 1, min: 0, max: 20 })}${num('Bar width', P(f, 'bar'), 'mm', { min: 0.4 })}${num('Lean back', P(f, 'lean'), '°', { min: -45, max: 60 })}</div>
+      <div class="note">Print a chassis with a tall panel with supports, or lean the panel to ease the overhang.</div>`);
+  },
+  level() {
+    return multi('level', 'Shape', 'Levels and pockets', 'An area raised above the plate, or sunk into it for a magnet or ballast.', (f) => `
+      ${boxFields(f)}
+      <div class="g2">${num('Raise (+) or sink (−)', P(f, 'offset'))}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="note">A pocket always leaves 0.4 mm of floor. Only the part that lies on the plate is used.</div>`);
+  },
+  holder(d) {
+    const b = state.built ? balance(d, state.built) : null;
+    return multi('holder', 'Features', 'Magnet and ballast holders', 'A walled pocket on the plate for a magnet or a weight.', (f) => `
+      <label class="f">It holds</label>
+      <div class="seg wide">${segBtn(P(f, 'what'), 'weight', 'A weight')}${segBtn(P(f, 'what'), 'ceramic', 'Ceramic magnet')}${segBtn(P(f, 'what'), 'polymer', 'Polymer magnet')}${segBtn(P(f, 'what'), 'neo', 'Neodymium')}</div>
+      <div class="seg">${segBtn(P(f, 'shape'), 'round', 'Round')}${segBtn(P(f, 'shape'), 'bar', 'Bar')}</div>
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from centre', P(f, 'side'))}
+        ${f.params.shape === 'bar' ? num('Length', P(f, 'length'), 'mm', { min: 1 }) + num('Width', P(f, 'width'), 'mm', { min: 1 }) : num('Diameter', P(f, 'd'), 'mm', { min: 1 })}
+        ${num('Height of the magnet or weight', P(f, 'deep'), 'mm', { min: 0.2 })}${num('Wall', P(f, 'wall'), 'mm', { min: 0.4 })}${num('Plate left under it (0 = open)', P(f, 'floor'), 'mm', { min: 0, max: 5 })}${num('What goes in it weighs', P(f, 'mass'), 'g', { min: 0, max: 200 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="row"><button class="btn sm ghost" data-act="onRails" data-id="${f.id}">Over the rails (±${f2(d.track.rail)})</button></div>
+      ${chk('Also a casting mould for the weight', P(f, 'mould'))}
+      ${f.params.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}
+      <div class="note">Open underneath, a magnet sits closest to the rails. Give its weight and it counts in the centre of gravity.</div>`) + (b ? `<div class="hr"></div>${balanceRows(d, b)}` : '');
+  },
+  wire(d) {
+    return multi('wire', 'Features', 'Wire guides', 'Two small posts that hold a lead wire between them.', (f) => `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from centre', P(f, 'side'))}${num('Gap for the wire', P(f, 'gap'), 'mm', { min: 0.5 })}${num('Height', P(f, 'height'), 'mm', { min: 0.5 })}${num('Length', P(f, 'length'), 'mm', { min: 1 })}${num('Post thickness', P(f, 'wall'), 'mm', { min: 0.4 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
+  },
+  chip(d) {
+    return multi('chip', 'Features', 'Chip mounts', 'A low tray that a digital chip lies in, open at the sides for its wires.', (f) => `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from centre', P(f, 'side'))}${num('Chip length', P(f, 'length'), 'mm', { min: 4 })}${num('Chip width', P(f, 'width'), 'mm', { min: 4 })}${num('Wall height', P(f, 'height'), 'mm', { min: 0.5 })}${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.4 })}${num('Play round the chip', P(f, 'clear'), 'mm', { min: 0 })}</div>
+      <div class="note">Type in the size of your own chip; none is built in, because the makers' sizes differ.</div>`);
+  },
+  tab(d) {
+    return multi('tab', 'Features', 'Body supports', 'A tab that reaches out from the edge of the plate for the body to rest on.', (f) => `
+      <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Length', P(f, 'length'), 'mm', { min: 1 })}${num('Reaches past the edge by', P(f, 'reach'), 'mm', { min: 0, max: 20 })}${num('Block on it, high', P(f, 'rise'), 'mm', { min: 0, max: 30 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="note">The tab follows the edge of the plate where you put it. Keep it clear of the tyres: the tyre check covers it.</div>`);
+  },
+  cutout(d) {
+    return multi('cutout', 'Fill', 'Cut-outs', 'Any closed shape, cut through the plate or sunk into it.', (f) => `
+      ${pointList(f, 'Along, from front axle', 'Side, from centre')}
+      <div class="g2">${num('Sunk in (0 = right through)', P(f, 'sink'), 'mm', { min: 0, max: 20 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
+  },
+  rail(d) {
+    const style = find(d.chassis, 'fill').params.style;
+    return multi('rail', 'Fill', 'Rails', 'A rail along a line you set, added to a frame or lattice.', (f) => `
+      ${pointList(f, 'Along, from front axle', 'Side, from centre')}
+      <div class="g2">${num('Width', P(f, 'width'), 'mm', { min: 0.4 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}`) + (style === 'closed' ? '<div class="note warn">The fill is <b>closed</b>, so rails make no difference. Choose Frame or Lattice under Fill style.</div>' : '');
+  },
+  window() {
+    return multi('window', 'Fill', 'Windows', 'An opening cut through the plate, whatever the fill.', (f) => `
+      ${boxFields(f)}
+      <div class="g2">${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
+  },
+  body(d) {
+    const b = d.body, mounts = find(d.chassis, 'bodyMounts');
+    const fit = bodyNotes(), arches = bodyPlaced().arches, want = arches && archFit(d, arches);
+    return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') +
+      S('to', 'To Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}`, `
+        ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', f2(rideClearance(d) + find(d.chassis, 'outline').params.thickness + (on(mounts) ? mounts.params.height : 0))]])}
+        <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
+        <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. Anvil shows this chassis and pod inside the body and offers <b>Use the chassis's spots</b> under Posts.</div>
+        <button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button>`, { open: !b }) +
+      S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
+        ${b ? `${kv([['Body', esc(b.name)]])}
+          <div class="g2">${num('Move along the car', 'body.shift')}${num('Underside above the track', 'body.lift', 'mm', { min: 0 })}</div>
+          ${sel('Up in the file', 'body.up', { '+z': 'Z up', '-z': 'Z down (lies on its roof)', '+y': 'Y up', '-y': 'Y down', '+x': 'X up', '-x': 'X down' })}
+          <div class="row"><button class="btn sm ghost" data-act="bodyquarter">Quarter turn</button><button class="btn sm ghost" data-act="bodyturn">Turn it around</button><button class="btn sm danger" data-act="bodyremove">${ico('trash')}Remove</button></div>
+          ${arches ? `${kv([['Front arch, from the front axle', f1(arches[0].x)], ['Rear arch, from the rear axle', f1(arches[1].x - d.car.wheelbase)], ['Arches apart', f1(arches[1].x - arches[0].x)], ['Arch lengths, front and rear', `${f1(arches[0].length)} · ${f1(arches[1].length)}`]])}
+          <button class="btn ${Math.abs(want.wheelbase - d.car.wheelbase) > 0.05 || Math.abs(want.shift - b.shift) > 0.05 ? 'primary' : 'ghost'}" data-act="fitarches">${ico('axle')}Fit the axles to the arches</button>
+          <div class="hint">Sets the wheelbase to ${f1(want.wheelbase)} mm and moves the body, so both axles sit in the middle of their arch. The rear of the chassis moves along with the rear axle.</div>`
+            : '<div class="note">No two wheel arches were found on this body. Set the wheelbase under <b>Car</b> and move the body by hand.</div>'}
+          ${fit.length ? `<div class="crows">${fit.map((r) => `<div class="crow">${ico(r.ok ? 'check' : 'warn', r.ok ? 'ok' : 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`
+          : `<div class="note">Export the body from Anvil as an STL and load it here. It shows as a ghost over the chassis, so you can see what fits.</div>`}
+        <button class="btn ${b ? 'ghost' : ''}" data-act="bodyload">${ico('open')}${b ? 'Load another body' : 'Load a body STL'}</button>`, { open: true });
+  },
+  printer(d) {
+    const pr = d.printer;
+    return head('Print', 'Printer', 'Sizes holes, rails and walls for your printer and material.') +
+      S('printer', 'Printer and material', `${MATERIALS[pr.material].name} · nozzle ${f2(pr.nozzle)}`, sel('Material', 'printer.material', Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.name]))) + `
+      <div class="g2">${num('Nozzle', 'printer.nozzle', 'mm', { min: 0.1 })}${num('Fix for upright holes', 'printer.holeFix', 'mm', { min: -0.5, max: 1 })}${num('Fix for sideways holes', 'printer.boreFix', 'mm', { min: -0.5, max: 1 })}${num('Minimum wall', 'printer.minWall', 'mm', { min: 0.2 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="coupon">${ico('coupon')}Calibration coupon</button><button class="btn sm ghost" data-act="library" data-kind="printer">${ico('library')}Printers in the library</button></div>`, { open: true }) +
+      S('weight', 'Weight and balance', `chassis ${weight('chassis') || '–'} · pod ${weight('pod') || '–'}`, `${kv([['Chassis', weight('chassis') || '–'], ['Pod', weight('pod') || '–']])}
+      ${state.built ? balanceRows(d, balance(d, state.built)) : ''}`, { open: true }) +
+      about('<div class="note">Small holes print undersize. The fix is added to every hole’s diameter: one value for holes that stand upright in the print (screws, guide), one for holes that lie sideways (bearing seats, axle slots). The <b>calibration coupon</b> tells you both.</div>');
+  },
+  coupon(d) {
+    const spec = couponHoles(d), key = JSON.stringify(spec);
+    // The coupon is built on request, and again when the design's holes change.
+    if (state.coupon?.key !== key && state.coupon?.asked !== key) {
+      state.coupon = { asked: key };
+      call('coupon', d).then((data) => { state.coupon = { key, data }; }, (e) => { state.coupon = { key, error: e.message }; }).then(() => { if (state.tool === 'coupon') renderPanel(); });
+    }
+    const c = state.coupon?.key === key ? state.coupon : null, lay = c?.data?.layout, t = spec.thickness;
+    const fixRow = (path, value) => `<div class="seg">${spec.steps.map((s, i) => `<button class="${Math.abs((value ?? 0) - s) < 0.005 ? 'on' : ''}" data-act="setfix" data-path="${path}" data-v="${s}" title="Add ${s.toFixed(1)} mm">${i}</button>`).join('')}</div>`;
+    let picture = `<div class="note">${c?.error ? esc(c.error) : 'Building the coupon…'}</div>`;
+    if (lay) {
+      const out = [`<rect class="plate fill" x="0" y="${-lay.front}" width="${lay.width}" height="${lay.depth + lay.front}" rx="1"/>`];
+      spec.rows.forEach((row, r) => {
+        out.push(`<text class="dimt" x="3.2" y="${lay.rows[r] + 1.2}">${row.n}</text>`);
+        spec.steps.forEach((s, i) => out.push(`<circle class="hole" cx="${lay.cols[i]}" cy="${lay.rows[r]}" r="${(row.d + s) / 2}"/>`));
+      });
+      spec.steps.forEach((s, i) => out.push(`<text class="dimt" x="${lay.cols[i]}" y="${lay.rowsDeep + 5}">${i}</text>`, `<rect class="pad" x="${lay.cols[i] - (spec.axle.d + s) / 2}" y="${-lay.front}" width="${spec.axle.d + s}" height="${lay.front}"/>`));
+      if (spec.seat) spec.steps.forEach((s, i) => out.push(`<rect class="pad" x="${lay.cols[i] - (spec.seat.d + s) / 2}" y="${lay.depth - spec.seat.thick}" width="${spec.seat.d + s}" height="${spec.seat.thick}"/>`));
+      // Drawn as you look down on it, back wall at the top.
+      picture = `<svg viewBox="-2 ${-lay.depth - 2} ${lay.width + 4} ${lay.depth + lay.front + 4}" style="width:100%;border:1px solid var(--line);border-radius:9px;background:var(--inset)"><g transform="scale(1,-1)">${out.filter((x) => !x.startsWith('<text')).join('')}</g>${out.filter((x) => x.startsWith('<text')).map((x) => x.replace(/ y="([-\d.]+)"/, (m, y) => ` y="${-y + 2.4}"`)).join('')}</svg>`;
+    }
+    return head('Print', 'Calibration coupon', 'A small test piece with every hole size this design uses. Print it once per printer and material, try your parts in it, and tell the app what fitted.') +
+      S('coupon', 'The coupon', c?.data ? `${f1(c.data.size[0])} × ${f1(c.data.size[1])} × ${f1(c.data.size[2])} · ${spec.rows.length + 1 + (spec.seat ? 1 : 0)} sizes` : 'building…', picture + `
+      ${c?.data ? kv([['Size', `${f1(c.data.size[0])} × ${f1(c.data.size[1])} × ${f1(c.data.size[2])} mm`], ['Weight', `${((c.data.mesh.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(1)} g`]]) : ''}
+      <div class="crows">
+        ${spec.rows.map((r) => `<div class="crow"><b class="mono">${r.n}</b><b>${esc(r.name)}</b><span>Ø${f2(r.d)} mm, upright</span></div>`).join('')}
+        ${spec.seat ? `<div class="crow"><b class="mono">↑</b><b>Back wall: bearing seat</b><span>Ø${f2(spec.seat.d)} mm, sideways, ${spec.seat.holder === 'closed' ? 'closed holder' : spec.seat.holder === 'snap' ? 'snap-in holder' : 'clamp holder'}</span></div>` : ''}
+        <div class="crow"><b class="mono">↓</b><b>Front wall: axle slot</b><span>Ø${f2(spec.axle.d)} mm, sideways</span></div>
+      </div>
+      <button class="btn primary" data-act="exportcoupon" ${c?.data ? '' : 'disabled'}>${ico('export')}Export the coupon</button>`, { open: true }) +
+      S('fit', 'What fitted', `upright +${f2(d.printer.holeFix)} · sideways +${f2(d.printer.boreFix ?? d.printer.holeFix)}`, `
+      <label class="f">Upright holes: the column where screws and the guide fit best</label>${fixRow('printer.holeFix', d.printer.holeFix)}
+      <label class="f">Sideways holes: the column that takes the bearing with a firm push</label>${fixRow('printer.boreFix', d.printer.boreFix ?? d.printer.holeFix)}
+      ${kv([['Fix for upright holes', f2(d.printer.holeFix) + ' mm'], ['Fix for sideways holes', f2(d.printer.boreFix ?? d.printer.holeFix) + ' mm']])}`, { open: true }) +
+      about(`<div class="note">Each hole is printed six times. The number above a column is the tenths of a millimetre added: column <b>0</b> is the size as typed, column <b>3</b> is 0.3 mm larger. The plate is as thick as the chassis (${f2(t)} mm).</div>`,
+        '<div class="note">The fixes belong to this design’s printer settings. Save them as a printer under <b>Library › Printers</b> to use them in other designs.</div>');
+  },
+  check(d) {
+    const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()];
+    const bad = rows.filter((r) => !r.ok && !r.soft).length;
+    return `<div class="head"><span class="eyebrow">Final check</span><div class="verdict">${state.error ? 'Cannot be built' : bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix` : 'Ready to print'}</div></div>
+      ${state.error ? `<div class="note bad">${esc(state.error)}</div>` : ''}
+      <div class="crows">${rows.map((r) => `<div class="crow">${ico(r.ok ? 'check' : 'warn', r.ok ? 'ok' : 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>
+      <div class="kinds"><div class="kind"><b>Chassis</b>${weight('chassis') || '–'} in ${MATERIALS[d.printer.material].name}</div><div class="kind"><b>Pod</b>${weight('pod') || '–'} in ${MATERIALS[d.printer.material].name}</div></div>`;
+  },
+};
+
+// The panel of a kick-up: the rear one or the front one.
+function kickPanel(d, type) {
+  const f = find(d.chassis, type), p = f.params, front = type === 'kickfront', s2 = summary(d);
+  const reach = front ? p.fold - s2.minX : s2.maxX - p.fold;
+  const rise = Math.max(0, reach) * Math.sin((Math.min(80, p.angle) * Math.PI) / 180);
+  return head('Shape', front ? 'Front kick-up' : 'Kick-up', front ? 'Tilts what lies ahead of a fold line upward: a raised nose or splitter.' : 'Tilts what lies behind a fold line upward: a raised rear or diffuser.') + enable(f, front ? 'Use a front kick-up' : 'Use a kick-up') +
+    S('fold', 'Fold', `at ${f2(rearZero() ? d.car.wheelbase - p.fold : p.fold)} · ${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre' : 'sides'}`, `
+    <div class="g2">${num('Fold line, from front axle', P(f, 'fold'), 'mm', { ax: true })}${num('Angle', P(f, 'angle'), '°', { min: 0, max: 80 })}</div>
+    <label class="f">What rises</label>
+    <div class="seg">${segBtn(P(f, 'zone'), 'full', 'Full width')}${segBtn(P(f, 'zone'), 'centre', 'Centre only')}${segBtn(P(f, 'zone'), 'sides', 'Sides only')}</div>
+    ${p.zone === 'full' ? '' : `<div class="g2">${num('Centre zone, each side of centre', P(f, 'zoneHalf'), 'mm', { min: 0.5 })}</div>`}
+    ${kv([[front ? 'Rise at the nose' : 'Rise at the tail', f2(rise)]])}`, { open: true }) +
+    S('strakes', 'Strakes', `${p.strakes} × ${f2(p.strakeT)}${p.fillFloor ? ' · filled' : ''}`, `
+    ${chk('Strakes underneath, filled to floor level', P(f, 'fillFloor'))}
+    <div class="g2">${num('Strakes', P(f, 'strakes'), '', { int: 1, min: 0, max: 40 })}${num('Strake thickness', P(f, 'strakeT'), 'mm', { min: 0.4 })}</div>`) + `
+    <div class="note warn"><b>Needs support when printed.</b> The raised plate leaves the print bed. Strakes filled to floor level reach the bed and carry it.</div>` +
+    about('<div class="note">Body mounts on the raised part stay upright and end at the same height as the others. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>');
+}
+// Tools that shape a drawn chassis; an imported chassis keeps its own shape.
+const FIXED_TOOLS = new Set(['outline', 'trace', 'fill', 'kickup', 'kickfront', 'profile', 'rail']);
+function importedPodPanel(d) {
+  const imp = d.pod.imported, h = heights(d);
+  return head('Pod', 'Imported pod', esc(imp.name)) + `
+    <div class="g2">${num('Rear axle, from the pod\'s front', 'pod.imported.axleX')}${num('Axle above the underside', 'pod.imported.axleZ', 'mm', { min: 0 })}${num('Screw hole', 'pod.imported.holeD', 'mm', { min: 0.3 })}</div>
+    <div class="lst"><div class="hdr"><span></span><span>Screw point, from the pod's front</span><span>Side, from centre</span><span></span></div>
+    ${imp.mounts.map((m, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="pod.imported.mounts.${i}.0" value="${f2(m[0])}"></span><span class="num"><input data-path="pod.imported.mounts.${i}.1" value="${f2(m[1])}"></span><button class="iconbtn" data-act="dellist" data-path="pod.imported.mounts" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+    <button class="btn sm ghost" data-act="addmount">${ico('plus')}Add a screw point</button>
+    ${kv([['Axle height the car gives', f2(h.axle)], ['Pod size', `${f1(imp.box[1] - imp.box[0])} × ${f1(imp.box[2])}`]])}
+    <div class="note">The pod sits with its rear axle on the car's rear axle. The chassis opening follows its shape, and the chassis gets a mount at every screw point.</div>
+    <button class="btn ghost" data-act="dropimport" data-part="pod">Use a generated pod instead</button>`;
+}
+function importedChassisPanel(d) {
+  const imp = d.chassis.imported, f = find(d.chassis, 'outline');
+  return head('Chassis', 'Imported chassis', esc(imp.name)) + `
+    <div class="g2">${num('Front axle, from the chassis\'s front', 'chassis.imported.frontX')}${num('Plate thickness, for added features', P(f, 'thickness'), 'mm', { min: 0.4 })}</div>
+    ${kv([['Size', `${f1(imp.size[0])} × ${f1(imp.size[1])} × ${f1(imp.size[2])}`]])}
+    <div class="note">An imported chassis keeps its shape: outline, fill and kick-up do not apply. You can still add a guide holder, axle brackets, mounts, ribs, walls, tunnels and panels, and cut the pod opening and windows.</div>
+    <button class="btn primary" data-act="editimport" ${state.tracing ? 'disabled' : ''}>${ico('pen')}${state.tracing ? 'Working…' : 'Make it editable'}</button>
+    <div class="note"><b>Make it editable</b> takes this chassis's shape from above as your own outline, which you then change like any other: points, curves, fill, kick-up. Its thickness is taken over. What stands on it (holes, posts, ribs, brackets) is not carried over: the app builds its own, where you set them. Undo brings the imported chassis back.</div>
+    <button class="btn ghost" data-act="dropimport" data-part="chassis">Use a drawn chassis instead</button>`;
+}
+
+// How thick the plate of an imported chassis is: the height most of its upward faces lie at.
+function tallestPlate(mesh) {
+  const p = mesh.positions, t = mesh.indices, heights = new Map();
+  let low = Infinity;
+  for (let i = 2; i < p.length; i += 3) low = Math.min(low, p[i]);
+  for (let i = 0; i < t.length; i += 3) {
+    const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3;
+    if (Math.abs(p[a + 2] - p[b + 2]) > 0.02 || Math.abs(p[a + 2] - p[c + 2]) > 0.02 || p[a + 2] - low < 0.3) continue;
+    const area = Math.abs((p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1])) / 2, key = Math.round((p[a + 2] - low) * 10) / 10;
+    heights.set(key, (heights.get(key) ?? 0) + area);
+  }
+  let best = 1.5, most = 0;
+  for (const [h, area] of heights) if (area > most) { most = area; best = h; }
+  return best;
+}
+
+// The panel of a shaping tool: the list of its features, and the chosen one's settings.
+function multi(type, eyebrow, title, text, body) {
+  const list = shapesOf(state.design, type), cur = chosen(type);
+  return head(eyebrow, title, text) + `
+    <div class="plist">${list.map((f, i) => `<div class="prow lrow ${f === cur ? 'cur' : ''}" data-act="selshape" data-type="${type}" data-id="${f.id}"><span>${FEATURE_NAMES[type]} ${i + 1}<small>${on(f) ? esc(describe(f, state.design)) : 'switched off'}</small></span><button class="iconbtn" data-act="toggle" data-f="${f.id}" title="${on(f) ? 'Switch off' : 'Switch on'}">${ico('eye')}</button><button class="iconbtn" data-act="delshape" data-id="${f.id}" title="Delete">${ico('trash')}</button></div>`).join('') || '<div class="prow muted">None yet.</div>'}</div>
+    <button class="btn sm ghost" data-act="addshape" data-type="${type}">${ico('plus')}Add ${FEATURE_NAMES[type].toLowerCase()}</button>
+    ${cur ? S('item', `${FEATURE_NAMES[type]} ${list.indexOf(cur) + 1}`, on(cur) ? esc(describe(cur, state.design)) : 'switched off', body(cur), { open: true }) : ''}`;
+}
+function pointList(f, a, b) {
+  const pts = f.params.points;
+  return `<div class="lst"><div class="hdr"><span></span><span>${zl(a)}</span><span>${b}</span><span></span></div>
+    ${pts.map((p, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `points.${i}.0`)}" ${axv(p[0])}></span><span class="num"><input data-path="${P(f, `points.${i}.1`)}" ${lv(p[1])}></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'points')}" data-i="${i}" title="Remove this point" ${pts.length <= 2 ? 'disabled' : ''}>${ico('x')}</button></div>`).join('')}</div>
+    <button class="btn sm ghost" data-act="addshapept" data-id="${f.id}">${ico('plus')}Add a point at the end</button>`;
+}
+// Weight of the printed parts, and where the centre of gravity lies.
+const balanceRows = (d, b) => kv([['Printed parts', `${b.printed.toFixed(1)} g`], ...(b.added > 0 ? [['Magnets and weights', `${b.added.toFixed(1)} g`]] : []), [rearZero() ? 'Centre of gravity, ahead of the rear axle' : 'Centre of gravity, behind the front axle', `${f1(rearZero() ? d.car.wheelbase - b.x : b.x)} mm · ${(rearZero() ? 100 - b.share : b.share).toFixed(0)} % of the wheelbase`], ['Centre of gravity, above the track', `${f1(b.z)} mm`], ...(Math.abs(b.y) > 0.05 ? [['Centre of gravity, to the side', `${f1(Math.abs(b.y))} mm ${b.y > 0 ? 'right' : 'left'}`]] : [])]) +
+  '<div class="note">Counts the chassis, the pod and the weights you give. The bought parts are not in it: motor, wheels, axles, gears, guide and body.</div>';
+const boxFields = (f) => `<div class="g2">${num('From, along', P(f, 'x0'), 'mm', { ax: true })}${num('To, along', P(f, 'x1'), 'mm', { ax: true })}${num('From, side', P(f, 'y0'))}${num('To, side', P(f, 'y1'))}</div>`;
+const segBtn = (path, v, label) => `<button class="${getPath(path) === v ? 'on' : ''}" data-act="tile" data-path="${path}" data-v="${v}">${label}</button>`;
+
+function renderPanel() {
+  const active = state.focusNext ?? (document.activeElement?.closest?.('#panel') ? document.activeElement.dataset.path : null);
+  state.focusNext = null;
+  const d = state.design;
+  const panel = d.pod.imported && POD_TOOLS.has(state.tool) ? importedPodPanel
+    : d.chassis.imported && FIXED_TOOLS.has(state.tool) ? importedChassisPanel
+    : PANELS[state.tool] ?? PANELS.check;
+  secN = 0;
+  const ref = !partMode() && !d.onePiece && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
+  $('#panel').innerHTML = `<section>${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
+  if (active) $(`#panel [data-path="${active}"]`)?.focus();
+}
+
+// ------------------------------------------------------------ feature list, status
+
+function describe(f, d) {
+  const p = f.params;
+  switch (f.type) {
+    case 'outline': return `${p.points.length} points · plate ${f2(p.thickness)}`;
+    case 'podOpening': return builtIn(d) ? 'closed round the built-in mount' : `from pod · gap ${f2(p.gap)}`;
+    case 'fill': return p.style === 'frame' ? `frame · ${p.cross.length} cross · ${p.length.length} length` : p.style;
+    case 'guide': return `${guideOf(d, p.guide)?.name ?? ''} · ${p.holds === 'plate' ? `guide plate ${f2(p.plateL)}` : `hole ${f2(p.hole)}`}`;
+    case 'frontAxle': return `${p.mount === 'bearing' ? `bearings Ø${f2(p.seat)} · ` : ''}spread ${f2(p.spread)}`;
+    case 'podMounts': return builtIn(d) ? 'not used: built in' : `4 screws · hole ${f2(p.hole)}`;
+    case 'bodyMounts': return `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}`;
+    case 'kickup':
+    case 'kickfront': return `${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre only' : 'sides only'} · ${p.strakes} strakes`;
+    case 'profile': return `${p.points.length} points · up to ${f2(Math.max(...p.points.map((q) => q[1])))} lift`;
+    case 'bodyPlate': return `${f2(p.length)} × ${f2(p.width)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`;
+    case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
+    case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
+    case 'base': return `width ${f2(p.width)} · ${f2(p.thickness)} thick`;
+    case 'motorSeat': return motorOf(d).name;
+    case 'uprights': return `${p.form === 'sphere' ? `spherical · ball ${f2(p.ballD)} × ${f2(p.ballW)}` : `${p.holder} · seat ${f2(p.seat)}`}${p.flange && p.form !== 'sphere' && !p.tube ? ` · flange ${f2(p.flangeD)}` : ''}${p.tube ? ` · tube ${f2(p.tubeLen)}` : ''}`;
+    case 'lugs': return builtIn(d) ? 'not used: built in' : `${f2(p.patternX)} × ${f2(p.patternY)}`;
+    case 'rib': return `${p.side === 'under' ? 'underneath' : 'on top'} · ${f2(p.h0)} to ${f2(p.h1)} high`;
+    case 'wall': return `points ${Math.min(p.from, p.to) + 1} to ${Math.max(p.from, p.to) + 1} · ${f2(p.height)} high`;
+    case 'tunnel': return `${f2(Math.abs(p.x1 - p.x0))} long · ${f2(p.width)} × ${f2(p.height)}`;
+    case 'panel': return `${f2(p.width)} × ${f2(p.height)} · ${p.windows} windows`;
+    case 'level': return p.offset >= 0 ? `raised ${f2(p.offset)}` : `pocket ${f2(-p.offset)} deep`;
+    case 'window': return `${f2(Math.abs(p.x1 - p.x0))} × ${f2(Math.abs(p.y1 - p.y0))}`;
+    case 'rail': return `${p.points.length} points · ${f2(p.width)} wide`;
+    case 'holder': return `${p.shape === 'bar' ? `${f2(p.length)} × ${f2(p.width)}` : `Ø${f2(p.d)}`} · ${f2(p.deep)} deep${p.mass > 0 ? ` · ${f2(p.mass)} g` : ''}`;
+    case 'wire': return `for a ${f2(p.gap)} mm wire · ${f2(p.height)} high`;
+    case 'chip': return `${f2(p.length)} × ${f2(p.width)} · wall ${f2(p.height)} high`;
+    case 'tab': return `${f2(p.length)} long · reaches ${f2(p.reach)}${p.rise > 0 ? ` · block ${f2(p.rise)} high` : ''}`;
+    case 'cutout': return `${p.points.length} points · ${p.sink > 0 ? `sunk ${f2(p.sink)}` : 'through'}`;
+    default: return '';
+  }
+}
+function renderSteps() {
+  if (insMode()) return insertSteps();
+  if (state.design.onePiece && !partMode()) return opSteps();
+  if (wingMode()) return wingSteps();
+  const d = state.design;
+  $('#tabs').innerHTML = ['chassis', 'pod'].map((t) => `<button class="${state.tab === t ? 'on' : ''}" data-act="tab" data-tab="${t}">${t === 'chassis' ? 'Chassis' : 'Pod'} · ${d[t].features.length}</button>`).join('');
+  $('#steps').innerHTML = d[state.tab].features.map((f, i) => `
+    <div class="sp ${state.tool === f.type && (!MULTI.includes(f.type) || chosen(f.type) === f) ? 'cur' : ''} ${on(f) ? '' : 'off'}" data-act="tool" data-tool="${f.type}" data-id="${f.id}">
+      <span class="n">${i + 1}</span><span class="t">${esc(f.editor?.name||FEATURE_NAMES[f.type])}${f.editor?.group?` <small>${esc(f.editor.groupName)}</small>`:''}<small>${on(f) ? esc(describe(f, d)) : 'switched off'}</small></span><span></span>
+      ${['outline', 'fill', 'base'].includes(f.type) ? '<span></span>' : `<button data-act="toggle" data-f="${f.id}" title="${on(f) ? 'Switch off' : 'Switch on'}">${ico('eye')}</button>`}
+    </div>`).join('');
+}
+
+function renderStatus() {
+  const d = state.design, s = summary(d);
+  const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()], bad = rows.filter((r) => !r.ok && !r.soft).length;
+  $('#status').innerHTML = `
+    <span class="sb"><b>${d.scale}</b></span>
+    <span class="sb">Wheelbase <b class="mono">${len(s.wheelbase)}</b></span>
+    <span class="sb">Guide lead <b class="mono">${len(s.guideLead)}</b></span>
+    <span class="sb">Width <b class="mono">${len(s.width)}</b></span>
+    <span class="sb">Clearance <b class="mono">${len(s.clearance, f2)}</b></span>
+    <span class="sb"><i class="dot ${state.error ? 'bad' : bad ? 'w' : 'ok'}"></i>${state.error ? 'Cannot be built' : state.busy ? 'Building…' : bad ? `${bad} note${bad > 1 ? 's' : ''}` : 'All checks pass'}</span>
+    <span class="sb">${MATERIALS[d.printer.material].name} · ${f2(d.printer.nozzle)} nozzle</span>
+    <span class="sb end units" role="group" aria-label="Measure along the car from" title="Where positions along the car are measured from"><small class="zl">From</small><button class="${rearZero() ? '' : 'on'}" data-act="zero" data-v="front">Front axle</button><button class="${rearZero() ? 'on' : ''}" data-act="zero" data-v="rear">Rear axle</button></span><span class="sb units" role="group" aria-label="Units"><button class="${inches() ? '' : 'on'}" data-act="units" data-v="mm">mm</button><button class="${inches() ? 'on' : ''}" data-act="units" data-v="in">in</button></span>
+    <span class="sb end">v${VERSION}</span>
+    <span class="sf-footer-brand"><img class="wm-dark" src="${markDark}" alt="SlotForge"><img class="wm-light" src="${markLight}" alt="SlotForge"></span>`;
+  const notes = state.built?.notes ?? [];
+  if (insMode()) $('#lights').innerHTML = insertLights();
+  else if (wingMode()) $('#lights').innerHTML = wingLights();
+  else $('#lights').innerHTML = state.error
+    ? `<span><i class="dot bad"></i>Cannot be built</span>`
+    : notes.slice(-2).map((n) => `<span><i class="dot ${n.ok ? 'ok' : 'bad'}"></i>${esc(n.title)}</span>`).join('') + `<span><i class="dot ${bad ? 'w' : 'ok'}"></i>${bad ? `${bad} note${bad > 1 ? 's' : ''}` : 'Ready'}</span>`;
+  const err = $('#err');
+  err.hidden = !state.error;
+  err.textContent = state.error ?? '';
+}
+
+// ------------------------------------------------------------ the top view
+
+const ringPath = (rings) => rings.map((r) => 'M' + r.map((p) => `${round(p[0], 3)} ${round(p[1], 3)}`).join('L') + 'Z').join('');
+function fullOutline(pts) {
+  return pts.concat(pts.slice().reverse().filter((p) => p[1] > 1e-6).map(([x, y]) => [x, -y]));
+}
+function rotRect(cx, cy, w, h, angle, cls) {
+  return `<rect class="${cls}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${Math.min(2, h / 4)}" transform="rotate(${angle} ${cx} ${cy})"/>`;
+}
+
+function topSVG() {
+  if (insMode()) return insertSVG();
+  if (wingMode()) return wingSVG();
+  if (state.design.onePiece) return onePieceSVG();
+  const d = state.design, c = d.chassis, s = summary(d), built = state.built?.top, tool = state.tool;
+  const outline = find(c, 'outline').params, pts = outline.points;
+  const fixed = !!c.imported, podIn = d.pod.imported;
+  const minX = s.minX, maxX = s.maxX, half = Math.max(s.width / 2, s.plateWidth / 2);
+  const vb = [minX - 16, -half - 20, maxX - minX + 32, 2 * half + 40];
+  const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts'), kick = find(c, 'kickup'), fill = find(c, 'fill');
+  const up = find(d.pod, 'uprights'), lugs = find(d.pod, 'lugs'), lay = podLayout(d), parts = partsLayout(d);
+  const wb = d.car.wheelbase;
+  const out = [];
+  const selCls = (type) => (tool === type ? ' selon' : '');
+
+  const bodyHull = state.show.body ? bodyPlaced().hull : [];
+  if (bodyHull.length) {
+    out.push(`<path class="bodyghost" pointer-events="none" d="${ringPath([bodyHull])}"/><text class="lbl" x="${Math.min(...bodyHull.map((q) => q[0]))}" y="${Math.min(...bodyHull.map((q) => q[1])) - 1.5}">Body: ${esc(d.body.name)}</text>`);
+    const bx = bodyHull.map((q) => q[0]), by = bodyHull.map((q) => Math.abs(q[1]));
+    const right = Math.max(vb[0] + vb[2], Math.max(...bx) + 8);
+    vb[0] = Math.min(vb[0], Math.min(...bx) - 8);
+    vb[2] = right - vb[0];
+    const hh = Math.max(vb[3] / 2, Math.max(...by) + 14);
+    vb[1] = -hh;
+    vb[3] = 2 * hh;
+  }
+  // chassis
+  out.push('<g class="lay-chassis">');
+  // What a kick-up lifts, tinted; clipped to the drawing.
+  for (const [x0, y0, x1, y1] of kickAreas(d, 9999)) {
+    const ax = Math.max(x0, minX), bx = Math.min(x1, maxX), ay = Math.max(y0, -half), by = Math.min(y1, half);
+    if (bx > ax && by > ay) out.push(`<rect class="kick" x="${ax}" y="${ay}" width="${bx - ax}" height="${by - ay}"/>`);
+  }
+  if (built) out.push(`<path class="plate fill" d="${ringPath(built.chassis)}"/>`);
+  else if (!fixed) out.push(`<path class="plate fill" d="${ringPath([fullOutline(pts)])}"/>`);
+  if (on(guide)) {
+    const p = guide.params;
+    const gp = guidePlate(d);
+    if (gp) {
+      const sr = p.plateSlotW / 2, hw = p.plateW / 2;
+      out.push(`<g data-pick="guide"><path class="pad" d="M${p.along} ${gp.y - hw}H${gp.rear}V${gp.y + hw}H${p.along}A${hw} ${hw} 0 0 1 ${p.along} ${gp.y - hw}Z"/><rect class="hole" x="${gp.slot[0] - sr}" y="${gp.y - sr}" width="${gp.slot[1] - gp.slot[0] + 2 * sr}" height="${2 * sr}" rx="${sr}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/>${gp.holes.map((h) => `<circle class="shp solid" cx="${h}" cy="${gp.y}" r="${p.plateScrew / 2}"/>`).join('')}</g>`);
+    } else out.push(`<g data-pick="guide"><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
+    if (tool === 'guide') out.push(`<circle class="selmark" cx="${p.along}" cy="${p.side}" r="${p.padD / 2}"/>`);
+  }
+  if (on(axle)) {
+    const p = axle.params;
+    for (const sg of [1, -1]) {
+      const bear = p.mount === 'bearing', w = bear ? holderSize(p) + 2 * p.wall : p.width, t = bear ? p.bThick : p.thick;
+      out.push(`<rect data-pick="frontAxle" class="pad" x="${p.along - w / 2}" y="${(sg * p.spread) / 2 - t / 2}" width="${w}" height="${t}" rx=".5"/>`);
+      if (tool === 'frontAxle') out.push(`<rect class="selmark" x="${p.along - w / 2 - 0.8}" y="${(sg * p.spread) / 2 - t / 2 - 0.8}" width="${w + 1.6}" height="${t + 1.6}" rx=".8"/>`);
+    }
+  }
+  if (on(posts)) for (const q of posts.params.posts) for (const sg of Math.abs(q.side) > 0.01 ? [1, -1] : [1]) {
+    out.push(`<g data-pick="bodyMounts"><circle class="pad" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.padD / 2}"/><circle class="hole" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.hole / 2}"/></g>`);
+    if (tool === 'bodyMounts') out.push(`<circle class="selmark" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.padD / 2 + 0.9}"/>`);
+  }
+  if (on(mounts)) for (const [x, y] of lay.points) {
+    out.push(`<circle data-pick="podMounts" class="hole" cx="${x}" cy="${y}" r="${mounts.params.hole / 2}"/>`);
+    if (tool === 'podMounts') out.push(`<circle class="selmark" cx="${x}" cy="${y}" r="${mounts.params.padD / 2}"/>`);
+  }
+  // shaping features
+  for (const f of c.features.filter((x) => MULTI.includes(x.type) && on(x))) {
+    const p = f.params, cur = tool === f.type && chosen(f.type) === f, pick = `data-pick="${f.type}" data-id="${f.id}"`;
+    const sides = p.mirror ? [1, -1] : [1];
+    const line = (pts, sg) => pts.map((q) => `${q[0]},${sg * q[1]}`).join(' ');
+    for (const sg of sides) {
+      if (f.type === 'rib') out.push(`<polyline ${pick} class="shp ${cur ? 'cur' : ''}" stroke-width="${p.width}" points="${line(p.points, sg)}"/>`);
+      if (f.type === 'rail') out.push(`<polyline ${pick} class="shp ghost ${cur ? 'cur' : ''}" stroke-width="${p.width}" points="${line(p.points, sg)}"/>`);
+      if (f.type === 'wall') out.push(`<polyline ${pick} class="shp ${cur ? 'cur' : ''}" stroke-width="${p.thick}" points="${line(pts.slice(Math.min(p.from, p.to), Math.max(p.from, p.to) + 1), sg)}"/>`);
+      if (f.type === 'tunnel') {
+        const x0 = Math.min(p.x0, p.x1), w = Math.abs(p.x1 - p.x0);
+        out.push(`<rect ${pick} class="shp area ${cur ? 'cur' : ''}" x="${x0}" y="${sg * p.side - p.width / 2}" width="${w}" height="${p.width}"/>`);
+      }
+      if (f.type === 'cutout') out.push(`<polygon ${pick} class="shp area ghost ${cur ? 'cur' : ''}" points="${line(p.points, sg)}"/>`);
+      if (f.type === 'holder' && (sg > 0 || Math.abs(p.side) > 0.01)) out.push(p.shape === 'bar' ? `<rect ${pick} class="shp area ${cur ? 'cur' : ''}" x="${p.along - p.length / 2}" y="${sg * p.side - p.width / 2}" width="${p.length}" height="${p.width}"/>` : `<circle ${pick} class="shp area ${cur ? 'cur' : ''}" cx="${p.along}" cy="${sg * p.side}" r="${p.d / 2}"/>`);
+      if (f.type === 'wire' && (sg > 0 || Math.abs(p.side) > 0.01)) out.push(`<rect ${pick} class="shp area ${cur ? 'cur' : ''}" x="${p.along - p.length / 2}" y="${sg * p.side - p.gap / 2 - p.wall}" width="${p.length}" height="${p.gap + 2 * p.wall}"/>`);
+      if (f.type === 'level' || f.type === 'window') {
+        const x0 = Math.min(p.x0, p.x1), y0 = Math.min(sg * p.y0, sg * p.y1);
+        out.push(`<rect ${pick} class="shp area ${f.type === 'window' ? 'ghost' : ''} ${cur ? 'cur' : ''}" x="${x0}" y="${y0}" width="${Math.abs(p.x1 - p.x0)}" height="${Math.abs(p.y1 - p.y0)}"/>`);
+      }
+    }
+    if (f.type === 'chip') out.push(`<rect ${pick} class="shp area ${cur ? 'cur' : ''}" x="${p.along - p.length / 2}" y="${p.side - p.width / 2}" width="${p.length}" height="${p.width}"/>`);
+    if (f.type === 'panel') out.push(`<rect ${pick} class="shp solid ${cur ? 'cur' : ''}" x="${p.along}" y="${-p.width / 2}" width="${Math.max(0.8, p.thick)}" height="${p.width}"/>`);
+  }
+  for (const { f: kf, front } of activeKicks(d)) out.push(`<line class="fold" x1="${kf.params.fold}" y1="${-half}" x2="${kf.params.fold}" y2="${half}"/><text class="lbl" x="${kf.params.fold + (front ? -1.5 : 1.5)}" y="${-half - 1.5}" ${front ? 'text-anchor="end"' : ''} style="fill:var(--warn-text)">Kick-up ${f2(kf.params.angle)}°</text>`);
+  const cut = find(c, 'split');
+  if (on(cut)) out.push(`<line class="splitline" x1="${cut.params.along}" y1="${-half - 2}" x2="${cut.params.along}" y2="${half + 2}"/><text class="lbl" x="${cut.params.along + 1.5}" y="${half + 4.5}">Split</text>`);
+  // The floating body plate: its outline, its mounts, its posts and brackets.
+  const bpl = bodyPlate(d);
+  if (bpl) {
+    const p = bpl.p, h = bpl.half, cur = state.tool === 'bodyPlate' ? 'cur' : '';
+    out.push(`<g class="lay-float"><rect class="shp ghost ${cur}" x="${bpl.x0}" y="${h - p.sideW}" width="${p.length}" height="${p.sideW}" rx="${p.round}"/><rect class="shp ghost ${cur}" x="${bpl.x0}" y="${-h}" width="${p.length}" height="${p.sideW}" rx="${p.round}"/><rect class="shp ghost ${cur}" x="${p.crossAt - p.crossW / 2}" y="${-h}" width="${p.crossW}" height="${2 * h}"/>`);
+    for (const [x, y] of bpl.mounts) out.push(`<circle class="pad" cx="${x}" cy="${y}" r="${p.mountD / 2}"/><circle class="hole" cx="${x}" cy="${y}" r="${p.plateHole / 2}"/>`);
+    for (const q of p.posts) for (const y of Math.abs(q.side) > 0.01 ? [q.side, -q.side] : [0]) out.push(`<circle class="shp solid ${cur}" cx="${q.along}" cy="${y}" r="${p.postD / 2}"/>`);
+    if (p.bracket) for (const s of [1, -1]) out.push(`<rect class="shp solid ${cur}" x="${p.along - p.bracketL / 2}" y="${s > 0 ? h - p.bracketT : -h}" width="${p.bracketL}" height="${p.bracketT}"/>`);
+    out.push('</g>');
+  }
+  // The sliding front end: the cut and its gap, the arms with their slots, and the screw holes.
+  const fe = frontEnd(d);
+  if (fe) {
+    const p = fe.p, x0 = p.along - p.gap, cur = state.tool === 'frontEnd' ? 'cur' : '', r = p.slotW / 2;
+    out.push(`<rect class="shp ghost" x="${x0}" y="${-half - 2}" width="${p.gap}" height="${2 * half + 4}"/><line class="splitline" x1="${p.along}" y1="${-half - 2}" x2="${p.along}" y2="${half + 2}"/><line class="splitline" x1="${x0}" y1="${-half - 2}" x2="${x0}" y2="${half + 2}"/><text class="lbl" x="${p.along + 1.5}" y="${half + 4.5}">Sliding front</text>`);
+    for (const y of [fe.y, -fe.y]) {
+      out.push(`<rect class="shp area ${cur}" x="${x0 - p.armRoot}" y="${y - p.armW / 2}" width="${p.along + p.armLen - x0 + p.armRoot}" height="${p.armW}"/>`);
+      out.push(`<rect class="shp ghost ${cur}" x="${fe.slot[0] - r}" y="${y - r}" width="${fe.slot[1] - fe.slot[0] + 2 * r}" height="${2 * r}" rx="${r}"/>`);
+      for (const h of fe.holes) out.push(`<circle class="shp solid ${cur}" cx="${h}" cy="${y}" r="${p.screw / 2}"/>`);
+    }
+  }
+  out.push('</g>');
+
+  // pod
+  out.push('<g class="lay-pod">');
+  if (built) out.push(`<path data-pick="base" class="pod shape" d="${ringPath(built.pod)}"/><path data-pick="motorSeat" class="podwin" d="${ringPath(built.window)}"/>`);
+  if (podIn) for (const [x, y] of lay.points) out.push(`<circle data-pick="lugs" class="hole" cx="${x}" cy="${y}" r="${podIn.holeD / 2}"/>`);
+  if (on(up) && !podIn) for (const sg of [1, -1]) {
+    const p = up.params, hw = p.seat / 2 + p.wall, y0 = (sg > 0 ? p.spread / 2 - p.thick : -p.spread / 2) + podShift(d);
+    out.push(`<rect data-pick="uprights" class="pod solid" x="${wb - hw}" y="${y0}" width="${2 * hw}" height="${p.thick}" rx=".5"/>`);
+    if (tool === 'uprights') out.push(`<rect class="selmark" x="${wb - hw - 0.8}" y="${y0 - 0.8}" width="${2 * hw + 1.6}" height="${p.thick + 1.6}" rx=".8"/>`);
+  }
+  if (on(lugs) && !podIn) for (const [x, y] of lay.points) {
+    out.push(`<circle data-pick="lugs" class="hole" cx="${x}" cy="${y}" r="${lugs.params.hole / 2}"/>`);
+    if (tool === 'lugs') out.push(`<circle class="selmark" cx="${x}" cy="${y}" r="${lugs.params.lugD / 2 + 0.6}"/>`);
+  }
+  out.push('</g>');
+
+  // bought parts
+  if (state.show.parts) {
+    out.push('<g class="lay-parts" pointer-events="none">');
+    for (const a of parts.axles) out.push(a.inner == null ? `<line class="part line" x1="${a.x}" y1="${-a.half}" x2="${a.x}" y2="${a.half}"/>` : [1, -1].map((s) => `<line class="part line" x1="${a.x}" y1="${s * a.inner}" x2="${a.x}" y2="${s * a.half}"/>`).join(''));
+    for (const w of parts.wheels) out.push(`<rect class="part" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"/>`);
+    out.push(rotRect(parts.motor.x, parts.motor.y, parts.motor.length, parts.motor.width, parts.motor.angle, 'part'));
+    out.push(`<line class="part line" x1="${parts.shaft.x0}" y1="${parts.shaft.y0}" x2="${parts.shaft.x1}" y2="${parts.shaft.y1}"/>`);
+    out.push(rotRect(parts.pinion.x, parts.pinion.y, parts.pinion.length, parts.pinion.d, parts.pinion.angle, 'part'));
+    out.push(`<rect class="part" x="${parts.gear.x - parts.gear.d / 2}" y="${parts.gear.y - parts.gear.width / 2}" width="${parts.gear.d}" height="${parts.gear.width}" rx=".6"/>`);
+    for (const b of parts.bushes ?? []) out.push(`<rect class="part" x="${b.x - b.d / 2}" y="${b.y - b.w / 2}" width="${b.d}" height="${b.w}" rx="${Math.min(b.d, b.w) / 2.5}"/>`);
+    if (parts.gearBoss) out.push(`<rect class="part" x="${parts.gearBoss.x - parts.gearBoss.d / 2}" y="${parts.gearBoss.y - parts.gearBoss.width / 2}" width="${parts.gearBoss.d}" height="${parts.gearBoss.width}" rx=".4"/>`);
+    // A guide pin (HO) is a dot at its hole; a blade reaches back along the slot.
+    if (parts.guide) out.push(parts.guide.length <= 3 ? `<circle class="part" cx="${parts.guide.x}" cy="${parts.guide.y}" r="${parts.guide.length / 2}"/>` : `<rect class="part" x="${parts.guide.x - parts.guide.length / 2 - 2}" y="${parts.guide.y - 0.9}" width="${parts.guide.length}" height="1.8" rx=".5"/>`);
+    for (const sh of parts.shoes ?? []) out.push(`<rect class="part" x="${sh.x - sh.length / 2}" y="${sh.y - sh.width / 2}" width="${sh.length}" height="${sh.width}" rx=".4"/>`);
+    out.push('</g>');
+  }
+
+  // centre line and dimensions
+  out.push(`<line class="mirror" x1="${vb[0]}" y1="0" x2="${vb[0] + vb[2]}" y2="0"/>`);
+  const dy = half + 9;
+  out.push(`<path class="dim" d="M0 ${dy - 2}V${dy + 2}M${wb} ${dy - 2}V${dy + 2}M0 ${dy}H${wb}"/><text class="dimt" x="${wb / 2}" y="${dy + 5}">wheelbase ${len(wb)}${inches() ? ' in' : ''}</text><text class="dimt zero" x="${rearZero() ? wb : 0}" y="${dy - 3}">0</text>`);
+  if (on(guide)) out.push(`<path class="dim" d="M${guide.params.along} ${-dy - 2}V${-dy + 2}M${wb} ${-dy - 2}V${-dy + 2}M${guide.params.along} ${-dy}H${wb}"/><text class="dimt" x="${(guide.params.along + wb) / 2}" y="${-dy - 2.5}">guide lead ${f1(s.guideLead)}</text>`);
+
+  // handles for the active tool
+  if (tool === 'outline' && !fixed) {
+    out.push(`<path class="live" d="${ringPath([fullOutline(pts)])}"/>`);
+    pts.forEach((p, i) => out.push(`<rect class="hd ${i === state.selPoint ? 'on' : ''}" data-drag="point" data-i="${i}" x="${p[0] - 1.3}" y="${p[1] - 1.3}" width="2.6" height="2.6"/>`));
+  }
+  if (tool === 'guide' && on(guide)) out.push(`<circle class="hd" data-drag="guide" cx="${guide.params.along}" cy="${guide.params.side}" r="1.4"/>`);
+  if (tool === 'bodyMounts' && on(posts)) posts.params.posts.forEach((q, i) => out.push(`<circle class="hd" data-drag="post" data-i="${i}" cx="${q.along}" cy="${q.side}" r="1.4"/>`));
+  if (tool === 'fill' && on(fill) && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => out.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
+  if (MULTI.includes(tool)) {
+    const f = chosen(tool), p = f?.params;
+    if (f && on(f)) {
+      const hd = (x, y, extra) => out.push(`<circle class="hd" data-drag="shape" data-f="${f.id}" ${extra} cx="${x}" cy="${y}" r="1.3"/>`);
+      if (p.points) p.points.forEach((q, i) => hd(q[0], q[1], `data-k="pt" data-i="${i}"`));
+      else if (tool === 'tunnel') { hd(p.x0, p.side, 'data-k="x0"'); hd(p.x1, p.side, 'data-k="x1"'); }
+      else if (tool === 'panel') hd(p.along, 0, 'data-k="along"');
+      else if (tool === 'level' || tool === 'window') { hd(p.x0, p.y0, 'data-k="c0"'); hd(p.x1, p.y1, 'data-k="c1"'); }
+      else if (tool === 'wall') for (const i of [p.from, p.to]) if (pts[i]) out.push(`<rect class="selmark" x="${pts[i][0] - 1.4}" y="${pts[i][1] - 1.4}" width="2.8" height="2.8"/>`);
+    }
+  }
+  for (const type of ['kickup', 'kickfront', 'split', 'frontEnd']) {
+    const hf = find(c, type);
+    if (tool === type && on(hf)) out.push(`<rect class="hd rail" data-drag="line" data-type="${type}" x="${(type === 'split' || type === 'frontEnd' ? hf.params.along : hf.params.fold) - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`);
+  }
+
+  const svg = $('#topview');
+  svg.setAttribute('viewBox', vb.join(' '));
+  // The measuring tool: its two places and the line between them.
+  if (state.measure.on && state.measure.a) {
+    const { a, b } = state.measure;
+    out.push(`<g class="measure" pointer-events="none"><circle class="hd" cx="${a[0]}" cy="${a[1]}" r="0.9"/>${b ? `<circle class="hd" cx="${b[0]}" cy="${b[1]}" r="0.9"/><path class="dim" d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}"/><text class="dimt" x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2 - 2}">${len(Math.hypot(b[0] - a[0], b[1] - a[1]), f2)} ${lenUnit()}</text>` : ''}</g>`);
+  }
+  svg.innerHTML = out.join('');
+}
+
+function renderView() {
+  const view = $('#view'), top = state.view === 'top';
+  view.classList.toggle('focus-pod', state.focus === 'pod');
+  view.classList.toggle('focus-chassis', state.focus === 'chassis');
+  $('#topview').toggleAttribute('hidden', !top);
+  $('#gl').hidden = top;
+  $('.grid', view).hidden = !top;
+  if (top) topSVG();
+  else viewport.resize();
+  $('#insec').hidden = !((insMode() || opMode()) && top);
+  // In Inserts the 3D view shows the insert alone, or the car with the inserts in its wheels.
+  const onCar = insMode() && state.insView.car;
+  viewport.mode(partMode() && !onCar ? 'insert' : 'car');
+  // The camera frames the part shown: an insert close in, a wing from further away.
+  const part = insMode() && !onCar ? 'insert' : wingMode() ? 'wing' : null;
+  if (part !== state.framed) {
+    state.framed = part;
+    if (part === 'insert') viewport.frame(6, [0, 0, 0.6]);
+    if (part === 'wing') viewport.frame(state.design.wing.span * 0.55, [state.design.wing.chord / 2, 0, state.design.wing.height * 0.7]);
+  }
+  syncEditorViewport();
+  viewport.showWheels(state.show.inserts);
+  if (onCar) viewport.show({ chassis: true, pod: true, parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid });
+  if (partMode()) return insViewbar(top);
+  viewport.show({ chassis: state.focus !== 'pod', pod: state.focus !== 'chassis', parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid });
+  const placedBody = bodyPlaced();
+  if (viewport.bodyKey !== placedBody.key) {
+    viewport.bodyKey = placedBody.key;
+    viewport.setBody(placedBody.placed);
+  }
+  function insViewbar(top) {
+    const v = state.insView;
+    $('#viewbar').innerHTML = `
+    <div class="seg"><button class="${top ? 'on' : ''}" data-act="view" data-view="top">${wingMode() ? 'Views' : 'Face'}</button><button class="${top ? '' : 'on'}" data-act="view" data-view="3d">${ico('cube')}3D</button></div>
+    ${top && insMode() ? `<div class="seg"><button class="${v.wedge ? '' : 'on'}" data-act="insview" data-k="wedge" data-v="">Whole face</button><button class="${v.wedge ? 'on' : ''}" data-act="insview" data-k="wedge" data-v="1">One segment</button></div>
+    <div class="seg"><button class="${v.wheel ? 'on' : ''}" data-act="insview" data-k="wheel" data-v="1">In the wheel</button><button class="${v.wheel ? '' : 'on'}" data-act="insview" data-k="wheel" data-v="">Insert alone</button></div>` : ''}
+    ${!top && insMode() ? `<div class="seg"><button class="${v.car ? '' : 'on'}" data-act="insview" data-k="car" data-v="">Insert alone</button><button class="${v.car ? 'on' : ''}" data-act="insview" data-k="car" data-v="1">On the car</button></div>` : ''}
+    <span class="gap"></span>
+    ${!top && insMode() && v.car && state.design.body ? `<div class="seg"><button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}</div>` : ''}`;
+  }
+  $('#viewbar').innerHTML = `
+    <div class="seg"><button class="${top ? 'on' : ''}" data-act="view" data-view="top">Top</button><button class="${top ? '' : 'on'}" data-act="view" data-view="3d">${ico('cube')}3D</button></div>
+    <div class="seg" ${state.design.onePiece ? 'hidden' : ''}>${[['chassis', 'Chassis'], ['pod', 'Pod'], ['both', 'Both']].map(([v, t]) => `<button class="${state.focus === v ? 'on' : ''}" data-act="focus" data-focus="${v}">${t}</button>`).join('')}</div>
+    <span class="gap"></span>
+    ${state.busy ? '<span class="pill">Building…</span>' : ''}
+    ${top && state.measure.on ? `<span class="pill" id="measured">${measuredText()}</span>` : ''}
+    ${top ? `<div class="seg"><button class="${state.measure.on ? 'on' : ''}" data-act="measure" title="Measure a distance in the top view: click two places">${ico('ruler')}Measure</button></div>` : ''}
+    <div class="seg"><button class="${state.show.parts ? 'on' : ''}" data-act="show" data-show="parts">${ico('eye')}Parts</button>${state.design.body ? `<button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.view === '3d' && state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}` : ''}${top ? '' : `<button class="${state.show.inserts ? 'on' : ''}" data-act="show" data-show="inserts" title="The wheel inserts in the wheels">Inserts</button><button class="${state.show.track ? 'on' : ''}" data-act="show" data-show="track">Track</button>`}</div>`;
+}
+// What the measuring tool has, in words.
+function measuredText() {
+  const { a, b } = state.measure;
+  if (!a) return 'Click the first place';
+  if (!b) return 'Click the second place';
+  return `${len(Math.hypot(b[0] - a[0], b[1] - a[1]), f2)} ${lenUnit()} · along ${len(Math.abs(b[0] - a[0]), f2)} · across ${len(Math.abs(b[1] - a[1]), f2)}`;
+}
+function syncViewport() {
+  viewport.setInsert((insMode() ? state.insBuilt?.data?.mesh : wingMode() ? state.wingBuilt?.data?.mesh : null) ?? null);
+  if (!state.built) return;
+  viewport.set({ chassis: state.built.chassis, pod: state.built.pod, parts: partsLayout(state.design), target: state.design.car.wheelbase / 2 });
+  carWheels();
+}
+// A warning under the car's front or rear wheels when their insert does not fit a wheel of that size.
+function wheelFit(d, w) {
+  const b = insertOf(d, w).base, wd = wheelDOf(d, w);
+  if (b.od < wd - 0.6) return '';
+  return `<div class="note warn">The ${w} insert (Ø${f2(b.od)}) needs a wheel of at least Ø${f2(b.od + 0.6)}: make the wheel bigger, or the insert smaller under <b>Inserts</b>.</div>`;
+}
+// The wheels on the car with their inserts: the rear insert in the rear wheels and the front one in the front,
+// the left-hand ones mirrored where the pattern turns one way, as the set is printed.
+let carToken = 0;
+function carWheels() {
+  if (!state.show.inserts || state.view !== '3d') return;
+  const d = state.design, ins = { rear: insertOf(d, 'rear'), front: insertOf(d, 'front') };
+  const key = JSON.stringify([ins.rear, ins.front, d.printer.nozzle, d.car.axleD]), wheels = partsLayout(d).wheels;
+  const place = (meshes) => {
+    const list = wheels.map((w) => {
+      const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
+      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
+    });
+    const wkey = JSON.stringify([key, wheels, wheelDOf(d, 'front'), wheelDOf(d, 'rear')]);
+    if (viewport.wheelsKey !== wkey || !meshes) { viewport.wheelsKey = meshes ? wkey : null; viewport.setWheels(list); }
+  };
+  if (state.carIns?.key === key) return place(state.carIns.meshes);
+  place(null);
+  const token = ++carToken;
+  Promise.all(['rear', 'front'].map((w) => (w === 'front' && JSON.stringify(ins.front) === JSON.stringify(ins.rear) ? null : call('insert', { insert: ins[w], nozzle: d.printer.nozzle, axleD: d.car.axleD }).catch(() => null))))
+    .then(([rear, front]) => {
+      if (token !== carToken) return;
+      state.carIns = { key, meshes: { rear: rear?.mesh ?? null, front: (front ?? rear)?.mesh ?? null } };
+      place(state.carIns.meshes);
+    });
+}
+
+function render() {
+  if (wingMode() && state.wingBuilt?.key !== wingKey()) rebuildWing(0);
+  if (insMode()) {
+    const n = insCur().layers.length;
+    state.insSel = Math.max(0, Math.min(state.insSel, n - 1));
+    if (state.insBuilt?.key !== JSON.stringify([insCur(), state.design.printer.nozzle, state.design.car.axleD])) rebuildInsert(0);
+  }
+  renderTop();
+  renderMenus();
+  renderPanel();
+  renderSteps();
+  renderStatus();
+  renderView();
+}
+
+function invalidateInspection(){const i=state.inspection;i.reset++;i.result=null;i.error=null;i.distance=null;i.busy=false;}
+function syncEditorViewport(){
+  if(!viewport)return;
+  const inspect=state.tool==='inspect',i=state.inspection;
+  viewport.setEditor({enabled:state.view==='3d'&&!partMode()&&!state.busy&&!state.error,regions:featureRegions(state.design,state.built),selected:featureOf(state.tool)?.id,section:inspect?i:null,pointMode:inspect&&i.pointMode,intersection:inspect?i.result?.intersection:null,reset:i.reset});
+}
+function pickEditorFeature(id,add){
+  const f=featuresOf(state.design).find(f=>f.id===id);if(!f)return;
+  if(add&&COPY_TYPES.includes(f.type)){const ids=new Set(state.editorSelection);ids.has(id)?ids.delete(id):ids.add(id);state.editorSelection=[...ids];setTool('arrange');}
+  else {if(COPY_TYPES.includes(f.type))state.editorSelection=f.editor?.group?state.design.chassis.features.filter(q=>q.editor?.group===f.editor.group).map(q=>q.id):[id];state.sel[f.type]=id;setTool(f.type);}
+  render();
+}
+function moveEditorFeature(id,dx,dy){
+  const f=state.design.chassis.features.find(f=>f.id===id);if(!f)return;
+  try{if(f.editor?.group)operateSelection(state.design,state.design.chassis.features.filter(q=>q.editor?.group===f.editor.group).map(q=>q.id),'move',{dx,dy,newId});else translateFeature(f,dx,dy);commit();}catch(e){toast(e.message,true);}
+}
+
+// ------------------------------------------------------------ actions
+
+function setTool(tool) {
+  state.tool = tool;
+  help.follow(topicOfTool(tool));
+  if(tool==='inspect')state.view='3d';
+  state.menu = tool === 'check' ? null : menuOf(tool) ?? state.menu;
+  const feat = featureOf(tool);
+  if (feat) state.tab = state.design.pod.features.includes(feat) ? 'pod' : 'chassis';
+  else if (POD_TOOLS.has(tool)) state.tab = 'pod';
+}
+
+// Help & Guides (src/help.ts): the window, and the drawer with the article for the tool in use.
+const helpHere = () => (!state.home && topicOfTool(state.tool)) || 'first-chassis';
+const help = createHelp({
+  openTool: (tool) => { if (state.home) showHome(false); setTool(tool); render(); },
+  toolName: (tool) => (tool === 'check' ? 'Final check' : MENUS.flatMap((m) => m[3]).find(([id]) => id === tool)?.[1] ?? tool),
+  top: () => $('#top')?.getBoundingClientRect().bottom ?? 0,
+  // The five first steps, done or not, for the design that is open.
+  done: () => {
+    const d = state.design, fresh = newDesign(d.onePiece ? '1/32' : d.scale), one = !!d.onePiece;
+    return [
+      state.touched,
+      one || JSON.stringify(d.car) !== JSON.stringify(fresh.car),
+      one || JSON.stringify(find(d.chassis, 'outline').params) !== JSON.stringify(find(fresh.chassis, 'outline').params) || !!d.chassis.imported,
+      one || JSON.stringify(d.drivetrain) !== JSON.stringify(fresh.drivetrain) || !!d.pod.imported,
+      !!state.exported,
+    ];
+  },
+});
+
+const ACTIONS = {
+  help() { help.open(help.drawerOpen ? '' : 'home', state.home ? '' : topicOfTool(state.tool)); },
+  helphere() { help.openDrawer(helpHere()); },
+  helpguide() { help.open('first-chassis'); },
+  editorop(el) {
+    try {
+      state.editorSelection=operateSelection(state.design,state.editorSelection,el.dataset.op,{dx:(rearZero()?-1:1)*Number($('#editor-dx').value),dy:Number($('#editor-dy').value),name:$('#editor-group-name').value,newId});
+      commit();
+    }catch(e){toast(e.message,true);}
+  },
+  editorgroupselect(el){state.editorSelection=state.design.chassis.features.filter(f=>f.editor?.group===el.dataset.group).map(f=>f.id);renderPanel();},
+  editorclearmeasure(){state.inspection.distance=null;state.inspection.reset++;syncEditorViewport();renderPanel();},
+  async editorinspect(){
+    const i=state.inspection;if(state.busy||i.busy||state.error)return;
+    const token=++i.reset;i.busy=true;i.error=null;i.result=null;renderPanel();syncEditorViewport();
+    try {
+      const body=bodyPlaced().placed;
+      const a=i.pair==='pod'?state.built?.chassis:body;
+      const b=i.pair==='body-chassis'?state.built?.chassis:state.built?.pod;
+      if(!a?.positions?.length||!b?.positions?.length)throw Error('Both parts must exist. Built-in motor mounts have no separate pod.');
+      const result=await call('inspectClearance',{a,b,range:i.range});
+      if(token===i.reset)i.result=result;
+    }catch(e){if(token===i.reset)i.error=e.message;}
+    if(token===i.reset){i.busy=false;syncEditorViewport();renderPanel();}
+  },
+  wingpreset(el) {
+    const d = state.design, keep = { wall: d.wing.wall, deck: d.wing.deck, fix: d.wing.fix, pins: d.wing.pins, printAs: d.wing.printAs, flat: d.wing.flat };
+    // A new wing keeps what belongs to the body and the printing: its wall, its slope, the fixing and how it prints.
+    d.wing = { ...wingPreset(el.dataset.p, d.scale), ...keep, plateOwn: d.wing.plateOwn };
+    if (d.wing.plate === 'own' && !d.wing.plateOwn) d.wing.plate = 'gt3';
+    commit();
+  },
+  wingownfrom() {
+    const w = state.design.wing, sd = wingSide(w), b = sd.box;
+    w.plateOwn = sd.plate.map(([x, z]) => [round((x - b.x0) / (b.x1 - b.x0), 4), round((z - b.z0) / (b.z1 - b.z0), 4)]);
+    w.plate = 'own';
+    state.wingPt = null;
+    commit();
+  },
+  wingsvg() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.svg,image/svg+xml' });
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const pts = svgOutline(await file.text()), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        // Fitted to the endplate's box; an SVG's y runs down, the endplate's up.
+        state.design.wing.plateOwn = pts.map(([x, y]) => [round((x - x0) / (x1 - x0 || 1), 4), round((y1 - y) / (y1 - y0 || 1), 4)]);
+        state.design.wing.plate = 'own';
+        state.wingPt = null;
+        commit();
+        toast(`Imported the endplate from ${file.name}: ${pts.length} points.`);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+    input.click();
+  },
+  wptadd() {
+    const pts = state.design.wing.plateOwn;
+    if (!pts) return;
+    const i = state.wingPt != null && state.wingPt < pts.length ? state.wingPt : pts.length - 1, a = pts[i], b = pts[(i + 1) % pts.length];
+    pts.splice(i + 1, 0, [round((a[0] + b[0]) / 2, 4), round((a[1] + b[1]) / 2, 4)]);
+    state.wingPt = i + 1;
+    commit();
+  },
+  wptdel() {
+    const pts = state.design.wing.plateOwn;
+    if (!pts || pts.length <= 3) return;
+    pts.splice(state.wingPt != null && state.wingPt < pts.length ? state.wingPt : pts.length - 1, 1);
+    state.wingPt = null;
+    commit();
+  },
+  exportwing() {
+    state.pop = null;
+    renderTop();
+    call('wingPrint', { wing: state.design.wing }).then((p) => {
+      download(encodeSTL(layFlat(p.mesh), 'SlotForge Frame rear wing'), `${fileBase()} rear wing.stl`, 'model/stl');
+      toast(p.pieces === 1 ? 'Exported the rear wing in one piece, upside down for printing.' : `Exported the rear wing in ${p.pieces} parts, laid out for printing.`);
+    }, (e) => toast(e.message, true));
+  },
+  exportwingtemplate() {
+    call('wingTemplate', { wing: state.design.wing }).then((t) => {
+      download(encodeSTL(layFlat(t.mesh), 'SlotForge Frame wing drilling template'), `${fileBase()} wing drilling template.stl`, 'model/stl');
+      toast('Exported the drilling template: a strip with a hole for every pin.');
+    }, (e) => toast(e.message, true));
+  },
+  inssel(el) { state.insSel = +el.dataset.i; state.insPt = null; render(); },
+  insview(el) { state.insView[el.dataset.k] = !!el.dataset.v; renderView(); if (el.dataset.k === 'car') syncViewport(); },
+  insadd(el) {
+    const ins = insCur();
+    ins.layers.push(newLayer(el.dataset.t, ins.base.od / 2));
+    state.insSel = ins.layers.length - 1;
+    state.insPt = null;
+    commit();
+  },
+  insdel(el) {
+    const ins = insCur(), i = +el.dataset.i;
+    ins.layers.splice(i, 1);
+    state.insSel = Math.max(0, Math.min(state.insSel - (i < state.insSel ? 1 : 0), ins.layers.length - 1));
+    state.insPt = null;
+    commit();
+  },
+  insmove(el) {
+    const ins = insCur(), i = state.insSel, j = i + +el.dataset.v;
+    if (j < 0 || j >= ins.layers.length) return;
+    [ins.layers[i], ins.layers[j]] = [ins.layers[j], ins.layers[i]];
+    state.insSel = j;
+    commit();
+  },
+  sec(el) { const k = el.dataset.k, box = el.closest('.sec'); state.secs[k] = !box.classList.contains('open'); box.classList.toggle('open', state.secs[k]); },
+  insfolder(el) { state.insFolder = el.dataset.f; if (el.dataset.f === 'lib') state.insLib = null; renderPanel(); },
+  async inslib(el) {
+    try {
+      const stored = await library.get(el.dataset.id);
+      if (!stored) throw Error('This insert is no longer in the library.');
+      const item = cleanItem(stored, cleanPart), d = state.design;
+      d.inserts[insKey()] = cleanInsert(item.data.insert, d.scale);
+      state.insSel = 0;
+      state.insPt = null;
+      commit();
+      toast(`${item.name} is the ${insKey()} insert now.`);
+    } catch (e) { toast(e.message); }
+  },
+  inspreset(el) {
+    const ins = insCur(), p = presetFor(el.dataset.p, ins.base);
+    if (p.base.form === 'model') Object.assign(p.base, { form: 'disc', model: '' });
+    Object.assign(ins, { base: p.base, layers: p.layers });
+    state.insSel = 0;
+    state.insPt = null;
+    commit();
+  },
+  // A ready-made design: the wheel, the size, the hole and the mirroring stay.
+  insmodel(el) {
+    const key = insKey(), ins = insCur(), depth = ins.base.form === 'model' ? ins.base.depth : null;
+    const next = modelInsert(el.dataset.p, ins.base);
+    if (depth != null) next.base.depth = Math.max(depth, minDepth(MODELS[el.dataset.p]));
+    state.design.inserts[key] = { ...next, mirror: ins.mirror !== false };
+    state.insSel = 0;
+    state.insPt = null;
+    commit();
+  },
+  insfit() {
+    const ins = insCur(), b = ins.base, od = round(b.pocketD - 2 * b.clear, 3);
+    scalePattern(ins, od / b.od);
+    b.od = od;
+    commit();
+  },
+  // The disc that fitted: its size becomes the insert's, whatever the insert was before.
+  insring(el) {
+    const key = state.design.inserts.same ? 'rear' : el.dataset.k, b = state.design.inserts[key].base;
+    scalePattern(state.design.inserts[key], +el.dataset.v / b.od);
+    b.od = round(+el.dataset.v, 3);
+    b.clear = round((b.pocketD - b.od) / 2, 3);
+    toast(`The ${state.design.inserts.same ? 'inserts are' : key + ' insert is'} now Ø${f2(b.od)}.`);
+    commit();
+  },
+  insringfrom(el) {
+    state.design.inserts.ring.centre = state.design.inserts[el.dataset.k].base.od;
+    commit();
+  },
+  insptadd() {
+    const L = insCur().layers[state.insSel];
+    if (L?.type !== 'draw') return;
+    // A new point halfway along the side after the chosen point.
+    const i = state.insPt != null && state.insPt < L.points.length ? state.insPt : L.points.length - 1, a = L.points[i], b = L.points[(i + 1) % L.points.length];
+    L.points.splice(i + 1, 0, [round((a[0] + b[0]) / 2, 3), round((a[1] + b[1]) / 2, 3)]);
+    state.insPt = i + 1;
+    commit();
+  },
+  insptdel() {
+    const L = insCur().layers[state.insSel];
+    if (L?.type !== 'draw' || L.points.length <= 3) return;
+    L.points.splice(state.insPt != null && state.insPt < L.points.length ? state.insPt : L.points.length - 1, 1);
+    state.insPt = null;
+    commit();
+  },
+  inssvg() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.svg,image/svg+xml' });
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const pts = svgOutline(await file.text());
+        const L = insCur().layers[state.insSel];
+        if (L?.type !== 'draw') return;
+        L.points = fitToSegment(pts, insCur().base.od / 2, L.count);
+        state.insPt = null;
+        commit();
+        toast(`Imported the shape from ${file.name}: ${L.points.length} points.`);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+    input.click();
+  },
+  exportinserts() {
+    state.pop = null;
+    renderTop();
+    call('insertSet', state.design).then((set) => {
+      download(encodeSTL(layFlat(set.mesh), 'SlotForge Frame wheel inserts'), `${fileBase()} wheel inserts.stl`, 'model/stl');
+      if (set.spinners) download(encodeSTL(layFlat(set.spinners.mesh), 'SlotForge Frame insert spinners'), `${fileBase()} insert spinners.stl`, 'model/stl');
+      toast(`Exported the wheel inserts: ${set.pieces} pieces on one plate${set.spinners ? `, and ${set.spinners.pieces} spinners on a plate of their own` : ''}.`);
+    }, (e) => toast(e.message, true));
+  },
+  exportring() {
+    call('insertRing', { insert: state.design.inserts.rear, ring: state.design.inserts.ring }).then((ring) => {
+      download(encodeSTL(layFlat(ring.mesh), 'SlotForge Frame insert calibration ring'), `${fileBase()} insert calibration ring.stl`, 'model/stl');
+      toast(`Exported the calibration ring: ${ring.pieces} discs, Ø${f2(ring.sizes[0])} to Ø${f2(ring.sizes.at(-1))}, numbered from the smallest.`);
+    }, (e) => toast(e.message, true));
+  },
+  // A pod of its own, or built into the chassis.
+  builtin(el) {
+    find(state.design.pod, 'base').params.builtIn = el.dataset.v === '1';
+    commit();
+  },
+  async newonepiece() {
+    state.pop = null;
+    if (!(await startNew(newOnePieceDesign))) return renderTop();
+    setTool('op-main');
+    render();
+    toast("Peter's 1:43 Chassis: every size as Peter drew it. Change any of them in One piece.");
+  },
+  // Back to Peter's sizes: all of them, or one part's.
+  opreset(el) {
+    const P = state.design.onePiece, part = el.dataset.part;
+    if (!P) return;
+    for (const k of part ? [part] : ONE_PIECE_PARTS) P[k] = JSON.parse(JSON.stringify(PETER[k]));
+    for (const [to] of LINKS) if (!part || to.startsWith(part + '.')) (P.links ??= {})[to] = true;
+    applyLinks(P);
+    state.design.car.wheelbase = P.rear.wheelbase;
+    commit();
+  },
+  // Links a setting to the one it follows again, or lets it be set by hand.
+  oplink(el) {
+    const P = state.design.onePiece, path = el.dataset.path;
+    if (!P || !linkOf(path)) return;
+    (P.links ??= {})[path] = !isLinked(P, path);
+    applyLinks(P);
+    commit();
+  },
+  opmount(el) {
+    const mt = state.design.onePiece?.mounts;
+    if (!mt) return;
+    if (+el.dataset.v > 0 && mt.at.length < 6) mt.at.push(round((mt.at.at(-1) ?? 20) + 8));
+    else if (+el.dataset.v < 0 && mt.at.length) { mt.at.pop(); if (mt.boss >= mt.at.length) mt.boss = mt.at.length - 1; }
+    commit();
+  },
+  menu(el) {
+    const menu = MENUS.find((m) => m[0] === el.dataset.menu);
+    setTool(menu[3][0][0]);
+    render();
+  },
+  tool(el) {
+    if (el.dataset.id && MULTI.includes(el.dataset.tool)) state.sel[el.dataset.tool] = el.dataset.id;
+    setTool(el.dataset.tool);
+    render();
+  },
+  selshape(el) { state.sel[el.dataset.type] = el.dataset.id; render(); },
+  library(el) { dialogs.openLibrary(el.dataset.kind || 'pod'); },
+  setfix(el) { setPath(el.dataset.path, +el.dataset.v); commit(); },
+  gearangle() { state.design.drivetrain.angle = null; commit(); },
+  settings() {
+    const box = settingsDialog();
+    for (const r of box.querySelectorAll('[name=starton]')) r.checked = r.value === startOn();
+    if (!box.open) box.showModal();
+  },
+  // ---- Home
+  home() { showHome(true); },
+  carryon() { showHome(false); },
+  async homenew(el) {
+    const ok = el.dataset.onepiece ? await startNew(newOnePieceDesign) : await startNew(() => newDesign(el.dataset.scale));
+    if (!ok) return;
+    showHome(false);
+    if (el.dataset.onepiece) { setTool('op-main'); render(); }
+  },
+  homeopen(el) { void openKept(el.dataset.id); },
+  homemenu(el) { state.homeMenu = state.homeMenu === el.dataset.id ? null : el.dataset.id; renderHomePage(); },
+  async homesave(el) {
+    state.homeMenu = null;
+    if (el.dataset.id === state.designId) return ACTIONS.save();
+    const entry = await designs.get(el.dataset.id);
+    if (!entry) return refreshHome();
+    download(entry.text, (entry.name.replace(/[\/:*?"<>|]+/g, ' ').trim() || 'chassis') + '.frame', 'application/json');
+    await designs.put({ ...entry, info: { ...entry.info, saved: true, everSaved: true } }).catch((e) => toast(e.message, true));
+    refreshHome();
+  },
+  async homecopy(el) {
+    state.homeMenu = null;
+    const entry = await keptEntry(el.dataset.id);
+    if (!entry) return refreshHome();
+    try {
+      await designs.put({ ...entry, id: newDesignId(), name: `${entry.name} copy`.slice(0, 80), updated: Date.now(), info: { ...entry.info, saved: false, everSaved: false } });
+      toast(`${entry.name} copy is in Your designs.`);
+    } catch (e) { toast(e.message, true); }
+    refreshHome();
+  },
+  homerename(el) { state.homeMenu = null; state.homeRename = el.dataset.id; renderHomePage(); },
+  async homeremove(el) {
+    state.homeMenu = null;
+    const entry = state.homeList.find((x) => x.id === el.dataset.id);
+    if (!entry || entry.id === state.designId) return renderHomePage();
+    if (!confirm(`Remove "${entry.name}" from Your designs? This cannot be undone. Files you saved it to stay where they are.`)) return renderHomePage();
+    await designs.remove(entry.id).catch((e) => toast(e.message, true));
+    refreshHome();
+  },
+  homescale(el) { state.homeFilter.scale = el.dataset.v; renderHomePage(); },
+  async homelibnew() {
+    if (!(await startNew(() => newDesign(state.design.onePiece ? '1/32' : state.design.scale)))) return;
+    showHome(false);
+    dialogs.openLibrary('chassis');
+  },
+  homebodynew() { bodyForNew = true; $('#bodyfile').click(); },
+  homeprinter() { showHome(false); setTool('printer'); render(); },
+  homeexport() { showHome(false); state.pop = 'export'; renderTop(); },
+  async tracebody() {
+    const placed = bodyPlaced().placed, design = state.design;
+    if (!placed || state.tracing) return;
+    state.tracing = true;
+    renderPanel();
+    try {
+      const t = state.ui.trace, under = t.mode === 'under';
+      const out = await call('trace', { body: { positions: placed.positions, indices: placed.indices }, gap: t.gap, band: under ? t.edge : t.band, wellSide: t.wellSide, wellEnd: t.wellEnd, wheels: traceWheels(design), arches: traceArches(design, bodyPlaced().arches), extend: under ? t.extend : null, plateTop: rideClearance(design) + find(design.chassis, 'outline').params.thickness + t.headroom });
+      if (state.design !== design) return; // another design was opened meanwhile
+      applyOutline(design, out.points);
+      // Under the body, the body stands on the plate; inside it, the body stays where it was put.
+      // A body that stood on the plate comes back down over the chassis when it is traced inside again.
+      if (!under && design.body.onPlate) design.body.lift = rideClearance(design);
+      design.body.onPlate = under;
+      // A body that stands on the plate needs it flat: a kicked-up nose or tail would rise into the body.
+      const kicks = under ? ['kickup', 'kickfront'].map((type) => find(design.chassis, type)).filter((f) => on(f)) : [];
+      for (const f of kicks) f.enabled = false;
+      if (under) design.body.lift = round(rideClearance(design) + find(design.chassis, 'outline').params.thickness, 2);
+      state.selPoint = 0;
+      commit();
+      toast(`Outline traced from the body: ${f1(out.length)} × ${f1(out.width)} mm, ${out.points.length} points.${kicks.length ? ' The kick-up is switched off: the body stands on a flat plate.' : ''}`);
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      state.tracing = false;
+      renderPanel();
+    }
+  },
+  exportcoupon() {
+    const c = state.coupon?.data;
+    if (!c) return toast('The coupon is still being built. Try again in a moment.', true);
+    download(encodeSTL(layFlat(c.mesh), 'SlotForge Frame calibration coupon'), `${fileBase()} calibration coupon.stl`, 'model/stl');
+    toast('Exported the calibration coupon. Print it flat, as it is.');
+  },
+  toanvil() {
+    if (state.error) return toast('This design cannot be built yet: ' + state.error, true);
+    if (!state.built || state.busy) return toast('The parts are still being built. Try again in a moment.', true);
+    const { text, warnings, posts } = encodeAnvilChassis(state.design, state.built);
+    download(text, fileBase() + '.anvilchassis', 'application/json');
+    toast(`Exported for Anvil, with ${posts} body-mount spot${posts === 1 ? '' : 's'}.` + (warnings.length ? ' ' + warnings[0] : ''), warnings.length > 0);
+  },
+  bodyload() { $('#bodyfile').click(); },
+  bodyturn() { state.design.body.turn = ((state.design.body.turn || 0) + 180) % 360; commit(); },
+  fitarches() {
+    const d = state.design, arches = bodyPlaced().arches;
+    if (!arches || !d.body) return;
+    const want = archFit(d, arches);
+    d.car.wheelbase = want.wheelbase;
+    afterChange('car.wheelbase'); // carries the rear of the chassis along
+    d.body.shift = want.shift;
+    commit();
+    toast(`Wheelbase ${f1(want.wheelbase)} mm: the axles sit in the arches.`);
+  },
+  bodyquarter() { state.design.body.turn = ((state.design.body.turn || 0) + 90) % 360; commit(); },
+  bodyremove() { delete state.design.body; commit(); },
+  importstl() { dialogs.importSTL(); },
+  // An imported chassis becomes a drawn one: its shape from above is traced into the outline.
+  async editimport() {
+    const design = state.design, imp = design.chassis.imported, mesh = imp && state.meshes[imp.mesh];
+    if (!mesh || state.tracing) return;
+    state.tracing = true;
+    renderPanel();
+    try {
+      const positions = Float32Array.from(mesh.positions);
+      for (let i = 0; i < positions.length; i += 3) positions[i] -= imp.frontX;
+      const out = await call('trace', { body: { positions, indices: mesh.indices }, band: 1000, gap: 0, wheels: [] });
+      if (state.design !== design) return;
+      delete design.chassis.imported;
+      find(design.chassis, 'outline').params.thickness = round(Math.min(20, Math.max(0.6, tallestPlate(mesh))), 2);
+      applyOutline(design, out.points);
+      state.selPoint = 0;
+      state.tool = 'outline';
+      state.menu = 'outline';
+      commit();
+      toast(`The chassis is now an outline of ${out.points.length} points, ${f1(out.length)} × ${f1(out.width)} mm.`);
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      state.tracing = false;
+      render();
+    }
+  },
+  dropimport(el) { delete state.design[el.dataset.part].imported; commit(); },
+  addmount() { state.design.pod.imported?.mounts.push([round(state.design.pod.imported.axleX), 10]); commit(); },
+  addshape(el) {
+    const f = newShape(el.dataset.type, state.design);
+    state.design.chassis.features.push(f);
+    if (rearZero() && ANCHOR_TYPES.includes(f.type)) setReference(state.design, f, 'rear');
+    state.sel[f.type] = f.id;
+    commit();
+  },
+  delshape(el) {
+    const list = state.design.chassis.features, i = list.findIndex((f) => f.id === el.dataset.id);
+    if (i >= 0) list.splice(i, 1);
+    commit();
+  },
+  addshapept(el) {
+    const pts = state.design.chassis.features.find((f) => f.id === el.dataset.id)?.params.points;
+    if (!pts) return;
+    const a = pts.at(-2) ?? [0, 0], b = pts.at(-1);
+    pts.push([round(b[0] + (b[0] - a[0]) / 2 || b[0] + 6), round(b[1] + (b[1] - a[1]) / 2)]);
+    commit();
+  },
+  tab(el) { state.tab = el.dataset.tab; renderSteps(); },
+  view(el) { state.view = el.dataset.view; renderView(); if (state.view === '3d') carWheels(); },
+  focus(el) { state.focus = el.dataset.focus; renderView(); },
+  show(el) { state.show[el.dataset.show] = !state.show[el.dataset.show]; renderView(); if (el.dataset.show === 'inserts') syncViewport(); },
+  // From Inserts: the car in 3D, with the inserts in its wheels (and the body, if there is one).
+  inscar() {
+    Object.assign(state, { view: '3d' });
+    state.insView.car = true;
+    state.show.inserts = true;
+    render();
+    syncViewport();
+  },
+  pop(el) { state.pop = state.pop === el.dataset.pop ? null : el.dataset.pop; renderTop(); },
+  tone(el) {
+    state.theme = { ...state.theme, theme: el.dataset.tone };
+    applyThemeState(state.theme);
+    saveTheme(state.theme);
+    viewport.colours();
+    renderTop();
+  },
+  undo() { restore(history.undo(lastSnap)); },
+  redo() { restore(history.redo(lastSnap)); },
+  async new(el) {
+    state.pop = null;
+    if (!(await startNew(() => newDesign(el.dataset.scale)))) return renderTop();
+  },
+  open() { $('#file').click(); },
+  save() {
+    download(projectText(), fileBase() + '.frame', 'application/json');
+    state.saved = true;
+    state.everSaved = state.touched = true;
+    keepSoon(0);
+    renderTop();
+    if (state.home) renderHomePage();
+  },
+  export(el) {
+    state.exported = true;
+    state.pop = null;
+    renderTop();
+    if (state.error) return toast('This design cannot be built yet: ' + state.error, true);
+    if (!state.built || state.busy) return toast('The parts are still being built. Try again in a moment.', true);
+    const what = el.dataset.what;
+    // A split chassis is written as its two parts.
+    const cutParts = state.built.split;
+    for (const part of what === 'both' ? ['chassis', 'pod'] : [what]) {
+      const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built[part]]];
+      // Small parts printed on their own go with the chassis, such as a guide plate.
+      for (const e of state.built.extras ?? []) if ((e.part ?? 'chassis') === part) files.push([e.name, e.mesh]);
+      for (const [name, mesh] of files) download(encodeSTL(layFlat(mesh), `SlotForge Frame ${name}`), `${fileBase()} ${name}.stl`, 'model/stl');
+    }
+    const chassisText = cutParts ? 'the chassis in two parts' : 'the chassis';
+    toast(what === 'both' ? `Exported ${chassisText} and the pod, each laid flat for printing.` : what === 'chassis' ? `Exported ${chassisText}, laid flat for printing.` : 'Exported the pod, laid flat for printing.');
+  },
+  // The sliding front end's holes, centred under its slots: the front then slides as far each way.
+  // The guide plate's holes centred under its slot, or the plate made short, normal or long (as Kasaboe's are).
+  // Put the shoes, or a magnet holder (as a mirrored pair), over the track's rails.
+  onRails(el) {
+    const f = state.design.chassis.features.find((x) => x.id === el.dataset.id);
+    if (!f) return;
+    f.params.side = state.design.track.rail;
+    if (f.type === 'holder') f.params.mirror = true;
+    commit();
+  },
+  gpCentre() {
+    const p = find(state.design.chassis, 'guide').params, n = Math.max(1, Math.round(p.plateHoles));
+    p.plateHoleFrom = round(Math.max(p.plateL, p.plateW) - p.plateW / 2 - p.plateSlotEnd - p.plateSlot / 2 - ((n - 1) * p.platePitch) / 2, 2);
+    commit();
+  },
+  gpLen(el) {
+    const p = find(state.design.chassis, 'guide').params, k = { short: 2 / 3, normal: 1, long: 7 / 6 }[el.dataset.v] ?? 1, big = state.design.scale === '1/24';
+    p.plateL = round((big ? 30 : 24) * k, 1);
+    p.plateSlot = round(Math.max(p.plateSlotW + 2, (big ? 18 : 14) * (el.dataset.v === 'short' ? 0.55 : k)), 1);
+    ACTIONS.gpCentre();
+  },
+  feCentre() {
+    const p = find(state.design.chassis, 'frontEnd').params, n = Math.max(1, Math.round(p.holes));
+    p.holeFrom = round(p.armLen - p.slotEnd - p.slotLen / 2 - ((n - 1) * p.pitch) / 2, 2);
+    commit();
+  },
+  toggle(el) {
+    const f = [...state.design.chassis.features, ...state.design.pod.features].find((x) => x.id === el.dataset.f);
+    if (!f) return;
+    f.enabled = !on(f);
+    commit();
+  },
+  tile(el) {
+    setPath(el.dataset.path, el.dataset.num ? +el.dataset.v : el.dataset.v);
+    afterChange(el.dataset.path);
+    commit();
+  },
+  addpoint() {
+    clampSelection();
+    const pts = find(state.design.chassis, 'outline').params.points, i = state.selPoint, a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)];
+    pts.splice(i + 1, 0, [round((a[0] + b[0]) / 2), round(a === b ? a[1] : (a[1] + b[1]) / 2)]);
+    shiftWalls(i, 1);
+    state.selPoint = i + 1;
+    commit();
+  },
+  curvepoint(el) {
+    const q = find(state.design.chassis, 'outline').params.points[+el.dataset.i];
+    if (!q) return;
+    if (q[2]) q.length = 2; else q[2] = 1;
+    commit();
+  },
+  curveall(el) {
+    for (const q of find(state.design.chassis, 'outline').params.points) { if (+el.dataset.v) q[2] = 1; else q.length = 2; }
+    commit();
+  },
+  delpoint(el) {
+    const pts = find(state.design.chassis, 'outline').params.points;
+    if (pts.length <= 3) return;
+    pts.splice(+el.dataset.i, 1);
+    shiftWalls(+el.dataset.i, -1);
+    clampSelection();
+    commit();
+  },
+  dellist(el) { getPath(el.dataset.path).splice(+el.dataset.i, 1); commit(); },
+  addcross() { const p = find(state.design.chassis, 'fill').params; p.cross.push(round((p.cross.at(-1) ?? state.design.car.wheelbase / 2) + 8)); commit(); },
+  addlength() { const p = find(state.design.chassis, 'fill').params; p.length.push(round((p.length.at(-1) ?? 12) + 4)); commit(); },
+  propose() { const p = find(state.design.chassis, 'fill').params; p.cross = proposeCross(state.design, Math.max(2, p.cross.length)); commit(); },
+  measure() { Object.assign(state.measure, { on: !state.measure.on, a: null, b: null }); renderView(); },
+  zero(el) { const v = el.dataset.v === 'rear' ? 'rear' : 'front'; if (state.design.zero === v) return; state.design.zero = v; commit(); render(); },
+  units(el) { if (state.design.units === el.dataset.v) return; state.design.units = el.dataset.v === 'in' ? 'in' : 'mm'; commit(); render(); },
+  podlevel() { find(state.design.pod, 'base').params.drop = -find(state.design.chassis, 'outline').params.thickness; commit(); },
+  podfit() { find(state.design.pod, 'base').params.sideways = podSideways(state.design); commit(); },
+  centreposts() { find(state.design.chassis, 'bodyMounts').params.posts = centreMounts(state.design); commit(); },
+  addoffset(el) { const p = find(state.design.pod, 'uprights').params; p.offsets.push(el.dataset.v !== undefined ? +el.dataset.v : round((p.offsets.at(-1) ?? 0) + 6)); commit(); },
+  addplatepost() { const p = find(state.design.chassis, 'bodyPlate').params; p.posts.push({ along: round(p.along), side: round(Math.max(0, p.width / 2 - p.sideW / 2), 1) }); commit(); },
+  addpost() { find(state.design.chassis, 'bodyMounts').params.posts.push({ along: round(state.design.car.wheelbase / 2), side: 20 }); commit(); },
+};
+
+// Edge walls name outline points by number; keep them on the same points when one is added or removed.
+function shiftWalls(at, by) {
+  const last = find(state.design.chassis, 'outline').params.points.length - 1;
+  for (const f of shapesOf(state.design, 'wall'))
+    for (const k of ['from', 'to']) {
+      if (f.params[k] > at || (by < 0 && f.params[k] === at && at > 0)) f.params[k] += by;
+      f.params[k] = Math.max(0, Math.min(last, f.params[k]));
+    }
+}
+
+// Choices that bring other values with them.
+function afterChange(path) {
+  const d = state.design;
+  if (path === 'drivetrain.layout') d.drivetrain.gear = gearsFor(d)[0].id;
+  // New gears bring their own shaft-to-axle distance.
+  if (path === 'drivetrain.layout' || path === 'drivetrain.gear') {
+    d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout));
+    d.drivetrain.angle = null; // and their own angle
+  }
+  // A pod put on top of the chassis: its motor and axle go down through it by the plate's thickness, so the car rides as before.
+  if (path.endsWith('.onTop')) { const b = find(d.pod, 'base').params; b.drop = b.onTop ? -find(d.chassis, 'outline').params.thickness : 0; }
+  // A gear that would run into the rear tyre: the pod moves over as far as it takes to free it.
+  // (An axle tube sets the spread of the uprights, and the gear sits outside them: it is placed again too.)
+  const fa = find(d.chassis, 'frontAxle');
+  if (path === `f.${fa.id}.bearing` || (path === `f.${fa.id}.mount` && fa.params.mount === 'bearing')) useFrontBearing(fa.params, bearingOf(d, fa.params.bearing));
+  if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && frontTube(fa.params)) fa.params.spread = frontTubeSpread(fa.params);
+  else if (path.endsWith('.bearing')) { const f = find(d.pod, 'uprights'); useBearing(f.params, bearingOf(d, f.params.bearing)); }
+  // Things that move the gear out: a tube that sets the spread, or a flange standing out of the uprights.
+  const upF = find(d.pod, 'uprights'), up = upF.params, ofUprights = path.startsWith(`f.${upF.id}.`);
+  const tubeMoved = ofUprights && /\.(tube|tubeLen|form|ballW)$/.test(path) && up.tube;
+  if ((path === 'drivetrain.layout' || path === 'drivetrain.gear' || path === 'drivetrain.drives' || tubeMoved) && !d.pod.imported) find(d.pod, 'base').params.sideways = podSideways(d);
+  // A flange may need the pod moved further over; one set by hand is kept when it already leaves room.
+  else if (ofUprights && /\.(flange|flangeT|flangeAt|flangeRecess|bearing)$/.test(path) && !d.pod.imported) {
+    const base = find(d.pod, 'base').params, need = podSideways(d);
+    if (Math.abs(need) > Math.abs(base.sideways || 0)) base.sideways = need;
+  }
+  // The guide on a sprung tongue takes the body posts on it back behind its root.
+  { const g = find(d.chassis, 'guide'); if (g && path.startsWith(`f.${g.id}.`) && /\.(holds|along|side|tongueL|tongueW|tongueGap)$/.test(path)) postsOffTongue(d); }
+  if (path.endsWith('.guide')) { const f = find(d.chassis, 'guide'); f.params.hole = guideOf(d, f.params.guide)?.hole ?? f.params.hole; }
+  // A guide plate picked: a body mount on the centre line where the plate lies moves out to both sides of it.
+  const gf = find(d.chassis, 'guide');
+  if (path === `f.${gf.id}.holds` && gf.params.holds === 'plate') {
+    const gp = guidePlate(d), bm = find(d.chassis, 'bodyMounts');
+    if (gp && on(bm)) {
+      const moved = bm.params.posts.filter((q) => Math.abs(q.side - gp.y) < gp.p.plateW / 2 + bm.params.padD / 2 && q.along > gp.front - gp.forward - bm.params.padD / 2 && q.along < gp.rear + gp.back + bm.params.padD / 2);
+      for (const q of moved) q.side = round(Math.abs(gp.y) + gp.p.plateW / 2 + bm.params.padD / 2 + 1, 1);
+      if (moved.length) toast(`The body mount${moved.length > 1 ? 's' : ''} where the plate lies moved out to the sides (Features › Body mounts).`);
+    }
+  }
+  // The front starts as a copy of the rear, unless it already has a design of its own (it is not the fresh one).
+  // A cup prints face down (face up, its face would be printed in the air over the skirt); a disc face up.
+  // Wheel nuts going from round the middle to one centre nut, or back: a size that suits each.
+  const nuts = /^inserts\.(rear|front)\.layers\.(\d+)\.count$/.exec(path);
+  if (nuts) {
+    const ins = d.inserts[nuts[1]], L = ins.layers[+nuts[2]], was = JSON.parse(lastSnap).inserts[nuts[1]].layers[+nuts[2]];
+    if (L?.type === 'nuts' && was && (L.count === 1) !== (was.count === 1)) {
+      const R = ins.base.od / 2;
+      if (L.count === 1) { L.d = round(Math.max(ins.base.hole + 1.4, R * 0.42), 2); L.studD = round(Math.max(0.3, ins.base.hole > 0 ? 0 : L.d * 0.35), 2); L.stud = ins.base.hole <= 0; }
+      else { L.d = round(R * 0.13, 2); L.studD = round(L.d * 0.45, 2); L.stud = true; L.pcd = round(Math.max(L.pcd, ins.base.hole / 2 + 0.4 + L.d / 2), 2); }
+    }
+  }
+  // A new diameter: the pattern grows or shrinks with it, so it keeps its look and stays inside the edge.
+  const od = /^inserts\.(rear|front)\.base\.od$/.exec(path);
+  if (od) { const was = JSON.parse(lastSnap).inserts[od[1]].base.od; scalePattern(d.inserts[od[1]], d.inserts[od[1]].base.od / was); }
+  const form = /^inserts\.(rear|front)\.base\.form$/.exec(path);
+  if (form) {
+    const ins = d.inserts[form[1]];
+    // Ready-made: the first design (or the one chosen before), keeping the wheel, the size and the hole.
+    if (ins.base.form === 'model') d.inserts[form[1]] = { ...modelInsert(MODELS[ins.base.model] ? ins.base.model : MODEL_IDS[0], ins.base), mirror: ins.mirror !== false };
+    else ins.faceDown = ins.base.form === 'cup';
+  }
+  if (path === 'wing.fix') d.wing.pins = d.wing.fix === 'glue' ? 0 : Math.max(1, d.wing.pins);
+  if (path === 'inserts.same' && !d.inserts.same && JSON.stringify(d.inserts.front) === JSON.stringify(newInserts(d.scale).front))
+    d.inserts.front = cleanInsert(JSON.parse(JSON.stringify(d.inserts.rear)), d.scale);
+  // The rear of the car moves with the rear axle.
+  if (path === 'car.wheelbase') moveRear(d, JSON.parse(lastSnap).car.wheelbase, d.car.wheelbase);
+  // A one-piece chassis: the wheelbase in Car and in One piece are the same, and the gear well and the end of the plate follow it.
+  if (d.onePiece && (path === 'car.wheelbase' || path === 'onePiece.rear.wheelbase')) {
+    const was = JSON.parse(lastSnap).car.wheelbase, now = path === 'car.wheelbase' ? d.car.wheelbase : d.onePiece.rear.wheelbase;
+    d.onePiece.rear.wheelbase = d.car.wheelbase = now;
+    moveRearAxle(d.onePiece, now, was);
+  }
+  if (d.onePiece && path === 'drivetrain.motor') fitCradle(d.onePiece, motorOf(d));
+  if (d.onePiece && path.startsWith('onePiece.')) applyLinks(d.onePiece);
+}
+
+function onChange(e) {
+  const el = e.target;
+  if(el.dataset.arrange){const k=el.dataset.arrange,v=k==='name'?el.value:Number(el.value);if(k!=='name'&&(!Number.isFinite(v)||el.value.trim()===''))return renderPanel();state.arrange[k]=v;return;}
+  if(el.dataset.editorCheck){const ids=new Set(state.editorSelection);el.checked?ids.add(el.dataset.editorCheck):ids.delete(el.dataset.editorCheck);state.editorSelection=[...ids];renderPanel();return;}
+  if(el.dataset.editorRef||el.dataset.editorOffset||el.dataset.editorName){
+    const f=featuresOf(state.design).find(f=>f.id===(el.dataset.editorRef||el.dataset.editorOffset||el.dataset.editorName));if(!f)return;
+    try{if(el.dataset.editorName){f.editor??={};f.editor.name=el.value.trim().slice(0,60);}else setReference(state.design,f,el.dataset.editorRef?el.value:f.editor.anchor.reference,el.dataset.editorOffset?(el.value.trim()===''?NaN:(rearZero()?-1:1)*Number(el.value)):undefined);commit();}catch(e){toast(e.message,true);renderPanel();}return;
+  }
+  if(el.dataset.inspect){
+    const k=el.dataset.inspect;let v=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
+    if(typeof v==='number'&&(!Number.isFinite(v)||el.value.trim()===''||(k==='range'&&(v<=0||v>100))))return renderPanel();
+    state.inspection[k]=v;if(k==='pair'||k==='range'){state.inspection.result=null;state.inspection.error=null;state.inspection.busy=false;state.inspection.reset++;}
+    syncEditorViewport();renderPanel();return;
+  }
+  if (el.id === 'name') { state.design.name = el.value.trim() || 'New chassis'; return commit(); }
+  if (el.id === 'file') return openFile(el);
+  const path = el.dataset.path;
+  if (!path) return;
+  if (el.type === 'checkbox') setPath(path, el.checked);
+  else if (el.tagName === 'SELECT') setPath(path, el.value);
+  else {
+    let v = parseFloat(el.value.replace(',', '.'));
+    if (!Number.isFinite(v)) return renderPanel();
+    if (el.dataset.in) v = round(v * 25.4, 3); // typed in inches, kept in millimetres
+    if (el.dataset.int) v = Math.round(v);
+    if (el.dataset.neg) v = -v;
+    if (el.dataset.ax !== undefined) v = round(+el.dataset.ax - v, 3); // typed from the rear axle, kept from the front axle
+    if (el.dataset.min !== undefined) v = Math.max(+el.dataset.min, v);
+    if (el.dataset.max !== undefined) v = Math.min(+el.dataset.max, v);
+    if (el.dataset.one) v -= 1;
+    setPath(path, v);
+  }
+  if (path.startsWith('ui.insZone.')) {
+    const ins = insCur(), z = patternZone(ins);
+    if (z) rezone(ins, path.endsWith('centre') ? state.ui.insZone.centre / 2 : z.c, path.endsWith('ring') ? z.R - state.ui.insZone.ring : z.o);
+    return commit();
+  }
+  if (path.startsWith('ui.')) return renderPanel(); // not a change to the design
+  try{afterChange(path);}catch(e){state.design=JSON.parse(lastSnap);render();toast(e.message,true);return;}
+  commit();
+}
+
+async function openFile(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  if (!(await letGo('Open another design? Changes that are not saved to a file will be lost.'))) return;
+  try {
+    const { design, lost } = await readProject(await file.text());
+    replaceDesign(design, { saved: true, everSaved: true });
+    if (state.home) showHome(false);
+    toast(lost.length ? `Opened ${file.name}, but the imported ${lost.join(' and ')} had no usable model and was left out.` : `Opened ${file.name}.`, lost.length > 0);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// The first shape in an SVG file, as points: its path is sampled by the browser, curves and all.
+function svgOutline(text) {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const el = doc.querySelector('path, polygon, polyline, rect, circle, ellipse');
+  if (!el) throw Error('This SVG has no shape the app can use. Draw one closed path.');
+  const ns = 'http://www.w3.org/2000/svg', host = document.createElementNS(ns, 'svg');
+  host.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden';
+  const shape = document.importNode(el, true);
+  shape.removeAttribute('transform');
+  host.append(shape);
+  document.body.append(host);
+  try {
+    const total = shape.getTotalLength();
+    if (!(total > 0)) throw Error('The shape in this SVG has no length.');
+    const n = Math.min(120, Math.max(12, Math.round(total / 2))), pts = [];
+    for (let i = 0; i < n; i++) { const p = shape.getPointAtLength((i / n) * total); pts.push([p.x, p.y]); }
+    return pts;
+  } finally {
+    host.remove();
+  }
+}
+
+// Dragging handles in the top view.
+function startDrag(e, el) {
+  const svg = $('#topview'), d = state.design, kind = el.dataset.drag, i = +el.dataset.i;
+  const at = (ev) => {
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    return [round(p.x, 1), round(p.y, 1)];
+  };
+  if (kind === 'point') { state.selPoint = i; renderPanel(); }
+  if (kind === 'ipt') { state.insPt = i; renderPanel(); }
+  if (kind === 'wpt') { state.wingPt = i; renderPanel(); }
+  let moved = false;
+  const move = (ev) => {
+    const [x, y] = at(ev);
+    moved = true;
+    if (kind === 'wpt') {
+      // In the side view's own coordinates (it is drawn at a scale of its own).
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform($('#wgside').getScreenCTM().inverse()), w = state.design.wing, b = wingSide(w).box;
+      if (w.plateOwn) w.plateOwn[i] = [round((p.x - b.x0) / (b.x1 - b.x0), 4), round((-p.y - b.z0) / (b.z1 - b.z0), 4)];
+    } else if (kind === 'ipt') {
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      const L = insCur().layers[state.insSel];
+      if (L?.type === 'draw') L.points[i] = [round(p.x, 2), round(p.y, 2)];
+    } else if (kind === 'point') {
+      const pts = find(d.chassis, 'outline').params.points, last = i === 0 || i === pts.length - 1;
+      pts[i] = [x, last ? 0 : Math.max(0, y)];
+    } else if (kind === 'guide') Object.assign(find(d.chassis, 'guide').params, { along: x, side: Math.abs(y) < 0.6 ? 0 : y });
+    else if (kind === 'post') Object.assign(find(d.chassis, 'bodyMounts').params.posts[i], { along: x, side: Math.abs(y) < 0.6 ? 0 : Math.abs(y) });
+    else if (kind === 'cross') find(d.chassis, 'fill').params.cross[i] = x;
+    else if (kind === 'line') find(d.chassis, el.dataset.type).params[el.dataset.type === 'split' || el.dataset.type === 'frontEnd' ? 'along' : 'fold'] = x;
+    else if (kind === 'shape') {
+      const p = d.chassis.features.find((f) => f.id === el.dataset.f)?.params, k = el.dataset.k;
+      if (!p) return;
+      if (k === 'pt') p.points[i] = [x, y];
+      else if (k === 'x0' || k === 'x1') { p[k] = x; p.side = Math.abs(y) < 0.6 ? 0 : Math.abs(y); }
+      else if (k === 'along') p.along = x;
+      else if (k === 'c0') { p.x0 = x; p.y0 = y; }
+      else if (k === 'c1') { p.x1 = x; p.y1 = y; }
+    }
+    topSVG();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    if (moved) commit();
+    else topSVG();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  e.preventDefault();
+}
+
+function wire() {
+  const app = $('#app');
+  app.addEventListener('click', (e) => {
+    // Measuring: a click in the top view sets a place, and does nothing else.
+    if (state.measure.on && !partMode() && e.target.closest('#topview')) {
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('#topview').getScreenCTM().inverse()), at = [round(p.x, 1), round(p.y, 1)];
+      if (!state.measure.a || state.measure.b) Object.assign(state.measure, { a: at, b: null });
+      else state.measure.b = at;
+      return renderView();
+    }
+    const el = e.target.closest('[data-act]');
+    if (!el) {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) { if (pick.dataset.id) state.sel[pick.dataset.pick] = pick.dataset.id; setTool(pick.dataset.pick); render(); }
+      if (state.pop) { state.pop = null; renderTop(); }
+      return;
+    }
+    if (el.matches('input[type=checkbox]')) return; // handled on change
+    if (el.dataset.act !== 'pop' && state.pop && !el.closest('.popmenu')) { state.pop = null; renderTop(); }
+    ACTIONS[el.dataset.act]?.(el);
+  });
+  // Home: finding, ordering and renaming designs.
+  app.addEventListener('input', (e) => {
+    if (e.target.id === 'homeq') { state.homeFilter.query = e.target.value; renderHomePage(); }
+  });
+  app.addEventListener('keydown', (e) => {
+    if (e.target.id !== 'homename') return;
+    if (e.key === 'Enter') e.target.blur();
+    if (e.key === 'Escape') { state.homeRename = null; renderHomePage(); }
+  });
+  app.addEventListener('focusout', (e) => {
+    if (e.target.id === 'homename' && state.homeRename) void renameKept(e.target.dataset.id, e.target.value);
+  });
+  app.addEventListener('change', (e) => {
+    if (e.target.id === 'homesort') { state.homeFilter.sort = e.target.value; return renderHomePage(); }
+    if (e.target.id === 'homename') { if (state.homeRename) void renameKept(e.target.dataset.id, e.target.value); return; }
+    if (e.target.id === 'homeq') return;
+    if (e.target.matches('input[type=checkbox][data-act=toggle]')) return ACTIONS.toggle(e.target);
+    onChange(e);
+  });
+  app.addEventListener('focusin', (e) => {
+    if (e.target.dataset?.point !== undefined && state.selPoint !== +e.target.dataset.point) {
+      state.selPoint = +e.target.dataset.point;
+      if (state.view === 'top') topSVG();
+    }
+  });
+  app.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) e.target.blur();
+    // Tab out of a changed field re-draws the panel; remember which field comes next.
+    if (e.key === 'Tab' && e.target.closest('#panel')) {
+      const fields = [...document.querySelectorAll('#panel [data-path]')], i = fields.indexOf(e.target);
+      state.focusNext = fields[i + (e.shiftKey ? -1 : 1)]?.dataset.path ?? null;
+    }
+  });
+  addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  addEventListener('pointerup', () => {
+    pointerDown = false;
+    setTimeout(() => {
+      if (!renderDue) return;
+      renderDue = false;
+      render();
+    }, 0);
+  }, true);
+  $('#file').addEventListener('change', onChange);
+  const bodyFile = Object.assign(document.createElement('input'), { type: 'file', id: 'bodyfile', accept: '.stl', hidden: true });
+  document.body.append(bodyFile);
+  bodyFile.addEventListener('cancel', () => { bodyForNew = false; });
+  bodyFile.addEventListener('change', async () => {
+    const file = bodyFile.files?.[0], fresh = bodyForNew;
+    bodyFile.value = '';
+    bodyForNew = false;
+    if (!file) return;
+    try {
+      const mesh = readSTL(new Uint8Array(await file.arrayBuffer()));
+      // Home › From a body: a new 1/32 design, with the body on it and the From body tool open.
+      if (fresh) {
+        if (!(await startNew(() => newDesign('1/32')))) return;
+        showHome(false);
+        setTool('trace');
+      }
+      const key = 'b' + Date.now().toString(36);
+      state.meshes[key] = mesh;
+      state.design.body = { mesh: key, name: file.name.replace(/\.stl$/i, '').slice(0, 80), shift: 0, lift: rideClearance(state.design), ...bodyGuess(mesh) };
+      state.show.body = true;
+      commit();
+      toast('Body loaded. If it lies wrong, set "Up in the file" or turn it.');
+    } catch (e) {
+      toast(`That body could not be read: ${e.message}`, true);
+    }
+  });
+  app.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('[data-drag]');
+    if (el && (!state.measure.on || partMode())) startDrag(e, el);
+  });
+  addEventListener('keydown', (e) => {
+    // F1: the Help drawer for the tool in use, or closes it again. Esc closes it.
+    if (e.key === 'F1') { e.preventDefault(); if (!help.windowOpen) help.toggleDrawer(helpHere()); return; }
+    if (e.key === 'Escape' && help.drawerOpen && !document.querySelector('dialog[open]')) return help.closeDrawer();
+    if (!(e.ctrlKey || e.metaKey) || e.target.matches('input, select, textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); ACTIONS.undo(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); ACTIONS.redo(); }
+    else if (k === 's') { e.preventDefault(); ACTIONS.save(); }
+  });
+}
+
+applyThemeState(state.theme);
+// The tab's icon, from the picture built into the page (a link in index.html would leave a loose file).
+document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: iconUrl }));
+skeleton();
+dialogs = createDialogs({ state, call, commit, toast, download, useMesh, insertKey: insKey, newOnePieceDesign });
+globalThis.UpdateUI?.start({ settings: updatesHolder, say: (message, bad) => toast(message, !!bad), appName: 'Frame', keeps: 'your designs, library and settings stay where they are' });
+wire();
+render();
+// Pick up where the last session stopped.
+(async () => {
+  try {
+    const text = localStorage.getItem(AUTOSAVE);
+    if (text) {
+      const { design } = await readProject(text);
+      state.design = design;
+      lastSnap = JSON.stringify(design);
+      // Its place in Your designs. A design kept by an older Frame, without one, joins the list now.
+      const id = localStorage.getItem(CURRENT_ID), entry = id ? await designs.get(id).catch(() => null) : null;
+      if (id) state.designId = id;
+      state.touched = true;
+      state.everSaved = !!entry?.info?.everSaved;
+      if (entry) { state.saved = !!entry.info?.saved; state.changedAt = entry.updated; }
+      render();
+    }
+  } catch { /* a damaged autosave is ignored; the default design stays */ }
+  if (startOn() === 'home') showHome(true);
+  rebuild(0);
+})();
+// For the desktop start-up test and for debugging.
+window.slotforgeFrame = { state, ready: () => engineReady, projectPoint: p => viewport.projectPoint(p) };

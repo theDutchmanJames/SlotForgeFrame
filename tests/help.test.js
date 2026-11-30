@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUPS, HELP_TOPICS, topicOfTool } from '../src/help.js';
-import { ONE_PIECE_PARTS } from '../src/onepiece.js';
+import { GROUPS, HELP_TOPICS, topicOfTool } from '../src/help.ts';
+import { ONE_PIECE_PARTS } from '../src/onepiece.ts';
 
-// The tools of Frame's menus, read from the MENUS list in src/main.js (which runs only in the page).
-const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+// The tools of Frame's menus, read from the MENUS list in src/main.ts (which runs only in the page).
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const block = main.slice(main.indexOf('const MENUS = ['), main.indexOf('const POD_TOOLS'));
 const TOOLS = [
   // A tool is ['id', 'Name', 'icon']; a menu's own entry goes on with its list of tools, so it does not match.

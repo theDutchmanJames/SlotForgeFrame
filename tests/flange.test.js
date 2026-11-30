@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, find, cleanDesign, heights, partsLayout, uprightSpread, unconfirmed, couponHoles, gearSide, motorSpread, useBearing, bearingOf, holderSize, BEARINGS } from '../src/model.js';
-import { cleanComponent } from '../src/components.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, find, cleanDesign, heights, partsLayout, uprightSpread, unconfirmed, couponHoles, gearSide, motorSpread, useBearing, bearingOf, holderSize, BEARINGS } from '../src/model.ts';
+import { cleanComponent } from '../src/components.ts';
 
 const wasm = await Module();
 wasm.setup();

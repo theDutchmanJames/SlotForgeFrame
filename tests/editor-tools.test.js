@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import {newDesign,newShape,newId,find,moveRear,cleanDesign,cleanPart,createHistory,encodeProject,decodeProject} from '../src/model.js';
-import {setReference,featureCentre,operateSelection,translateFeature,syncReferences} from '../src/feature-tools.js';
-import {featureRegions,pickRegion} from '../src/feature-regions.js';
-import {createClearanceInspector} from '../src/geometry/clearance.js';
-import {createEngine} from '../src/geometry/engine.js';
+import {newDesign,newShape,newId,find,moveRear,cleanDesign,cleanPart,createHistory,encodeProject,decodeProject} from '../src/model.ts';
+import {setReference,featureCentre,operateSelection,translateFeature,syncReferences} from '../src/feature-tools.ts';
+import {featureRegions,pickRegion} from '../src/feature-regions.ts';
+import {createClearanceInspector} from '../src/geometry/clearance.ts';
+import {createEngine} from '../src/geometry/engine.ts';
 const wasm=await Module();wasm.setup();const engine=createEngine(wasm),inspect=createClearanceInspector(wasm);
 const mesh=s=>{const m=s.getMesh();return {positions:m.vertProperties,indices:m.triVerts};};
 test('rear/centre/front references preserve feature size across the old midpoint boundary',()=>{

@@ -6,7 +6,7 @@
 <!-- The app is one offline page: nothing may be loaded from, or sent to, the network. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script>
-  // The SlotForge theme before the first paint; src/app-theme.js owns it (as in Anvil and Foundry).
+  // The SlotForge theme before the first paint; src/app-theme.ts owns it (as in Anvil and Foundry).
   (function () {
     var root = document.documentElement, theme = 'dark', custom = null, legacy = null;
     try {
@@ -119,6 +119,6 @@
 <div id="app"></div>
 <input id="file" type="file" accept=".frame,.json" hidden>
 <div id="toasts" aria-live="polite"></div>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/main.ts"></script>
 </body>
 </html>

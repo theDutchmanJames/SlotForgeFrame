@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, find, cleanDesign, heights, checks, partsLayout, uprightSpread, tubeSpread, unconfirmed, couponHoles, podShift, podSideways, meshCentre, gearOf } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, find, cleanDesign, heights, checks, partsLayout, uprightSpread, tubeSpread, unconfirmed, couponHoles, podShift, podSideways, meshCentre, gearOf } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

@@ -1,0 +1,12 @@
+// The page: src/**/*.ts, which Vite bundles into dist/index.html (and the unit tests load in Node).
+// src/jivko.js and src/geometry/jivko-meshes.js are generated data, typed by the .d.ts beside each.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
+    "types": ["vite/client"]
+  },
+  "include": ["types/page.d.ts", "src/**/*.ts", "src/**/*.d.ts"]
+}

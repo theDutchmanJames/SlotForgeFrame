@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { encodeSTL, layFlat } from '../src/geometry/stl.js';
-import { newDesign, newShape, MULTI, find, GEARS, checks, decodeProject, encodeProject, summary, heights } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { encodeSTL, layFlat } from '../src/geometry/stl.ts';
+import { newDesign, newShape, MULTI, find, GEARS, checks, decodeProject, encodeProject, summary, heights } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

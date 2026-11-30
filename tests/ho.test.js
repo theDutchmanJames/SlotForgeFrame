@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, cleanDesign, find, checks, summary, partsLayout, frontAxleD, SCALES, HO_MIN_WHEELBASE } from '../src/model.js';
-import { MOTORS, GEARS, BEARINGS, GUIDES, RULESETS } from '../src/components.js';
-import { cleanItem } from '../src/library-core.js';
-import { cleanPart } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, cleanDesign, find, checks, summary, partsLayout, frontAxleD, SCALES, HO_MIN_WHEELBASE } from '../src/model.ts';
+import { MOTORS, GEARS, BEARINGS, GUIDES, RULESETS } from '../src/components.ts';
+import { cleanItem } from '../src/library-core.ts';
+import { cleanPart } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

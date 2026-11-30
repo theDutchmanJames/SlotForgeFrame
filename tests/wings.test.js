@@ -2,10 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, cleanDesign, encodeProject, decodeProject, cleanPart } from '../src/model.js';
-import { WING_PRESETS, wingPreset, newWing, cleanWing, wingSide, pinsOf, legYs, wingChecks, deckZ } from '../src/wings.js';
-import { cleanItem } from '../src/library-core.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, cleanDesign, encodeProject, decodeProject, cleanPart } from '../src/model.ts';
+import { WING_PRESETS, wingPreset, newWing, cleanWing, wingSide, pinsOf, legYs, wingChecks, deckZ } from '../src/wings.ts';
+import { cleanItem } from '../src/library-core.ts';
 
 const wasm = await Module();
 wasm.setup();

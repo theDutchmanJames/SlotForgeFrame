@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, find, bodyPlate, cleanDesign } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, find, bodyPlate, cleanDesign } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -84,7 +84,7 @@ test('the body plate is kept in the file, and an older file has it switched off'
 });
 
 test('casting moulds for the weights: printed on their own, never shown on the car', async () => {
-  const { newShape } = await import('../src/model.js');
+  const { newShape } = await import('../src/model.ts');
   const d = plated('1/24'), p = find(d.chassis, 'bodyPlate').params;
   const h = newShape('holder', d);
   h.params.shape = 'bar';

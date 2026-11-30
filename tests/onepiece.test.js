@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { readSTL } from '../src/geometry/stl-read.js';
-import { onePieceSolid, PETER, newOnePiece, cleanOnePiece, changedFromPeter, onePieceChecks, ONE_PIECE_PARTS, ONE_PIECE_FIELDS, MAIN_FIELDS, LINKS, applyLinks, isLinked, fitCradle, layout } from '../src/onepiece.js';
-import { MOTORS } from '../src/components.js';
-import { newOnePieceDesign, newDesign, cleanDesign, encodeProject, decodeProject, cleanPart, summary, partsLayout, checks } from '../src/model.js';
-import { cleanItem } from '../src/library-core.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { readSTL } from '../src/geometry/stl-read.ts';
+import { onePieceSolid, PETER, newOnePiece, cleanOnePiece, changedFromPeter, onePieceChecks, ONE_PIECE_PARTS, ONE_PIECE_FIELDS, MAIN_FIELDS, LINKS, applyLinks, isLinked, fitCradle, layout } from '../src/onepiece.ts';
+import { MOTORS } from '../src/components.ts';
+import { newOnePieceDesign, newDesign, cleanDesign, encodeProject, decodeProject, cleanPart, summary, partsLayout, checks } from '../src/model.ts';
+import { cleanItem } from '../src/library-core.ts';
 
 const wasm = await Module();
 wasm.setup();

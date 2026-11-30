@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine, kickAreas } from '../src/geometry/engine.js';
-import { newDesign, find, checks, activeKicks, profileOf, cleanDesign, decodeProject, encodeProject } from '../src/model.js';
+import { createEngine, kickAreas } from '../src/geometry/engine.ts';
+import { newDesign, find, checks, activeKicks, profileOf, cleanDesign, decodeProject, encodeProject } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

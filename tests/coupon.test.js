@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, find, couponHoles, COUPON_STEPS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
-import { cleanComponent, PRINTERS } from '../src/components.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, find, couponHoles, COUPON_STEPS, cleanDesign, encodeProject, decodeProject } from '../src/model.ts';
+import { cleanComponent, PRINTERS } from '../src/components.ts';
 
 const wasm = await Module();
 wasm.setup();

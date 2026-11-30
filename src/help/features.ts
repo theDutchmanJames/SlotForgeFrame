@@ -1,0 +1,342 @@
+// @ts-nocheck
+// Help: the Features menu.
+export default [
+  {
+    id: 'guide',
+    tool: 'guide',
+    title: 'Guide holder',
+    note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, or on a sprung tongue that lets it rise over bumps.',
+    words: 'guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot',
+    related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
+    body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
+    <h4>Guide</h4>
+    <ul class="help-list">
+      <li><b>Guide</b>: the guide you use, from the library. <b>Guides in the library</b> opens the list; add your own there.</li>
+      <li><b>Ahead of the front axle</b> and <b>Side, from centre</b> place the holder. You can also drag its handle in the top view.</li>
+      <li><b>Hole</b>: comes with the guide you pick. It is marked <b>unconfirmed</b> until someone has measured that guide.</li>
+      <li><b>The guide is held in</b>: <b>A boss</b>, <b>A guide plate</b> or <b>A sprung tongue</b>.</li>
+    </ul>
+    <h4>A boss</h4>
+    <p>A round post on a pad. Set its <b>Boss diameter</b>, <b>Boss height</b> and <b>Pad diameter</b>.</p>
+    <h4>A guide plate</h4>
+    <p>A slotted plate of its own lies on the chassis with the guide through its front end. One screw through its slot goes into a row of holes in the chassis. Loosen it and slide the guide to change the guide lead without reprinting.</p>
+    <ul class="help-list">
+      <li><b>The plate</b>: <b>Length</b>, <b>Width</b>, <b>Thickness</b>, <b>Slot length</b>, <b>Slot width</b> and <b>Slot ends short of the rear end</b>. <b>Short</b>, <b>Normal</b> and <b>Long</b> set the length for you.</li>
+      <li><b>Screw holes in the chassis</b>: <b>Holes</b>, <b>Hole pitch</b>, <b>First hole behind the guide</b> and <b>Screw hole</b>. <b>Centre the holes under the slot</b> lines them up.</li>
+    </ul>
+    <p>The panel shows how far it slides back and forward, and the guide leads it can be set to. <b>Export › Chassis STL</b> writes the plate as a file of its own.</p>
+    <h4>A sprung tongue</h4>
+    <p>The boss sits on a strip joined to the plate behind the guide, with a gap all round. It bends, so the guide can rise over a bump without lifting the car. Set <b>Length, guide to root</b>, <b>Width</b>, <b>Thickness</b> and <b>Gap round it</b>. A tongue thinner than the plate is thinned from below and bends more easily.</p>
+    <p>When you choose the tongue, or move or resize it, a body post that stands on it moves back behind its root, so the body does not move with the guide.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>The guide lead against your rules.</li>
+      <li>Guide plate: a slot too narrow for its screw, a slot that runs into the guide's hole, no screw hole that lines up with the slot, the plate sitting on something, or a screw hole off the chassis.</li>
+      <li>Tongue: how far the guide rises under a light push (1 N, about 100 g). It warns when the tongue is <b>very thin</b> (less than two nozzle widths), narrower than its boss, or when a body post still stands on it.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> print a short, a normal and a long guide plate, and change them at the track.</p>`,
+  },
+  {
+    id: 'shoes',
+    tool: 'shoes',
+    title: 'Pickup shoes',
+    note: 'Two sprung copper shoes under an HO (1/64) car that ride on the rails and carry the current to the motor.',
+    words: 'pickup shoe shoes ho 1/64 1:64 copper rail rails current spring hook lead wire t-jet aurora afx tomy pick-up',
+    related: ['holder', 'wheels', 'wire', 'check'],
+    body: `<p>HO cars take their current from the rails through two copper shoes, not from braid at the guide. A new 1/64 design starts with them. Tick <b>Use pickup shoes</b> to add them to another design.</p>
+    <p>Each shoe lies in a shallow recess in the underside. Its front end hooks up through a window in the plate, and a coil spring in a pocket behind presses it down onto the rail. Where the plate is too thin for the pocket, a boss on top makes room. The lead to the motor goes up through a hole beside the spring.</p>
+    <h4>The shoes</h4>
+    <ul class="help-list">
+      <li><b>Shoe's front, along from the front axle</b> and <b>Side, from the slot</b> place them. Both shoes are mirrored about the slot.</li>
+      <li><b>Shoe length</b> and <b>Shoe width</b>.</li>
+      <li><b>Sunk into the underside</b>: how deep the recess is.</li>
+      <li><b>Room round the shoe</b>: play so the shoe can move.</li>
+      <li><b>On the rails</b> puts them at your track's rail spacing, from <b>Car › Wheels and axles › Track</b>. A note shows when they are somewhere else.</li>
+    </ul>
+    <h4>Hook, spring and lead</h4>
+    <ul class="help-list">
+      <li><b>Hook window, at the shoe's front</b>: the slot the hook goes up through.</li>
+      <li><b>Spring Ø</b>, <b>Spring pocket depth</b> and <b>Spring, from the shoe's front</b>.</li>
+      <li><b>Lead hole Ø (0: none)</b>.</li>
+    </ul>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>How far the underside passes over the rails, which stand proud of the track.</li>
+      <li>The shoes are off the rails, the spring is past the end of the shoe, or the shoes run into each other.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> no HO maker publishes shoe, spring or rail sizes. The starting sizes follow an Aurora T-Jet. Measure your own shoes, springs and track.</p>`,
+  },
+  {
+    id: 'frontAxle',
+    tool: 'frontAxle',
+    title: 'Front axle',
+    note: 'The two uprights that carry the front axle: a plain hole or slot, or a bearing in each, with stub axles and camber if you want them. You also set the front ride height here.',
+    words: 'front axle bracket uprights bearing bushing bearings stub axle camber ride height raise lower grub screw shim plafit brm spherical flange eccentric axle tube',
+    related: ['uprights', 'wheels', 'frontEnd', 'check'],
+    body: `<p>Under <b>The axle runs</b>, choose <b>In the uprights</b> (a hole or slot in a printed bracket) or <b>In bearings</b> (a bearing or bushing in each upright, as on metal chassis). A new 1:24 design starts in flanged 3 × 6 mm bearings.</p>
+    <h4>In the uprights</h4>
+    <p>Tick <b>Use front axle brackets</b>.</p>
+    <ul class="help-list">
+      <li><b>Uprights</b>: <b>Along, from front axle</b>, <b>Spread, centre to centre</b>, <b>Upright length</b>, <b>Upright thickness</b> and <b>Grub screw hole</b>, which runs up from below for an M2 grub screw.</li>
+      <li><b>Open slot, so the axle drops in from above</b>.</li>
+      <li><b>Axle travel, up and down</b>: lets the axle float in its slot.</li>
+      <li><b>A second grub screw from above (closes the slot)</b>: the axle then goes in from the side.</li>
+      <li><b>Each front wheel on its own stub axle</b>: the uprights become at least 5 mm thick to hold them.</li>
+    </ul>
+    <h4>In bearings</h4>
+    <p>Tick <b>Use front axle uprights</b>. They take every seat the rear uprights do.</p>
+    <ul class="help-list">
+      <li><b>Place</b>: <b>Along, from front axle</b> and <b>Spread, centre to centre</b>.</li>
+      <li><b>Seat</b>: <b>Straight</b> or <b>Spherical</b>. Straight takes a <b>Bearing</b> from the library, a <b>Holder</b> (<b>Closed</b>, <b>Snap-in</b> or <b>Clamp</b>), the <b>Bearing seat</b>, <b>Upright thickness</b> and <b>Wall round the bearing</b>, then a flange, an eccentric offset and a shoulder. Spherical takes the ball's sizes.</li>
+      <li><b>Axle</b>: one axle, <b>One axle tube through both uprights</b>, or <b>Each front wheel on its own stub axle</b> with its <b>Stub length, from the outside of the wheel</b> and <b>Camber</b>. Negative camber leans the wheel's top in; the wheels lean in 3D too.</li>
+      <li><b>Cross brace under the axle</b> and <b>Lube hole under each seat</b>.</li>
+    </ul>
+    <h4>Ride height</h4>
+    <p><b>Move the axle hole up (+) or down (−)</b>. Up lowers the front of the chassis by as much, as BRM does with shims or taller holders. In 3D the chassis stays level and the front wheels move.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>Ground clearance at the front axle, when the hole is moved.</li>
+      <li>Brackets: the axle sits very low, or its travel reaches the plate.</li>
+      <li>Bearings: a thin wall, bearings or a flange reaching below the chassis, a flange no bigger than its seat, an upright too thin for the recess, the ball or shoulder, and stub axles that stop inside the uprights or meet in the middle.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> closed holders are the strongest. Snap-in holders tend to crack in PLA; use PETG or nylon. BRM does not publish its camber; 1 to 2° is a common start.</p>`,
+  },
+  {
+    id: 'frontEnd',
+    tool: 'frontEnd',
+    title: 'Sliding front end',
+    note: 'The front axle and the guide on a part of their own that slides on two arms, so you can change the wheelbase by loosening two screws.',
+    words: 'sliding front end adjustable wheelbase slide front part arms slots channels evo kasaboe two part split',
+    related: ['frontAxle', 'guide', 'split', 'wheels'],
+    body: `<p>The chassis is cut across behind the front axle. The front part carries the front axle, the guide and everything ahead of the cut. Two slotted arms reach back from it and lie in channels on the chassis, held by a screw each. Loosen the screws, slide the front, and the wheelbase changes. Tick <b>Use a sliding front end</b>.</p>
+    <ul class="help-list">
+      <li><b>The cut</b>: <b>Cut, from front axle</b> and <b>Room to slide back (gap at the cut)</b>. You can also drag the cut's handle in the top view.</li>
+      <li><b>The arms</b>: <b>Arms, each side of centre</b>, <b>Arm length, behind the cut</b>, <b>Arm width</b>, <b>Arm thickness</b>, <b>Arm root, into the front part</b>, <b>Channel depth in the plate</b> and <b>Play round the arms</b>.</li>
+      <li><b>Slots and screws</b>: <b>Slot length</b>, <b>Slot width</b>, <b>Slot ends short of the arm end</b>, <b>Screw hole in the plate</b>, <b>Holes per arm</b>, <b>Hole pitch</b> and <b>First hole behind the cut</b>. <b>Centre the holes under the slots</b> lines them up.</li>
+    </ul>
+    <p>The panel shows the wheelbases it can be set to, how far it slides each way, and the weight of each part. A frame or lattice gets closed plate under the channels. <b>Export › Chassis STL</b> writes the two parts.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>The wheelbase range, or that no screw hole lines up with the slots.</li>
+      <li>The cut runs through the front axle mounts or the guide holder, or leaves one part empty.</li>
+      <li>The arms run into something on the chassis or reach the pod opening.</li>
+      <li>The front end or the chassis behind it falls into pieces, or little plate is left under the channels.</li>
+      <li>Slots too narrow for the screws.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> M2 screws are usual: 2.2 mm slots, and 1.8 mm holes for the screw to cut its own thread. The sliding front end already makes two parts, so switch off <b>Shape › Split part</b>.</p>`,
+  },
+  {
+    id: 'bodyMounts',
+    tool: 'bodyMounts',
+    title: 'Body mounts',
+    note: 'The spots where the body screws on, as posts on the chassis. SlotForge Anvil builds its body posts on the same spots.',
+    words: 'body mount mounts post posts screw spot anvil body post m2 clip clips afx mega g ho 1/64 head recess',
+    related: ['tab', 'bodyPlate', 'guide', 'body'],
+    body: `<p>Each spot is a post on the chassis with a screw hole. A spot off the centre line makes a pair, one each side. Tick <b>Use body mounts</b>.</p>
+    <h4>Spots</h4>
+    <ul class="help-list">
+      <li>The list gives each spot's place: along from the front axle, and side from the centre. Type over them or drag the handles in the top view.</li>
+      <li><b>Add a mount</b> adds a spot. The cross removes one.</li>
+      <li><b>Two on the centre line</b> puts one mount between the guide and the front axle and one behind the rear axle.</li>
+    </ul>
+    <h4>Posts</h4>
+    <ul class="help-list">
+      <li><b>Post diameter</b> and <b>Post height above plate</b>.</li>
+      <li><b>Screw hole</b>.</li>
+      <li><b>Head recess</b> and <b>Recess depth</b>: a recess for the screw head under the chassis.</li>
+    </ul>
+    <p>These spots go to SlotForge Anvil with <b>Export for Anvil</b> (<b>Body › Body and Anvil</b>), and Anvil builds the body's posts on them.</p>
+    <h4>At 1/64</h4>
+    <p>HO bodies such as AFX and Mega G clip on rather than screw down. A new 1/64 design starts with its body mounts switched off, and with two <b>Body support</b> tabs each side for the body's clips. Tick <b>Use body mounts</b> if your body screws on.</p>
+    <h4>Final check</h4>
+    <p>With the guide on a sprung tongue, it warns when a post stands on the tongue: the body would move with the guide. Frame moves such a post back behind the tongue's root when you choose the tongue.</p>
+    <p class="help-tip"><b>Tip:</b> keep the posts clear of the motor and the pod opening, and of the wheels when the body sits low.</p>`,
+  },
+  {
+    id: 'bodyPlate',
+    tool: 'bodyPlate',
+    title: 'Body plate',
+    note: 'A separate H-shaped plate that the body mounts on. It rests on four posts on the chassis through holes larger than the screws, so the body floats.',
+    words: 'floating body plate float body float h plate evo kasaboe washers o-ring lead weight ballast pocket mould casting bracket pin',
+    related: ['bodyMounts', 'holder', 'printer', 'check'],
+    body: `<p>A floating body plate lets the body move a little on the chassis, which helps the car settle in corners. The plate has two side bands joined by a cross bar. It rests on four mounts on the chassis, screwed down through holes larger than the screws, under washers. The body fixes to the plate, so it rides with the plate. Tick <b>Use a floating body plate</b>.</p>
+    <h4>The plate</h4>
+    <ul class="help-list">
+      <li><b>Middle, from front axle</b>, <b>Length</b>, <b>Width</b> and <b>Thickness</b>.</li>
+      <li><b>Side bands, each</b>, <b>Cross bar width</b>, <b>Cross bar, from front axle</b> and <b>Corner round</b>.</li>
+    </ul>
+    <h4>Mounts on the chassis</h4>
+    <ul class="help-list">
+      <li><b>Mounts apart, along the car</b> and <b>Mounts apart, across</b>.</li>
+      <li><b>Mount diameter</b> and <b>Mount height above the chassis</b>.</li>
+      <li><b>Screw</b>, <b>Screw hole in the mounts</b> and <b>Hole in the plate (float)</b>. The float is half the difference between the plate's hole and the screw.</li>
+      <li><b>Washers under the screw heads</b>, with <b>Washer outside</b>, <b>Washer hole</b> and <b>Washer thickness</b>.</li>
+    </ul>
+    <h4>Pockets for lead</h4>
+    <ul class="help-list">
+      <li><b>Pocket length</b>, <b>Pocket width</b> and <b>Pocket depth</b>, in the side bands. Length 0 means no pockets.</li>
+      <li><b>Also a casting mould for the pockets' lead</b>, with <b>Mould wall</b> and <b>Casting smaller than the pocket, all round</b>.</li>
+    </ul>
+    <h4>Holding the body</h4>
+    <ul class="help-list">
+      <li><b>Add a body post</b> puts posts on the plate. Set <b>Post diameter</b>, <b>Post height above the plate</b> and <b>Screw hole</b>.</li>
+      <li><b>Side brackets with pin holes for the body</b>: <b>Bracket length</b>, <b>Bracket height</b>, <b>Bracket thickness</b>, <b>Pin hole</b>, <b>Pin holes from the ends</b> and <b>Pin holes below the top</b>.</li>
+    </ul>
+    <p>The panel shows how far the plate floats each way and what the plate and washers weigh. <b>Export › Chassis STL</b> writes the plate and its washers as files of their own.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>How far the plate floats, or that its holes are too small for the screws.</li>
+      <li>The plate sits on something, reaches a tyre, or runs into the pod or the motor mount. A mount is off the chassis.</li>
+      <li>Washers that would pull through the plate, or whose hole is too small. Screws that do not bite in their posts.</li>
+      <li>Pockets wider than the side bands, or as deep as the plate allows. With a mould, what the casting weighs in lead.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> tighten the screws only so far that the plate still moves. Rubber O-rings can take the place of the washers. A printed mould melts long before lead does: use it with a low-melting alloy, for lead shot in epoxy, or as a pattern.</p>`,
+  },
+  {
+    id: 'tab',
+    tool: 'tab',
+    title: 'Body support',
+    note: 'A tab that reaches out from the edge of the plate for the body to rest on. At 1/64 the same tabs take the clips of AFX and Mega G bodies.',
+    words: 'body support tab tabs ledge rest clip clips afx mega g ho 1/64 side tab body clip',
+    related: ['bodyMounts', 'outline', 'arrange', 'check'],
+    body: `<p>Body supports give the body's sides something to sit on, or at 1/64 something for its clips to catch. You can have as many as you like. <b>Add body support</b> adds one; pick one in the list to set it, switch it off with the eye, or delete it with the bin.</p>
+    <ul class="help-list">
+      <li><b>Along, from front axle</b>: where the tab sits. It follows the edge of the plate there.</li>
+      <li><b>Length</b>: how long it is along the car.</li>
+      <li><b>Reaches past the edge by</b>: how far it sticks out of the outline.</li>
+      <li><b>Block on it, high</b>: a block standing on the tab, to lift the body. 0 leaves a flat tab.</li>
+      <li><b>Mirrored to the other side</b>: a matching tab on the other side.</li>
+    </ul>
+    <p>A new 1/64 design starts with two tabs each side, 4 mm long and reaching 1 mm out, for the body's clips. Move and size them to your body.</p>
+    <h4>Final check</h4>
+    <p>The tyre check covers the tabs: <b>A tyre touches the chassis</b> means a tab reaches a wheel. Keep them clear of the tyres.</p>
+    <p class="help-tip"><b>Tip:</b> to space several tabs evenly or copy them along the car, use <b>Features › Arrange features</b>.</p>`,
+  },
+  {
+    id: 'podMounts',
+    tool: 'podMounts',
+    title: 'Pod mounts',
+    note: 'The four screw points the motor pod sits on. Their places come from the pod.',
+    words: 'pod mounts pod screws screw points four screw pattern mounting holes self-tapping 2.2 lugs',
+    related: ['podOpening', 'lugs', 'base', 'check'],
+    body: `<p>The pod is screwed to the chassis at four points. Each is a pad on the chassis with a pilot hole for a 2.2 mm self-tapping screw. Tick <b>Use pod mounts</b>.</p>
+    <ul class="help-list">
+      <li><b>Screw hole</b>: the pilot hole.</li>
+      <li><b>Pad diameter</b>: the solid pad round it, kept in a frame or lattice.</li>
+    </ul>
+    <p>The panel shows the <b>Pattern</b> and the number of <b>Screws</b>. The default pattern is 63.2 × 20 mm. Change it under <b>Pod › Mount lugs</b>. With an imported pod, the mounts follow the screw holes Frame found in it.</p>
+    <p>When the motor mount is built into the chassis (<b>Pod › Base plate</b>), the pod mounts are not used and the panel says so.</p>
+    <h4>Final check</h4>
+    <p>A mount that is not joined to the rest of the chassis makes it fall into pieces: <b>The chassis is in separate pieces</b>.</p>
+    <p class="help-tip"><b>Tip:</b> print the calibration coupon to see how your printer makes the screw holes, and adjust the hole if a screw is too tight or too loose.</p>`,
+  },
+  {
+    id: 'podOpening',
+    tool: 'podOpening',
+    title: 'Pod opening',
+    note: 'The cut-out in the chassis that the motor pod drops into. It follows the pod, with a gap round it.',
+    words: 'pod opening cut-out cutout hole gap float pod float clearance motor pod',
+    related: ['podMounts', 'base', 'lugs', 'check'],
+    body: `<p>The opening is cut to the pod's shape, so it changes when you change the pod. Tick <b>Cut the pod opening</b>.</p>
+    <ul class="help-list">
+      <li><b>Gap around the pod</b>: room between the pod and the chassis. The gap lets the pod float on its screws; more gap gives more movement.</li>
+    </ul>
+    <p>The panel shows the size of the <b>Opening</b>. The chassis always runs all the way round the pod, even where the pod reaches past the outline.</p>
+    <p>When the motor mount is built into the chassis (<b>Pod › Base plate</b>), there is no opening and the panel says so.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li><b>Pod fits its opening</b>, or <b>Pod and chassis overlap</b>: widen the opening or its gap.</li>
+      <li><b>The pod cannot float in its opening</b>: the gap is less than half the float set under <b>Pod › Mount lugs</b>.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> 0.5 mm is a usual gap. Too much gap leaves less plate round the pod.</p>`,
+  },
+  {
+    id: 'holder',
+    tool: 'holder',
+    title: 'Magnet / ballast',
+    note: 'A walled pocket on the plate for a traction magnet or a weight. Give its weight and it counts in the centre of gravity.',
+    words: 'magnet traction magnet ballast weight lead lead weight tungsten pocket holder ceramic polymer neodymium neo downforce mould casting centre of gravity balance hopra',
+    related: ['bodyPlate', 'shoes', 'rules', 'check'],
+    body: `<p>You can have as many holders as you like. <b>Add magnet / ballast holder</b> adds one; pick one in the list to set it, switch it off with the eye, or delete it with the bin.</p>
+    <ul class="help-list">
+      <li><b>It holds</b>: <b>A weight</b>, <b>Ceramic magnet</b>, <b>Polymer magnet</b> or <b>Neodymium</b>. Magnets count towards your rules.</li>
+      <li><b>Round</b> or <b>Bar</b>: a <b>Diameter</b>, or a <b>Length</b> and <b>Width</b>.</li>
+      <li><b>Along, from front axle</b> and <b>Side, from centre</b>.</li>
+      <li><b>Height of the magnet or weight</b> and <b>Wall</b>.</li>
+      <li><b>Plate left under it (0 = open)</b>: open underneath, a magnet sits closest to the rails.</li>
+      <li><b>What goes in it weighs</b>: in grams, for the weight and balance.</li>
+      <li><b>Mirrored to the other side</b>: a second holder on the other side.</li>
+      <li><b>Over the rails</b> puts it at your track's rail spacing.</li>
+      <li><b>Also a casting mould for the weight</b>, with <b>Mould wall</b> and <b>Casting smaller than the pocket, all round</b>.</li>
+    </ul>
+    <p>Below the settings the panel shows the weight of the printed parts, the magnets and weights, and where the centre of gravity lies.</p>
+    <h4>Final check</h4>
+    <ul class="help-list">
+      <li>The number of traction magnets against your rule set. A mirrored holder counts as two.</li>
+      <li>At 1/64, <b>Neodymium magnets</b>: HOPRA allows them only in its Neo-Mod and Unlimited classes; the others take ceramic or polymer ones.</li>
+      <li>With a mould, what the casting weighs in lead.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> a printed mould melts long before lead does. Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould. <b>Export › Chassis STL</b> writes it as a file of its own.</p>`,
+  },
+  {
+    id: 'wire',
+    tool: 'wire',
+    title: 'Wire guide',
+    note: 'Two small posts on the plate that hold a lead wire between them, so it stays clear of the gears and the track.',
+    words: 'wire guide lead wire leads cable clip wire post motor wires braid wires routing',
+    related: ['chip', 'shoes', 'arrange'],
+    body: `<p>Lead wires run from the guide, or the pickup shoes, to the motor. Wire guides keep them in place. You can have as many as you like. <b>Add wire guide</b> adds one; pick one in the list to set it, switch it off with the eye, or delete it with the bin.</p>
+    <ul class="help-list">
+      <li><b>Along, from front axle</b> and <b>Side, from centre</b>: where it sits.</li>
+      <li><b>Gap for the wire</b>: the room between the two posts. Make it a little less than the wire for a firm hold.</li>
+      <li><b>Height</b> and <b>Length</b> of the posts.</li>
+      <li><b>Post thickness</b>.</li>
+      <li><b>Mirrored to the other side</b>: a matching pair on the other side.</li>
+    </ul>
+    <p class="help-tip"><b>Tip:</b> thin posts may break when you push the wire in. Keep the <b>Post thickness</b> at least your printer's least wall, and two nozzle widths or more.</p>`,
+  },
+  {
+    id: 'chip',
+    tool: 'chip',
+    title: 'Chip mount',
+    note: 'A low tray on the plate that a digital chip lies in, open at the sides for its wires.',
+    words: 'chip mount digital chip decoder carrera digital scalextric digital ssd tray holder',
+    related: ['wire', 'arrange', 'check'],
+    body: `<p>For digital racing the car carries a chip. The chip mount is a tray with low walls that holds it in place. You can have as many as you like. <b>Add chip mount</b> adds one; pick one in the list to set it, switch it off with the eye, or delete it with the bin.</p>
+    <ul class="help-list">
+      <li><b>Along, from front axle</b> and <b>Side, from centre</b>: where it sits.</li>
+      <li><b>Chip length</b> and <b>Chip width</b>: the size of your chip.</li>
+      <li><b>Wall height</b> and <b>Wall thickness</b>.</li>
+      <li><b>Play round the chip</b>: room so it drops in.</li>
+    </ul>
+    <p>No chip is built in, because the makers' sizes differ. Measure yours and type it in.</p>
+    <p class="help-tip"><b>Tip:</b> check the chip clears the body and the motor. With a body loaded, <b>Print › Clearance inspection</b> can measure the gap between the body and the chassis.</p>`,
+  },
+  {
+    id: 'arrange',
+    tool: 'arrange',
+    title: 'Arrange features',
+    note: 'Move, copy, mirror, line up and group repeatable features such as ribs, rails, pockets and holders, and keep features in place from an axle when the wheelbase changes.',
+    words: 'arrange select selection group groups duplicate copy mirror align distribute space evenly move reference anchor position reference shift click 3d drag handles',
+    related: ['rib', 'holder', 'tab', 'inspect'],
+    body: `<p>Arrange works on the repeatable features: ribs, edge walls, tunnels, upright panels, levels, windows, rails, magnet and ballast holders, wire guides, chip mounts, body supports and cut-outs. It needs an editable drawn chassis. All distances here are in millimetres.</p>
+    <h4>Select</h4>
+    <p>Tick features in the list, or Shift-click them in 3D. A button for each group selects all its members.</p>
+    <h4>Move, copy and line up</h4>
+    <ul class="help-list">
+      <li><b>Along Δ</b> and <b>Side Δ</b>: how far to move or copy.</li>
+      <li><b>Move selected</b> moves them. <b>Duplicate</b> makes copies that far away.</li>
+      <li><b>Mirror copy</b> copies them to the other side. It needs the feature's own <b>Mirror</b> switched off.</li>
+      <li><b>Align along centres</b> lines them up with the first one.</li>
+      <li><b>Space along evenly</b> spaces three or more between the first and the last.</li>
+    </ul>
+    <p>Body supports and upright panels move only along the car. A design can hold at most 80 repeatable features.</p>
+    <h4>Groups</h4>
+    <p>Type a <b>Group name</b> and choose <b>Group selected</b>. <b>Ungroup selected</b> takes them out again. Groups are kept when you save or copy.</p>
+    <h4>Position reference</h4>
+    <p>Many feature panels have a <b>Position reference</b> section at the end. There you can name the feature and choose <b>Position along the car</b>: <b>Front axle</b>, <b>Rear axle</b> or <b>Wheelbase centre</b>, with an offset. The feature then keeps its size and that offset when the wheelbase changes. <b>Existing resize behaviour</b> lets it stretch with the wheelbase as before.</p>
+    <h4>In 3D</h4>
+    <p>Click a part in 3D to open its settings. Orange handles move it along or across the car, as one undo step.</p>
+    <p class="help-tip"><b>Tip:</b> older versions of Frame open projects with groups and references, but leave them out when they save.</p>`,
+  },
+];

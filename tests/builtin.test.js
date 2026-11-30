@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, heights, checks, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, heights, checks, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

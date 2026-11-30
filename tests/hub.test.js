@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, cleanDesign, wheelDOf } from '../src/model.js';
-import { insertChecks, cleanInsert, hubProfile } from '../src/inserts.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, cleanDesign, wheelDOf } from '../src/model.ts';
+import { insertChecks, cleanInsert, hubProfile } from '../src/inserts.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -67,7 +67,7 @@ test('the car has its own wheel size, inside the tyre; old files take the wheel 
 });
 
 test('a pattern grows and shrinks with the insert, the centre hole staying the axle’s', async () => {
-  const { scalePattern, presetFor } = await import('../src/inserts.js');
+  const { scalePattern, presetFor } = await import('../src/inserts.ts');
   const d = newDesign('1/24'), ins = structuredClone(d.inserts.rear);
   Object.assign(ins, presetFor('5-spoke', ins.base));
   ins.base.hubOn = true;
@@ -81,7 +81,7 @@ test('a pattern grows and shrinks with the insert, the centre hole staying the a
 });
 
 test('the new shapes: arc slots, hex studs, round spoke ends, a spinner, its pegs and its own print', async () => {
-  const I = await import('../src/inserts.js');
+  const I = await import('../src/inserts.ts');
   const R = 7.9, arc = I.layerShape({ ...I.newLayer('holes', R), shape: 'arc', count: 4, at: 5, size: 1.5, len: 4 }, R).add;
   assert.equal(arc.length, 4);
   const far = Math.max(...arc[0].map(([x, y]) => Math.hypot(x, y))), near = Math.min(...arc[0].map(([x, y]) => Math.hypot(x, y)));
@@ -104,7 +104,7 @@ test('the new shapes: arc slots, hex studs, round spoke ends, a spinner, its peg
 });
 
 test('cone, dome, edge wall, twisted blades and a spider build as one piece each', async () => {
-  const I = await import('../src/inserts.js');
+  const I = await import('../src/inserts.ts');
   const base = newDesign('1/24').inserts.rear.base;
   for (const n of ['Concave multi-spoke', 'Moon disc', 'Deep BRM-style', 'Twisted turbofan', 'Spider on a stem', 'Fuchs', 'OZ rally']) {
     const ins = { ...I.presetFor(n, structuredClone(base)), faceDown: false, mirror: true }, out = build(ins);
@@ -120,7 +120,7 @@ test('cone, dome, edge wall, twisted blades and a spider build as one piece each
 });
 
 test('the centre and the outer ring of a pattern move on their own', async () => {
-  const I = await import('../src/inserts.js');
+  const I = await import('../src/inserts.ts');
   const base = newDesign('1/24').inserts.rear.base, ins = { ...I.presetFor('Six-spoke rally', structuredClone(base)), faceDown: false, mirror: true };
   const z = I.patternZone(ins), pcd = ins.layers[1].pcd;
   assert.ok(z.c > 0 && z.o < z.R);
@@ -132,7 +132,7 @@ test('the centre and the outer ring of a pattern move on their own', async () =>
 });
 
 test('wheel nuts: one in the centre, or two to eight round it, as big and as high as set', async () => {
-  const I = await import('../src/inserts.js');
+  const I = await import('../src/inserts.ts');
   const R = 7.9, one = I.layerShape({ ...I.newLayer('nuts', R), count: 1, d: 4 }, R);
   assert.equal(one.add.length, 1);
   assert.ok(Math.hypot(...one.add[0].reduce((s, [x, y]) => [s[0] + x, s[1] + y], [0, 0])) < 1e-6, 'the one nut is in the centre');
@@ -154,7 +154,7 @@ test('wheel nuts: one in the centre, or two to eight round it, as big and as hig
 });
 
 test('the wheels people asked for build as one clean piece at 1:24 and 1:32, with a centre nut where they have one', async () => {
-  const I = await import('../src/inserts.js');
+  const I = await import('../src/inserts.ts');
   const asked = ['Porsche centre-lock', 'Ferrari F40', 'Aero disc', 'Enkei RPF1', 'BBS LM', 'OZ Superturismo', 'OZ double spokes', 'HRE 501 mesh', 'HRE 505', 'HRE 454'];
   for (const scale of ['1/24', '1/32']) {
     const base = newDesign(scale).inserts.rear.base;

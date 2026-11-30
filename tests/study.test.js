@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, cleanDesign, find, GEARS } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, cleanDesign, find, GEARS } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -71,7 +71,7 @@ test('the guide can sit on a sprung tongue, which says how far it rises', () => 
 });
 
 test('choosing the tongue moves a body post on it back behind the tongue', async () => {
-  const { postsOffTongue } = await import('../src/model.js');
+  const { postsOffTongue } = await import('../src/model.ts');
   const d = newDesign(), g = find(d.chassis, 'guide').params, posts = find(d.chassis, 'bodyMounts').params.posts;
   const rear = posts[1].along;
   assert.equal(postsOffTongue(d), 0, 'a boss moves nothing');

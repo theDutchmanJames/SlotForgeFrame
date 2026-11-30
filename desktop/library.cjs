@@ -1,12 +1,12 @@
 'use strict';
 // The parts library: one SQLite file in the user's data folder (library.sqlite),
 // as in SlotForge Paddock and Timing. The page checks every item before it is
-// stored (src/library-core.js); this file only keeps and returns them.
+// stored (src/library-core.ts); this file only keeps and returns them.
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
 
 const SCHEMA = 1;
-// Parts, then components (src/components.js).
+// Parts, then components (src/components.ts).
 const KINDS = ['chassis', 'pod', 'motor', 'gear', 'bearing', 'guide', 'printer', 'rules', 'car'];
 const SCALES = ['1/24', '1/32', '1/43', '1/64'];
 const scaleOf = (s) => (SCALES.includes(s) ? s : '1/32');

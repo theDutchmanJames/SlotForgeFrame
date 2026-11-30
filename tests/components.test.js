@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { KINDS, COMPONENT_KINDS, DESIGN_KINDS, builtins, cleanComponent, MOTORS, GEARS, RULESETS, CARS, PRINTERS, MATERIALS } from '../src/components.js';
-import { cleanItem, encodeShare, decodeShare } from '../src/library-core.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { KINDS, COMPONENT_KINDS, DESIGN_KINDS, builtins, cleanComponent, MOTORS, GEARS, RULESETS, CARS, PRINTERS, MATERIALS } from '../src/components.ts';
+import { cleanItem, encodeShare, decodeShare } from '../src/library-core.ts';
 import {
   newDesign, find, adopt, motorOf, gearOf, gearsFor, bearingOf, guideOf, choicesFor, customUsed, moveRear, meshCentre, unconfirmed, cleanDesign, cleanPart,
   decodeProject, encodeProject, podLayout, summary,
-} from '../src/model.js';
+} from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();

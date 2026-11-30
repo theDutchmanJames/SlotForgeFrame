@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { placeBody } from '../src/anvil.js';
-import { boundsOf } from '../src/geometry/stl-read.js';
-import { newDesign, find, traceWheels, traceArches, applyOutline, centreMounts, summary, checks, cleanDesign } from '../src/model.js';
-import { findArches } from '../src/anvil.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { placeBody } from '../src/anvil.ts';
+import { boundsOf } from '../src/geometry/stl-read.ts';
+import { newDesign, find, traceWheels, traceArches, applyOutline, centreMounts, summary, checks, cleanDesign } from '../src/model.ts';
+import { findArches } from '../src/anvil.ts';
 
 const wasm = await Module();
 wasm.setup();

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Module from 'manifold-3d';
-import { readSTL, boundsOf } from '../src/geometry/stl-read.js';
+import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const dir = path.join(root, 'assets', 'jivko-design');

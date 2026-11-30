@@ -1,7 +1,7 @@
 // Where positions along the car are measured from: a display choice saved with the design.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDesign, cleanDesign } from '../src/model.js';
+import { newDesign, cleanDesign } from '../src/model.ts';
 
 test('the rear axle as zero is saved with the design; anything else reads as the front axle', () => {
   const d = newDesign('1/32');

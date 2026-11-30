@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { newDesign, motorOf, motorPlace, heights } from '../src/model.js';
-import { MOTORS } from '../src/components.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { newDesign, motorOf, motorPlace, heights } from '../src/model.ts';
+import { MOTORS } from '../src/components.ts';
 
 const wasm = await Module();
 wasm.setup();

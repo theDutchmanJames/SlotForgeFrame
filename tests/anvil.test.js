@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { readSTL, boundsOf } from '../src/geometry/stl-read.js';
-import { base64ToBytes } from '../src/library-core.js';
-import { anvilChassis, encodeAnvilChassis, anvilGuess, joinMeshes, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.js';
-import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject } from '../src/model.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
+import { base64ToBytes } from '../src/library-core.ts';
+import { anvilChassis, encodeAnvilChassis, anvilGuess, joinMeshes, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
+import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -17,7 +17,11 @@ const engine = createEngine(wasm);
 // Anvil's own source, when it sits next to this project (it does on the author's computer).
 // With it, the file is checked by the very code that will read it.
 const anvilRoot = fileURLToPath(new URL('../../Bodyshop/src/', import.meta.url));
-const anvil = async (file) => (existsSync(anvilRoot + file) ? import(pathToFileURL(anvilRoot + file).href).catch(() => null) : null);
+// Anvil is moving to TypeScript: each file may be .js or .ts.
+const anvil = async (file) => {
+  const found = [file, file.replace(/\.js$/, '.ts')].find((f) => existsSync(anvilRoot + f));
+  return found ? import(pathToFileURL(anvilRoot + found).href).catch(() => null) : null;
+};
 
 test('the chassis file carries the wheels, the heights and the body-mount spots', () => {
   const d = newDesign(), built = engine.build(d);

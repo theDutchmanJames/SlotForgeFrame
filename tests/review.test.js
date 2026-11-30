@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { createEngine } from '../src/geometry/engine.js';
-import { encodeSTL } from '../src/geometry/stl.js';
-import { readSTL, orient } from '../src/geometry/stl-read.js';
-import { pickMounts } from '../src/geometry/mesh-measure.js';
+import { createEngine } from '../src/geometry/engine.ts';
+import { encodeSTL } from '../src/geometry/stl.ts';
+import { readSTL, orient } from '../src/geometry/stl-read.ts';
+import { pickMounts } from '../src/geometry/mesh-measure.ts';
 import {
   newDesign, newShape, MULTI, GEARS, find, checks, cleanDesign, createHistory, partsLayout, motorPlace, pinionOut, motorAngle, gearOf, gearSide, uprightSpread, meshCentre, kickActive, podLayout,
-} from '../src/model.js';
+} from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
