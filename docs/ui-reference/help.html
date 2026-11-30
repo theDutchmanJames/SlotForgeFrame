@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: Help preview</title>
+<link rel="icon" href="./assets/slotforge-chassis.svg">
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./anvil-style.css">
+<style>
+/* Help & Guides for Frame, after Anvil's (Bodyshop/src/help.css, below as it is). */
+html, body { height: auto !important; overflow: auto !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.55 var(--font-ui); }
+.pv { max-width: 1200px; margin: 0 auto; padding: 28px 20px 60px; }
+.pv > h1 { font: italic 700 30px/1.1 var(--font-title); text-transform: uppercase; margin: 0 0 6px; }
+.pv > h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 34px 0 10px; }
+.lead { color: var(--muted); max-width: 860px; margin: 0 0 12px; }
+.stage { position: relative; border: 1px dashed var(--line); border-radius: 14px; padding: 18px; background: color-mix(in srgb, var(--bg) 70%, #000); }
+.dlg { margin: 0 auto; width: min(1080px, 100%); height: 640px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; box-shadow: var(--shadow); }
+.ws-stage { display: grid; grid-template-columns: 1fr 340px; min-height: 520px; padding: 0; overflow: hidden; }
+.ws-view { background: var(--canvas); display: grid; place-items: center; padding-right: 420px; }
+.ws-view svg { width: 100%; max-width: 420px; }
+.wplate { fill: color-mix(in srgb, var(--ink) 16%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 62%, var(--canvas)); stroke-width: 2; }
+.wpod { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); }
+.wguide { fill: #6fb6ff; } .wlbl { fill: var(--muted); font-size: 11px; }
+.ws-panel { position: absolute; top: 0; bottom: 0; right: 420px; width: 330px; background: var(--panel); border-left: 1px solid var(--line); padding: 16px; box-sizing: border-box; }
+.ws-panel .head { display: flex; flex-direction: column; gap: 3px; margin-bottom: 14px; }
+.ws-panel .cond { font: italic 700 22px/1 var(--font-title); text-transform: uppercase; }
+.ws-panel .muted { color: var(--muted); font-size: 12.5px; }
+.fake-sec { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
+.fake-sec span { font: 700 11px var(--font-mono); color: var(--muted); } .fake-sec small { color: var(--muted); margin-left: auto; }
+.help-drawer.in { position: absolute; top: 0; }
+.cols, .all { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.box h3 { margin: 0 0 4px; font-size: 15px; } .box h3 small { color: var(--muted); font-weight: 400; }
+.box ul, .box ol { margin: 6px 0; padding-left: 20px; } .box li { margin: 3px 0; }
+.src { color: var(--muted); font-size: 12px; margin: 0; }
+kbd { font: 600 10px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+@media (max-width: 900px) { .ws-stage { grid-template-columns: 1fr; } .ws-view, .ws-panel { display: none; } .help-drawer.in { position: relative; width: 100%; } }
+</style>
+<style>
+/* Help & Guides and the Help drawer, after SlotForge Timing's, on Anvil's colours. */
+.help-k { display: block; font: 700 10.5px/1.4 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+/* The "? Help F1" pill beside a panel's name. */
+.panel .head { position: relative; }
+.panel .head .help-pill { position: absolute; top: 0; right: 0; }
+.help-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: 500 12px var(--font-ui); cursor: pointer; }
+.help-pill:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-pill .q { width: 17px; height: 17px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); font: 700 11px var(--font-ui); display: grid; place-items: center; }
+.help-pill kbd, .help-dfoot kbd, .help-key { font: 600 10px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; background: color-mix(in srgb, var(--bg) 50%, var(--panel)); }
+.panel .head:has(.help-pill) .cond, .panel .head:has(.help-pill) > .eyebrow { padding-right: 82px; }
+
+/* ---- the Help window */
+dialog.help-dialog { width: min(1080px, 94vw); height: min(820px, 90dvh); padding: 0; overflow: hidden; }
+.help-hub { height: 100%; display: flex; flex-direction: column; border-top: 3px solid var(--accent); }
+.help-header { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.help-heading { flex: 1 1 250px; }
+.help-heading h2 { margin: 2px 0 0; font: italic 700 24px/1.1 var(--font-title); text-transform: uppercase; }
+.help-heading p { color: var(--muted); margin: 5px 0 0; font-size: 13px; }
+.help-search, .help-dsearch { flex: 0 1 340px; display: grid; gap: 6px; }
+.help-hub input[type=search], .help-drawer input[type=search] { appearance: none; width: 100%; min-width: 0; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: 14px var(--font-ui); }
+.help-hub input[type=search]:focus, .help-drawer input[type=search]:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+.help-close { align-self: flex-start; }
+.help-shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.help-rail { padding: 14px 10px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, var(--bg)); overflow-y: auto; }
+.help-reader { padding: 24px 28px 40px; overflow-y: auto; min-width: 0; }
+.help-topic { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 7px; padding: 7px 10px; background: transparent; color: var(--muted); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
+.help-topic:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.help-topic[aria-current=page] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.help-start { margin-bottom: 6px; color: var(--ink); font-weight: 600; }
+.help-herek { margin-left: auto; font: 600 9.5px var(--font-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--good); }
+.help-group { margin: 2px 0; }
+.help-group > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; cursor: pointer; font: 700 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.help-group > summary::-webkit-details-marker { display: none; }
+.help-group > summary::before { content: '›'; font-size: 14px; transition: transform .15s; }
+.help-group[open] > summary::before { transform: rotate(90deg); }
+.help-group > summary:hover { color: var(--ink); }
+.help-group > summary em { margin-left: auto; font: 600 10px var(--font-mono); font-style: normal; letter-spacing: 0; }
+.help-group > .help-topic { padding-left: 24px; }
+
+/* ---- articles, in the window and in the drawer */
+.help-crumb { font: 700 10.5px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.help-article h3, .help-reader > h3, .help-home h3, .help-dbody > h3 { margin: 0 0 10px; font: italic 700 26px/1.1 var(--font-title); text-transform: uppercase; letter-spacing: .01em; }
+.help-article h3:focus, .help-home h3:focus, .help-dbody h3:focus { outline: none; }
+.help-here { display: inline-block; margin: 0 0 6px; padding: 2px 9px; border-radius: 6px; background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); font: 700 11px var(--font-ui); }
+.help-plain { border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--accent) 7%, var(--bg)); margin: 12px 0 16px; }
+.help-plain > b { font: 700 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.help-plain p { margin: 5px 0 0; font-size: 14px; }
+.help-body { font-size: 14px; line-height: 1.6; }
+.help-body p { margin: 0 0 12px; }
+.help-body h4 { margin: 20px 0 8px; font: 700 11px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.help-list { margin: 0 0 14px; padding-left: 20px; }
+.help-list li { margin: 0 0 7px; }
+.help-howto { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: howto; }
+.help-howto li { counter-increment: howto; position: relative; padding: 2px 0 2px 34px; margin-bottom: 10px; }
+.help-howto li::before { content: counter(howto); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); font: 700 12px/22px var(--font-ui); text-align: center; }
+.help-tip { padding: 10px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--box, color-mix(in srgb, var(--bg) 50%, var(--panel))); }
+.help-more { border-top: 1px solid var(--line); padding-top: 10px; margin: 12px 0; }
+.help-more > summary { cursor: pointer; font-weight: 600; }
+.help-more > p { margin: 8px 0 0; }
+.help-body mark, .help-hit mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inherit; border-radius: 3px; }
+.help-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 6px; }
+.help-article > .help-k { margin: 20px 0 8px; }
+.help-related { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.help-chip { border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; background: transparent; color: var(--ink); font: 500 12.5px var(--font-ui); cursor: pointer; }
+.help-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-nextprev { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
+.help-step { display: grid; gap: 3px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px var(--font-ui); text-align: left; cursor: pointer; }
+.help-step.next { text-align: right; }
+.help-step small { font: 700 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.help-step:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-hit { display: grid; gap: 3px; width: 100%; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
+.help-hit:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-hit small { color: var(--muted); font-size: 11.5px; }
+.help-hit span { color: var(--muted); font-size: 12.5px; }
+
+/* ---- the start page */
+.help-home { display: flex; flex-direction: column; gap: 22px; }
+.help-startcard { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: color-mix(in srgb, var(--bg) 35%, var(--panel)); }
+.help-progress { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 10%, transparent); margin: 4px 0 14px; overflow: hidden; }
+.help-progress span { display: block; height: 100%; background: var(--good); }
+.help-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.help-steps button { width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 2px 12px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); text-align: left; font: 13px var(--font-ui); cursor: pointer; }
+.help-steps button:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-steps i { grid-row: span 2; font: 700 10.5px var(--font-ui); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.help-steps small { color: var(--muted); font-size: 12px; }
+.help-steps li.done i { color: var(--good); }
+.help-steps li.next button { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.help-steps li.next i { color: var(--accent-text); }
+.help-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
+.help-tile { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); text-align: left; font: 13px var(--font-ui); cursor: pointer; }
+.help-tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-tile em { font: 600 11px var(--font-mono); font-style: normal; color: var(--muted); }
+.help-tile small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+
+/* ---- the drawer */
+.help-drawer { position: fixed; right: 0; bottom: 0; top: var(--help-top, 0px); z-index: 40; width: min(420px, 100vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgb(0 0 0 / 28%); }
+.help-drawer[hidden] { display: none; }
+.help-dhead { display: flex; align-items: flex-end; gap: 8px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+.help-dsearch { flex: 1; }
+.help-key { cursor: pointer; padding: 6px 8px; font-size: 11px; color: var(--ink); }
+.help-dbody { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
+.help-dbody .help-article h3 { font-size: 24px; }
+.help-dbody .help-body { font-size: 13.5px; }
+.help-dfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.help-dopen { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+
+@media (max-width: 760px) {
+  .help-shell { grid-template-columns: 1fr; }
+  .help-rail { display: none; }
+}
+
+/* The Help button in the top bar. */
+.help-btn .help-q { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10.5px/14px var(--font-ui); text-align: center; }
+</style>
+</head>
+<body>
+<main class="pv">
+  <h1>Help &amp; Guides</h1>
+  <p class="lead">The same help as Anvil's: a <b>Help &amp; Guides</b> window with a start page, topics in groups by Frame's menus, and search; and a <b>Help drawer</b> at the right with the article for the tool you have open, so the design stays in sight. Below: the window's start page, an article, the drawer beside a panel, and the plan with every article.</p>
+
+  <h2>1 · The window: start page</h2>
+  <div class="stage"><div class="dlg">
+    <section class="help-hub"><header class="help-header"><div class="help-heading"><span class="help-k">SlotForge Frame</span><h2>Help &amp; Guides</h2><p>From your car to a chassis you can print.</p></div>
+      <label class="help-search"><span class="help-k">Find an answer</span><input type="search" placeholder="Search Help, such as guide lead or kick-up"></label>
+      <button type="button" class="btn quiet help-close" aria-label="Close Help">✕</button></header>
+      <div class="help-shell"><nav class="help-rail" id="rail1"></nav>
+      <div class="help-reader"><div class="help-home">
+        <section class="help-startcard"><span class="help-k">Start here · 2 of 5 done</span><h3>Your first chassis, step by step</h3>
+          <div class="help-progress"><span style="width:40%"></span></div>
+          <ol class="help-steps">
+            <li class="done"><button><i>✓ Done</i><b>Start a design</b><small>On Home, pick 1/32, 1/24, 1/64 HO or the 1/43 one piece.</small></button></li>
+            <li class="done"><button><i>✓ Done</i><b>Set up your car</b><small>Car › Wheels and axles: wheelbase, tyres and track.</small></button></li>
+            <li class="next"><button><i>Next</i><b>Shape the outline</b><small>Outline › Draw it, or From body to trace your Anvil body.</small></button></li>
+            <li><button><i>Step 4</i><b>Choose the pod and motor</b><small>Pod › Drivetrain: inline, sidewinder or anglewinder.</small></button></li>
+            <li><button><i>Step 5</i><b>Check and export</b><small>Final check, then Export the chassis and pod STLs.</small></button></li>
+          </ol>
+          <button type="button" class="btn ghost sm">Read the whole guide →</button></section>
+        <div><span class="help-k">You read lately</span><div class="help-related"><button class="help-chip">Guide holder →</button><button class="help-chip">Kick-up →</button><button class="help-chip">Final check →</button></div></div>
+        <div><span class="help-k">Browse by menu · <span id="count"></span> articles</span><div class="help-tiles" id="tiles"></div></div>
+      </div></div></div>
+    </section>
+  </div></div>
+
+  <h2>2 · The window: an article</h2>
+  <div class="stage"><div class="dlg">
+    <section class="help-hub"><header class="help-header"><div class="help-heading"><span class="help-k">SlotForge Frame</span><h2>Help &amp; Guides</h2><p>From your car to a chassis you can print.</p></div>
+      <label class="help-search"><span class="help-k">Find an answer</span><input type="search" placeholder="Search Help, such as guide lead or kick-up"></label>
+      <button type="button" class="btn quiet help-close" aria-label="Close Help">✕</button></header>
+      <div class="help-shell"><nav class="help-rail" id="rail2"></nav>
+      <div class="help-reader"><article class="help-article" id="art"></article></div></div>
+    </section>
+  </div></div>
+
+  <h2>3 · The drawer, beside the panel</h2>
+  <p class="lead"><b>? Help</b> with <kbd>F1</kbd> sits on every panel's title. It opens the drawer with that tool's article; pick another tool and the drawer follows. <b>Open in Help ↗</b> takes the article to the full window.</p>
+  <div class="stage ws-stage">
+    <div class="ws-view"><svg viewBox="0 0 400 220"><rect x="70" y="60" width="260" height="100" rx="14" class="wplate"/><rect x="200" y="78" width="100" height="64" rx="6" class="wpod"/><circle cx="96" cy="110" r="9" class="wguide"/><text x="12" y="210" class="wlbl">top view</text></svg></div>
+    <div class="ws-panel panel">
+      <div class="head"><span class="eyebrow">Features</span><div class="cond">Guide holder</div><div class="muted">Where the guide turns. Every value is yours to set.</div>
+        <button type="button" class="help-pill"><span class="q">?</span>Help<kbd>F1</kbd></button></div>
+      <div class="fake-sec"><span>1</span><b>Guide</b><small>Slot.it long · hole 3.2</small></div>
+      <div class="fake-sec"><span>2</span><b>The boss</b><small>Ø7 × 3 · pad Ø10</small></div>
+      <div class="fake-sec"><span>3</span><b>How it works</b><small></small></div>
+    </div>
+    <aside class="help-drawer in">
+      <header class="help-dhead"><label class="help-dsearch"><span class="help-k">Search Help</span><input type="search" placeholder="Search Help"></label><button type="button" class="help-key">Esc</button></header>
+      <div class="help-dbody"><article class="help-article" id="art2"></article></div>
+      <footer class="help-dfoot"><span><kbd>F1</kbd> help for this tool</span><button type="button" class="btn sm help-dopen">Open in Help ↗</button></footer>
+    </aside>
+  </div>
+
+  <h2>Plan</h2>
+  <div class="cols">
+    <div class="box"><h3>Where to find it</h3><ul>
+      <li><b>? Help</b> in the top bar, in a design and on Home: opens the window on its start page.</li>
+      <li><b>? Help F1</b> on each panel's title, and the <kbd>F1</kbd> key: the drawer with that tool's article. <kbd>Esc</kbd> or <kbd>F1</kbd> again closes it.</li>
+      <li>Home's <b>First time?</b> card gets <b>Read the guide</b>, which opens "Your first chassis".</li>
+      <li>Each article that belongs to a tool ends with <b>Open (the tool) ↗</b>.</li></ul></div>
+    <div class="box"><h3>How it's built</h3><ul>
+      <li>Anvil's help code and look, taken over as they are (src/help.js, src/help.css), so both apps work the same way.</li>
+      <li>Frame's own articles, one file per menu (src/help/). Each article: a title, an "In plain words" line, the body, the tool it opens, extra search words, related articles.</li>
+      <li>The start page ticks off its five steps from the design that is open.</li>
+      <li>A test checks that every tool in every menu has an article, so a new tool can't ship without one.</li></ul></div>
+    <div class="box"><h3>What the articles say</h3><ul>
+      <li>What the tool is for and when you'd use it, what each setting does in the order the panel shows them, and what Final check warns about.</li>
+      <li>Numbered how-to steps where a tool is used in a set order (tracing a body, splitting a chassis, the calibration coupon).</li>
+      <li>Tips from the sizes we found: unconfirmed values, nozzle sizes, what HOPRA allows.</li>
+      <li>The panels' folded <b>How it works</b> notes stay as they are; the articles go further.</li></ul></div>
+  </div>
+
+  <h2>Every article (<span id="count2"></span>)</h2>
+  <div class="all" id="all"></div>
+</main>
+
+<script>
+const G = [
+  ['Getting started', 'Home, the workspace, checks, saving and export', ['Your first chassis', 'Home and Your designs', 'The workspace and its views', 'Final check', 'Save, open and export', 'Undo, units and measuring from an axle', 'The Library', 'Settings and updates']],
+  ['Car', 'The car it is for and your club’s rules', ['Wheels and axles', 'Rules']],
+  ['Outline', 'The chassis shape from above', ['Draw', 'From body']],
+  ['Shape', 'Kick-ups, profiles, ribs and more', ['Kick-up', 'Front kick-up', 'Side profile', 'Rib / strake', 'Edge wall', 'Tunnel', 'Upright panel', 'Level / pocket', 'Split part']],
+  ['Fill', 'Closed, rail frame or lattice', ['Fill style', 'Rail', 'Window', 'Cut-out']],
+  ['Features', 'Guide, axles, mounts and holders', ['Guide holder', 'Pickup shoes', 'Front axle', 'Sliding front end', 'Body mounts', 'Body plate', 'Body support', 'Pod mounts', 'Pod opening', 'Magnet / ballast', 'Wire guide', 'Chip mount', 'Arrange features']],
+  ['Pod', 'Drivetrain, motor seat and uprights', ['Drivetrain', 'Base plate', 'Motor seat', 'Axle uprights', 'Mount lugs']],
+  ['One piece', 'Peter’s 1:43 chassis, part by part', ['Chassis', 'Plate', 'Guide', 'Front axle', 'Motor', 'Gears', 'Rear axle', 'Body mounts']],
+  ['Body', 'Your body from Anvil on the chassis', ['Body and Anvil']],
+  ['Inserts', 'Wheel inserts and the calibration ring', ['Rear insert', 'Front insert', 'Calibration ring']],
+  ['Wings', 'A rear wing for the body', ['Wing', 'Endplates', 'Legs and mounting', 'Print']],
+  ['Print', 'Printer, coupon and clearance', ['Printer', 'Calibration coupon', 'Clearance inspection']],
+];
+const total = G.reduce((s, g) => s + g[2].length, 0);
+document.getElementById('count').textContent = total;
+document.getElementById('count2').textContent = total;
+document.getElementById('tiles').innerHTML = G.map(([t, w, a]) => `<button type="button" class="help-tile"><b>${t}</b><em>${a.length}</em><small>${w}</small></button>`).join('');
+const rail = (open, cur) => `<button type="button" class="help-topic help-start" ${cur ? '' : 'aria-current="page"'}>Help home</button>` + G.map(([t, , a]) => `<details class="help-group" ${t === open ? 'open' : ''}><summary>${t}<em>${a.length}</em></summary>${a.map((x) => `<button type="button" class="help-topic" ${x === cur ? 'aria-current="page"' : ''}>${x}${x === cur ? '<span class="help-herek">this tool</span>' : ''}</button>`).join('')}</details>`).join('');
+document.getElementById('rail1').innerHTML = rail('', '');
+document.getElementById('rail2').innerHTML = rail('Features', 'Guide holder');
+const article = (full) => `<div class="help-crumb">Help / Features</div><h3>Guide holder</h3>
+  <span class="help-here">About this tool</span>
+  <div class="help-plain"><b>In plain words</b><p>Where the guide turns: a hole for its post at a place you set, in a boss, a guide plate you can slide, or a sprung tongue.</p></div>
+  <div class="help-body">
+    <p>The guide steers the car in the slot, so where it sits sets the <b>guide lead</b>: how far it is ahead of the front axle. A longer lead steers more gently.</p>
+    <ul class="help-list">
+      <li><b>Guide</b> the guide you use, from the library. Its hole size comes with it, marked <b>unconfirmed</b> until someone has measured that guide.</li>
+      <li><b>Ahead of the front axle</b> and <b>Side, from centre</b> where the hole is. Drag the handle in the top view to move it.</li>
+      <li><b>The guide is held in</b> a <b>boss</b> (a round block with a pad under it), a <b>guide plate</b> that slides on the chassis to change the lead without reprinting, or a <b>sprung tongue</b> that lets the guide rise over joins in the track.</li>
+    </ul>
+    <h4>The sprung tongue</h4>
+    <p>The boss sits on a tongue joined to the plate behind it, with a gap all round. Set its length, width, thickness and the gap. Final check says how far the guide rises for a light push, and warns when the tongue is too thin to print. A body post that stood on the tongue moves back behind it.</p>
+    <p class="help-tip"><b>Tip:</b> your club's longest guide lead is in Car › Rules; the panel shows the lead beside that limit.</p>
+  </div>
+  ${full ? '<div class="help-actions"><button class="btn sm" type="button">Open Guide holder ↗</button></div>' : ''}
+  <span class="help-k">Related guides</span><div class="help-related"><button class="help-chip">Front axle →</button><button class="help-chip">Rules →</button><button class="help-chip">Sliding front end →</button></div>
+  ${full ? '<nav class="help-nextprev"><button type="button" class="help-step prev"><small>← Before</small>Cut-out</button><button type="button" class="help-step next"><small>Next →</small>Pickup shoes</button></nav>' : ''}`;
+document.getElementById('art').innerHTML = article(true);
+document.getElementById('art2').innerHTML = article(false);
+document.getElementById('all').innerHTML = G.map(([t, w, a]) => `<div class="box"><h3>${t} <small>${a.length}</small></h3><p class="src">${w}</p><ol>${a.map((x) => `<li>${x}</li>`).join('')}</ol></div>`).join('');
+</script>
+</body>
+</html>
