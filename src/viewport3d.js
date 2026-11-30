@@ -133,9 +133,16 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     if (p.gearBoss) g.add(cyl(p.gearBoss.d, p.gearBoss.width, p.gearBoss.x, p.gearBoss.y, p.gearBoss.z));
     for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));
     if (p.guide) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(p.guide.length, 1.8, 7), mats.part);
-      blade.position.set(p.guide.x - 2, p.guide.y, -3.5);
+      // A guide pin (HO) goes straight down into the slot; a blade reaches back along it.
+      const pin = p.guide.length <= 3;
+      const blade = new THREE.Mesh(pin ? new THREE.BoxGeometry(p.guide.length, p.guide.length, 4) : new THREE.BoxGeometry(p.guide.length, 1.8, 7), mats.part);
+      blade.position.set(pin ? p.guide.x : p.guide.x - 2, p.guide.y, pin ? -1.5 : -3.5);
       g.add(blade);
+    }
+    for (const s of p.shoes ?? []) {
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(s.length, s.width, 0.3), mats.part);
+      shoe.position.set(s.x, s.y, s.z);
+      g.add(shoe);
     }
   }
 

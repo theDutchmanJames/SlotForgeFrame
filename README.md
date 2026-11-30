@@ -63,6 +63,9 @@ Every panel is laid out the same way: its settings in numbered sections that fol
 ### Start from your car
 
 - **1/32 and 1/24:** start a new chassis in either scale, with matching starting values. **1/43:** start from Peter's 1:43 Chassis, a one-piece chassis (see below).
+- **1/64 (HO):** New › 1/64 starts an HO chassis as printed HO chassis are made: one part round a bare N20 can (N30 too), 7 / 25 gears on a 1/16" rear axle in plain holes or bronze bushings, a 1.2 mm front axle, a guide pin, pickup shoes and two traction magnets over the rails, clip tabs for AFX and Mega G bodies, and a 0.25 nozzle. Final check holds it to HOPRA's limits: 33.3 mm wide, 76.2 mm long, a wheelbase of at least 31.75 mm. Rule sets can now give a longest length too.
+- **Pickup shoes (HO):** Features › Pickup shoes: two copper shoes, each in a recess in the underside, hooked up through a window, pressed down by a spring in a pocket (with a boss on top when the plate is too thin), with a hole for the lead. Their length, width and place are settings; **On the rails** puts them, or a pair of magnet holders, over your track's rails.
+- **Track:** Car › Wheels and axles › Track: how far the rails lie from the slot and how high they stand. No HO track maker publishes this: measure your own.
 - **Wheels and axles:** wheelbase, ground clearance, axle diameter, and tyre diameter, aluminium wheel diameter, tyre width and track for the front and the rear. In 3D the rubber tyre runs from the wheel out to the tyre's diameter.
 - **Rules:** the widest car, the longest guide lead and the least clearance your club allows. The final check compares the design with them.
 - **Car presets and rule sets** come from the library, and you can add your own. A car preset sets the wheelbase, and the tyres and the track where its maker publishes them (Policar, BRM, Carrera Digital 124 and more); length, width and weight are there to compare with.
@@ -220,7 +223,7 @@ See [Developing SlotForge Frame](docs/DEVELOPMENT.md) for running the app from t
 
 ### Your first chassis
 
-1. Choose **New** and pick **1/32** or **1/24**.
+1. Choose **New** and pick **1/32**, **1/24** or **1/64**.
 2. Under **Car › Wheels and axles**, type the wheelbase and the tyre sizes of your car.
 3. Under **Outline › Draw**, drag the points to shape one side. With a body from Anvil, use **Outline › From body** to trace it.
 4. Under **Pod › Drivetrain**, choose the layout, the motor and the gears.

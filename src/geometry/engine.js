@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces } from '../model.js';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD } from '../model.js';
 import { createClearanceInspector } from './clearance.js';
 import { createAnalyser } from './mesh-measure.js';
 import { layerShape, hubProfile, spinnerPegs, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.js';
@@ -467,7 +467,7 @@ export function createEngine(wasm) {
       // A stub axle per wheel (no tube then), its seat leaning by the camber.
       const stubs = frontStubs(d), tube = frontTube(p);
       // What runs between the uprights: the axle, or an axle tube round it.
-      const between = tube ? p.tubeD : d.car.axleD;
+      const between = tube ? p.tubeD : frontAxleD(d);
       const seatFrom = cut.length;
       for (const s of [1, -1]) {
         add.push(box(x - R, s * yc - half, z0, x + R, s * yc + half, zc), cylY(x, zc, s * yc - half, s * yc + half, R));
@@ -478,7 +478,7 @@ export function createEngine(wasm) {
         for (const s of [1, -1]) cut.push(...socket(x, s * yc, zc, s, p, half, bfix));
         if (p.bThick < p.ballW + 0.4) notes.push({ ok: false, title: 'The front uprights are too thin for the ball', text: `A ball ${p.ballW} mm wide needs uprights at least ${(p.ballW + 0.4).toFixed(1)} mm thick, so that a lip is left on both sides of it.` });
         if (p.opening >= p.ballD - 0.2) notes.push({ ok: false, title: 'The front ball can fall out of its socket', text: `The opening (Ø${p.opening}) has to be smaller than the ball (Ø${p.ballD}): about 0.5 mm is usual.` });
-        if (p.opening < d.car.axleD + 0.3) notes.push({ ok: false, title: 'The front opening is too small for the axle', text: `The axle (Ø${d.car.axleD}) needs room to tilt with the ball: make the opening at least Ø${(d.car.axleD + 0.3).toFixed(2)}.` });
+        if (p.opening < frontAxleD(d) + 0.3) notes.push({ ok: false, title: 'The front opening is too small for the axle', text: `The axle (Ø${frontAxleD(d)}) needs room to tilt with the ball: make the opening at least Ø${(d.car.axleD + 0.3).toFixed(2)}.` });
       } else if (p.shoulder && !tube) {
         // The seat goes in from the wheel side only as deep as the bearing; a smaller hole goes on through.
         const wide = bearingOf(d, p.bearing)?.width ?? p.bThick - 0.6, deep = Math.min(wide, p.bThick - 0.6), stop = Math.max(between / 2 + 0.6, sr - 0.5);
@@ -502,7 +502,7 @@ export function createEngine(wasm) {
       }
       if (stubs) {
         // Each stub runs on past the upright's inside to its end, with room round it.
-        for (const s of [1, -1]) if (stubs.inner < yi) cut.push(cylY(x, zc, s > 0 ? stubs.inner - 0.5 : -yi + 0.01, s > 0 ? yi - 0.01 : -stubs.inner + 0.5, holeR(d.car.axleD + 0.6, bfix)));
+        for (const s of [1, -1]) if (stubs.inner < yi) cut.push(cylY(x, zc, s > 0 ? stubs.inner - 0.5 : -yi + 0.01, s > 0 ? yi - 0.01 : -stubs.inner + 0.5, holeR(frontAxleD(d) + 0.6, bfix)));
         // Camber: each side's seat, and all cut round it, leans about the middle of its upright.
         if (stubs.camber) {
           const seats = cut.splice(seatFrom);
@@ -525,7 +525,7 @@ export function createEngine(wasm) {
       if (p.wall < d.printer.minWall) notes.push({ ok: false, title: 'Thin wall round the front bearings', text: `${p.wall} mm round each bearing; your printer's least wall is ${d.printer.minWall} mm.` });
       if (zc - R < z0 - 0.01) notes.push({ ok: false, title: 'The front bearings reach below the chassis', text: `With these front tyres the bearing's upright goes ${(z0 - (zc - R)).toFixed(2)} mm below the plate. Use bigger front tyres, a smaller bearing or a thinner wall.` });
     } else if (on(axle)) {
-      const p = axle.params, zc = z0 + h.frontAxle, ad = d.car.axleD;
+      const p = axle.params, zc = z0 + h.frontAxle, ad = frontAxleD(d);
       // Room for the axle to move up and down, and a grub screw from above as well as from below to hold it.
       const travel = Math.max(0, p.travel || 0), up = travel / 2, fromTop = p.grubTop === true && p.grub > 0;
       // A stub axle needs more upright to hold it than a through axle does.
@@ -555,6 +555,27 @@ export function createEngine(wasm) {
         cut.push(cylZ(x, y, z0 - 1, top + p.height + 1, holeR(p.hole, fix)));
         if (p.recessDepth > 0) cut.push(cylZ(x, y, z0 - 1, z0 + p.recessDepth, p.recessD / 2));
       }
+    }
+    // Pickup shoes (HO): for each, a recess in the underside it lies in, a window its hook goes up through, a
+    // pocket for its spring (with a boss on top when the plate is too thin to hold it) and a hole for its lead.
+    const shoes = find(d.chassis, 'shoes');
+    if (on(shoes) && !imp) {
+      const p = shoes.params, play = Math.max(0, p.shoePlay), hw = p.shoeW / 2 + play, x0 = p.along - play, x1 = p.along + p.shoeL + play;
+      for (const s of [1, -1]) {
+        const y = s * p.side, sx = p.along + p.springAt;
+        if (p.shoeSink > 0.01) cut.push(box(x0, y - hw, z0 - 1, x1, y + hw, z0 + Math.min(p.shoeSink, t - 0.3)));
+        if (p.hookL > 0.01) cut.push(box(p.along, y - hw, z0 - 1, p.along + p.hookL, y + hw, top + 1));
+        if (p.springD > 0.01 && p.springDeep > 0.01) {
+          const roof = z0 + p.springDeep + 0.4;
+          if (roof > top) add.push(cylZ(sx, y, top - 0.3, roof, holeR(p.springD, fix) + Math.max(d.printer.minWall, 0.8)));
+          cut.push(cylZ(sx, y, z0 - 1, z0 + p.springDeep, holeR(p.springD, fix)));
+        }
+        if (p.wireD > 0.01) cut.push(cylZ(Math.min(x1 - p.wireD, sx + p.springD / 2 + p.wireD), y, z0 - 1, top + 5, holeR(p.wireD, fix)));
+      }
+      const off = Math.abs(p.side - d.track.rail);
+      if (off > 0.3) notes.push({ ok: false, soft: true, title: 'The pickup shoes are off the rails', text: `They sit ${p.side} mm either side of the slot, the track's rails ${d.track.rail} mm (Car › Track). Put them on the rails in Features › Pickup shoes.` });
+      if (p.springAt > p.shoeL) notes.push({ ok: false, soft: true, title: 'The spring is past the end of the shoe', text: `It sits ${p.springAt} mm from the shoe's front; the shoe is ${p.shoeL} mm long.` });
+      if (p.side - hw < 0.8) notes.push({ ok: false, title: 'The pickup shoes run into each other', text: 'Move them further out from the slot, or make them narrower.' });
     }
     // ---- shaping features
     // Levels: a raised area on the plate, or a pocket sunk into it.

@@ -192,6 +192,31 @@ export const checks = [
     assert.match(await page.locator('#status').innerText(), /^1\/24/);
   }],
 
+  ['a 1/64 (HO) chassis starts with shoes on the rails, and the shoes and magnets go back onto them', async (app) => {
+    const { page, assert } = app;
+    app.answer(true);
+    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=new][data-scale="1/64"]');
+    await app.idle();
+    let d = await app.design();
+    assert.equal(d.scale, '1/64');
+    assert.match(await page.locator('#status').innerText(), /^1\/64/);
+    assert.match(await page.locator('#status').innerText(), /All checks pass/);
+    // A track with its rails further out: the shoes and a magnet follow with one click each.
+    await app.tool('car', 'wheels');
+    await app.set('track.rail', 5);
+    await app.tool('features', 'shoes');
+    await page.click('#panel [data-act=onRails]');
+    await app.idle();
+    d = await app.design();
+    assert.equal(d.chassis.features.find((f) => f.type === 'shoes').params.side, 5);
+    await app.tool('features', 'holder');
+    await page.locator('#panel [data-act=onRails]').first().click();
+    await app.idle();
+    d = await app.design();
+    assert.equal(d.chassis.features.find((f) => f.type === 'holder').params.side, 5);
+  }],
+
   ['a pop-up menu closes when you click elsewhere', async (app) => {
     const { page, assert } = app;
     await page.click('[data-act=pop][data-pop=export]');
@@ -692,14 +717,14 @@ export const checks = [
     await app.tool('pod', 'drivetrain');
     await page.click('#panel [data-act=library][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
-    assert.equal(await rows(), 8, 'eight built-in motors');
+    assert.equal(await rows(), 10, 'ten built-in motors');
     assert.match(await page.locator('#dialog .detail').innerText(), /built in/i);
     assert.equal(await page.locator('#dialog [data-d=delete]').isDisabled(), true, 'a built-in entry cannot be deleted');
     assert.equal(await page.locator('#dialog [data-d=cfield]').count(), 0, 'or edited');
     // Duplicate the long can and change the copy.
     await page.locator('#dialog .plist .prow', { hasText: 'Long can' }).click();
     await page.click('#dialog [data-d=dup]');
-    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 9);
+    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 11);
     assert.match(await page.locator('#dialog .plist .prow.cur').innerText(), /Long can \(FK-180[^)]*\) \(copy\)[\s\S]*Yours[\s\S]*Unconfirmed/);
     await page.locator('#dialog [data-d=cname]').fill('Club long can');
     await page.locator('#dialog [data-d=cname]').press('Tab');
@@ -749,10 +774,10 @@ export const checks = [
     await page.click('#menus [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
-    assert.equal(await rows(), 8, 'their motor list is still only the built-in ones');
+    assert.equal(await rows(), 10, 'their motor list is still only the built-in ones');
     // Opening the motor's own file adds it to the list.
     await page.setInputFiles('input[type=file][accept=".framelib,.json"]', await app.tempFile(motorFile.name, motorFile.bytes));
-    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 9);
+    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 11);
     await page.click('#dialog [data-d=close]');
   }],
 
@@ -766,7 +791,7 @@ export const checks = [
       await app.idle();
     };
     await use('rules', 'BSCRA 1/32 F1');
-    assert.deepEqual((await app.design()).rules, { maxWidth: 68, guideLeadMax: 110, minClearance: 0.5 });
+    assert.deepEqual((await app.design()).rules, { maxWidth: 68, maxLength: 0, guideLeadMax: 110, minClearance: 0.5 });
     await use('printer', 'PLA+');
     assert.equal((await app.design()).printer.material, 'pla');
     assert.match(await page.locator('#status').innerText(), /PLA\+/);

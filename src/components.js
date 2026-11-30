@@ -20,6 +20,10 @@ export const MOTORS = {
   ff050: { name: 'Slimline (FF-050)', length: 26.9, width: 15.5, height: 12.0, bossD: 4.7, bossL: 1.4, endD: 4.7, endL: 1.9, shaftD: 1.5, shaftOut: 11.0, pitch: 10.0, screwTilt: 30, confirmed: true },
   ff030: { name: 'Short slimline (FF-030 · 1:43 SCX Compact, Carrera GO!!!)', length: 18.6, width: 15.5, height: 12.0, bossD: 4.7, bossL: 1.5, endD: 5.0, endL: 0.7, shaftD: 1.5, shaftOut: 7.0, pitch: 10.0, screwTilt: 30, confirmed: true },
   // Mabuchi's drawing stands it upright: 9.5 across, 18.0 high.
+  // 1/64 (HO): the bare N20 and N30 cans that printed HO chassis are built round (HWP Slot Cars, Dannys3dHO), 1 mm
+  // shaft. Sellers' drawings: 12 across the round sides, 10 across the flats; N20 15 long, N30 20. Measure yours.
+  n20: { name: 'N20 bare can (1/64)', length: 15.0, width: 12.0, height: 10.0, bossD: 4.0, bossL: 0.8, endD: 5.0, endL: 1.0, shaftD: 1.0, shaftOut: 5.0, pitch: 0, screwTilt: 0, confirmed: false },
+  n30: { name: 'N30 bare can (1/64)', length: 20.0, width: 12.0, height: 10.0, bossD: 4.0, bossL: 0.8, endD: 5.0, endL: 1.0, shaftD: 1.0, shaftOut: 5.0, pitch: 0, screwTilt: 0, confirmed: false },
   sh030: { name: 'Small open frame (SH-030 · Ninco NK-1)', length: 18.9, width: 9.5, height: 18.0, bossD: 5.15, bossL: 1.2, endD: 5.0, endL: 1.5, shaftD: 1.5, shaftOut: 4.8, pitch: 0, screwTilt: 0, confirmed: true },
 };
 
@@ -31,6 +35,11 @@ export const GEARS = {
     { id: 'si-in-24-9', name: 'Slot.it inline · crown 24 / pinion 9', gearD: 14.4, gearT: 24, pinionD: 5.5, pinionT: 9, confirmed: true },
     { id: 'nsr-in-27-10', name: 'NSR inline · crown 27 / pinion 10', gearD: 15.8, gearT: 27, pinionD: 5.5, pinionT: 10, confirmed: false },
     { id: 'sc-in-26-10', name: 'Scaleauto inline · crown 26 / pinion 10', gearD: 14.1, gearT: 26, pinionD: 5.5, pinionT: 10, confirmed: true },
+    // 1/64 (HO): Tomy Super G+, Mega G and Life-Like run 7 / 25; HOPRA's spec classes 7 / 23. No maker gives the
+    // module; 64 DP (about 0.4) is a forum figure, so the diameters are 0.4 × (teeth + 2) until measured.
+    { id: 'ho-in-25-7', name: 'HO inline (Tomy, Mega G) · crown 25 / pinion 7', gearD: 10.8, gearT: 25, pinionD: 3.6, pinionT: 7, confirmed: false },
+    { id: 'ho-in-23-7', name: 'HO inline (HOPRA spec) · crown 23 / pinion 7', gearD: 10.0, gearT: 23, pinionD: 3.6, pinionT: 7, confirmed: false },
+    { id: 'ho-in-23-8', name: 'HO inline · crown 23 / pinion 8', gearD: 10.0, gearT: 23, pinionD: 4.0, pinionT: 8, confirmed: false },
   ],
   sidewinder: [
     { id: 'si-sw-34-11', name: 'Slot.it sidewinder · spur 34 / pinion 11', gearD: 18.0, gearT: 34, pinionD: 6.5, pinionT: 11, confirmed: true },
@@ -70,6 +79,10 @@ export const BEARINGS = {
   // eccentric with a flange on each side, about 0.5 mm of travel, for a 5 mm seat.
   brm410: bearing({ name: 'Flanged ball bearing 3 × 6 mm (BRM S-410, Plafit PL8261) · seat Ø6', seat: 6.0, width: 2.5, flangeD: 7.2, flangeT: 0.6, confirmed: false }),
   hr18: bearing({ name: 'Bushing 1/8" axle, 1/4" outside (H&R, US 1:24) · seat Ø6.35', seat: 6.35, width: 3.2, flangeD: 0, flangeT: 0, confirmed: false }),
+  // 1/64 (HO): spec classes allow no ball bearings. The axle runs in a plain hole (printed, or drilled to size) or
+  // in a bronze bushing. Rear axles 1/16" (1.59) on Tomy and Aurora AFX; 1/16" × 1/8" flanged bushings.
+  ho116: bearing({ name: 'Plain hole, 1/16" axle (1/64) · Ø1.65', seat: 1.65, width: 2.0, flangeD: 0, flangeT: 0, confirmed: false }),
+  ho116b: bearing({ name: 'Flanged bronze bushing 1/16" × 1/8" (1/64) · seat Ø3.18', seat: 3.18, width: 2.4, flangeD: 4.76, flangeT: 0.5, confirmed: false }),
   sc1353: bearing({ name: 'Eccentric nylon bushing 3/32", 0.5 mm (Scaleauto SC-1353) · seat Ø5', seat: 5.0, width: 2.5, flangeD: 6.5, flangeT: 0.6, flanges: 2, ecc: 0.5, confirmed: false }),
 };
 
@@ -81,6 +94,8 @@ export const GUIDES = {
   scalextric: { name: 'Scalextric (3.75 post)', hole: 3.85, bladeL: 27.6, confirmed: false },
   carrera: { name: 'Carrera 1/32 (3.9 post)', hole: 4.0, bladeL: 25.4, confirmed: false },
   g24: { name: '1/24 guide, 3/16" post', hole: 4.9, bladeL: 24, confirmed: false },
+  // 1/64 (HO): one guide pin, pressed or glued in. Its diameter is not published: measure yours.
+  pin: { name: 'HO guide pin (1/64)', hole: 1.6, bladeL: 2, confirmed: false },
   custom: { name: 'Custom', hole: 3.7, bladeL: 21, confirmed: false },
 };
 
@@ -101,15 +116,16 @@ export const PRINTERS = {
 
 // Limits a club or series sets. The Final check compares the design with the chosen set.
 export const RULESETS = {
-  bscra32gt: { name: 'BSCRA 1/32 Sports / GT', maxWidth: 64, guideLeadMax: 105, minClearance: 0.5, confirmed: true },
-  bscra32saloon: { name: 'BSCRA 1/32 Saloon', maxWidth: 64, guideLeadMax: 107, minClearance: 0.5, confirmed: true },
-  bscra32f1: { name: 'BSCRA 1/32 F1', maxWidth: 68, guideLeadMax: 110, minClearance: 0.5, confirmed: true },
-  club075: { name: 'Club 1/32, 0.75 mm clearance', maxWidth: 64, guideLeadMax: 105, minClearance: 0.75, confirmed: true },
-  club1: { name: 'Club 1/32, 1 mm clearance', maxWidth: 64, guideLeadMax: 105, minClearance: 1.0, confirmed: true },
-  endurance025: { name: 'Endurance 1/32, 0.25 mm clearance', maxWidth: 64, guideLeadMax: 105, minClearance: 0.25, confirmed: true },
-  hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
-  sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
-  bscra24: { name: 'BSCRA 1/24', maxWidth: 83, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
+  bscra32gt: { name: 'BSCRA 1/32 Sports / GT', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.5, confirmed: true },
+  bscra32saloon: { name: 'BSCRA 1/32 Saloon', maxWidth: 64, maxLength: 0, guideLeadMax: 107, minClearance: 0.5, confirmed: true },
+  bscra32f1: { name: 'BSCRA 1/32 F1', maxWidth: 68, maxLength: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: true },
+  club075: { name: 'Club 1/32, 0.75 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: true },
+  club1: { name: 'Club 1/32, 1 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 1.0, confirmed: true },
+  endurance025: { name: 'Endurance 1/32, 0.25 mm clearance', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.25, confirmed: true },
+  hopra64: { name: 'HOPRA 1/64 (HO)', maxWidth: 33.3, maxLength: 76.2, guideLeadMax: 60, minClearance: 0.4, confirmed: true },
+  hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, maxLength: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
+  sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, maxLength: 0, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
+  bscra24: { name: 'BSCRA 1/24', maxWidth: 83, maxLength: 0, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
 };
 
 // Wheelbases of well-known cars, to start a chassis from, and their other sizes where the maker publishes
@@ -201,7 +217,7 @@ export const KINDS = {
   },
   guide: {
     one: 'Guide', many: 'Guides', group: 'Components', inDesign: true,
-    fields: [['hole', 'Hole in the chassis', [1, 12], 'mm'], ['bladeL', 'Blade length', [5, 60], 'mm']],
+    fields: [['hole', 'Hole in the chassis', [0.5, 12], 'mm'], ['bladeL', 'Blade length (a pin: its diameter)', [1, 60], 'mm']],
     fresh: { name: 'My guide', hole: 3.7, bladeL: 21, confirmed: false },
     line: (c) => `hole Ø${c.hole} · blade ${c.bladeL}`,
   },
@@ -215,13 +231,13 @@ export const KINDS = {
   },
   rules: {
     one: 'Rule set', many: 'Rule sets', group: 'Setup',
-    fields: [['maxWidth', 'Widest allowed', [1, 500], 'mm'], ['guideLeadMax', 'Longest guide lead', [1, 1000], 'mm'], ['minClearance', 'Least clearance', [0, 50], 'mm']],
-    fresh: { name: 'My club', maxWidth: 64, guideLeadMax: 105, minClearance: 0.75, confirmed: false },
+    fields: [['maxWidth', 'Widest allowed', [1, 500], 'mm'], ['maxLength', 'Longest allowed (0: no limit)', [0, 1000], 'mm'], ['guideLeadMax', 'Longest guide lead', [1, 1000], 'mm'], ['minClearance', 'Least clearance', [0, 50], 'mm']],
+    fresh: { name: 'My club', maxWidth: 64, maxLength: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: false },
     line: (c) => `width ${c.maxWidth} · lead ${c.guideLeadMax} · clearance ${c.minClearance}`,
   },
   car: {
     one: 'Car preset', many: 'Car presets', group: 'Setup',
-    choices: { scale: { '1/32': '1/32', '1/24': '1/24', '1/43': '1/43' } },
+    choices: { scale: { '1/32': '1/32', '1/24': '1/24', '1/43': '1/43', '1/64': '1/64' } },
     fields: [['wheelbase', 'Wheelbase', [20, 300], 'mm'], ['length', 'Length (0: not known)', [0, 600], 'mm'], ['width', 'Width (0: not known)', [0, 300], 'mm'],
       ['trackF', 'Front track, tyre centres', [0, 300], 'mm'], ['trackR', 'Rear track, tyre centres', [0, 300], 'mm'],
       ['tyreFD', 'Front tyre diameter', [0, 100], 'mm'], ['tyreFW', 'Front tyre width', [0, 60], 'mm'], ['tyreRD', 'Rear tyre diameter', [0, 100], 'mm'], ['tyreRW', 'Rear tyre width', [0, 60], 'mm'],

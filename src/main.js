@@ -109,7 +109,7 @@ const MENUS = [
   ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['trace', 'From body', 'body']]],
   ['shape', 'Shape', 'shape', [['kickup', 'Kick-up', 'kick'], ['kickfront', 'Front kick-up', 'kick'], ['profile', 'Side profile', 'profile'], ['rib', 'Rib / strake', 'rib'], ['wall', 'Edge wall', 'wall'], ['tunnel', 'Tunnel', 'tunnel'], ['panel', 'Upright panel', 'panel'], ['level', 'Level / pocket', 'level'], ['split', 'Split part', 'split']]],
   ['fill', 'Fill', 'fill', [['fill', 'Fill style', 'fill'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
-  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
+  ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['shoes', 'Pickup shoes', 'lug'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
   ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], { main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' }[part]])],
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
@@ -475,7 +475,7 @@ function renderTop() {
     </div>
     <div class="end">
       <span class="state ${state.saved ? '' : 'busy'}">${state.saved ? ico('check') + 'Saved' : 'Not saved to a file'}</span>
-      <span class="pop"><button class="btn ghost" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
+      <span class="pop"><button class="btn ghost" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
       <button class="btn ghost" data-act="open">${ico('open')}Open</button>
       <button class="btn ghost" data-act="save">${ico('save')}Save</button>
       <span class="vline"></span>
@@ -1147,15 +1147,17 @@ const PANELS = {
   wheels(d) {
     const h = heights(d), c = d.car, w2 = (w) => `tyre Ø${f2(c[w].tyreD)} × ${f2(c[w].tyreW)} · wheel Ø${f2(wheelDOf(d, w))}`;
     return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') +
-      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 30, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 1 })}</div>`, { open: true }) +
+      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}</div>`, { open: true }) +
       ['front', 'rear'].map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
+      ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}</div>
+        <div class="note">The pickup shoes and the magnets over the rails go here. No HO track maker publishes its rail spacing: measure your track from the middle of the slot to the middle of a rail.</div>`)}
       ${kv([['Front axle above underside', f2(h.frontAxle)], ['Rear axle above underside', f2(h.axle)], ['Overall width', f1(summary(d).width)]])}
       <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>` +
       about('<div class="note">Axle heights follow from tyre size and ground clearance: half the tyre diameter, less the clearance. The wheel Ø is the aluminium wheel’s outside, under the tyre: in 3D the rubber runs from it out to the tyre Ø.</div>');
   },
   rules(d) {
     return head('Car', 'Rules', 'Limits the Final check compares this design with.') + `
-      <div class="g2">${num('Widest allowed', 'rules.maxWidth')}${num('Longest guide lead', 'rules.guideLeadMax')}${num('Least clearance', 'rules.minClearance')}</div>
+      <div class="g2">${num('Widest allowed', 'rules.maxWidth')}${num('Longest allowed (0: no limit)', 'rules.maxLength', 'mm', { min: 0 })}${num('Longest guide lead', 'rules.guideLeadMax')}${num('Least clearance', 'rules.minClearance')}</div>
       <div class="note">The starting values are the ${d.scale} defaults. Type in your own club's limits, or pick a rule set from the library.</div>
       <button class="btn sm ghost" data-act="library" data-kind="rules">${ico('library')}Rule sets in the library</button>`;
   },
@@ -1312,6 +1314,19 @@ const PANELS = {
       <button class="btn sm ghost" data-act="library" data-kind="guide">${ico('library')}Guides in the library</button>` +
       about('<div class="note">The hole size comes with the guide you pick. It stays marked <b>unconfirmed</b> until someone has measured that guide. Drag the handle in the top view to move the holder.</div>',
         plate ? '<div class="note">The plate lies on the chassis with the guide’s post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>' : '');
+  },
+  shoes(d) {
+    const f = find(d.chassis, 'shoes'), p = f.params, off = Math.abs(p.side - d.track.rail) > 0.3;
+    return head('Features', 'Pickup shoes', 'Two sprung copper shoes that ride on the rails and carry the current, as on HO cars.') + enable(f, 'Use pickup shoes') +
+      S('shoe', 'The shoes', `${f2(p.shoeL)} × ${f2(p.shoeW)} · ±${f2(p.side)} from the slot`, `
+      <div class="g2">${num('Shoe’s front, along from the front axle', P(f, 'along'), 'mm', { ax: true })}${num('Side, from the slot', P(f, 'side'), 'mm', { min: 0.5 })}
+        ${num('Shoe length', P(f, 'shoeL'), 'mm', { min: 2 })}${num('Shoe width', P(f, 'shoeW'), 'mm', { min: 0.5 })}${num('Sunk into the underside', P(f, 'shoeSink'), 'mm', { min: 0, max: 3 })}${num('Room round the shoe', P(f, 'shoePlay'), 'mm', { min: 0, max: 1 })}</div>
+      <div class="row"><button class="btn sm ghost" data-act="onRails" data-id="${f.id}">On the rails (±${f2(d.track.rail)})</button></div>
+      ${off ? `<div class="note warn">The shoes sit ${f2(p.side)} mm from the slot; the track's rails ${f2(d.track.rail)} mm (Car › Wheels and axles › Track).</div>` : ''}`, { open: true }) +
+      S('hold', 'Hook, spring and lead', `hook ${f2(p.hookL)} · spring Ø${f2(p.springD)} × ${f2(p.springDeep)} · lead Ø${f2(p.wireD)}`, `
+      <div class="g2">${num('Hook window, at the shoe’s front', P(f, 'hookL'), 'mm', { min: 0 })}${num('Spring Ø', P(f, 'springD'), 'mm', { min: 0 })}${num('Spring pocket depth', P(f, 'springDeep'), 'mm', { min: 0 })}${num('Spring, from the shoe’s front', P(f, 'springAt'), 'mm', { min: 0 })}${num('Lead hole Ø (0: none)', P(f, 'wireD'), 'mm', { min: 0 })}</div>`) +
+      about('<div class="note">Each shoe lies in a shallow recess in the underside. Its front end hooks up through a window in the plate, and a coil spring in a pocket behind presses it down onto the rail; where the plate is too thin for the pocket, a boss on top makes room. The lead to the motor goes up through the hole beside the spring.</div>',
+        '<div class="note">Not published for any HO car: the shoe and spring sizes start from an Aurora T-Jet (a 3/8" step, a coil about 2.5 mm across) and the rail spacing is your track’s. Measure your own shoes and springs.</div>');
   },
   frontAxle(d) {
     const f = find(d.chassis, 'frontAxle'), h = heights(d), p = f.params;
@@ -1509,6 +1524,7 @@ const PANELS = {
         ${f.params.shape === 'bar' ? num('Length', P(f, 'length'), 'mm', { min: 1 }) + num('Width', P(f, 'width'), 'mm', { min: 1 }) : num('Diameter', P(f, 'd'), 'mm', { min: 1 })}
         ${num('Height of the magnet or weight', P(f, 'deep'), 'mm', { min: 0.2 })}${num('Wall', P(f, 'wall'), 'mm', { min: 0.4 })}${num('Plate left under it (0 = open)', P(f, 'floor'), 'mm', { min: 0, max: 5 })}${num('What goes in it weighs', P(f, 'mass'), 'g', { min: 0, max: 200 })}</div>
       ${chk('Mirrored to the other side', P(f, 'mirror'))}
+      <div class="row"><button class="btn sm ghost" data-act="onRails" data-id="${f.id}">Over the rails (±${f2(d.track.rail)})</button></div>
       ${chk('Also a casting mould for the weight', P(f, 'mould'))}
       ${f.params.mould ? `<div class="g2">${num('Mould wall', P(f, 'mouldWall'), 'mm', { min: 0.8 })}${num('Casting smaller than the pocket, all round', P(f, 'mouldPlay'), 'mm', { min: 0, max: 2 })}</div><div class="note warn"><b>A printed mould melts long before lead does.</b> Use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould.</div>` : ''}
       <div class="note">Open underneath, a magnet sits closest to the rails. Give its weight and it counts in the centre of gravity.</div>`) + (b ? `<div class="hr"></div>${balanceRows(d, b)}` : '');
@@ -1939,7 +1955,9 @@ function topSVG() {
     out.push(`<rect class="part" x="${parts.gear.x - parts.gear.d / 2}" y="${parts.gear.y - parts.gear.width / 2}" width="${parts.gear.d}" height="${parts.gear.width}" rx=".6"/>`);
     for (const b of parts.bushes ?? []) out.push(`<rect class="part" x="${b.x - b.d / 2}" y="${b.y - b.w / 2}" width="${b.d}" height="${b.w}" rx="${Math.min(b.d, b.w) / 2.5}"/>`);
     if (parts.gearBoss) out.push(`<rect class="part" x="${parts.gearBoss.x - parts.gearBoss.d / 2}" y="${parts.gearBoss.y - parts.gearBoss.width / 2}" width="${parts.gearBoss.d}" height="${parts.gearBoss.width}" rx=".4"/>`);
-    if (parts.guide) out.push(`<rect class="part" x="${parts.guide.x - parts.guide.length / 2 - 2}" y="${parts.guide.y - 0.9}" width="${parts.guide.length}" height="1.8" rx=".5"/>`);
+    // A guide pin (HO) is a dot at its hole; a blade reaches back along the slot.
+    if (parts.guide) out.push(parts.guide.length <= 3 ? `<circle class="part" cx="${parts.guide.x}" cy="${parts.guide.y}" r="${parts.guide.length / 2}"/>` : `<rect class="part" x="${parts.guide.x - parts.guide.length / 2 - 2}" y="${parts.guide.y - 0.9}" width="${parts.guide.length}" height="1.8" rx=".5"/>`);
+    for (const sh of parts.shoes ?? []) out.push(`<rect class="part" x="${sh.x - sh.length / 2}" y="${sh.y - sh.width / 2}" width="${sh.length}" height="${sh.width}" rx=".4"/>`);
     out.push('</g>');
   }
 
@@ -2536,6 +2554,14 @@ const ACTIONS = {
   },
   // The sliding front end's holes, centred under its slots: the front then slides as far each way.
   // The guide plate's holes centred under its slot, or the plate made short, normal or long (as Kasaboe's are).
+  // Put the shoes, or a magnet holder (as a mirrored pair), over the track's rails.
+  onRails(el) {
+    const f = state.design.chassis.features.find((x) => x.id === el.dataset.id);
+    if (!f) return;
+    f.params.side = state.design.track.rail;
+    if (f.type === 'holder') f.params.mirror = true;
+    commit();
+  },
   gpCentre() {
     const p = find(state.design.chassis, 'guide').params, n = Math.max(1, Math.round(p.plateHoles));
     p.plateHoleFrom = round(Math.max(p.plateL, p.plateW) - p.plateW / 2 - p.plateSlotEnd - p.plateSlot / 2 - ((n - 1) * p.platePitch) / 2, 2);

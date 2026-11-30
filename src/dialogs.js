@@ -265,7 +265,7 @@ export function createDialogs(ctx) {
     else if (kind === 'bearing') { const p = find(d.pod, 'uprights').params; p.bearing = id; useBearing(p, c); }
     else if (kind === 'guide') Object.assign(find(d.chassis, 'guide').params, { guide: id, hole: c.hole });
     else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang };
-    else if (kind === 'rules') d.rules = { maxWidth: c.maxWidth, guideLeadMax: c.guideLeadMax, minClearance: c.minClearance };
+    else if (kind === 'rules') d.rules = { maxWidth: c.maxWidth, maxLength: c.maxLength ?? 0, guideLeadMax: c.guideLeadMax, minClearance: c.minClearance };
     else if (kind === 'car') {
       const from = d.car.wheelbase;
       d.car.wheelbase = c.wheelbase;

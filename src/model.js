@@ -28,6 +28,9 @@ export const PROFILES = {
   '1/24': { axleD: 3.0, bearing: 'ball3', guide: 'g24', maxWidth: 83, guideLeadMax: 130, minClearance: 1.0, plate: 2.0 },
   // 1/43: nobody's published rules; sized down from 1/32 (32/43) and to Peter's 1:43 chassis. Measure your own car.
   '1/43': { axleD: 2.0, bearing: 'ball', guide: 'slotit', maxWidth: 46, guideLeadMax: 75, minClearance: 0.5, plate: 1.2 },
+  // 1/64 (HO): HOPRA's National Rules (2025): at most 1.3125" (33.3) wide and 3" (76.2) long. HO has no guide-lead
+  // rule; 60 leaves room. A 1/16" (1.59) rear axle in a plain hole, a guide pin, pickup shoes on the rails.
+  '1/64': { axleD: 1.59, bearing: 'ho116', guide: 'pin', maxWidth: 33.3, maxLength: 76.2, guideLeadMax: 60, minClearance: 0.4, plate: 1.2 },
 };
 export const SCALES = Object.keys(PROFILES);
 
@@ -36,6 +39,7 @@ export const FEATURE_NAMES = {
   podOpening: 'Pod opening',
   fill: 'Fill',
   guide: 'Guide holder',
+  shoes: 'Pickup shoes',
   frontAxle: 'Front axle bracket',
   podMounts: 'Pod mounts',
   bodyMounts: 'Body mounts',
@@ -96,12 +100,44 @@ export const shapesOf = (d, type) => d.chassis.features.filter((f) => f.type ===
 
 // ------------------------------------------------------------ a new design
 
+// A 1/64 (HO) chassis starts as the printed HO chassis are made (HWP Slot Cars, Dannys3dHO): one part with the motor
+// built in, a guide pin in the nose, pickup shoes on the rails and two traction magnets over them. Every value
+// stays a setting.
+function hoDefaults(d) {
+  const P = (part, type) => find(d[part], type).params, wb = d.car.wheelbase;
+  // A 0.25 nozzle: at this size a 0.4 one leaves walls of two or three lines.
+  Object.assign(d.printer, { name: 'PETG · 0.25 nozzle', material: 'petg', nozzle: 0.25, holeFix: 0.15, boreFix: 0.15, minWall: 0.5, bridge: 6, overhang: 50 });
+  // A plain plate: at this size a frame of rails leaves little to hold the motor.
+  Object.assign(P('chassis', 'fill'), { style: 'closed', railWidth: 1.2, outerRail: 1.6, pad: 1.2, latticeCell: 4 });
+  // A flat tail: HO chassis have no kick-up.
+  find(d.chassis, 'kickup').enabled = false;
+  // The can's underside level with the plate's, 0.6 above the track (11.2 rear tyres).
+  d.car.clearance = 0.6;
+  Object.assign(P('chassis', 'guide'), { along: -5.5, bossD: 3.6, bossH: 2.5, padD: 5 });
+  Object.assign(P('chassis', 'frontAxle'), { width: 3, thick: 2.4, grub: 0 });
+  // HO bodies clip on (AFX, Mega G) rather than screw down: the body posts start switched off, and two tabs each
+  // side reach out from the plate's edge for the body's clips. Move or size them to your body.
+  const mounts = find(d.chassis, 'bodyMounts');
+  Object.assign(mounts.params, { posts: [{ along: -2, side: 0 }, { along: round(wb + 8), side: 0 }], padD: 3.4, hole: 1.2, recessD: 2.2, recessDepth: 0.5, height: 2.5 });
+  mounts.enabled = false;
+  // Two traction magnets over the rails, between the shoes and the motor.
+  const mag = newShape('holder', d);
+  Object.assign(mag.params, { along: 13.5, side: d.track.rail, shape: 'round', d: 3.2, deep: 1.6, wall: 0.8, floor: 0, mirror: true });
+  d.chassis.features.push(mag);
+  for (const along of [12, round(wb - 12)]) { const t = newShape('tab', d); Object.assign(t.params, { along, length: 4, reach: 1, rise: 0, mirror: true }); d.chassis.features.push(t); }
+  Object.assign(P('chassis', 'kickup'), { strakes: 0, strakeT: 0.6 });
+  Object.assign(P('pod', 'base'), { width: 15, thickness: 1.0, builtIn: true });
+  Object.assign(P('pod', 'motorSeat'), { wall: 1.2, clear: 0.15 });
+  Object.assign(P('pod', 'uprights'), { spread: 14, wall: 1.2, thick: 2.0, buttress: false });
+  Object.assign(P('pod', 'lugs'), { patternX: round(wb * 0.75), patternY: 10, rearBehindAxle: 3.3, lugD: 3, lugT: 1.2, hole: 1.2 });
+}
+
 const feature = (type, params, extra = {}) => ({ id: newId(), type, enabled: true, params, ...extra });
 
 // The half outline: points from the nose to the tail on the +Y side.
 // The other side is its mirror image.
 function defaultOutline(wb, scale) {
-  const k = scale === '1/24' ? 1.3 : scale === '1/43' ? 32 / 43 : 1;
+  const k = scale === '1/24' ? 1.3 : scale === '1/43' ? 32 / 43 : scale === '1/64' ? 0.5 : 1;
   const w = 30.5 * k;
   return [
     [-30 * k, 0],
@@ -123,10 +159,13 @@ function defaultOutline(wb, scale) {
 
 export function newDesign(scale = '1/32') {
   const p = PROFILES[scale];
-  const big = scale === '1/24', small = scale === '1/43';
-  // 1/43 sizes are the 1/32 ones scaled down, except where Peter's 1:43 chassis gives them.
-  const S = (v32, v24, v43 = round(v32 * 32 / 43, 1)) => (big ? v24 : small ? v43 : v32);
-  const wb = S(83.4, 100, PETER.rear.wheelbase);
+  const big = scale === '1/24', small = scale === '1/43', tiny = scale === '1/64';
+  // 1/43 sizes are the 1/32 ones scaled down, except where Peter's 1:43 chassis gives them. 1/64 sizes are the
+  // 1/32 ones halved, except where H (below) gives HO's own.
+  const S = (v32, v24, v43 = round(v32 * 32 / 43, 1)) => (big ? v24 : small ? v43 : tiny ? round(v32 / 2, 1) : v32);
+  const H = (v64, other) => (tiny ? v64 : other);
+  // 1/64: a 1.5" wheelbase (Mega G short); tyres from HOPRA's least front tyre (0.385") and Tomy's rear wheels (about 0.44").
+  const wb = H(38.1, S(83.4, 100, PETER.rear.wheelbase));
   const design = {
     format: FORMAT,
     version: VERSION,
@@ -141,21 +180,26 @@ export function newDesign(scale = '1/32') {
     // A rear wing for the body (wings.js).
     wing: newWing(scale),
     printer: { name: 'My printer', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
-    rules: { maxWidth: p.maxWidth, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
+    rules: { maxWidth: p.maxWidth, maxLength: p.maxLength ?? 0, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
     car: {
       wheelbase: wb,
-      clearance: S(2.0, 2.5, 1.5),
+      clearance: H(0.8, S(2.0, 2.5, 1.5)),
       axleD: p.axleD,
+      // The axle in front, when it is thinner than the rear one (HO: about 0.047"); 0 for the same.
+      frontAxleD: H(1.2, 0),
       // wheelD: the aluminium wheel's outer diameter, inside the tyre.
-      front: { tyreD: S(19.5, 25.5, 16.5), wheelD: S(15.8, 21, 11.5), tyreW: S(9, 8, 6), inOut: S(25.5, 33.5, 17) },
-      rear: { tyreD: S(20.5, 27.5, 17), wheelD: S(15.8, 21, 11.5), tyreW: S(10.5, 13, 7), inOut: S(25.75, 33, 17.5) },
+      front: H({ tyreD: 9.8, wheelD: 6.5, tyreW: 3.5, inOut: 14 }, { tyreD: S(19.5, 25.5, 16.5), wheelD: S(15.8, 21, 11.5), tyreW: S(9, 8, 6), inOut: S(25.5, 33.5, 17) }),
+      rear: H({ tyreD: 11.2, wheelD: 6.7, tyreW: 5, inOut: 13.5 }, { tyreD: S(20.5, 27.5, 17), wheelD: S(15.8, 21, 11.5), tyreW: S(10.5, 13, 7), inOut: S(25.75, 33, 17.5) }),
     },
+    // The track: how far each rail lies from the middle of the slot, and how high it stands proud of the surface.
+    // Used by the pickup shoes and the magnets over the rails. Not published for any HO track: measure yours.
+    track: { rail: H(4.5, S(8, 10)), railH: 0.3 },
     drivetrain: {
       layout: 'inline',
-      motor: big ? 'fk180' : small ? 'ff030' : 'fc130',
-      gear: 'si-in-27-9',
-      offset: 0.75,
-      faceGap: 12.0, // inline: motor face to rear axle centre (unconfirmed)
+      motor: big ? 'fk180' : small ? 'ff030' : tiny ? 'n20' : 'fc130',
+      gear: tiny ? 'ho-in-25-7' : 'si-in-27-9',
+      offset: H(0, 0.75),
+      faceGap: H(5.5, 12.0), // inline: motor face to rear axle centre (unconfirmed)
       centre: 11.25, // sidewinder / anglewinder: shaft to axle (from the gears; unconfirmed)
       shiftX: 0,
       shiftY: 0,
@@ -218,6 +262,12 @@ export function newDesign(scale = '1/32') {
     // ending slotEnd short of its end) for a screw into a row of `holes` holes, `pitch` apart, the first holeFrom
     // behind the cut, drilled `screw` for the screw to bite in. Loosen the screws, slide the front, and the
     // wheelbase changes: as far shorter as the gap allows, as far longer as the slots and the holes allow.
+    // Pickup shoes (HO): two copper shoes that ride on the rails, side mm either side of the slot, from `along` to
+    // along + shoeL, shoeW wide. Each lies in a recess shoeSink deep in the underside (shoePlay of room round it),
+    // hooks up through a window hookL long at its front end, and is pressed down by a coil spring in a pocket
+    // springD across and springDeep deep, springAt from the shoe's front (a boss on top when the plate is too thin
+    // for it). A hole wireD across beside the pocket takes the lead to the motor.
+    feature('shoes', { along: 2, side: H(4.5, S(8, 10)), shoeL: 8, shoeW: 2.2, shoeSink: 0.4, shoePlay: 0.2, hookL: 1.2, springD: 2.7, springAt: 5.5, springDeep: 1.2, wireD: 0.8 }, { enabled: tiny }),
     feature('frontEnd', { along: S(8, 12), gap: S(3, 4), armSide: S(9, 12), armW: S(6, 7.5), armT: S(3, 4), armLen: S(16, 28), armRoot: S(4, 5),
       slotLen: S(11, 22), slotW: 2.2, slotEnd: 1.5, screw: 1.8, holes: 3, pitch: S(5, 8), holeFrom: S(4, 7.5), channel: S(0.5, 0.8), play: 0.15 }, { enabled: false }),
   ];
@@ -255,6 +305,7 @@ export function newDesign(scale = '1/32') {
   ];
   // At 1:24 the front axle starts in flanged 3 × 6 bearings, as on BRM, Plafit and Scaleauto chassis.
   if (big) { const fa = find(design.chassis, 'frontAxle').params; Object.assign(fa, { mount: 'bearing', bearing: 'mf63' }); useFrontBearing(fa, BEARINGS.mf63); }
+  if (tiny) hoDefaults(design);
   return design;
 }
 
@@ -265,7 +316,7 @@ function onePieceParts(d) {
   const out = {
     wheels: [],
     axles: [
-      { x: 0, z: ride + P.front.height, half: d.car.front.inOut + d.car.front.tyreW / 2, d: d.car.axleD, inner: null },
+      { x: 0, z: ride + P.front.height, half: d.car.front.inOut + d.car.front.tyreW / 2, d: frontAxleD(d), inner: null },
       { x: wb, z: ride + P.rear.height, half: d.car.rear.inOut + d.car.rear.tyreW / 2, d: d.car.axleD },
     ],
     motor: { x, y: 0, angle: 0, z, length: m.length, width: m.width, height: m.height },
@@ -469,6 +520,8 @@ export function podRide(d) {
   const base = find(d.pod, 'base')?.params ?? {};
   return (base.onTop === true ? find(d.chassis, 'outline').params.thickness : 0) + (base.drop || 0);
 }
+// The front axle's diameter: its own where it is thinner than the rear one (HO), else the rear one's.
+export const frontAxleD = (d) => (d.car.frontAxleD > 0 ? d.car.frontAxleD : d.car.axleD);
 export const rideClearance = (d) => round(d.onePiece ? rideHeight(d.onePiece, d.car.rear.tyreD) : d.car.clearance - podRide(d), 3);
 // How far the front axle's hole is moved up in its mounts (down when negative).
 export const frontRaise = (d) => { const f = find(d.chassis, 'frontAxle'); return on(f) ? f.params.raise || 0 : 0; };
@@ -739,7 +792,7 @@ export function partsLayout(d) {
     wheels: [],
     axles: [
       // With a stub axle per wheel, each ends just inside its bracket.
-      { x: find(d.chassis, 'frontAxle')?.params.along ?? 0, z: z0 + h.frontAxle, half: d.car.front.inOut + d.car.front.tyreW / 2, d: d.car.axleD, inner: frontStub(d), camber: frontStubs(d)?.camber ?? 0, pivot: frontStubs(d)?.pivot ?? 0 },
+      { x: find(d.chassis, 'frontAxle')?.params.along ?? 0, z: z0 + h.frontAxle, half: d.car.front.inOut + d.car.front.tyreW / 2, d: frontAxleD(d), inner: frontStub(d), camber: frontStubs(d)?.camber ?? 0, pivot: frontStubs(d)?.pivot ?? 0 },
       { x: wb, z: z0 + h.axle, half: d.car.rear.inOut + d.car.rear.tyreW / 2, d: d.car.axleD },
     ],
     motor: { ...place, z: z0 + h.shaft, length: m.length, width: m.width, height: m.height },
@@ -747,6 +800,8 @@ export function partsLayout(d) {
     pinion: { x: place.x + ux * reach, y: place.y + uy * reach, z: z0 + h.shaft, angle: place.angle, d: g.pinionD, length: 5 },
     gear: null,
     guide: on(guide) ? { x: guide.params.along, y: guide.params.side, length: guideOf(d, guide.params.guide)?.bladeL ?? 21 } : null,
+    // Pickup shoes, riding on the rails.
+    shoes: (() => { const f = d.chassis.features.find((x) => x.type === 'shoes'); if (!on(f)) return []; const p = f.params; return [1, -1].map((s) => ({ x: p.along + p.shoeL / 2, y: s * p.side, length: p.shoeL, width: p.shoeW, z: (d.track?.railH ?? 0) + 0.15 })); })(),
   };
   const lean = frontStubs(d);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]])
@@ -929,13 +984,23 @@ export function couponHoles(d) {
 
 // ------------------------------------------------------------ checks that need no geometry
 
+// The longest a rule set allows (0: no limit), and at 1/64 HOPRA's shortest wheelbase (1.250").
+export const HO_MIN_WHEELBASE = 31.75;
+const out_soft = (add, title, text) => add(false, title, text, true);
+function lengthChecks(d, s, add) {
+  if (d.scale === '1/64' && d.printer.nozzle > 0.3) out_soft(add, 'A finer nozzle suits 1/64', `With a ${d.printer.nozzle} nozzle the small walls and holes of an HO chassis are only a few lines wide. A 0.25 nozzle (Print › Printer) prints them truer; nylon (SLS / MJF) from a print service is what most HO chassis are made of.`);
+  if (d.rules.maxLength > 0) add(s.length <= d.rules.maxLength, `Length ${s.length.toFixed(1)} mm`, `Limit: ${d.rules.maxLength} mm.`);
+  if (d.scale === '1/64') add(s.wheelbase >= HO_MIN_WHEELBASE, `Wheelbase ${s.wheelbase.toFixed(1)} mm`, `HOPRA's shortest: ${HO_MIN_WHEELBASE} mm (1.250").`);
+}
+
 export function checks(d) {
   const s = summary(d), h = heights(d), g = gearOf(d), out = [];
-  const add = (ok, title, text) => out.push({ ok, title, text });
+  const add = (ok, title, text, soft = false) => out.push(soft ? { ok, title, text, soft } : { ok, title, text });
   add(true, `Gear ratio ${(g.gearT / g.pinionT).toFixed(2)} : 1`, `${g.gearT} / ${g.pinionT} · gear Ø${g.gearD} with pinion Ø${g.pinionD}`);
   // A one-piece chassis is checked by its own rules (onepiece.js, with the build); the car's limits still apply.
   if (d.onePiece) {
     add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
+    lengthChecks(d, s, add);
     add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
     return out;
   }
@@ -959,6 +1024,7 @@ export function checks(d) {
     add(tail >= d.rules.minClearance, `Ground clearance at the rear axle ${tail.toFixed(2)} mm`, `The rear axle's hole, and the motor with it, is ${Math.abs(rraise).toFixed(2)} mm ${rraise > 0 ? 'higher' : 'lower'} in the pod, so the rear rides that much ${rraise > 0 ? 'lower' : 'higher'}. Limit: ${d.rules.minClearance} mm.`);
   }
   add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
+  lengthChecks(d, s, add);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
     // Do the pinion and the gear meet?
@@ -1020,6 +1086,7 @@ const CHOICES = {
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE = {
+  shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
@@ -1102,8 +1169,9 @@ export function cleanDesign(raw) {
   section(d.printer, raw.printer, { nozzle: [0.1, 2], holeFix: [-0.5, 1], boreFix: [-0.5, 1], minWall: [0.2, 5], bridge: [0, 200], overhang: [0, 89] });
   if (Object.hasOwn(MATERIALS, raw.printer?.material)) d.printer.material = raw.printer.material;
   d.printer.name = label(raw.printer?.name, d.printer.name);
-  section(d.rules, raw.rules, { maxWidth: [1, 500], guideLeadMax: [1, 1000], minClearance: [0, 50] });
-  section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10] });
+  section(d.rules, raw.rules, { maxWidth: [1, 500], maxLength: [0, 1000], guideLeadMax: [1, 1000], minClearance: [0, 50] });
+  section(d.track, raw.track, { rail: [0, 40], railH: [0, 3] });
+  section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10], frontAxleD: [0, 10] });
   const tyre = { tyreD: [4, 100], wheelD: [2, 100], tyreW: [1, 60], inOut: [2, 200] };
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
@@ -1139,7 +1207,8 @@ export function cleanDesign(raw) {
   d.drivetrain.gear = gears.some((g) => g.id === raw.drivetrain?.gear) ? raw.drivetrain.gear : gears[0].id;
   // Positions in the default design follow its own wheelbase; the file's features replace them.
   const defaults = { guide: find(d.chassis, 'guide').params.guide, bearing: find(d.pod, 'uprights').params.bearing };
-  d.chassis.features = cleanFeatures(d.chassis.features, raw.chassis?.features, d);
+  // The shaping features a new design starts with (a 1/64 one's magnets and clip tabs) come from the file only.
+  d.chassis.features = cleanFeatures(d.chassis.features.filter((f) => !MULTI.includes(f.type)), raw.chassis?.features, d);
   d.pod.features = cleanFeatures(d.pod.features, raw.pod?.features, null);
   // A guide or bearing the design does not know falls back to the scale's own.
   const g = find(d.chassis, 'guide').params, b = find(d.pod, 'uprights').params;

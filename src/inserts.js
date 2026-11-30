@@ -16,6 +16,8 @@ const WHEELS = {
   '1/32': { wheelD: 15.8, pocketD: 12.0, pocketDepth: 1.6, hole: 2.6 },
   '1/24': { wheelD: 21.0, pocketD: 16.0, pocketDepth: 2.0, hole: 3.2 },
   '1/43': { wheelD: 11.5, pocketD: 8.5, pocketDepth: 1.2, hole: 2.2 },
+  // 1/64 (HO): plastic rear hubs about 0.265" (6.7) across on a 1/16" axle. Inserts this small take plain patterns.
+  '1/64': { wheelD: 6.7, pocketD: 5.2, pocketDepth: 0.8, hole: 1.7 },
 };
 export function newBase(scale = '1/32') {
   const w = WHEELS[scale] ?? WHEELS['1/32'], clear = 0.1, od = round(w.pocketD - 2 * clear);
