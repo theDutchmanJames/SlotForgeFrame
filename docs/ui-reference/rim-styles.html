@@ -28,6 +28,12 @@ h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin:
 .adds { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 4px 16px 10px; margin-top: 12px; }
 .adds li { margin: 8px 0; }
 .adds b { color: var(--ink); }
+.map { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12.5px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.map th, .map td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.map th { color: var(--muted); font-weight: 600; }
+.map td:first-child { font-weight: 600; white-space: nowrap; }
+.map td:last-child { color: var(--muted); }
+@media (max-width: 700px) { .map { display: block; overflow-x: auto; } }
 .ref { font-size: 12px; color: var(--muted); margin-top: 30px; }
 .ref a { color: var(--accent-text); }
 /* The sketches. */
@@ -50,6 +56,25 @@ h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin:
   <h2><i class="dot hard"></i>Hard at this scale</h2>
   <div class="grid" id="hard"></div>
 
+  <h2 id="wish">Asked for: makes and wheel brands</h2>
+  <p class="lead">The makes and brands people named when asked which rims they want. Each is matched to a style above, or gets a new sketch below. Every new one can be made today from the Inserts panel's layers, so nothing more needs adding to Frame; they would become patterns of their own once you pick them. Where the wheel a race car ran could not be found in a source (which spokes, how many), it is listed under <i>Need a photo</i> instead of guessed.</p>
+  <table class="map">
+    <tr><th>Asked for</th><th>Already in Frame</th><th>New below</th><th>Need a photo</th></tr>
+    <tr><td>Porsche racing</td><td>Fuchs, BBS RS mesh, Turbine and Twisted turbofan (956/962)</td><td>Porsche centre-lock (BBS)</td><td>917 wheels</td></tr>
+    <tr><td>Ferrari</td><td>Campagnolo star (Daytona); Borrani wire (hard)</td><td>Ferrari F40 five-spoke (Speedline)</td><td></td></tr>
+    <tr><td>Peugeot</td><td></td><td>Aero disc (905, Group C)</td><td>905 front wheels, 205 T16, 908: no source names their wheels</td></tr>
+    <tr><td>Nissan</td><td>Six-spoke rally (BRE Datsun, Volk TE37), Spider with a stem</td><td></td><td>R390 GT1, R89C: Nissan lists only the sizes</td></tr>
+    <tr><td>Mazda</td><td>Six-spoke rally (TE37 on the RX-7)</td><td></td><td>787B: Mazda names RAYS (12×18 front, 14.75×18 rear), but no source shows the design</td></tr>
+    <tr><td>McLaren</td><td></td><td></td><td>F1 and F1 GTR: OZ Racing magnesium (McLaren's 1992 press release), some GTRs on Dymag; the design is not described</td></tr>
+    <tr><td>Enkei</td><td>Six-spoke rally, Spider with a stem</td><td>Enkei RPF1 twin five-spoke</td><td></td></tr>
+    <tr><td>BBS</td><td>BBS RS mesh</td><td>BBS LM, Porsche centre-lock (BBS)</td><td></td></tr>
+    <tr><td>Fuchs</td><td>Fuchs</td><td></td><td></td></tr>
+    <tr><td>Speedline</td><td></td><td>Ferrari F40 five-spoke</td><td>Corse Type 2013 / 2120 (the gold Subaru rally wheels)</td></tr>
+    <tr><td>OZ Racing</td><td>OZ Racing rally</td><td>OZ Superturismo, OZ five double spokes</td><td></td></tr>
+    <tr><td>HRE</td><td></td><td>HRE 501 mesh, HRE 505 five-spoke, HRE 454 five-window</td><td></td></tr>
+  </table>
+  <div class="grid" id="asked"></div>
+
   <h2>What the additions would be</h2>
   <ol class="adds">
     <li><b>A. Knock-off spinner</b> as a nut in <i>Bolts &amp; nut</i>: two or three ears round a centre, as on Halibrand, Campagnolo, Borrani and the GT40. Raised from the face, with its own size and ear length. <b>Printed with the insert, or apart</b>: apart, the spinner has a short peg that pushes into a hole in the insert's centre (glue it), so it can be printed in another colour or on a resin printer, and Export writes the spinners as a file of their own.</li>
@@ -58,8 +83,8 @@ h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin:
     <li><b>D. Twisted blades</b>: spokes whose top slopes across their width, as fan blades (turbofans, the BRM five-blade insert). The face stays flat where the blades meet the rim.</li>
     <li><b>E. Concave and dome faces</b>: besides today's round dish, a cone that falls toward the centre (modern concave multi-spokes) and a dome that rises (spun-aluminium moon discs).</li>
     <li><b>F. Deep inserts</b>: a tall outer wall with the face far down inside it, hollow behind the face so it prints fast and light, as the BRM 1:24 inserts (13.5–16 mm across, 4–6.5 mm deep). Today the face can sink only within the insert's thickness, and what lies under it is solid.</li>
-    <li><b>H. Hex bolt heads</b>: the studs in <i>Bolts &amp; nut</i> as round or six-sided heads, as on OZ, BBS and most rally wheels.</li>
     <li><b>G. Spider with a stem</b>: just the spokes, held by a stem in the wheel's centre bore instead of a disc in a pocket (the BRM TE37-style insert).</li>
+    <li><b>H. Hex bolt heads</b>: the studs in <i>Bolts &amp; nut</i> as round or six-sided heads, as on OZ, BBS and most rally wheels.</li>
   </ol>
   <p class="ref">Reference: the BRM wheel inserts by one_humanoid (<a href="https://www.thingiverse.com/thing:7089506">Thingiverse 7089506</a>, CC BY-SA) were looked at for the deep-insert, twisted-blade, concave and stem ideas; nothing of them is used or copied. History: <a href="https://en.wikipedia.org/wiki/Halibrand">Halibrand (Wikipedia)</a>, <a href="https://www.holley.com/blog/post/halibrand_the_history_and_the_future_of_the_original_mag_wheel_company/">Holley on Halibrand</a>, <a href="https://www.jalopyjournal.com/?p=33967">Jalopy Journal: the original mag</a>, <a href="https://motoringresearch.com/slideshow/the-20-greatest-alloy-wheel-designs">Motoring Research: 20 greatest alloy wheel designs</a>, <a href="https://hagerty.com/media/?p=8474">Hagerty: 11 of the best wheel designs</a>.</p>
 </main>
@@ -173,12 +198,44 @@ const STYLES = [
   { g: 'hard', name: 'Rostyle', who: 'Rubery Owen, 1960s–70s British cars', q: 'rostyle wheel', need: 'pressed ribs in depth',
     how: 'Pressed-steel ribs that rise and fall with the face. A flat version (Spokes raised) works; the pressed depth does not.',
     draw: () => wheel(circle(8.8, 'lo') + around(5, (a) => spoke(a, 3.2, 8.4, 2.4, 1.2, 'face')) + around(5, (a) => spoke(a + TAU / 10, 3.6, 7.9, 0.9, 0.6, 'cut')) + circle(3.2, 'hi') + circle(1, 'cut')) },
+
+  // ---------------- asked for: makes and brands (all from today's layers)
+  { g: 'ready', at: 'asked', name: 'Porsche centre-lock (BBS)', who: 'BBS three-piece racing wheels on Porsche, 935 to the GT3 Cup', q: 'porsche 962 bbs wheel centre lock',
+    how: 'The crossed mesh held by one big centre-lock nut, with rivets round the rim where the halves meet: the Mesh pattern, Bolts (18 studs) near the rim, Wheel nuts (1, hex, large).',
+    draw: () => wheel(windows(3.0, 8.5, around(10, (a) => spoke(a, 2.6, 8.8, 0.6, 0.6, 'face', 0.55)) + around(10, (a) => spoke(a, 2.6, 8.8, 0.6, 0.6, 'face', -0.55))) + studs(18, 9.1, 0.42) + circle(3.0, 'face') + hexNut(2.0, 'hi') + circle(0.7, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'Ferrari F40 five-spoke (Speedline)', who: 'Speedline for Ferrari, 1987: the F40, and the five-spoke Ferrari kept for decades', q: 'ferrari f40 speedline wheel',
+    how: 'Five wide, straight spokes on a split rim, with a centre-lock nut: Spokes (5, wide at both ends), Bolts (20 studs) round the rim, Wheel nuts (1).',
+    draw: () => wheel(windows(3.4, 8.9, around(5, (a) => spoke(a, 2.8, 9.2, 3.0, 3.6))) + studs(20, 9.2, 0.36) + circle(3.4, 'face') + hexNut(1.6, 'hi') + circle(0.6, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'Aero disc (Peugeot 905, Group C)', who: 'Streamlined covers on the rear wheels of Group C cars, 1980s–90s', q: 'peugeot 905 rear wheel cover',
+    how: 'A smooth cover over the whole wheel: a plain disc with no openings, a sunk ring and Wheel nuts (1). Shape › Dome for the bulged covers.',
+    draw: () => wheel(circle(9.4, 'face') + `<circle r="7.6" fill="none" stroke="#9aa1a9" stroke-width=".35"/>` + circle(2.8, 'lo') + hexNut(1.5, 'hi') + circle(0.6, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'Enkei RPF1 twin five-spoke', who: 'Enkei, 2000s: time attack, Honda, Mazda, Subaru', q: 'enkei rpf1 wheel',
+    how: 'Five pairs of thin, straight spokes: Spokes (5, split) cut through, five studs.',
+    draw: () => wheel(windows(3.0, 9.0, around(5, (a) => spoke(a - 0.16, 2.6, 9.3, 0.9, 1.0) + spoke(a + 0.16, 2.6, 9.3, 0.9, 1.0))) + circle(3.0, 'face') + studs(5, 2.2, 0.5) + circle(0.9, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'BBS LM', who: 'BBS, 1990s: Skyline GT-R, Porsche, BMW M3', q: 'bbs lm wheel',
+    how: 'The crossed mesh set down inside a wide polished lip: the Mesh pattern, Shape › Outer ring wider, a Ring sunk at the step, five studs in a raised centre.',
+    draw: () => wheel(circle(9.6, 'hi') + circle(8.3, 'lo') + windows(3.0, 7.8, around(10, (a) => spoke(a, 2.6, 8.0, 0.6, 0.6, 'face', 0.55)) + around(10, (a) => spoke(a, 2.6, 8.0, 0.6, 0.6, 'face', -0.55))) + circle(3.0, 'hi') + studs(5, 2.1, 0.45, 'cut') + circle(0.8, 'cut'), { lip: false }) },
+  { g: 'ready', at: 'asked', name: 'OZ Superturismo', who: 'OZ Racing: twelve spokes after its F1 wheels; touring and GT cars', q: 'oz racing superturismo wheel',
+    how: 'Twelve slim, straight spokes: Spokes (12) cut through, five studs. Fine at 1:32; easy at 1:24.',
+    draw: () => wheel(windows(2.8, 9.0, around(12, (a) => spoke(a, 2.4, 9.3, 0.85, 1.1))) + circle(2.8, 'face') + studs(5, 2.0, 0.45) + circle(0.8, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'OZ five double spokes', who: 'OZ Racing Indy and Super Sport: five V-shaped double spokes', q: 'oz racing indy hlt wheel',
+    how: 'Five pairs of spokes that meet at the hub and part toward the rim: Spokes (5, split) with the two halves bent apart (Curve).',
+    draw: () => wheel(windows(3.0, 9.0, around(5, (a) => spoke(a - 0.05, 2.6, 9.3, 1.1, 1.0, 'face', -0.28) + spoke(a + 0.05, 2.6, 9.3, 1.1, 1.0, 'face', 0.28))) + circle(3.0, 'face') + studs(5, 2.2, 0.5) + circle(0.9, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'HRE 501 mesh', who: 'HRE Vintage Series: the mesh lace of 1970s–80s exotics, on a three-piece rim', q: 'hre 501 wheel',
+    how: 'A fine crossed mesh with many rivets round the rim: the Mesh pattern with more spokes, Bolts (30 studs) near the rim. At 1:32 the lace is near the limit of a 0.4 nozzle.',
+    draw: () => wheel(windows(2.8, 8.6, around(14, (a) => spoke(a, 2.4, 8.9, 0.42, 0.42, 'face', 0.6)) + around(14, (a) => spoke(a, 2.4, 8.9, 0.42, 0.42, 'face', -0.6))) + studs(30, 9.15, 0.32) + circle(2.6, 'hi') + studs(5, 1.8, 0.4, 'cut') + circle(0.7, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'HRE 505 five-spoke', who: 'HRE Vintage Series: a chunky five-spoke on a three-piece rim', q: 'hre 505 wheel',
+    how: 'Five broad spokes, widest at the hub, with rivets round the rim: Spokes (5, wide) cut, Round corners, Bolts (24 studs) near the rim, five studs.',
+    draw: () => wheel(windows(3.6, 8.6, around(5, (a) => spoke(a, 3.0, 8.9, 4.0, 2.8))) + studs(24, 9.15, 0.36) + circle(3.6, 'face') + studs(5, 2.4, 0.55) + circle(1, 'cut')) },
+  { g: 'ready', at: 'asked', name: 'HRE 454 five-window', who: 'HRE Vintage Series: the classic Italian five-window face', q: 'hre 454 wheel',
+    how: 'A solid face with five broad windows: Holes (5, window) cut with Round corners, Bolts (24 studs) near the rim, five studs.',
+    draw: () => wheel(circle(9.0, 'face') + around(5, (a) => spoke(a + TAU / 10, 4.0, 8.4, 2.4, 4.4, 'cut')) + studs(24, 9.15, 0.36) + studs(5, 2.3, 0.5) + circle(1, 'cut')) },
 ];
 for (const s of STYLES) {
   const el = document.createElement('div');
   el.className = 'card';
   el.innerHTML = `${s.draw()}<h3><i class="dot ${s.g}"></i>${s.name}</h3><div class="who">${s.who}</div><div class="how">${s.how}</div>${s.need ? `<div class="need">Needs: ${s.need}</div>` : ''}<a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(s.q)}" target="_blank" rel="noopener">Photos ›</a>`;
-  document.getElementById(s.g).append(el);
+  document.getElementById(s.at ?? s.g).append(el);
 }
 </script>
 </body>
