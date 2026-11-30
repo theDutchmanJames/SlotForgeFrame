@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: chassis study</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* What four chassis and pods people shared do that Frame could learn from, as a plan. The sketches are Frame's
+   own drawings of the ideas, not the shared designs, which stay with their makers. */
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.55 var(--font-ui); }
+main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font: italic 700 30px/1.1 var(--font-title); text-transform: uppercase; margin: 0 0 6px; }
+h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 34px 0 8px; }
+h3 { margin: 0 0 4px; font-size: 15px; }
+.lead { color: var(--muted); max-width: 820px; margin: 0 0 12px; }
+.box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.idea { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; margin-top: 12px; }
+.idea svg { width: 100%; background: #16181c; border-radius: 8px; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; }
+.new { background: #2b5f47; color: #c9f2dd; } .chg { background: #5d4a1f; color: #f5e1b0; } .has { background: #333a44; color: #c9d1db; }
+.src { color: var(--muted); font-size: 12px; }
+ul { margin: 6px 0; padding-left: 20px; } li { margin: 3px 0; }
+.plate { fill: #9aa1a9; } .cut { fill: #16181c; } .slit { stroke: #16181c; stroke-width: .6; fill: none; } .pod { fill: none; stroke: #5c8fd6; stroke-width: .6; stroke-dasharray: 2 1.2; }
+.pod2 { fill: none; stroke: #e0a43a; stroke-width: .6; stroke-dasharray: 2 1.2; } .br { fill: #9aa1a9; } .hi { fill: #c3c8ce; } .lbl { font-size: 3.2px; font-family: var(--font-ui), sans-serif; fill: #c9d1db; }
+@media (max-width: 720px) { .idea { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chassis study</h1>
+  <p class="lead">Four printed chassis and pods people shared: a Glickenhaus hypercar chassis (156 × 61 mm), a Corvette chassis (142 × 67 mm), a Ninco chassis for a Slot.it pod (121 × 48 mm) and a Slot.it-type anglewinder pod (68 × 41 mm). What they do that Frame does not yet, and what Frame does already. The sketches are Frame's own; the designs stay with their makers.</p>
+
+  <h2>What Frame already does the same way</h2>
+  <div class="cols">
+    <div class="box"><h3>Chassis joined round the pod <span class="tag has">has</span></h3>Every one keeps a rail down both sides of the pod opening. Frame does too in every layout: tried at 1:32 down to a 45 mm-wide outline with an anglewinder pod, the chassis stays one piece.</div>
+    <div class="box"><h3>Slot.it pod screws <span class="tag has">has</span></h3>The Glickenhaus and the anglewinder pod use the 63.2 × 20 mm screw pattern, as Frame's pods do.</div>
+    <div class="box"><h3>Spare axle places <span class="tag has">has</span></h3>The anglewinder pod has three open-topped axle seats for other gears. Frame's Axle uprights › room for other gear sets, with snap-in seats, does the same.</div>
+    <div class="box"><h3>A body-shaped outline <span class="tag has">has</span></h3>The Corvette follows its body with smooth curves and notches at the wheels: Outline › From body and curved points.</div>
+  </div>
+
+  <h2>Ideas to take over</h2>
+
+  <div class="idea box">
+    <svg viewBox="0 0 100 60">
+      <rect class="plate" x="4" y="6" width="92" height="48" rx="2"/>
+      <rect class="cut" x="30" y="20" width="44" height="20"/>
+      <!-- break-away panels: between the inline pod opening and the anglewinder's -->
+      <path class="slit" d="M42 20 L50 10 L74 10 L74 20"/>
+      <path class="slit" d="M42 40 L50 50 L66 50 L66 40"/>
+      <rect class="br" x="44.2" y="14.8" width="1.6" height="2"/><rect class="br" x="60" y="9.2" width="2" height="1.6"/><rect class="br" x="73.2" y="14" width="1.6" height="2"/>
+      <rect class="br" x="44.2" y="43.4" width="1.6" height="2"/><rect class="br" x="57" y="49.2" width="2" height="1.6"/>
+      <rect class="pod" x="30" y="20" width="44" height="20"/>
+      <path class="pod2" d="M42 20 L50 10 L74 10 L74 20 M42 40 L50 50 L66 50 L66 40"/>
+      <text class="lbl" x="34" y="31">inline pod</text><text class="lbl" x="52" y="8">anglewinder, after breaking out</text>
+      <text class="lbl" x="5" y="58">slit ≈ 0.5 mm · bridges ≈ 0.6 mm</text>
+    </svg>
+    <div><h3>1. Break-away panels for a second pod <span class="tag new">new</span></h3>
+      The Glickenhaus is cut for one pod, with thin slits round the extra room another pod needs: snap the panels out and a Slot.it anglewinder fits. One print, two pods.
+      <ul>
+        <li>Pod opening › <b>Also fits</b>: pick a second layout and gear set (or one of your pods). Frame cuts the opening for the design's pod and leaves the extra room the second one needs as panels.</li>
+        <li>Each panel: a slit round it (about 0.5 mm, a setting) and small bridges that hold it (how many, how wide, and how deep: part of the plate's thickness, so they snap clean).</li>
+        <li>The rails round the larger opening stay, so the chassis is still joined on both sides with the panels out. Final check builds it both ways.</li>
+      </ul></div>
+  </div>
+
+  <div class="idea box">
+    <svg viewBox="0 0 100 60">
+      <path class="plate" d="M4 30 L12 8 L46 8 L50 4 L66 4 L72 12 L96 12 L96 48 L72 48 L66 56 L50 56 L46 52 L12 52 Z"/>
+      <path class="cut" d="M8 30 L15 12 L45 12 L49 8 L65 8 L70 15 L92 15 L92 45 L70 45 L65 52 L49 52 L45 48 L15 48 Z"/>
+      <rect class="hi" x="15" y="12" width="12" height="36"/><rect class="hi" x="82" y="15" width="10" height="30"/>
+      <path class="pod2" d="M48 14 L66 9 L72 38 L54 43 Z"/>
+      <text class="lbl" x="30" y="31">open pod bay</text><text class="lbl" x="5" y="58">rail 2 mm wide, 4 mm tall; out round the motor</text>
+    </svg>
+    <div><h3>2. A taller outer rail, and a clean bulge round the motor <span class="tag chg">changed</span></h3>
+      The Ninco chassis is mostly a ring: an outer rail 2 mm wide and 4 mm tall with no floor across the pod bay, stiff for its weight, stepping out round the anglewinder's motor in straight runs.
+      <ul>
+        <li>Fill › Frame: <b>outer rail height</b>, on its own, so the edge can stand taller than the plate.</li>
+        <li>Where the motor reaches past the outline, Frame now pushes the outline out to a point. Instead: a <b>bulge</b> with straight sides at a set angle (the Ninco's is about 45°), the rail following it at its own width, and the overall width still checked.</li>
+      </ul></div>
+  </div>
+
+  <div class="idea box">
+    <svg viewBox="0 0 100 60">
+      <rect class="plate" x="4" y="6" width="92" height="48" rx="2"/>
+      <path class="cut" d="M14 30 C14 14 40 12 44 22 L44 38 C40 48 14 46 14 30 Z"/>
+      <path class="plate" d="M24 27 L44 27 L44 33 L24 33 Z"/>
+      <circle class="plate" cx="24" cy="30" r="5"/><circle class="cut" cx="24" cy="30" r="2"/>
+      <text class="lbl" x="48" y="31">tongue joined at the back</text><text class="lbl" x="5" y="58">the guide's boss floats a little: it rides over joins in the track</text>
+    </svg>
+    <div><h3>3. The guide on a sprung tongue <span class="tag new">new</span></h3>
+      Both chassis hold the guide on a tongue in an opening of its own, joined to the plate behind it. The tongue bends a little, so the guide can rise over a bump without lifting the car.
+      <ul>
+        <li>Guide holder › The guide is held in: a boss, a guide plate, or <b>a sprung tongue</b>: its length, width and thickness, and the gap round it.</li>
+        <li>Frame says how far the guide can rise for its tongue (a stiff or soft one), and warns when it is too thin to print.</li>
+      </ul></div>
+  </div>
+
+  <p class="src">Looked at, not copied: the files were measured and drawn here only to see how they are made. Glickenhaus: pod opening for an inline pod, with break-away panels for the anglewinder (slits about 0.5 mm, bridges about 0.5–0.75 mm wide); pod screws 63.2 × 20. Ninco + Slot.it: outer rail about 2 mm wide and 4 mm tall, no floor across the pod bay. Slot.it-type anglewinder pod: three open-topped axle seats, a motor bay at an angle, 63.2 × 20 screw ears.</p>
+</main>
+</body>
+</html>
