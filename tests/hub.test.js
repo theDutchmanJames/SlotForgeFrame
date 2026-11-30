@@ -152,3 +152,19 @@ test('wheel nuts: one in the centre, or two to eight round it, as big and as hig
   const clean = I.cleanInsert(JSON.parse(JSON.stringify(nutted && { ...ins, layers: [{ ...ins.layers[0], nutShape: 'star' }] })));
   assert.equal(clean.layers[0].nutShape, 'hex');
 });
+
+test('the wheels people asked for build as one clean piece at 1:24 and 1:32, with a centre nut where they have one', async () => {
+  const I = await import('../src/inserts.js');
+  const asked = ['Porsche centre-lock', 'Ferrari F40', 'Aero disc', 'Enkei RPF1', 'BBS LM', 'OZ Superturismo', 'OZ double spokes', 'HRE 501 mesh', 'HRE 505', 'HRE 454'];
+  for (const scale of ['1/24', '1/32']) {
+    const base = newDesign(scale).inserts.rear.base;
+    for (const n of asked) {
+      assert.ok(I.PRESETS[n], n);
+      const ins = { ...I.presetFor(n, structuredClone(base)), faceDown: false }, out = build(ins);
+      assert.equal(out.pieces, 1, `${n} at ${scale}`);
+      assert.deepEqual(bad(out.notes), [], `${n} at ${scale}`);
+      assert.ok(out.size[2] <= ins.base.pocketDepth + 1e-6, `${n} at ${scale} sits in the pocket`);
+    }
+  }
+  for (const n of ['Porsche centre-lock', 'Ferrari F40', 'Aero disc']) assert.equal(I.PRESETS[n].layers.find((L) => L.type === 'nuts').count, 1, `${n} has one centre-lock nut`);
+});

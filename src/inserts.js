@@ -123,6 +123,17 @@ export const PRESETS = {
   'Moon disc': P({ faceForm: 'dome', dish: 0.5, lip: 0 }, []),
   'Deep BRM-style': P({ rimUp: 1.5, lip: 0.5, hubOn: true, hubUp: 0.3, hubD: 3.6, hubEdge: 'chamfer', hubEdgeSize: 0.12 }, [{ type: 'spokes', count: 8, hub: 1.95, rim: 4.8, wHub: 0.6, wRim: 0.9 }]),
   'Spider on a stem': P({ form: 'stem' }, [{ type: 'spokes', count: 6, hub: 1.95, rim: 5.5, wHub: 1.3, wRim: 1.4, tip: 'round' }, { type: 'bolts', count: 4, pcd: 1.55, d: 0.3 }]),
+  // The makes and wheel brands people asked for (the rim styles page, "Asked for").
+  'Porsche centre-lock': P({}, [{ type: 'spokes', count: 10, hub: 2.2, rim: 4.95, wHub: 0.42, wRim: 0.42, curve: 32, crossed: true }, { type: 'bolts', count: 18, pcd: 5.35, d: 0.3, h: 0.15 }, { type: 'nuts', count: 1, d: 3.6, h: 0.35, nutShape: 'hex', stud: false }]),
+  'Ferrari F40': P({}, [{ type: 'spokes', count: 5, hub: 2.2, rim: 4.95, wHub: 2.0, wRim: 2.3, round: 0.2 }, { type: 'bolts', count: 20, pcd: 5.35, d: 0.28, h: 0.15 }, { type: 'nuts', count: 1, d: 3.4, h: 0.35, nutShape: 'hex', stud: false }]),
+  'Aero disc': P({ lip: 0 }, [{ type: 'ring', mode: 'recess', r: 4.6, w: 0.25, h: 0.15 }, { type: 'nuts', count: 1, d: 3.4, h: 0.3, nutShape: 'hex', stud: false }]),
+  'Enkei RPF1': P({}, [{ type: 'spokes', count: 5, hub: 2.0, rim: 5.3, wHub: 0.6, wRim: 0.7, split: 0.8 }, { type: 'bolts', count: 5, pcd: 1.45, d: 0.35 }]),
+  'BBS LM': P({ lip: 1.1, hubOn: true, hubUp: 0.25, hubD: 3.6, hubEdge: 'round', hubEdgeSize: 0.15 }, [{ type: 'spokes', count: 10, hub: 1.8, rim: 4.9, wHub: 0.4, wRim: 0.4, curve: 32, crossed: true }, { type: 'ring', mode: 'recess', r: 5.3, w: 0.25, h: 0.15 }, { type: 'bolts', count: 5, pcd: 1.35, d: 0.3, mode: 'recess', h: 0.15 }]),
+  'OZ Superturismo': P({}, [{ type: 'spokes', count: 12, hub: 1.9, rim: 5.3, wHub: 0.5, wRim: 0.7 }, { type: 'bolts', count: 5, pcd: 1.4, d: 0.3 }]),
+  'OZ double spokes': P({}, [{ type: 'spokes', count: 5, hub: 2.0, rim: 5.3, wHub: 0.55, wRim: 0.8, split: 1.1 }, { type: 'bolts', count: 5, pcd: 1.45, d: 0.35 }]),
+  'HRE 501 mesh': P({ lip: 0.5, hubOn: true, hubUp: 0.2, hubD: 3.6, hubEdge: 'round', hubEdgeSize: 0.12 }, [{ type: 'spokes', count: 12, hub: 1.85, rim: 4.95, wHub: 0.4, wRim: 0.4, curve: 36, crossed: true }, { type: 'bolts', count: 30, pcd: 5.4, d: 0.24, h: 0.15 }, { type: 'bolts', count: 5, pcd: 1.3, d: 0.25, mode: 'recess', h: 0.15 }]),
+  'HRE 505': P({}, [{ type: 'spokes', count: 5, hub: 2.1, rim: 4.95, wHub: 2.2, wRim: 1.6, round: 0.3 }, { type: 'bolts', count: 24, pcd: 5.4, d: 0.26, h: 0.15 }, { type: 'bolts', count: 5, pcd: 1.45, d: 0.4 }]),
+  'HRE 454': P({}, [{ type: 'holes', count: 5, at: 3.7, shape: 'window', size: 2.6, len: 2.4, round: 0.3 }, { type: 'bolts', count: 24, pcd: 5.4, d: 0.26, h: 0.15 }, { type: 'bolts', count: 5, pcd: 1.45, d: 0.4 }]),
 };
 // A preset made for this insert: sizes scale with the insert, as the presets are drawn for a Ø11.8 one.
 // The lengths in a layer that grow and shrink with the insert's diameter (heights and counts do not).
