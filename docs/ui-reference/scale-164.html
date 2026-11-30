@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: 1/64 plan</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* 1/64 (HO) scale for Frame: what the research found, how these chassis differ, and the plan. A design preview:
+   nothing here is built yet. */
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.55 var(--font-ui); }
+main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font: italic 700 30px/1.1 var(--font-title); text-transform: uppercase; margin: 0 0 6px; }
+h2 { font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 34px 0 8px; }
+h3 { margin: 0 0 4px; font-size: 14.5px; }
+.lead { color: var(--muted); max-width: 820px; margin: 0 0 12px; }
+.box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 16px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+td.n { white-space: nowrap; font-family: var(--font-mono, monospace); }
+.src { color: var(--muted); font-size: 11.5px; }
+.src a, a { color: var(--accent-text); }
+.warn { color: var(--warn-text, #e0a43a); }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; }
+.new { background: #2b5f47; color: #c9f2dd; } .chg { background: #5d4a1f; color: #f5e1b0; } .msr { background: #5c2a2a; color: #f6caca; }
+ol li, ul li { margin: 5px 0; }
+.sketch { width: 100%; max-width: 640px; display: block; margin: 6px auto 0; }
+.sketch text { font-size: 2.2px; font-family: var(--font-ui); fill: var(--muted); }
+.sketch text.on { fill: #1d1f22; font-weight: 700; }
+.dim { stroke: var(--muted); stroke-width: .15; fill: none; }
+@media (max-width: 700px) { table { display: block; overflow-x: auto; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>1/64 (HO) in Frame</h1>
+  <p class="lead">What HO slot cars are built like, what 3D-printed ones look like today, and what Frame would need to design them. This is a plan and a design preview: nothing here is in the app yet. Values marked <span class="tag msr">measure</span> were not found in any source and start as a guess you can change.</p>
+
+  <h2>How a 1/64 chassis differs</h2>
+  <div class="cols">
+    <div class="box"><h3>Pickup shoes, not braid</h3>Two sprung copper shoes ride on the rails beside the slot, on hangers with a small coil spring under each. Where they sit across the car depends on the track's rail spacing.</div>
+    <div class="box"><h3>A guide pin, not a blade</h3>One short pin in the slot (steel or plastic), pressed or glued into the chassis' nose. Tyco "S" pins are 8 mm long and trimmed to fit.</div>
+    <div class="box"><h3>Traction magnets</h3>Magnets over the rails pull the car down, and most classes limit them: at most two, ceramic or polymer, neodymium only in Neo-Mod and Unlimited (HOPRA).</div>
+    <div class="box"><h3>Small and narrow</h3>HOPRA: at most 33.3 mm wide, 76.2 mm long and 19 mm high with the body on, at least 31.75 mm wheelbase. Rear axle 1/16" (1.59 mm), front about 1.2 mm, tyres 9 to 11 mm across.</div>
+    <div class="box"><h3>Tiny motors and gears</h3>Printed chassis are built round a bare N20 or N30 can motor (1 mm shaft) and reuse T-Jet or AFX axles and crowns: gearing near 7/25 or 8/23.</div>
+    <div class="box"><h3>Printing</h3>Builders print the chassis in nylon (SLS), PLA or PETG; resin chassis were found too brittle to race. Axle holes are often printed under size and drilled to fit.</div>
+  </div>
+
+  <h2>What people print today</h2>
+  <table class="box">
+    <tr><th>Design</th><th>Built round</th><th>Notes</th></tr>
+    <tr><td>HWP Slot Cars SL1-Narrow, SL2-Mk4, SL2-N30, HWP-4WD</td><td>Bare N20 (SL1, 4WD: double-ended), N30 or short N20 (SL2-N30)</td><td>White nylon (SLS) on Shapeways. SL2-Mk4: adjustable wheelbase, T-Jet axles. 4WD: fixed 1.5" wheelbase. T-Jet guide pin; clips for AFX and Mega G bodies. Axle holes printed small, to drill.</td></tr>
+    <tr><td>Dannys3dHO "TJet chassis – N20 motor"</td><td>N20, T-Jet axles and crown</td><td>T-Jet wheelbase, three front-axle positions; the pinion needs a 1 mm bore. <a href="https://cults3d.com/en/3d-model/game/tjet-chassis-n20-motor">Cults3D</a></td></tr>
+    <tr><td>Printed pancake chassis (forum)</td><td>T-Jet pancake motor</td><td>PETG, a flexible chassis on a rigid sub-chassis, Oilite bushings in place of moulded bearings.</td></tr>
+  </table>
+  <p class="src">No open design with full published drawings was found, and no published way of holding shoes and magnets beyond "a pocket, shimmed to tune".</p>
+
+  <h2>Starting sizes for a new 1/64 chassis</h2>
+  <table class="box">
+    <tr><th>Setting</th><th>Starts at</th><th>From</th></tr>
+    <tr><td>Width, length, height</td><td class="n">33.3 · 76.2 · 19 mm max</td><td>HOPRA 2025 general rules (1.3125", 3.00", 0.750")</td></tr>
+    <tr><td>Wheelbase</td><td class="n">38.1 mm (1.5")</td><td>Mega G short; Mega G+ long is 1.7" (43.2). HOPRA minimum 31.75. T-Jet 34.8 to 38.5</td></tr>
+    <tr><td>Rear axle</td><td class="n">Ø1.59 (1/16")</td><td>Tomy and Aurora AFX; T-Jet holes checked with a 0.0635" blank</td></tr>
+    <tr><td>Front axle</td><td class="n">Ø1.2</td><td>0.047" common, 0.042" measured on a Mega G+ (forum only)</td></tr>
+    <tr><td>Tyres</td><td class="n">front Ø9.8 · rear Ø11.2</td><td>HOPRA minimum front 0.385" (Super G+); rear assemblies about 0.44"</td></tr>
+    <tr><td>Bearings</td><td class="n">plain hole or Oilite bushing</td><td>Spec classes allow no ball bearings</td></tr>
+    <tr><td>Motor</td><td class="n">N20 bare can</td><td>HWP, Dannys3dHO. Body about 12 × 10 × 15 mm, Ø1 shaft <span class="tag msr">measure</span></td></tr>
+    <tr><td>Gears</td><td class="n">pinion 7 · crown 25</td><td>Super G+, Mega G, Life-Like. Spec classes 7/23. Module not found (forum: 64 DP, about 0.4) <span class="tag msr">measure</span></td></tr>
+    <tr><td>Guide pin</td><td class="n">hole Ø1.6</td><td>Pin diameter not found <span class="tag msr">measure</span></td></tr>
+    <tr><td>Shoes across the car</td><td class="n">±4.5 mm from the slot</td><td>Rail spacing per brand not found; Tomy rails sit lower than Tyco and Life-Like <span class="tag msr">measure</span></td></tr>
+    <tr><td>Printer</td><td class="n">0.25 nozzle suggested</td><td>Parts are a third the size of 1/32; walls of 0.8 with a 0.4 nozzle leave little room</td></tr>
+  </table>
+
+  <h2>Preview: a 1/64 inline N20 chassis</h2>
+  <div class="box">
+    <svg class="sketch" viewBox="-6 -22 74 44">
+      <!-- outline -->
+      <path d="M2 -6 L6 -10 L14 -10 L16 -13 L44 -13 L46 -10 L56 -10 L57 -6 L57 6 L56 10 L46 10 L44 13 L16 13 L14 10 L6 10 L2 6 Z" fill="#3a3f47" stroke="#8d939b" stroke-width=".3"/>
+      <!-- slot line -->
+      <line x1="-5" y1="0" x2="66" y2="0" stroke="#555" stroke-width=".2" stroke-dasharray="1 1"/>
+      <!-- rails -->
+      <line x1="-5" y1="-4.5" x2="66" y2="-4.5" stroke="#c9a649" stroke-width=".25" stroke-dasharray="2 1" opacity=".6"/>
+      <line x1="-5" y1="4.5" x2="66" y2="4.5" stroke="#c9a649" stroke-width=".25" stroke-dasharray="2 1" opacity=".6"/>
+      <!-- guide pin -->
+      <circle cx="4" cy="0" r="0.8" fill="#e3e7eb"/>
+      <!-- front axle + tyres -->
+      <line x1="10" y1="-15" x2="10" y2="15" stroke="#9aa1a9" stroke-width=".6"/>
+      <rect x="5.1" y="-16.5" width="9.8" height="4" rx="1" fill="#1d1f22" stroke="#555" stroke-width=".2"/>
+      <rect x="5.1" y="12.5" width="9.8" height="4" rx="1" fill="#1d1f22" stroke="#555" stroke-width=".2"/>
+      <!-- shoes -->
+      <rect x="13" y="-5.6" width="9" height="2.2" rx=".6" fill="#c98a49"/>
+      <rect x="13" y="3.4" width="9" height="2.2" rx=".6" fill="#c98a49"/>
+      <circle cx="14.5" cy="-4.5" r=".6" fill="#23262b"/><circle cx="14.5" cy="4.5" r=".6" fill="#23262b"/>
+      <!-- magnets -->
+      <rect x="23.5" y="-6.2" width="3.5" height="3.4" fill="#5c6bd6"/>
+      <rect x="23.5" y="2.8" width="3.5" height="3.4" fill="#5c6bd6"/>
+      <!-- motor N20 -->
+      <rect x="28.5" y="-6" width="15" height="12" rx="1.2" fill="#8d939b"/>
+      <line x1="43.5" y1="0" x2="46" y2="0" stroke="#e3e7eb" stroke-width=".5"/>
+      <rect x="44.5" y="-1.6" width="1.6" height="3.2" fill="#c9a649"/>
+      <!-- rear axle, crown, tyres -->
+      <line x1="48.1" y1="-16" x2="48.1" y2="16" stroke="#9aa1a9" stroke-width=".7"/>
+      <rect x="46.6" y="-5" width="1.2" height="10" fill="#c9a649"/>
+      <rect x="42.5" y="-19" width="11.2" height="6" rx="1.2" fill="#1d1f22" stroke="#555" stroke-width=".2"/>
+      <rect x="42.5" y="13" width="11.2" height="6" rx="1.2" fill="#1d1f22" stroke="#555" stroke-width=".2"/>
+      <!-- dims -->
+      <path class="dim" d="M10 19.5 L48.1 19.5 M10 18.8 L10 20.2 M48.1 18.8 L48.1 20.2"/>
+      <text x="25" y="21.6">wheelbase 38.1</text>
+      <text x="0" y="-18">guide pin</text>
+      <text x="13" y="-7">pickup shoes</text>
+      <text x="22" y="9.5">magnets</text>
+      <text class="on" x="31.2" y="0.8">N20 motor</text>
+      <text x="40.5" y="9.5">7 / 25</text>
+      <text x="58" y="-4">rail</text>
+      <text x="58" y="1">slot</text>
+    </svg>
+    <p class="src">Drawn to scale in millimetres. Gold dashes: the rails, ±4.5 mm from the slot until measured. Each part's size and position is a setting, as everywhere in Frame.</p>
+  </div>
+
+  <h2>The plan</h2>
+  <ol class="box" style="padding-left:34px">
+    <li><b>1/64 in the New menu</b> <span class="tag new">new</span>: a scale with the starting sizes above, its own rules (width, length, height, minimum wheelbase) checked by Final check, and a smaller default outline.</li>
+    <li><b>Guide pin</b> <span class="tag new">new</span>: a guide holder for a pin instead of a blade: a hole (pin Ø and depth), pressed or glued, with a boss round it.</li>
+    <li><b>Pickup shoes</b> <span class="tag new">new</span>: a feature for two shoe hangers: shoe length and width, how far apart across the car (rail spacing), where along it, the hook tab and a pocket for each coil spring (Ø and depth). Shown on the rails in the 3D view.</li>
+    <li><b>Traction magnets over the rails</b> <span class="tag chg">changed</span>: the magnet holder Frame already has, with a button that places a pair over the rails, and the HOPRA magnet limits in the checks.</li>
+    <li><b>N20 and N30 motors, HO gears and plain axle holes</b> <span class="tag new">new</span>: the motors in the parts list (bare can, 1 mm shaft), 7/25, 7/23 and 8/23 gear sets, 1/16" and 1.2 mm axles in plain holes or Oilite bushings, holes printed under size to drill if you like.</li>
+    <li><b>Track settings</b> <span class="tag new">new</span>: the rail spacing and rail height of your track (Tomy, Tyco, Life-Like or routed), used by the shoes, the magnets and the clearance check.</li>
+    <li><b>Body fitting</b> <span class="tag new">new</span>: clip tabs for AFX and Mega G bodies, or posts.</li>
+    <li><b>Scaled the rest</b> <span class="tag chg">changed</span>: wings and wheel inserts at 1/64 (inserts are tiny at this size: plain and simple patterns only), and the printer advice for a 0.25 nozzle.</li>
+  </ol>
+  <p class="lead">Pancake (T-Jet) and Tomy-armature chassis use their own motor parts and gear plates; they could follow later, once the inline N20 chassis works.</p>
+
+  <h2>Measurements that would help</h2>
+  <ul class="box" style="padding-left:30px">
+    <li>The guide pin's diameter, and the shoe positions across the car on an AFX or Tyco chassis.</li>
+    <li>An N20 can as sold (body, end boss, shaft length), and the module or diameter of a 7T pinion and 25T crown.</li>
+    <li>The rail spacing of the track people race on.</li>
+  </ul>
+
+  <p class="src" style="margin-top:28px">Sources: <a href="https://www.hopra.net/_files/ugd/49bc8b_4cc540114df04e19ad39d680208e4f1e.pdf">HOPRA National Rules 2025</a> · <a href="https://www.afxslotcarmuseum.com/mg-chassis">AFX museum: Mega G</a> · <a href="https://www.afxslotcarmuseum.com/sgchassis">AFX museum: Super G+</a> · <a href="https://hoslotcarracing.net/Parts.php">hoslotcarracing.net parts</a> · <a href="https://www.hoslotcarracing.com/afx.html">hoslotcarracing.com AFX</a> · <a href="https://hoslotcarracing.net/Life-Like.php">Life-Like chassis</a> · <a href="https://hococ.weebly.com/uploads/2/5/0/2/25029918/t-jet_tuning_article_by_rhd_4.pdf">T-Jet tuning (HOCOC)</a> · <a href="https://jaghobbies.com/ho_slot_cars/jag_st-8_desc.htm">JAG ST-8</a> · <a href="https://bradstracks.fsmra.com/Track_info.htm">Brad's tracks: rails</a> · <a href="https://www.whoracing.org.uk/tracksystems.html">WHO racing: track systems</a> · <a href="https://www.shapeways.com/product/HCFYEJPEY/original-sl1-narrow-ho-slot-car-chassis">HWP SL1-Narrow</a> · <a href="https://cults3d.com/en/3d-model/game/tjet-chassis-n20-motor">Dannys3dHO T-Jet N20</a> · <a href="https://www.homeracingworld.com/slotcartuning.htm">Home Racing World tuning</a>. Some figures came from forum posts only; those are marked or left to measure.</p>
+</main>
+</body>
+</html>
