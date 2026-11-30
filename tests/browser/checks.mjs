@@ -1530,4 +1530,29 @@ export const checks = [
     assert.equal(await page.locator('#home').isVisible(), false);
     assert.equal((await app.design()).name, 'Nissan GTP');
   }],
+  ['Help: the window with its start page and search, and the drawer that follows the tool', async (app) => {
+    const { page, assert } = app;
+    await page.click('#top [data-act=help]');
+    assert.equal(await page.locator('dialog.help-dialog').isVisible(), true);
+    assert.equal(await page.locator('.help-startcard h3').innerText(), 'YOUR FIRST CHASSIS, STEP BY STEP');
+    assert.equal(await page.locator('.help-tile').count(), 12);
+    await page.fill('[data-help-search]', 'kick-up');
+    assert.ok((await page.locator('.help-hit strong').allInnerTexts()).includes('Kick-up'));
+    await page.click('.help-hit >> text=Kick-up');
+    await page.click('.help-actions [data-help-tool]');
+    assert.equal(await page.locator('dialog.help-dialog').isVisible(), false);
+    assert.equal(await app.state(() => window.slotforgeFrame.state.tool), 'kickup', 'Open Kick-up goes to the tool');
+    // The pill on the panel opens the drawer with this tool's article; it follows the next tool.
+    await page.click('#panel .help-pill');
+    assert.equal(await page.locator('.help-drawer h3').innerText(), 'KICK-UP');
+    await page.click('#sub [data-act=tool][data-tool="rib"]');
+    assert.equal(await page.locator('.help-drawer h3').innerText(), 'RIB / STRAKE');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.help-drawer').isVisible(), false);
+    await page.locator('#topview').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('F1');
+    assert.equal(await page.locator('.help-drawer h3').innerText(), 'RIB / STRAKE');
+    await page.keyboard.press('F1');
+    assert.equal(await page.locator('.help-drawer').isVisible(), false);
+  }],
 ];

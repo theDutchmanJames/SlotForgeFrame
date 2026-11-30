@@ -226,7 +226,7 @@ export function renderHome(h) {
       <section class="hcard tip">
         <h3 class="eyebrow">First time?</h3>
         <p>Start a <b>1/32</b> chassis: it opens with a Slot.it inline pod and a plain outline. Change the outline to fit your body, then <b>Final check</b> tells you when it's ready to print.</p>
-        <button class="btn sm" data-act="homenew" data-scale="1/32">Start a 1/32 chassis</button>
+        <div class="row"><button class="btn sm" data-act="homenew" data-scale="1/32">Start a 1/32 chassis</button><button class="btn ghost sm" data-act="helpguide">Read the guide</button></div>
       </section>
     </aside>
   </div>`;

@@ -64,6 +64,10 @@ Every panel is laid out the same way: its settings in numbered sections that fol
 
 Frame opens on **Home**. The design you had open waits in a large **Carry on** card, with its picture, scale, motor, whether Final check passes and whether it has changes not yet saved to a file. Tiles start a new 1/32, 1/24, 1/64 (HO) or 1/43 one-piece design, or one from a library chassis or from a body's STL. **Your designs** holds every design you have worked on, kept by Frame with a picture of its outline, so a design can be reopened even if you never saved it to a file: filter them by scale, find one by name, sort them, and open, save to a file, duplicate, rename or remove each one. Starting or opening another design no longer replaces the one you had: both stay in the list. The **Home** button in the top bar goes back to it at any time; Settings › **Start on** opens Frame on the last design instead.
 
+### Help & Guides
+
+**? Help** in the top bar opens Help & Guides, as in SlotForge Anvil: a start page with your first chassis step by step (it ticks off the steps your design has done), the articles you read lately, the articles grouped by Frame's menus, and search. Every tool has an article: what it is for, each setting in the order the panel shows it, what Final check warns about, and tips. **? Help F1** on a panel's title, or the F1 key, opens that tool's article in a drawer at the right, beside the design; pick another tool and the drawer follows.
+
 ### Start from your car
 
 - **1/32 and 1/24:** start a new chassis in either scale, with matching starting values. **1/43:** start from Peter's 1:43 Chassis, a one-piece chassis (see below).
@@ -188,7 +192,7 @@ Frame opens on **Home**. The design you had open waits in a large **Carry on** c
 
 - **Printer and material:** nozzle, minimum wall and the fixes for holes that print undersize.
 - **Calibration coupon:** a small test piece with every hole size your design uses. Print it once per printer and material, try your parts in it, and tell the app which holes fitted.
-- **Final check:** one list of what matters before printing (one solid piece, tyres clear of the chassis, the pod in its opening, gear mesh, wall thickness, your rules), each row leading to the tool that fixes it. Sizes that no maker publishes are marked **unconfirmed**, so you know what to measure.
+- **Final check:** one list of what matters before printing (one solid piece, tyres clear of the chassis, the pod in its opening, gear mesh, wall thickness, your rules), each row saying what to change and where. Sizes that no maker publishes are marked **unconfirmed**, so you know what to measure.
 - **Weight and balance:** the weight of the printed parts with the weights you add, and where the centre of gravity lies.
 - **Millimetres or inches,** and a measuring tool in the top view.
 - **Export STL:** the chassis and the pod, laid flat for printing, and split parts as their own files.

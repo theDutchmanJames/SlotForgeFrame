@@ -7,6 +7,7 @@ import './theme.css';
 import './style.css';
 import './app.css';
 import './home.css';
+import './help.css';
 import './update-basics.css';
 import './update-window.css';
 import EngineWorker from './geometry/engine.worker.js?worker&inline';
@@ -17,6 +18,7 @@ import { loadTheme, saveTheme, applyThemeState, toneOf } from './app-theme.js';
 import { createDialogs } from './dialogs.js';
 import { packMesh, unpackMesh, cleanItem } from './library-core.js';
 import { library } from './library.js';
+import { createHelp, topicOfTool } from './help.js';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, WHATS_NEW } from './home.js';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.js';
 import { readSTL } from './geometry/stl-read.js';
@@ -539,7 +541,9 @@ function tiles(path, list, cols = 4) {
   const cur = getPath(path);
   return `<div class="tiles ${cols === 3 ? 't3' : ''}">${list.map(([v, label, svg]) => `<button class="tile ${v === cur ? 'on' : ''}" data-act="tile" data-path="${path}" data-v="${v}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`;
 }
-const head = (eyebrow, title, text = '') => `<div class="head"><span class="eyebrow">${eyebrow}</span><div class="cond">${title}</div>${text ? `<div class="muted">${text}</div>` : ''}</div>`;
+// A panel's title, with the "? Help F1" pill when Help has an article for the tool.
+const helpPill = () => (topicOfTool(state.tool) ? '<button type="button" class="help-pill" data-act="helphere" title="Help for this tool (F1)"><span class="q">?</span>Help<kbd>F1</kbd></button>' : '');
+const head = (eyebrow, title, text = '') => `<div class="head"><span class="eyebrow">${eyebrow}</span><div class="cond">${title}</div>${text ? `<div class="muted">${text}</div>` : ''}${helpPill()}</div>`;
 // A part of a panel that folds: its number and name, and when folded its values in a short line. Open or folded
 // stays as you left it while the app runs; o.open is how it starts. o.sw: the path of an on/off switch in its
 // header (off, the section shows as off and stays folded).
@@ -668,6 +672,7 @@ function renderTop() {
       <button class="btn ghost" data-act="open">${ico('open')}Open a file…</button>
       <span class="vline"></span>
       ${toneSwitch}
+      <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides"><span class="help-q">?</span>Help</button>
       <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
     </div>`;
     return;
@@ -691,6 +696,7 @@ function renderTop() {
       <button class="btn icon" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
       <span class="vline"></span>
       <button class="btn" data-act="tool" data-tool="check">${ico('final')}Final check</button>
+      <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides (F1: help for this tool)"><span class="help-q">?</span>Help</button>
       <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
       ${toneSwitch}
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
@@ -2344,6 +2350,7 @@ function moveEditorFeature(id,dx,dy){
 
 function setTool(tool) {
   state.tool = tool;
+  help.follow(topicOfTool(tool));
   if(tool==='inspect')state.view='3d';
   state.menu = tool === 'check' ? null : menuOf(tool) ?? state.menu;
   const feat = featureOf(tool);
@@ -2351,7 +2358,29 @@ function setTool(tool) {
   else if (POD_TOOLS.has(tool)) state.tab = 'pod';
 }
 
+// Help & Guides (src/help.js): the window, and the drawer with the article for the tool in use.
+const helpHere = () => (!state.home && topicOfTool(state.tool)) || 'first-chassis';
+const help = createHelp({
+  openTool: (tool) => { if (state.home) showHome(false); setTool(tool); render(); },
+  toolName: (tool) => (tool === 'check' ? 'Final check' : MENUS.flatMap((m) => m[3]).find(([id]) => id === tool)?.[1] ?? tool),
+  top: () => $('#top')?.getBoundingClientRect().bottom ?? 0,
+  // The five first steps, done or not, for the design that is open.
+  done: () => {
+    const d = state.design, fresh = newDesign(d.onePiece ? '1/32' : d.scale), one = !!d.onePiece;
+    return [
+      state.touched,
+      one || JSON.stringify(d.car) !== JSON.stringify(fresh.car),
+      one || JSON.stringify(find(d.chassis, 'outline').params) !== JSON.stringify(find(fresh.chassis, 'outline').params) || !!d.chassis.imported,
+      one || JSON.stringify(d.drivetrain) !== JSON.stringify(fresh.drivetrain) || !!d.pod.imported,
+      !!state.exported,
+    ];
+  },
+});
+
 const ACTIONS = {
+  help() { help.open(help.drawerOpen ? '' : 'home', state.home ? '' : topicOfTool(state.tool)); },
+  helphere() { help.openDrawer(helpHere()); },
+  helpguide() { help.open('first-chassis'); },
   editorop(el) {
     try {
       state.editorSelection=operateSelection(state.design,state.editorSelection,el.dataset.op,{dx:(rearZero()?-1:1)*Number($('#editor-dx').value),dy:Number($('#editor-dy').value),name:$('#editor-group-name').value,newId});
@@ -2803,6 +2832,7 @@ const ACTIONS = {
     if (state.home) renderHomePage();
   },
   export(el) {
+    state.exported = true;
     state.pop = null;
     renderTop();
     if (state.error) return toast('This design cannot be built yet: ' + state.error, true);
@@ -3208,6 +3238,9 @@ function wire() {
     if (el && (!state.measure.on || partMode())) startDrag(e, el);
   });
   addEventListener('keydown', (e) => {
+    // F1: the Help drawer for the tool in use, or closes it again. Esc closes it.
+    if (e.key === 'F1') { e.preventDefault(); if (!help.windowOpen) help.toggleDrawer(helpHere()); return; }
+    if (e.key === 'Escape' && help.drawerOpen && !document.querySelector('dialog[open]')) return help.closeDrawer();
     if (!(e.ctrlKey || e.metaKey) || e.target.matches('input, select, textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); ACTIONS.undo(); }
