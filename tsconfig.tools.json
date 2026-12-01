@@ -1,0 +1,13 @@
+// The tests and scripts: tests/**/*.ts, tools/*.ts and vite.config.ts. Node 24 runs them directly
+// (it strips the types; nothing is compiled). Code inside page.evaluate() runs in the app window and is
+// checked against the page's own declarations (types/page.d.ts).
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["types/page.d.ts", "tests/**/*.ts", "tools/*.ts", "vite.config.ts"]
+}

@@ -12,7 +12,7 @@
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build && node desktop/build-preload.cts",
+    "build": "vite build && node --disable-warning=ExperimentalWarning desktop/build-preload.cts",
     "test": "node --test tests/*.test.js desktop/*.test.cts",
     "start": "npm run build && electron .",
     "test:desktop": "node desktop/smoke.cts",
@@ -21,7 +21,7 @@
     "dist:zip": "npm run build && electron-builder --win zip --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.desktop.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.desktop.json && tsc -p tsconfig.tools.json"
   },
   "dependencies": {
     "manifold-3d": "^3.5.5",

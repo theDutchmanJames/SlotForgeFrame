@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync } from 'node:fs';
 
@@ -7,10 +7,10 @@ const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 // The geometry worker always receives its embedded WASM bytes. Use the
 // browser branch of Emscripten's universal loader, including on file://
 // (as in SlotForge Foundry).
-const browserKernel = () => ({
+const browserKernel = (): Plugin => ({
   name: 'offline-manifold-worker',
   enforce: 'pre',
-  transform(code, id) {
+  transform(code: string, id: string) {
     if (!id.replaceAll('\\', '/').endsWith('/manifold-3d/manifold.js')) return;
     return code
       .replace('await import("node:module")', '({})')
