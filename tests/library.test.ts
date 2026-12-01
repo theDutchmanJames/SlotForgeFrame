@@ -7,17 +7,23 @@ import { readSTL, orient, guessOrientation, boundsOf, weld } from '../src/geomet
 import { pickMounts } from '../src/geometry/mesh-measure.ts';
 import { cleanItem, encodeShare, decodeShare, packMesh, unpackMesh, thumbOf, cleanThumb } from '../src/library-core.ts';
 import { newDesign, newShape, cleanPart, cleanDesign, decodeProject, encodeProject, find, podLayout, checks } from '../src/model.ts';
+import type { Car, Drivetrain, Feature, ImportedPod } from '../src/model.ts';
+
+// What a library entry's data holds, by kind (cleanPart hands back any of them).
+type PodData = { drivetrain: Drivetrain; features: Feature[] };
+type ChassisData = { car: Car; features: Feature[] };
+type ImportedData = { imported: ImportedPod };
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const noIds = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'id' ? undefined : v)));
+const noIds = (o: unknown) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'id' ? undefined : v)));
 
 // The default pod, exported and read back the way a user would import it.
 function podFromFile() {
   const d = newDesign();
   const built = engine.build(d);
-  const stood = orient(readSTL(encodeSTL(built.pod)), { up: '+z', turn: 0 });
+  const stood = orient(readSTL(encodeSTL(built.pod!)), { up: '+z', turn: 0 });
   const info = engine.analyse(stood);
   return { d, built, stood, info };
 }
@@ -76,7 +82,7 @@ test('orient stands a part up whichever way it lies in the file, and scales inch
 
 test('an imported pod gives back its four screw points', () => {
   const { d, info } = podFromFile();
-  const mounts = pickMounts(info.holes), lugs = find(d.pod, 'lugs').params;
+  const mounts = pickMounts(info.holes), lugs = find(d.pod, 'lugs')!.params;
   assert.equal(mounts.length, 4);
   const xs = mounts.map((m) => m.x), ys = mounts.map((m) => m.y);
   assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - lugs.patternX) < 0.05, 'pattern along');
@@ -91,7 +97,7 @@ test('a design that uses an imported pod builds, and the chassis follows the pod
   const out = engine.build(d);
   assert.ok(out.notes.find((n) => n.title === 'Pod fits its opening')?.ok, 'the opening follows the pod');
   assert.equal(out.notes.filter((n) => /separate pieces/.test(n.title)).length, 0);
-  assert.ok(Math.abs(out.pod.volume - engine.analyse(stood).volume) < 0.5, 'the pod is the imported shape');
+  assert.ok(Math.abs(out.pod!.volume - engine.analyse(stood).volume) < 0.5, 'the pod is the imported shape');
   // The screw points land where the generated pod had them.
   const lay = podLayout(d), plain = podLayout(newDesign());
   for (const [x, y] of plain.points) assert.ok(lay.points.some(([a, b]) => Math.abs(a - x) < 0.1 && Math.abs(b - y) < 0.1));
@@ -103,12 +109,12 @@ test('a design that uses an imported pod builds, and the chassis follows the pod
 
 test('an imported chassis keeps its shape and still takes features and cuts', () => {
   const src = newDesign();
-  find(src.chassis, 'kickup').enabled = false;
+  find(src.chassis, 'kickup')!.enabled = false;
   const stood = orient(readSTL(encodeSTL(engine.build(src).chassis)));
   const info = engine.analyse(stood);
   engine.setMesh({ key: 'ch1', ...stood });
   const d = newDesign();
-  for (const type of ['guide', 'frontAxle', 'podMounts', 'bodyMounts', 'podOpening', 'kickup']) find(d.chassis, type).enabled = false;
+  for (const type of ['guide', 'frontAxle', 'podMounts', 'bodyMounts', 'podOpening', 'kickup'] as const) find(d.chassis, type)!.enabled = false;
   d.chassis.imported = { mesh: 'ch1', name: 'Test chassis', frontX: 30, size: info.size };
   const plain = engine.build(d);
   assert.ok(Math.abs(plain.chassis.volume - info.volume) < 1, 'untouched when nothing is added');
@@ -148,16 +154,16 @@ test('a made pod and a made chassis travel through a share file unchanged', () =
   const { items, skipped } = decodeShare(encodeShare([pod, chassis]), cleanPart);
   assert.equal(skipped.length, 0);
   assert.deepEqual(noIds(items[0].data), noIds({ drivetrain: d.drivetrain, features: d.pod.features }));
-  assert.deepEqual(noIds(items[1].data.features), noIds(d.chassis.features));
-  assert.equal(items[1].data.car.wheelbase, d.car.wheelbase);
+  assert.deepEqual(noIds((items[1].data as ChassisData).features), noIds(d.chassis.features));
+  assert.equal((items[1].data as ChassisData).car.wheelbase, d.car.wheelbase);
   assert.equal(items[0].source, 'made');
   assert.notEqual(items[0].id, pod.id, 'a shared part gets its own id');
-  assert.ok(items[0].thumb.d.startsWith('M'));
+  assert.ok(items[0].thumb!.d.startsWith('M'));
   // Used in a fresh design, the shared pod builds.
   const e = newDesign();
-  e.drivetrain = items[0].data.drivetrain;
-  e.pod.features = items[0].data.features;
-  assert.ok(engine.build(e).pod.volume > 100);
+  e.drivetrain = (items[0].data as PodData).drivetrain;
+  e.pod.features = (items[0].data as PodData).features;
+  assert.ok(engine.build(e).pod!.volume > 100);
 });
 
 test('an imported pod travels through a share file with its model', () => {
@@ -166,7 +172,7 @@ test('an imported pod travels through a share file with its model', () => {
   assert.equal(item.source, 'imported');
   const back = decodeShare(encodeShare([item]), cleanPart).items[0];
   assert.deepEqual(unpackMesh(back.mesh).indices, stood.indices);
-  assert.deepEqual(back.data.imported.mounts, [[2, 10], [2, -10]]);
+  assert.deepEqual((back.data as ImportedData).imported.mounts, [[2, 10], [2, -10]]);
   // The same settings without a model are not an imported part.
   assert.throws(() => decodeShare(JSON.stringify({ format: 'slotforge-frame-library', version: 1, items: [{ kind: 'pod', name: 'x', mesh: { p: 'AAAA', i: 'AAAA' }, data: item.data }] }), cleanPart), /damaged/);
 });
@@ -192,17 +198,17 @@ test('a share file from someone else cannot smuggle anything in', () => {
   assert.equal(it.source, 'made');
   assert.equal(it.note, '');
   assert.equal(it.thumb, null, 'a drawing with anything but straight lines is dropped');
-  assert.equal(it.data.drivetrain.layout, 'inline');
-  assert.equal(it.data.drivetrain.motor, 'fc130');
-  assert.ok(Math.abs(it.data.drivetrain.offset) <= 5);
-  const up = it.data.features.find((f) => f.type === 'uprights');
+  assert.equal((it.data as PodData).drivetrain.layout, 'inline');
+  assert.equal((it.data as PodData).drivetrain.motor, 'fc130');
+  assert.ok(Math.abs((it.data as PodData).drivetrain.offset) <= 5);
+  const up = (it.data as PodData).features.find((f) => f.type === 'uprights') as Feature<'uprights'>;
   assert.match(up.id, /^[\w-]+$/);
   assert.equal(up.params.holder, 'closed');
   assert.ok(up.params.seat >= 1 && Number.isFinite(up.params.spread));
-  assert.deepEqual(it.data.features.map((f) => f.type), ['base', 'motorSeat', 'uprights', 'lugs']);
+  assert.deepEqual((it.data as PodData).features.map((f) => f.type), ['base', 'motorSeat', 'uprights', 'lugs']);
   // A name is plain text and is escaped when shown; nothing else may carry markup.
   assert.equal(JSON.stringify({ ...it, name: '' }).includes('<'), false);
-  assert.equal(cleanThumb({ vb: [0, 0, 1, 1], d: 'M0 0L1 1Z' }).d, 'M0 0L1 1Z');
+  assert.equal(cleanThumb({ vb: [0, 0, 1, 1], d: 'M0 0L1 1Z' })!.d, 'M0 0L1 1Z');
 });
 
 test('files of the wrong kind are refused', () => {
@@ -225,9 +231,9 @@ test('a project file is cleaned when opened: old, hand-edited or hostile', () =>
   raw.printer.material = 'unobtainium';
   raw.car.wheelbase = 'long';
   raw.car.rear.tyreD = -4;
-  raw.chassis.features = raw.chassis.features.filter((f) => f.type !== 'guide'); // an old file without a guide
-  raw.chassis.features.find((f) => f.type === 'kickup').params.strakes = 5e6;
-  raw.chassis.features.find((f) => f.type === 'outline').params.points = [[0, 0]];
+  raw.chassis.features = raw.chassis.features.filter((f: { type: string }) => f.type !== 'guide'); // an old file without a guide
+  raw.chassis.features.find((f: { type: string }) => f.type === 'kickup').params.strakes = 5e6;
+  raw.chassis.features.find((f: { type: string }) => f.type === 'outline').params.points = [[0, 0]];
   raw.chassis.features.push({ type: 'rib', enabled: 'yes', params: { points: [[1, 'a'], null], width: -3, side: 'sideways' } });
   raw.pod.imported = { mesh: '../../etc', mounts: 'all' };
   const c = decodeProject(JSON.stringify(raw));
@@ -235,9 +241,9 @@ test('a project file is cleaned when opened: old, hand-edited or hostile', () =>
   assert.equal(c.printer.material, 'petg');
   assert.ok(c.car.wheelbase > 20 && c.car.rear.tyreD >= 4);
   assert.ok(find(c.chassis, 'guide'), 'a missing feature is put back');
-  assert.ok(find(c.chassis, 'kickup').params.strakes <= 40);
-  assert.ok(find(c.chassis, 'outline').params.points.length >= 3);
-  const rib = c.chassis.features.at(-1);
+  assert.ok(find(c.chassis, 'kickup')!.params.strakes <= 40);
+  assert.ok(find(c.chassis, 'outline')!.params.points.length >= 3);
+  const rib = c.chassis.features.at(-1) as Feature<'rib'>;
   assert.equal(rib.type, 'rib');
   assert.ok(rib.params.points.length >= 2 && rib.params.width >= 0.2 && rib.params.side === 'top');
   assert.equal(c.pod.imported, undefined, 'an imported part with a bad key is dropped');

@@ -9,14 +9,19 @@ import {
   newDesign, find, adopt, motorOf, gearOf, gearsFor, bearingOf, guideOf, choicesFor, customUsed, moveRear, meshCentre, unconfirmed, cleanDesign, cleanPart,
   decodeProject, encodeProject, podLayout, summary,
 } from '../src/model.ts';
+import type { Design, Drivetrain, Feature, CustomComponents } from '../src/model.ts';
+import type { ComponentValues } from '../src/components.ts';
+
+// A pod's library entry: its drivetrain, its features and the design's own components it uses.
+type PodData = { drivetrain: Drivetrain; features: Feature[]; custom: CustomComponents };
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const noIds = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'id' ? undefined : v)));
+const noIds = (o: unknown) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'id' ? undefined : v)));
 
 test('a car preset carries the sizes its maker publishes, and 0 for what it does not', () => {
-  const brm = builtins('car').find((c) => c.id === 'brm-917'), carrera = builtins('car').find((c) => c.id === 'cr24-capri');
+  const brm = builtins('car').find((c) => c.id === 'brm-917')!, carrera = builtins('car').find((c) => c.id === 'cr24-capri')!;
   assert.deepEqual([brm.wheelbase, brm.length, brm.tyreRD, brm.tyreRW, brm.weight], [90, 175, 26.5, 17, 172]);
   assert.equal(brm.trackR, 0, 'BRM publishes no track');
   assert.deepEqual([carrera.trackF, carrera.trackR], [75.5, 81]);
@@ -39,7 +44,7 @@ test('every built-in entry is a valid component of its kind', () => {
   }
   // The tables agree with each other.
   for (const p of Object.values(PRINTERS)) assert.ok(MATERIALS[p.material], 'a printer names a real material');
-  for (const [layout, list] of Object.entries(GEARS)) for (const g of list) assert.ok(layout !== 'anglewinder' || g.angle > 0, `${g.id} has an angle`);
+  for (const [layout, list] of Object.entries(GEARS)) for (const g of list) assert.ok(layout !== 'anglewinder' || g.angle! > 0, `${g.id} has an angle`);
   assert.ok(Object.values(CARS).some((c) => c.scale === '1/24') && Object.values(RULESETS).some((r) => r.maxWidth > 80));
 });
 
@@ -73,7 +78,7 @@ test('a design carries its own motor, and the pod is built around it', () => {
   assert.ok(unconfirmed(d).includes('Motor sizes'));
   const out = engine.build(d);
   // The motor's window in the pod floor is as long as the motor, plus play.
-  const span = (rings) => Math.max(...rings.flat().map((p) => p[0])) - Math.min(...rings.flat().map((p) => p[0]));
+  const span = (rings: number[][][]) => Math.max(...rings.flat().map((p) => p[0])) - Math.min(...rings.flat().map((p) => p[0]));
   assert.ok(Math.abs(span(out.top.window) - 30.6) < 0.01);
   assert.ok(Math.abs(span(plain.top.window) - 25.6) < 0.01);
   // It travels in the project file, and is cleaned on the way in.
@@ -84,42 +89,42 @@ test('a design carries its own motor, and the pod is built around it', () => {
   const raw = JSON.parse(encodeProject(d));
   delete raw.custom;
   assert.equal(decodeProject(JSON.stringify(raw)).drivetrain.motor, 'fc130');
-  assert.equal(motorOf({ drivetrain: { motor: 'toString' } }), MOTORS.fc130, 'a name that only looks like a key is not a motor');
+  assert.equal(motorOf({ drivetrain: { motor: 'toString' } } as Design), MOTORS.fc130, 'a name that only looks like a key is not a motor');
 });
 
 test('own gears, bearings and guides are found, and only where they belong', () => {
   const d = newDesign();
   adopt(d, 'gear', 'g1', { name: 'My spur', layout: 'sidewinder', gearD: 19, gearT: 36, pinionD: 6, pinionT: 12, angle: 0, confirmed: true });
-  assert.equal(gearsFor(d, 'sidewinder').at(-1).id, 'g1');
+  assert.equal(gearsFor(d, 'sidewinder').at(-1)!.id, 'g1');
   assert.ok(!gearsFor(d, 'inline').some((g) => g.id === 'g1'), 'not offered for another layout');
-  Object.assign(d.drivetrain, { layout: 'sidewinder', gear: 'g1', centre: meshCentre(gearsFor(d, 'sidewinder').at(-1)) });
+  Object.assign(d.drivetrain, { layout: 'sidewinder', gear: 'g1', centre: meshCentre(gearsFor(d, 'sidewinder').at(-1)!) });
   assert.equal(gearOf(d).gearD, 19);
   assert.equal(d.drivetrain.centre, 11.5);
-  assert.ok(engine.build(d).pod.volume > 100);
+  assert.ok(engine.build(d).pod!.volume > 100);
   adopt(d, 'bearing', 'b1', { name: 'Odd bush', seat: 5.2, width: 3, confirmed: false });
   adopt(d, 'guide', 'u1', { name: 'Wood guide', hole: 4.1, bladeL: 26, confirmed: true });
-  Object.assign(find(d.pod, 'uprights').params, { bearing: 'b1', seat: 5.2 });
-  Object.assign(find(d.chassis, 'guide').params, { guide: 'u1', hole: 4.1 });
-  assert.equal(bearingOf(d, 'b1').seat, 5.2);
-  assert.equal(guideOf(d, 'u1').bladeL, 26);
+  Object.assign(find(d.pod, 'uprights')!.params, { bearing: 'b1', seat: 5.2 });
+  Object.assign(find(d.chassis, 'guide')!.params, { guide: 'u1', hole: 4.1 });
+  assert.equal(bearingOf(d, 'b1')!.seat, 5.2);
+  assert.equal(guideOf(d, 'u1')!.bladeL, 26);
   assert.equal(guideOf(d, 'nope'), null);
   assert.deepEqual(unconfirmed(d).filter((u) => /Bearing|Guide/.test(u)), ['Bearing seat'], 'the confirmed guide is not listed, the unconfirmed bearing is');
-  assert.deepEqual(Object.keys(customUsed(d, 'pod')).sort(), ['bearing', 'gear']);
-  assert.deepEqual(Object.keys(customUsed(d, 'chassis')), ['guide']);
+  assert.deepEqual(Object.keys(customUsed(d, 'pod')!).sort(), ['bearing', 'gear']);
+  assert.deepEqual(Object.keys(customUsed(d, 'chassis')!), ['guide']);
   // A file cannot use an own component to hide a built-in one, or carry hundreds.
   const raw = JSON.parse(encodeProject(d));
   raw.custom.motor = { fc130: { name: 'Fake', length: 60 }, 'bad id!': { name: 'x' } };
   for (let i = 0; i < 50; i++) raw.custom.guide['x' + i] = { name: 'g' + i };
   const clean = cleanDesign(raw);
-  assert.equal(clean.custom.motor, undefined);
+  assert.equal(clean.custom!.motor, undefined);
   assert.equal(motorOf(clean).length, 25);
-  assert.ok(Object.keys(clean.custom.guide).length <= 20);
+  assert.ok(Object.keys(clean.custom!.guide!).length <= 20);
   // A guide or bearing the design does not know falls back to the scale's own.
-  raw.chassis.features.find((f) => f.type === 'guide').params.guide = 'missing';
-  raw.pod.features.find((f) => f.type === 'uprights').params.bearing = 'missing';
+  raw.chassis.features.find((f: { type: string }) => f.type === 'guide').params.guide = 'missing';
+  raw.pod.features.find((f: { type: string }) => f.type === 'uprights').params.bearing = 'missing';
   const fixed = cleanDesign(raw);
-  assert.equal(find(fixed.chassis, 'guide').params.guide, 'slotit');
-  assert.equal(find(fixed.pod, 'uprights').params.bearing, 'ball');
+  assert.equal(find(fixed.chassis, 'guide')!.params.guide, 'slotit');
+  assert.equal(find(fixed.pod, 'uprights')!.params.bearing, 'ball');
 });
 
 test('a pod in the library brings its own motor and gears along', () => {
@@ -128,16 +133,16 @@ test('a pod in the library brings its own motor and gears along', () => {
   adopt(d, 'guide', 'u9', { name: 'Not for the pod', hole: 4, bladeL: 20 });
   d.drivetrain.motor = 'm9';
   const item = cleanItem({ kind: 'pod', name: 'Tiny pod', data: { scale: d.scale, drivetrain: d.drivetrain, features: d.pod.features, custom: d.custom } }, cleanPart);
-  assert.deepEqual(Object.keys(item.data.custom), ['motor'], 'only what the pod uses');
+  assert.deepEqual(Object.keys((item.data as PodData).custom), ['motor'], 'only what the pod uses');
   const got = decodeShare(encodeShare([item]), cleanPart).items[0];
-  assert.equal(got.data.custom.motor.m9.length, 22);
+  assert.equal((got.data as PodData).custom.motor!.m9.length, 22);
   // Someone else uses it in a fresh design.
   const e = newDesign();
-  for (const [kind, set] of Object.entries(got.data.custom)) for (const [id, c] of Object.entries(set)) adopt(e, kind, id, c);
-  e.drivetrain = got.data.drivetrain;
-  e.pod.features = got.data.features;
+  for (const [kind, set] of Object.entries((got.data as PodData).custom)) for (const [id, c] of Object.entries(set)) adopt(e, kind, id, c);
+  e.drivetrain = (got.data as PodData).drivetrain;
+  e.pod.features = (got.data as PodData).features;
   assert.equal(motorOf(e).name, 'Tiny');
-  assert.ok(engine.build(e).pod.volume > 100);
+  assert.ok(engine.build(e).pod!.volume > 100);
   // A pod without own components carries no empty baggage.
   const plain = newDesign();
   assert.deepEqual(Object.keys(cleanPart('pod', { drivetrain: plain.drivetrain, features: plain.pod.features })).sort(), ['drivetrain', 'features']);
@@ -157,7 +162,7 @@ test('components are library entries of their own and travel through a share fil
   // A hostile one is tamed, not trusted.
   const bad = JSON.stringify({ format: 'slotforge-frame-library', version: 1, items: [{ kind: 'motor', name: 'ignored', mesh: { p: 'x', i: 'y' }, data: { name: '"><script>', length: -1 } }] });
   const m = decodeShare(bad, cleanPart).items[0];
-  assert.equal(m.data.length, 5);
+  assert.equal((m.data as ComponentValues).length, 5);
   assert.equal(m.mesh, null, 'a component has no model');
   assert.equal(m.name, '"><script>', 'the name is kept as plain text and escaped when shown');
 });
@@ -167,9 +172,9 @@ test('a car preset moves the rear of the chassis with the rear axle', () => {
   const from = d.car.wheelbase;
   d.car.wheelbase = 92.5;
   moveRear(d, from, 92.5);
-  const by = 92.5 - from, pts = find(d.chassis, 'outline').params.points, old = find(before.chassis, 'outline').params.points;
+  const by = 92.5 - from, pts = find(d.chassis, 'outline')!.params.points, old = find(before.chassis, 'outline')!.params.points;
   pts.forEach((p, i) => assert.ok(Math.abs(p[0] - (old[i][0] > from / 2 ? old[i][0] + by : old[i][0])) < 0.011, `outline point ${i + 1}`));
-  assert.ok(Math.abs(find(d.chassis, 'kickup').params.fold - (find(before.chassis, 'kickup').params.fold + by)) < 0.011);
+  assert.ok(Math.abs(find(d.chassis, 'kickup')!.params.fold - (find(before.chassis, 'kickup')!.params.fold + by)) < 0.011);
   assert.ok(Math.abs(summary(d).length - (summary(before).length + by)) < 0.011, 'the chassis is longer by the difference');
   const out = engine.build(d);
   assert.deepEqual(out.notes.filter((n) => !n.ok).map((n) => n.title), [], 'and still builds cleanly');
@@ -182,7 +187,7 @@ test('every built-in motor and gear set builds a pod in its layout', () => {
       const d = newDesign(g.gearD > 20 ? '1/24' : '1/32');
       Object.assign(d.drivetrain, { layout, gear: g.id, centre: meshCentre(g, layout) });
       const out = engine.build(d);
-      assert.ok(out.pod.volume > 100, g.id);
+      assert.ok(out.pod!.volume > 100, g.id);
       assert.equal(out.notes.filter((n) => /pod is in|overlap/.test(n.title)).length, 0, `${g.id}: the pod is whole and fits`);
       assert.equal(out.notes.some((n) => /bearing holder/.test(n.title)), false, `${g.id}: the motor stays clear of the bearing holders`);
     }
@@ -191,7 +196,7 @@ test('every built-in motor and gear set builds a pod in its layout', () => {
       const d = newDesign('1/24');
       Object.assign(d.drivetrain, { layout, motor, gear: GEARS[layout][0].id, centre: meshCentre(GEARS[layout][0], layout) });
       const out = engine.build(d);
-      assert.ok(out.pod.volume > 100, `${motor} ${layout}`);
+      assert.ok(out.pod!.volume > 100, `${motor} ${layout}`);
       assert.equal(out.notes.filter((n) => /pod is in/.test(n.title)).length, 0, `${motor} ${layout}: the pod is one piece`);
       // Known limit: a sidewinder's gear runs outside the bearing holder, so the shaft must reach past it.
       // The short FF-030's shaft (7 mm) cannot; the app reports that the motor would cut into the holder.

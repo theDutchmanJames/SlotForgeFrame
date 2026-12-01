@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, find, cleanDesign, useBearing, bearingOf, partsLayout, motorSpread, BEARINGS } from '../src/model.ts';
+import type { Bearing, Check, UprightsParams } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const faults = (out) => out.notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
-const withBearing = (id, extra = {}) => {
-  const d = newDesign(), up = find(d.pod, 'uprights').params;
+const faults = (out: { notes: Check[] }) => out.notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
+const withBearing = (id: string, extra: Partial<UprightsParams> = {}) => {
+  const d = newDesign(), up = find(d.pod, 'uprights')!.params;
   up.bearing = id;
   useBearing(up, bearingOf(d, id));
   Object.assign(up, extra);
@@ -25,7 +26,7 @@ test('the makers\' flanged ball bearings bring their flanges, at the catalogue s
 });
 
 test('two flanges hold the upright between them, standing out of both faces', () => {
-  const d0 = newDesign(), b = { ...bearingOf(d0, 'fr133zz'), flanges: 2 };
+  const d0 = newDesign(), b: Bearing = { ...bearingOf(d0, 'fr133zz')!, flanges: 2 };
   const { d, up } = withBearing('fr133zz');
   useBearing(up, b);
   assert.equal(up.flangeAt, 'both');
@@ -50,30 +51,30 @@ test('two flanges hold the upright between them, standing out of both faces', ()
 test('an eccentric bushing gets a mark to set it against, and the offset comes with the bushing', () => {
   const { d, up } = withBearing('ecc06');
   assert.equal(up.ecc, 0.6);
-  const marked = engine.build(d).pod.volume;
+  const marked = engine.build(d).pod!.volume;
   up.eccMark = false;
-  assert.ok(engine.build(d).pod.volume > marked, 'the mark is a groove cut into each upright');
+  assert.ok(engine.build(d).pod!.volume > marked, 'the mark is a groove cut into each upright');
   useBearing(up, bearingOf(d, 'ball'));
   assert.equal(up.ecc, 0, 'a plain bearing has no offset');
 });
 
 test('a shoulder stops a bearing without a flange from sliding in', () => {
   const { d, up } = withBearing('ball', { thick: 3.4 });
-  const plain = engine.build(d).pod.volume;
+  const plain = engine.build(d).pod!.volume;
   up.shoulder = true;
   const out = engine.build(d);
   assert.deepEqual(faults(out), []);
-  assert.ok(out.pod.volume > plain, 'material is left behind the bearing');
+  assert.ok(out.pod!.volume > plain, 'material is left behind the bearing');
   up.thick = 2.6;
   assert.ok(faults(engine.build(d)).includes('No room for a shoulder'));
 });
 
 test('the new seat settings survive a save and are kept in range', () => {
   const { d, up } = withBearing('ecc03', { flangeAt: 'both', ecc: 0.3, eccMark: false, shoulder: true });
-  const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).pod, 'uprights').params;
-  for (const k of ['flangeAt', 'ecc', 'eccMark', 'shoulder']) assert.equal(back[k], up[k], k);
+  const back = find(cleanDesign(JSON.parse(JSON.stringify(d))).pod, 'uprights')!.params;
+  for (const k of ['flangeAt', 'ecc', 'eccMark', 'shoulder'] as (keyof UprightsParams)[]) assert.equal(back[k], up[k], k);
   const raw = JSON.parse(JSON.stringify(d));
-  Object.assign(raw.pod.features.find((f) => f.type === 'uprights').params, { flangeAt: 'middle', ecc: 9 });
-  const bad = find(cleanDesign(raw).pod, 'uprights').params;
+  Object.assign(raw.pod.features.find((f: { type: string }) => f.type === 'uprights').params, { flangeAt: 'middle', ecc: 9 });
+  const bad = find(cleanDesign(raw).pod, 'uprights')!.params;
   assert.deepEqual([bad.flangeAt, bad.ecc], ['out', 2]);
 });

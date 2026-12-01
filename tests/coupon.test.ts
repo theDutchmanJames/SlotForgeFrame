@@ -5,12 +5,13 @@ import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, find, couponHoles, COUPON_STEPS, cleanDesign, encodeProject, decodeProject } from '../src/model.ts';
 import { cleanComponent, PRINTERS } from '../src/components.ts';
+import type { Design, Scale } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
 
-function watertight({ indices }) {
+function watertight({ indices }: { indices: ArrayLike<number> }) {
   const edges = new Map();
   for (let t = 0; t < indices.length; t += 3)
     for (let k = 0; k < 3; k++) {
@@ -25,12 +26,12 @@ test('the coupon lists every upright hole size of the design, smallest first', (
   assert.deepEqual(spec.steps, [0, 0.1, 0.2, 0.3, 0.4, 0.5]);
   assert.deepEqual(spec.rows.map((r) => [r.n, r.d]), [[1, 1.6], [2, 1.8], [3, 2.3], [4, 2.5], [5, 3.7]]);
   assert.match(spec.rows[4].name, /Guide/);
-  assert.equal(spec.seat.d, 4.75);
+  assert.equal(spec.seat!.d, 4.75);
   assert.equal(spec.axle.d, 2.38);
   assert.equal(spec.thickness, 1.5);
   // Holes of one size share a row; a feature that is switched off has no row.
-  find(d.pod, 'lugs').params.hole = 2.5;
-  find(d.chassis, 'frontAxle').enabled = false;
+  find(d.pod, 'lugs')!.params.hole = 2.5;
+  find(d.chassis, 'frontAxle')!.enabled = false;
   const merged = couponHoles(d);
   assert.deepEqual(merged.rows.map((r) => r.d), [1.8, 2.5, 3.7]);
   assert.match(merged.rows[1].name, /Body mount screw, pod lug|Pod lug, body mount screw/);
@@ -43,7 +44,7 @@ test('the coupon lists every upright hole size of the design, smallest first', (
 });
 
 test('the coupon is one closed piece, and its holes have the sizes it says', () => {
-  for (const scale of ['1/32', '1/24']) {
+  for (const scale of ['1/32', '1/24'] as Scale[]) {
     const d = newDesign(scale), c = engine.coupon(d);
     assert.ok(watertight(c.mesh), `${scale}: closed`);
     assert.equal(c.pieces, 1, `${scale}: one piece (numbers and walls are fused to the plate)`);
@@ -68,22 +69,22 @@ test('the coupon follows the design: plate thickness, holder style, hole sizes',
   const d = newDesign(), base = engine.coupon(d);
   assert.ok(Math.abs(base.size[2] - (1.5 + 2 + 5.25 + 2)) < 0.01, 'as tall as plate + wall + seat + wall');
   const thick = newDesign();
-  find(thick.chassis, 'outline').params.thickness = 2.5;
+  find(thick.chassis, 'outline')!.params.thickness = 2.5;
   assert.ok(Math.abs(engine.coupon(thick).size[2] - base.size[2] - 1) < 0.01, 'a thicker chassis gives a thicker coupon');
   const snap = newDesign();
-  find(snap.pod, 'uprights').params.holder = 'snap';
+  find(snap.pod, 'uprights')!.params.holder = 'snap';
   assert.ok(engine.coupon(snap).mesh.volume < base.mesh.volume, 'snap-in seats are open at the top');
   const big = newDesign();
   // (Not the largest hole: that one also sets how far apart the holes are spaced.)
-  find(big.chassis, 'podMounts').params.hole = 2.1;
+  find(big.chassis, 'podMounts')!.params.hole = 2.1;
   assert.ok(engine.coupon(big).mesh.volume < base.mesh.volume, 'bigger holes leave less plate');
   const wide = newDesign();
-  find(wide.chassis, 'guide').params.hole = 5.5;
+  find(wide.chassis, 'guide')!.params.hole = 5.5;
   assert.ok(engine.coupon(wide).size[1] > base.size[1], 'a larger largest hole spaces the rows further apart');
   // Nothing to test at all still gives a usable piece (axle slots only).
   const bare = newDesign();
-  for (const type of ['guide', 'frontAxle', 'podMounts', 'bodyMounts']) find(bare.chassis, type).enabled = false;
-  for (const type of ['lugs', 'uprights']) find(bare.pod, type).enabled = false;
+  for (const type of ['guide', 'frontAxle', 'podMounts', 'bodyMounts'] as const) find(bare.chassis, type)!.enabled = false;
+  for (const type of ['lugs', 'uprights'] as const) find(bare.pod, type)!.enabled = false;
   const c = engine.coupon(bare);
   assert.equal(c.spec.rows.length, 0);
   assert.ok(watertight(c.mesh) && c.pieces === 1 && c.mesh.volume > 100);
@@ -91,17 +92,17 @@ test('the coupon follows the design: plate thickness, holder style, hole sizes',
 
 test('upright holes and sideways holes each have their own fix', () => {
   // A pod of base, motor seat and bearing holders only: the lugs' upright holes are left out.
-  const pod = (change) => {
+  const pod = (change: (d: Design) => void) => {
     const d = newDesign();
-    find(d.pod, 'lugs').enabled = false;
+    find(d.pod, 'lugs')!.enabled = false;
     change(d);
     return engine.build(d);
   };
   const base = pod(() => {});
-  const upright = pod((d) => { d.printer.holeFix = 0.5; });
-  const sideways = pod((d) => { d.printer.boreFix = 0.5; });
-  assert.ok(Math.abs(upright.pod.volume - base.pod.volume) < 0.01, 'the fix for upright holes leaves the bearing seat alone');
-  assert.ok(sideways.pod.volume < base.pod.volume - 1, 'the fix for sideways holes opens the bearing seat and the motor bosses');
+  const upright = pod((d: Design) => { d.printer.holeFix = 0.5; });
+  const sideways = pod((d: Design) => { d.printer.boreFix = 0.5; });
+  assert.ok(Math.abs(upright.pod!.volume! - base.pod!.volume!) < 0.01, 'the fix for upright holes leaves the bearing seat alone');
+  assert.ok(sideways.pod!.volume! < base.pod!.volume! - 1, 'the fix for sideways holes opens the bearing seat and the motor bosses');
   // On the chassis: the axle slot lies sideways, the screw holes stand upright.
   assert.ok(sideways.chassis.volume < base.chassis.volume - 0.3, 'the front axle slot follows the sideways fix');
   assert.ok(upright.chassis.volume < base.chassis.volume - 1, 'the screw and guide holes follow the upright fix');

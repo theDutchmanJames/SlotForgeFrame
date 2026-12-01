@@ -9,45 +9,46 @@ import { pickMounts } from '../src/geometry/mesh-measure.ts';
 import {
   newDesign, newShape, MULTI, GEARS, find, checks, cleanDesign, createHistory, partsLayout, motorPlace, pinionOut, motorAngle, gearOf, gearSide, uprightSpread, meshCentre, kickActive, podLayout,
 } from '../src/model.ts';
+import type { Design, Scale, ShapeType } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
 
 // A build either gives two real parts or says clearly why not. It never hands back an empty part.
-function buildOrRefuse(d, label) {
+function buildOrRefuse(d: Design, label: string) {
   let out;
   try {
     out = engine.build(d);
   } catch (e) {
-    assert.match(e.message, /came out empty|outline has no area/, `${label}: refused with a clear reason`);
+    assert.match((e as Error).message, /came out empty|outline has no area/, `${label}: refused with a clear reason`);
     return null;
   }
   assert.ok(out.chassis.volume > 0.5 && out.chassis.indices.length > 0, `${label}: the chassis is not empty`);
-  assert.ok(out.pod.volume > 0.5 && out.pod.indices.length > 0, `${label}: the pod is not empty`);
+  assert.ok(out.pod!.volume > 0.5 && out.pod!.indices.length > 0, `${label}: the pod is not empty`);
   return out;
 }
 
 test('a single zero or impossible size never erases a part', () => {
-  const cases = {
-    'head recess of zero': (d) => { find(d.chassis, 'bodyMounts').params.recessD = 0; },
+  const cases: Record<string, (d: Design) => void> = {
+    'head recess of zero': (d) => { find(d.chassis, 'bodyMounts')!.params.recessD = 0; },
     'a level off the plate': (d) => { const f = newShape('level', d); Object.assign(f.params, { x0: 500, x1: 520, y0: 100, y1: 120 }); d.chassis.features.push(f); },
     'a level of no size': (d) => { const f = newShape('level', d); Object.assign(f.params, { x0: 40, x1: 40, y0: 20, y1: 20 }); d.chassis.features.push(f); },
     'a sunk level off the plate': (d) => { const f = newShape('level', d); Object.assign(f.params, { x0: 500, x1: 520, offset: -1 }); d.chassis.features.push(f); },
     'a tunnel wall thicker than the tunnel': (d) => { const f = newShape('tunnel', d); Object.assign(f.params, { wall: 3, height: 2 }); d.chassis.features.push(f); },
     'a tunnel of no height': (d) => { const f = newShape('tunnel', d); f.params.height = 0; d.chassis.features.push(f); },
     'a tunnel of no length': (d) => { const f = newShape('tunnel', d); f.params.x1 = f.params.x0; d.chassis.features.push(f); },
-    'uprights thicker than their spread': (d) => { find(d.pod, 'uprights').params.thick = 16; },
+    'uprights thicker than their spread': (d) => { find(d.pod, 'uprights')!.params.thick = 16; },
     'a hole fix of -2': (d) => { d.printer.holeFix = -2; },
-    'a tiny hole with a negative fix': (d) => { d.printer.holeFix = -1; find(d.chassis, 'podMounts').params.hole = 0.5; find(d.chassis, 'frontAxle').params.grub = 0.1; },
-    'a kick-up of 90 degrees': (d) => { find(d.chassis, 'kickup').params.angle = 90; },
+    'a tiny hole with a negative fix': (d) => { d.printer.holeFix = -1; find(d.chassis, 'podMounts')!.params.hole = 0.5; find(d.chassis, 'frontAxle')!.params.grub = 0.1; },
+    'a kick-up of 90 degrees': (d) => { find(d.chassis, 'kickup')!.params.angle = 90; },
     'a window of no size': (d) => { const f = newShape('window', d); f.params.x1 = f.params.x0; d.chassis.features.push(f); },
     'a rib of no length or height': (d) => { const f = newShape('rib', d); Object.assign(f.params, { points: [[40, 22], [40, 22]], h0: 0, h1: 0 }); d.chassis.features.push(f); },
     'a panel of no size': (d) => { const f = newShape('panel', d); Object.assign(f.params, { width: 0, height: 0 }); d.chassis.features.push(f); },
     'a wall of no height': (d) => { const f = newShape('wall', d); f.params.height = 0; d.chassis.features.push(f); },
-    'a guide with no boss': (d) => { Object.assign(find(d.chassis, 'guide').params, { bossD: 0, bossH: 0, padD: 0 }); },
-    'lugs of no size': (d) => { Object.assign(find(d.pod, 'lugs').params, { lugD: 0, lugT: 0 }); },
-    'a base of no thickness': (d) => { find(d.pod, 'base').params.thickness = 0; },
+    'a guide with no boss': (d) => { Object.assign(find(d.chassis, 'guide')!.params, { bossD: 0, bossH: 0, padD: 0 }); },
+    'lugs of no size': (d) => { Object.assign(find(d.pod, 'lugs')!.params, { lugD: 0, lugT: 0 }); },
+    'a base of no thickness': (d) => { find(d.pod, 'base')!.params.thickness = 0; },
   };
   const plain = engine.build(newDesign());
   for (const [label, change] of Object.entries(cases)) {
@@ -61,7 +62,7 @@ test('a single zero or impossible size never erases a part', () => {
 test('every setting at the lowest and highest value a file may carry still builds', () => {
   for (const extreme of [-1e9, 1e9]) {
     const base = newDesign();
-    for (const type of MULTI) base.chassis.features.push(newShape(type, base));
+    for (const type of MULTI) base.chassis.features.push(newShape(type as ShapeType, base)); // MULTI lists only shape types
     const all = [...base.chassis.features, ...base.pod.features];
     for (const f of all)
       for (const [key, value] of Object.entries(f.params)) {
@@ -80,14 +81,14 @@ test('every setting at the lowest and highest value a file may carry still build
 });
 
 test('a sidewinder pinion meets its gear, and the motor leaves the bearing holders whole', () => {
-  for (const scale of ['1/32', '1/24'])
+  for (const scale of ['1/32', '1/24'] as Scale[])
     for (const motor of ['fc130', 'ff050']) {
       const d = newDesign(scale);
       Object.assign(d.drivetrain, { layout: 'sidewinder', motor, gear: GEARS.sidewinder[0].id, centre: meshCentre(GEARS.sidewinder[0]) });
       const parts = partsLayout(d), side = gearSide(d);
       // The pinion is longer than the gear's toothed disc is thick, and reaches across all of it.
-      assert.ok(Math.abs(parts.pinion.y - parts.gear.y) <= (parts.pinion.length - parts.gear.width) / 2 + 0.01, `${scale} ${motor}: the pinion covers the gear's teeth`);
-      assert.ok(side.y > uprightSpread(d) / 2, 'the gear runs outside the bearing holders');
+      assert.ok(Math.abs(parts.pinion.y - parts.gear!.y) <= (parts.pinion.length - parts.gear!.width) / 2 + 0.01, `${scale} ${motor}: the pinion covers the gear's teeth`);
+      assert.ok(side!.y > uprightSpread(d) / 2, 'the gear runs outside the bearing holders');
       assert.ok(Math.abs(d.car.wheelbase - parts.pinion.x - meshCentre(GEARS.sidewinder[0])) < 1e-6, 'at the distance the gears ask for');
       const out = engine.build(d), notes = [...checks(d), ...out.notes];
       assert.ok(notes.find((n) => n.title === 'Pinion meets the gear')?.ok, `${scale} ${motor}: the check agrees`);
@@ -96,16 +97,16 @@ test('a sidewinder pinion meets its gear, and the motor leaves the bearing holde
   // A wrong distance is reported.
   const d = newDesign();
   Object.assign(d.drivetrain, { layout: 'sidewinder', gear: GEARS.sidewinder[0].id, centre: 14 });
-  assert.equal(checks(d).find((n) => /Pinion/.test(n.title)).ok, false);
+  assert.equal(checks(d).find((n) => /Pinion/.test(n.title))!.ok, false);
 });
 
 test('an anglewinder pinion is set beside the gear, and every layout fits its opening', () => {
   const d = newDesign('1/24');
   Object.assign(d.drivetrain, { layout: 'anglewinder', gear: GEARS.anglewinder[0].id });
   const parts = partsLayout(d);
-  assert.ok(Math.abs(parts.gear.y - parts.pinion.y - 0.4) < 0.01, 'the pinion lies just inside the crown');
-  for (const scale of ['1/32', '1/24'])
-    for (const layout of ['inline', 'sidewinder', 'anglewinder']) {
+  assert.ok(Math.abs(parts.gear!.y - parts.pinion.y - 0.4) < 0.01, 'the pinion lies just inside the crown');
+  for (const scale of ['1/32', '1/24'] as Scale[])
+    for (const layout of ['inline', 'sidewinder', 'anglewinder'] as const) {
       const e = newDesign(scale);
       Object.assign(e.drivetrain, { layout, gear: GEARS[layout][0].id });
       const out = engine.build(e);
@@ -124,7 +125,7 @@ test('a 1/32 anglewinder sits where the measured example pod has its motor, and 
   assert.ok(Math.abs(place.y - 3.5) < 0.6, `motor ${place.y.toFixed(2)} mm to the gear's side`);
   assert.equal(90 - place.angle, 25);
   assert.ok(Math.abs(d.car.wheelbase - parts.pinion.x - 11.6) < 0.6);
-  assert.ok(parts.gear.y + parts.gear.width / 2 < d.car.rear.inOut - d.car.rear.tyreW / 2 + 0.01, 'the crown runs inboard of the rear tyre');
+  assert.ok(parts.gear!.y + parts.gear!.width / 2 < d.car.rear.inOut - d.car.rear.tyreW / 2 + 0.01, 'the crown runs inboard of the rear tyre');
   for (const motor of ['fc130', 'ff050']) {
     d.drivetrain.motor = motor;
     const rows = [...checks(d), ...engine.build(d).notes].filter((r) => !r.ok && !r.soft && r.title !== 'The chassis is open beside the gear').map((r) => r.title);
@@ -132,13 +133,13 @@ test('a 1/32 anglewinder sits where the measured example pod has its motor, and 
   }
   // Moving the motor along is reported.
   d.drivetrain.shiftX = 2;
-  assert.equal(checks(d).find((r) => /Pinion/.test(r.title)).ok, false);
+  assert.equal(checks(d).find((r) => /Pinion/.test(r.title))!.ok, false);
 });
 
 test('a shallow anglewinder has its pinion further out, so the can clears the bearing holders', () => {
-  const place = (gear, motor = 'fc130', scale = '1/32') => {
+  const place = (gear: string, motor = 'fc130', scale: Scale = '1/32') => {
     const d = newDesign(scale), g = GEARS.anglewinder.find((x) => x.id === gear);
-    Object.assign(d.drivetrain, { layout: 'anglewinder', motor, gear, centre: meshCentre(g, 'anglewinder') });
+    Object.assign(d.drivetrain, { layout: 'anglewinder', motor, gear, centre: meshCentre(g!, 'anglewinder') });
     return { d, out: pinionOut(d), parts: partsLayout(d), notes: [...checks(d), ...engine.build(d).notes] };
   };
   // The measured 25 degree pod: pinion 3.5 mm from the can, as before.
@@ -149,14 +150,14 @@ test('a shallow anglewinder has its pinion further out, so the can clears the be
   assert.ok(sp.out > nsr.out && sp.out <= 6.9, `the shallower the angle, the further out (${sp.out} mm)`);
   for (const { d, parts, notes } of [nsr, sp, place('nsr-aw-31-13', 'ff050'), place('brm24-aw-41-11', 'fk180', '1/24')]) {
     // Wherever the pinion sits on the shaft, it still meets the gear.
-    assert.ok(Math.abs(parts.gear.y - parts.pinion.y - 0.4) < 0.01);
+    assert.ok(Math.abs(parts.gear!.y - parts.pinion.y - 0.4) < 0.01);
     assert.ok(Math.abs(d.car.wheelbase - parts.pinion.x - meshCentre(gearOf(d), 'anglewinder')) < 0.01);
     assert.deepEqual(notes.filter((n) => !n.ok && !n.soft && n.title !== 'The chassis is open beside the gear').map((n) => n.title), [], `${d.drivetrain.gear} with ${d.drivetrain.motor}: no faults`);
   }
   // Without bearing holders there is nothing to clear: the pinion stays by the can.
   const bare = newDesign();
   Object.assign(bare.drivetrain, { layout: 'anglewinder', gear: 'sp-aw-29-12' });
-  find(bare.pod, 'uprights').enabled = false;
+  find(bare.pod, 'uprights')!.enabled = false;
   assert.equal(pinionOut(bare), 3.5);
   // An inline or sidewinder motor is not touched by any of this.
   assert.equal(pinionOut(newDesign()), 3.5);
@@ -174,14 +175,14 @@ test('the anglewinder angle can be set by hand, and the app says when it differs
   assert.equal(motorAngle(d), 18);
   assert.equal(90 - motorPlace(d).angle, 18);
   assert.notDeepEqual(motorPlace(d), flat);
-  assert.ok(podLayout(d).widest < wide, 'a motor lying flatter makes a narrower pod');
+  assert.ok(podLayout(d).widest! < wide!, 'a motor lying flatter makes a narrower pod');
   const out = engine.build(d), rows = [...checks(d), ...out.notes];
-  assert.ok(out.pod.volume > 100);
+  assert.ok(out.pod!.volume > 100);
   assert.equal(rows.find((r) => r.title === 'Motor angle differs from the gears')?.ok, false, 'the mismatch with 25 degree gears is reported');
   assert.equal(rows.filter((r) => !r.ok && !r.soft && r.title !== 'The chassis is open beside the gear').length, 1, 'and it is the only fault: the pod still fits');
   // The pinion still lies against the gear, whatever the angle.
   const parts = partsLayout(d);
-  assert.ok(Math.abs(parts.gear.y - parts.pinion.y - 0.4) < 0.01 && Math.abs(d.car.wheelbase - parts.pinion.x - d.drivetrain.centre) < 0.01);
+  assert.ok(Math.abs(parts.gear!.y - parts.pinion.y - 0.4) < 0.01 && Math.abs(d.car.wheelbase - parts.pinion.x - d.drivetrain.centre) < 0.01);
   // Half a degree either way is not worth a warning.
   d.drivetrain.angle = 25.4;
   assert.ok(!checks(d).some((r) => /angle differs/.test(r.title)));
@@ -204,10 +205,10 @@ test('the anglewinder angle can be set by hand, and the app says when it differs
 
 test('an imported pod sets the size of the chassis mount holes', () => {
   const src = newDesign();
-  const stood = orient(readSTL(encodeSTL(engine.build(src).pod)));
+  const stood = orient(readSTL(encodeSTL(engine.build(src).pod!)));
   const info = engine.analyse(stood), mounts = pickMounts(info.holes);
   engine.setMesh({ key: 'rv-pod', ...stood });
-  const volume = (holeD) => {
+  const volume = (holeD: number) => {
     const d = newDesign();
     d.pod.imported = { mesh: 'rv-pod', name: 'x', mounts: mounts.map((m) => [m.x, m.y]), holeD, axleX: Math.max(...mounts.map((m) => m.x)) - 6.6, axleZ: 8.25, box: [0, info.size[0], info.size[1]] };
     return engine.build(d).chassis.volume;
@@ -218,15 +219,15 @@ test('an imported pod sets the size of the chassis mount holes', () => {
 });
 
 test('the default design is ready to print: no faults, only reminders', () => {
-  for (const scale of ['1/32', '1/24']) {
+  for (const scale of ['1/32', '1/24'] as Scale[]) {
     const d = newDesign(scale), rows = [...checks(d), ...engine.build(d).notes];
     assert.deepEqual(rows.filter((r) => !r.ok && !r.soft).map((r) => r.title), [], scale);
     assert.ok(rows.find((r) => /Kick-up is carried/.test(r.title))?.ok);
     assert.ok(rows.some((r) => r.soft && /test-fit/.test(r.title)), 'unconfirmed values stay visible as a reminder');
   }
   const d = newDesign();
-  find(d.chassis, 'kickup').params.fillFloor = false;
-  assert.equal(checks(d).find((r) => /Kick-up/.test(r.title)).ok, false, 'a kick-up nothing carries is a fault');
+  find(d.chassis, 'kickup')!.params.fillFloor = false;
+  assert.equal(checks(d).find((r) => /Kick-up/.test(r.title))!.ok, false, 'a kick-up nothing carries is a fault');
 });
 
 test('a long car is not clipped', () => {
@@ -234,17 +235,17 @@ test('a long car is not clipped', () => {
   assert.equal(d.car.wheelbase, 300, 'the wheelbase a file may carry is capped');
   // The default outline belongs to an 83.4 mm car; move its rear with the axle, as the app does.
   const by = 300 - 83.4;
-  for (const p of find(d.chassis, 'outline').params.points) if (p[0] > 40) p[0] += by;
-  find(d.chassis, 'kickup').params.fold += by;
+  for (const p of find(d.chassis, 'outline')!.params.points) if (p[0] > 40) p[0] += by;
+  find(d.chassis, 'kickup')!.params.fold += by;
   const out = engine.build(d), plain = engine.build(newDesign());
-  assert.ok(Math.abs(out.pod.volume - plain.pod.volume) < 1, 'the pod is whole at the far end');
+  assert.ok(Math.abs(out.pod!.volume - plain.pod!.volume) < 1, 'the pod is whole at the far end');
   assert.ok(out.chassis.volume > plain.chassis.volume, 'and so is the chassis');
 });
 
 test('a kick-up that does nothing leaves the fill alone', () => {
   const off = newDesign(), flat = newDesign();
-  find(off.chassis, 'kickup').enabled = false;
-  find(flat.chassis, 'kickup').params.angle = 0;
+  find(off.chassis, 'kickup')!.enabled = false;
+  find(flat.chassis, 'kickup')!.params.angle = 0;
   assert.equal(kickActive(flat), false);
   assert.ok(Math.abs(engine.build(off).chassis.volume - engine.build(flat).chassis.volume) < 0.01);
   const imp = newDesign();
@@ -268,8 +269,8 @@ test('a pod base follows a motor that lies across the car', () => {
   const d = newDesign();
   Object.assign(d.drivetrain, { layout: 'anglewinder', gear: GEARS.anglewinder[0].id });
   const lay = podLayout(d);
-  assert.equal(lay.seatFoot.length, 4);
-  assert.ok(lay.widest > lay.width, 'wider at the motor than at the axle');
+  assert.equal(lay.seatFoot!.length, 4);
+  assert.ok(lay.widest! > lay.width, 'wider at the motor than at the axle');
   assert.equal(podLayout(newDesign()).seatFoot, null, 'an inline pod stays a plain rectangle');
 });
 

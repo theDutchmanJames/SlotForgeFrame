@@ -9,11 +9,14 @@ import { onePieceSolid, PETER, newOnePiece, cleanOnePiece, changedFromPeter, one
 import { MOTORS } from '../src/components.ts';
 import { newOnePieceDesign, newDesign, cleanDesign, encodeProject, decodeProject, cleanPart, summary, partsLayout, checks } from '../src/model.ts';
 import { cleanItem } from '../src/library-core.ts';
+import type { Kernel, OnePiece } from '../src/onepiece.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const kernel = { Manifold: wasm.Manifold, CrossSection: wasm.CrossSection, K: (o) => o };
+// A one-piece design's build result: the branch of engine.build that has a volume of its own.
+type OnePieceOut = Extract<ReturnType<typeof engine.build>, { volume: number }>;
+const kernel: Kernel = { Manifold: wasm.Manifold, CrossSection: wasm.CrossSection, K: (o) => o };
 const peterSTL = () => {
   const b = readFileSync(new URL("../assets/peter-143/Peter's 1-43 Chassis.stl", import.meta.url)), m = readSTL(new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
   const mesh = new wasm.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
@@ -57,17 +60,17 @@ test('a one-piece design builds on the car, with no pod, and follows its wheelba
   for (let i = 0; i < p.length; i += 3) { minX = Math.min(minX, p[i]); maxX = Math.max(maxX, p[i]); }
   assert.ok(Math.abs(minX + PETER.front.at) < 0.01 && Math.abs(maxX - (PETER.plate.length - PETER.front.at)) < 0.01, 'the front axle at x = 0');
   const s = summary(d);
-  assert.ok(Math.abs(s.guideLead - 60.52) < 0.01 && s.clearance === 3);
+  assert.ok(Math.abs(s.guideLead! - 60.52) < 0.01 && s.clearance === 3);
   assert.equal(partsLayout(d).wheels.length, 4);
   assert.ok(checks(d).every((c) => c.ok));
 });
 
 test('the parts can be changed and still build in one piece', () => {
-  const d = newOnePieceDesign(), P = d.onePiece;
+  const d = newOnePieceDesign(), P = d.onePiece!;
   P.rear.wheelbase = 62; P.plate.length += 6.98; P.gear.slotFrom += 6.98;
   P.front.outer = 9.5; P.motor.len = 25; P.mounts.at.push(58); P.mounts.boss = 0; P.plate.panW = 30;
   d.car.wheelbase = 62;
-  const r = engine.build(d);
+  const r = engine.build(d) as OnePieceOut;
   assert.ok(!r.notes.some((n) => /falls apart/.test(n.title)));
   assert.ok(r.volume > 4000);
   // Eyes too thin for the nozzle, and key slots that break through, are caught.
@@ -81,7 +84,7 @@ test('the parts can be changed and still build in one piece', () => {
 
 test('it is kept in the design file and in the library, and cleaned on the way in', () => {
   const d = newOnePieceDesign();
-  d.onePiece.rear.wheelbase = 58;
+  d.onePiece!.rear.wheelbase = 58;
   const back = decodeProject(encodeProject(d));
   assert.deepEqual(back.onePiece, JSON.parse(JSON.stringify(d.onePiece)));
   assert.equal(back.car.wheelbase, 58);
@@ -94,11 +97,11 @@ test('it is kept in the design file and in the library, and cleaned on the way i
   assert.equal(newDesign('1/43').onePiece, undefined, 'a plain 1/43 design has a pod');
   const item = cleanItem({ kind: 'chassis', name: 'Mine', scale: '1/43', data: { car: d.car, rules: d.rules, features: d.chassis.features, onePiece: d.onePiece } }, cleanPart);
   assert.equal(item.scale, '1/43');
-  assert.equal(item.data.onePiece.rear.wheelbase, 58);
+  assert.equal((item.data as { onePiece: OnePiece }).onePiece.rear.wheelbase, 58);
 });
 
 test("linked settings follow the main ones at Peter's distance, until they are unlinked", () => {
-  const has = (path) => { const [pt, k] = path.split('.'); return ONE_PIECE_FIELDS[pt].some((f) => f[0] === k); };
+  const has = (path: string) => { const [pt, k] = path.split('.'); return ONE_PIECE_FIELDS[pt].some((f) => f[0] === k); };
   for (const [path] of MAIN_FIELDS) assert.ok(has(path), `${path} is a setting`);
   for (const [to, from] of LINKS) assert.ok(has(to) && has(from), `${to} and ${from} are settings`);
   const P = newOnePiece();

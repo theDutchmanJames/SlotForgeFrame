@@ -6,16 +6,21 @@ import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, cleanDesign, encodeProject, decodeProject, cleanPart } from '../src/model.ts';
 import { PRESETS, presetFor, newLayer, layerShape, insertChecks, directional, cleanInsert, fitToSegment, insertOf, LAYER_TYPES } from '../src/inserts.ts';
 import { cleanItem } from '../src/library-core.ts';
+import type { Check, Scale } from '../src/model.ts';
+// newLayer hands back any kind of layer; the tests name the kind they asked for.
+import type { HolesLayer, Insert, Layer, Pattern, RingLayer, SpokesLayer } from '../src/inserts.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const bad = (notes) => notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
-const build = (ins) => engine.insert({ insert: ins, nozzle: 0.4, axleD: 2.38 });
-const withPreset = (name, base = newDesign().inserts.rear.base) => ({ ...presetFor(name, base), faceDown: false, mirror: true });
+const bad = (notes: Check[]) => notes.filter((n) => !n.ok && !n.soft).map((n) => n.title);
+// Most tests hand over a bare pattern, leaving the print flags (faceDown, mirror) to their defaults.
+type Loose = Pattern & Partial<Insert>;
+const build = (ins: Loose) => engine.insert({ insert: ins as Insert, nozzle: 0.4, axleD: 2.38 });
+const withPreset = (name: string, base = newDesign().inserts.rear.base) => ({ ...presetFor(name, base), faceDown: false, mirror: true });
 
 test('a new design has a rear and a front insert, the same, sized for its scale', () => {
-  for (const scale of ['1/32', '1/24']) {
+  for (const scale of ['1/32', '1/24'] as Scale[]) {
     const d = newDesign(scale), b = d.inserts.rear.base;
     assert.equal(d.inserts.same, true);
     assert.equal(b.od, Math.round((b.pocketD - 2 * b.clear) * 1000) / 1000, 'the insert fits its pocket');
@@ -43,7 +48,7 @@ test('every ready-made pattern builds as one clean piece that fits its pocket', 
 test('a layer is cut through, sunk or raised', () => {
   const base = newDesign().inserts.rear.base, plain = build({ base, layers: [] }).volume;
   const ring = { ...newLayer('ring', base.od / 2), r: 3.5, w: 1, h: 0.3 };
-  const vol = (mode) => build({ base, layers: [{ ...ring, mode }] }).volume;
+  const vol = (mode: string) => build({ base, layers: [{ ...ring, mode }] }).volume;
   const ringArea = Math.PI * (4 ** 2 - 3 ** 2);
   assert.ok(Math.abs(plain - vol('cut') - ringArea * base.thick) < 1.5, 'cut through takes the full thickness');
   assert.ok(Math.abs(plain - vol('recess') - ringArea * 0.3) < 0.8, 'sunk takes its depth');
@@ -51,32 +56,32 @@ test('a layer is cut through, sunk or raised', () => {
 });
 
 test('spokes keep the spokes and open the gaps between them; split, crossed and bent ones too', () => {
-  const R = 5.9, L = newLayer('spokes', R);
+  const R = 5.9, L = newLayer('spokes', R) as SpokesLayer;
   const s = layerShape(L, R);
   assert.equal(s.add.length, 1, 'the ring the spokes run across');
   assert.equal(s.sub.length, 1 + L.count, 'the hub and every spoke stay');
   assert.equal(layerShape({ ...L, split: 0.8 }, R).sub.length, 1 + 2 * L.count);
   assert.equal(layerShape({ ...L, crossed: true }, R).sub.length, 1 + 2 * L.count);
   // A bent spoke ends further round than it starts.
-  const bent = layerShape({ ...L, count: 1, curve: 40 }, R).sub[1], first = bent[0], tip = bent[Math.floor(bent.length / 2) - 1];
+  const bent = layerShape({ ...L, count: 1, curve: 40 }, R).sub[1]!, first = bent[0]!, tip = bent[Math.floor(bent.length / 2) - 1]!;
   assert.ok(Math.atan2(tip[1], tip[0]) - Math.atan2(first[1], first[0]) > 0.5);
-  assert.equal(directional({ layers: [{ ...L, curve: 40 }] }), true);
-  assert.equal(directional({ layers: [{ ...L, curve: 40, crossed: true }] }), false, 'a crossed mesh looks the same both ways');
-  assert.equal(directional({ layers: [L] }), false);
+  assert.equal(directional({ layers: [{ ...L, curve: 40 }] } as Insert), true);
+  assert.equal(directional({ layers: [{ ...L, curve: 40, crossed: true }] } as Insert), false, 'a crossed mesh looks the same both ways');
+  assert.equal(directional({ layers: [L] } as Insert), false);
 });
 
 test('a pattern that cannot print, or cannot fit, says so', () => {
   const base = newDesign().inserts.rear.base, R = base.od / 2;
-  const titles = (layers, b = base) => insertChecks({ base: b, layers }, { nozzle: 0.4, axleD: 2.38 }).filter((n) => !n.ok).map((n) => n.title);
-  assert.ok(titles([{ ...newLayer('spokes', R), wHub: 0.2 }]).some((t) => /thinner than the nozzle/.test(t)));
-  assert.ok(titles([{ ...newLayer('spokes', R), rim: R }]).some((t) => /cuts through the rim/.test(t)));
-  assert.ok(titles([{ ...newLayer('holes', R), count: 14, size: 2 }]).some((t) => /run into each other/.test(t)));
+  const titles = (layers: Layer[], b = base) => insertChecks({ base: b, layers } as Loose as Insert, { nozzle: 0.4, axleD: 2.38 }).filter((n) => !n.ok).map((n) => n.title);
+  assert.ok(titles([{ ...(newLayer('spokes', R) as SpokesLayer), wHub: 0.2 }]).some((t) => /thinner than the nozzle/.test(t)));
+  assert.ok(titles([{ ...(newLayer('spokes', R) as SpokesLayer), rim: R }]).some((t) => /cuts through the rim/.test(t)));
+  assert.ok(titles([{ ...(newLayer('holes', R) as HolesLayer), count: 14, size: 2 }]).some((t) => /run into each other/.test(t)));
   assert.ok(titles([], { ...base, hole: 2 }).includes('The centre hole is smaller than the axle'));
   assert.ok(titles([], { ...base, dish: 1.1 }).includes('The dish is too deep'));
   assert.ok(titles([], { ...base, od: 12.5 }).includes('The insert does not match the pocket'));
   assert.ok(titles([{ ...newLayer('ring', R), h: 0.8 }]).includes('The insert stands out of the pocket'));
   // A spoke pattern that cuts the rim off leaves loose pieces: the engine counts them.
-  const loose = build({ base, layers: [{ ...newLayer('ring', R), mode: 'cut', r: 4.5, w: 0.6 }] });
+  const loose = build({ base, layers: [{ ...(newLayer('ring', R) as RingLayer), mode: 'cut', r: 4.5, w: 0.6 }] });
   assert.equal(loose.pieces, 2);
   assert.ok(bad(loose.notes).includes('The insert falls apart'));
 });
@@ -90,15 +95,15 @@ test('the face is flush with the outer ring, or sunk below it as deep as you set
   const sunk = build({ base: { ...base, sink: 0.4, lip: 0.5 }, layers: [spokes] });
   assert.ok(Math.abs(sunk.size[2] - base.thick) < 1e-6, 'the ring stands as tall as before');
   assert.ok(flush.volume - sunk.volume > 0.4 * 0.5 * Math.PI * (R - 0.5) ** 2 * 0.3, 'material came off the face');
-  const titles = (ins) => insertChecks(ins).filter((n) => !n.ok).map((n) => n.title);
+  const titles = (ins: Loose) => insertChecks(ins as Insert).filter((n) => !n.ok).map((n) => n.title);
   assert.ok(titles({ base: { ...base, sink: 1 }, layers: [] }).includes('The face sits too deep'));
   // A raised layer below the ring's top does not stand out of the pocket.
-  assert.ok(!titles({ base: { ...base, sink: 0.4 }, layers: [{ ...newLayer('ring', R), r: 2, h: 0.3 }] }).includes('The insert stands out of the pocket'));
+  assert.ok(!titles({ base: { ...base, sink: 0.4 }, layers: [{ ...(newLayer('ring', R) as RingLayer), r: 2, h: 0.3 }] }).includes('The insert stands out of the pocket'));
 });
 
 test('face down needs a flat face, and a cup asks to be printed face down', () => {
   const base = newDesign().inserts.rear.base, R = base.od / 2;
-  const titles = (ins) => insertChecks(ins).filter((n) => !n.ok).map((n) => n.title);
+  const titles = (ins: Loose) => insertChecks(ins as Insert).filter((n) => !n.ok).map((n) => n.title);
   const FLAT = 'The face is not flat for printing face down';
   assert.ok(!titles({ base, layers: [newLayer('spokes', R)], faceDown: true }).includes(FLAT), 'cut spokes in a flush face are flat');
   assert.ok(titles({ base: { ...base, sink: 0.3 }, layers: [], faceDown: true }).includes(FLAT), 'a sunk face is not');

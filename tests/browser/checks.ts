@@ -1,19 +1,24 @@
-// The browser checks, in the order they run. Each starts from a fresh app (see ../browser.mjs).
+// The browser checks, in the order they run. Each starts from a fresh app (see ../browser.ts).
 // app: { page, idle, fresh, state, design, feature, features, notes, tool, field, set, downloads, toasts, tempFile, answer, dialogs, assert }
+import type { Check, Design, Feature, FeatureType, Point } from '../../src/model.ts';
+import type { App, BrowserCheck } from './app.ts';
 
-const stlTriangles = (bytes) => {
+// What a check keeps on the app window between two evaluate() calls.
+declare global { interface Window { builtBefore?: unknown } }
+
+const stlTriangles = (bytes: Buffer) => {
   const n = bytes.readUInt32LE(80);
   if (bytes.length !== 84 + n * 50) throw Error(`not a binary STL: ${bytes.length} bytes for ${n} triangles`);
   return n;
 };
-const selPoint = (app) => app.state(() => window.slotforgeFrame.state.selPoint);
-const points = async (app) => (await app.feature('outline')).params.points;
+const selPoint = (app: App) => app.state(() => window.slotforgeFrame.state.selPoint);
+const points = async (app: App) => (await app.feature('outline'))!.params.points;
 const LIB_FILE = 'input[type=file][accept=".framelib,.json"]';
 const STL_FILE = 'input[type=file][accept=".stl"]:not(#bodyfile)';
 
-export const checks = [
+export const checks: BrowserCheck[] = [
   ['the app starts, builds the default design and passes its checks', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     assert.equal(await page.locator('.brand').getAttribute('aria-label'), 'SlotForge Frame');
     assert.equal(await page.locator('#menus [data-act=menu]').count(), 10);
     assert.ok((await page.locator('#topview path.plate').count()) >= 1, 'the top view shows the plate');
@@ -30,35 +35,35 @@ export const checks = [
   }],
 
   ['an outline point can be curved, and made a corner again', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline');
     const area = () => app.state(() => window.slotforgeFrame.state.built.chassis.volume);
     const before = await area();
     await page.locator('#panel [data-act=curvepoint][data-i="3"]').click();
     await app.idle();
-    assert.equal((await app.feature('outline')).params.points[3][2], 1);
+    assert.equal((await app.feature('outline'))!.params.points[3][2], 1);
     assert.equal(await page.locator('#panel [data-act=curvepoint][data-i="3"]').getAttribute('aria-pressed'), 'true');
     assert.ok((await area()) < before - 1, 'the corner is rounded off');
     await page.locator('#panel [data-act=curvepoint][data-i="3"]').click();
     await app.idle();
-    assert.equal((await app.feature('outline')).params.points[3].length, 2);
+    assert.equal((await app.feature('outline'))!.params.points[3].length, 2);
     assert.ok(Math.abs((await area()) - before) < 0.01);
     await page.click('#panel [data-act=curveall]');
     await app.idle();
-    assert.ok((await app.feature('outline')).params.points.every((q) => q[2] === 1));
+    assert.ok((await app.feature('outline'))!.params.points.every((q) => q[2] === 1));
     // (Curving the cut-ins for the wheels makes them shallower, so the tyre check may speak up: that is for the user to see.)
     assert.ok((await app.state(() => window.slotforgeFrame.state.error)) === null, 'a fully curved outline builds');
     assert.ok(!(await app.notes()).some((n) => /piece|empty/i.test(n.title) && !n.ok));
   }],
 
   ['a click straight after typing in a field still lands', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline');
     await app.field('thickness').fill('2');
     // No Enter, no Tab: the click itself takes the field's focus away.
     await page.click('[data-act=view][data-view="3d"]');
     await app.idle();
-    assert.equal((await app.feature('outline')).params.thickness, 2, 'the typed value was taken');
+    assert.equal((await app.feature('outline'))!.params.thickness, 2, 'the typed value was taken');
     assert.equal(await app.state(() => window.slotforgeFrame.state.view), '3d', 'and the click did its work');
     // The same with a button inside the panel that gets re-drawn.
     await page.click('[data-act=view][data-view="top"]');
@@ -66,22 +71,22 @@ export const checks = [
     await app.field('round').fill('0.5');
     await page.click('#panel [data-act=addpoint]');
     await app.idle();
-    assert.equal((await app.feature('outline')).params.round, 0.5);
+    assert.equal((await app.feature('outline'))!.params.round, 0.5);
     assert.equal((await points(app)).length, before + 1, 'the point was added by that one click');
   }],
 
   ['Tab moves to the next field after a change', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('car', 'wheels');
     await app.field('car.wheelbase').fill('85');
     await page.keyboard.press('Tab');
     await app.idle();
     assert.equal((await app.design()).car.wheelbase, 85);
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.path), 'car.clearance', 'focus is on the next field');
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset?.path), 'car.clearance', 'focus is on the next field');
   }],
 
   ['undo keeps the chosen outline point in range', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline');
     const n = (await points(app)).length;
     // Choose the last point, add one after it, then undo.
@@ -110,7 +115,7 @@ export const checks = [
   }],
 
   ['an edge wall stays on its edge when outline points are added or removed', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('shape', 'wall');
     await page.click('#panel [data-act=addshape][data-type=wall]');
     await app.idle();
@@ -135,8 +140,8 @@ export const checks = [
   }],
 
   ['Export waits for the build, then writes the parts laid flat', async (app) => {
-    const { page, assert } = app;
-    const exportPart = async (what) => { await page.click('[data-act=pop][data-pop=export]'); await page.click(`[data-act=export][data-what="${what}"]`); };
+    const { page } = app, assert: App['assert'] = app.assert;
+    const exportPart = async (what: string) => { await page.click('[data-act=pop][data-pop=export]'); await page.click(`[data-act=export][data-what="${what}"]`); };
     // While a build is running, nothing is written.
     await app.state(() => { window.slotforgeFrame.state.busy = true; });
     assert.deepEqual(await app.downloads(() => exportPart('chassis'), 0), []);
@@ -149,7 +154,7 @@ export const checks = [
     assert.equal(stlTriangles(chassis.bytes), built[0]);
     const both = await app.downloads(() => exportPart('both'), 2);
     assert.deepEqual(both.map((f) => f.name).sort(), ['New chassis chassis.stl', 'New chassis pod.stl']);
-    assert.equal(stlTriangles(both.find((f) => /pod/.test(f.name)).bytes), built[1]);
+    assert.equal(stlTriangles(both.find((f) => /pod/.test(f.name))!.bytes), built[1]);
     // Laid flat: the lowest corner of the file is on zero.
     let lowest = Infinity;
     for (let t = 0; t < built[0]; t++) for (let k = 0; k < 3; k++) lowest = Math.min(lowest, chassis.bytes.readFloatLE(84 + t * 50 + 12 + k * 12 + 8));
@@ -157,7 +162,7 @@ export const checks = [
   }],
 
   ['a split chassis is exported as two parts', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('shape', 'split');
     await page.click('#panel input[data-act=toggle]');
     await app.idle();
@@ -170,7 +175,7 @@ export const checks = [
   }],
 
   ['undo does not reach back into another design', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('car', 'wheels');
     await app.set('car.wheelbase', 80);
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), false);
@@ -188,7 +193,7 @@ export const checks = [
   }],
 
   ['a 1/64 (HO) chassis starts with shoes on the rails, and the shoes and magnets go back onto them', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     app.answer(true);
     await page.click('[data-act=pop][data-pop=new]');
     await page.click('[data-act=new][data-scale="1/64"]');
@@ -204,28 +209,28 @@ export const checks = [
     await page.click('#panel [data-act=onRails]');
     await app.idle();
     d = await app.design();
-    assert.equal(d.chassis.features.find((f) => f.type === 'shoes').params.side, 5);
+    assert.equal((d.chassis.features.find((f) => f.type === 'shoes') as Feature<'shoes'>).params.side, 5);
     await app.tool('features', 'holder');
     await page.locator('#panel [data-act=onRails]').first().click();
     await app.idle();
     d = await app.design();
-    assert.equal(d.chassis.features.find((f) => f.type === 'holder').params.side, 5);
+    assert.equal((d.chassis.features.find((f) => f.type === 'holder') as Feature<'holder'>).params.side, 5);
   }],
 
   ['the guide on a sprung tongue takes the front body post back with it', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('features', 'guide');
     await page.click('#panel [data-path$=".holds"][data-v="tongue"], #panel [data-v="tongue"]');
     await app.idle();
-    const d = await app.design(), g = d.chassis.features.find((f) => f.type === 'guide').params;
+    const d = await app.design(), g = (d.chassis.features.find((f) => f.type === 'guide') as Feature<'guide'>).params;
     assert.equal(g.holds, 'tongue');
-    const post = d.chassis.features.find((f) => f.type === 'bodyMounts').params.posts[0];
+    const post = (d.chassis.features.find((f) => f.type === 'bodyMounts') as Feature<'bodyMounts'>).params.posts[0];
     assert.ok(post.along > g.along + g.tongueL, `the post at ${post.along} is behind the tongue`);
     assert.doesNotMatch(await page.locator('#status').innerText(), /problem/);
   }],
 
   ['a pop-up menu closes when you click elsewhere', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await page.click('[data-act=pop][data-pop=export]');
     assert.equal(await page.locator('.popmenu').count(), 1);
     await page.click('[data-act=focus][data-focus=pod]');
@@ -238,9 +243,9 @@ export const checks = [
   }],
 
   ['handles in the top view can be dragged', async (app) => {
-    const { page, assert } = app;
-    const drag = async (selector, dx, dy) => {
-      const box = await page.locator(selector).boundingBox();
+    const { page } = app, assert: App['assert'] = app.assert;
+    const drag = async (selector: string, dx: number, dy: number) => {
+      const box = (await page.locator(selector).boundingBox())!;
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -260,13 +265,13 @@ export const checks = [
     assert.deepEqual((await points(app))[8], before);
     // The kick-up's fold line, and a body mount.
     await app.tool('shape', 'kickup');
-    const fold = (await app.feature('kickup')).params.fold;
+    const fold = (await app.feature('kickup'))!.params.fold;
     await drag('#topview [data-drag=line][data-type=kickup]', -25, 0);
-    assert.ok((await app.feature('kickup')).params.fold < fold - 2);
+    assert.ok((await app.feature('kickup'))!.params.fold < fold - 2);
     await app.tool('features', 'bodyMounts');
-    const post = (await app.feature('bodyMounts')).params.posts[0];
+    const post = (await app.feature('bodyMounts'))!.params.posts[0];
     await drag('#topview [data-drag=post][data-i="0"]', 15, 0);
-    assert.ok((await app.feature('bodyMounts')).params.posts[0].along > post.along + 1);
+    assert.ok((await app.feature('bodyMounts'))!.params.posts[0].along > post.along + 1);
     // A shaping feature's own handle.
     await app.tool('shape', 'rib');
     await page.click('#panel [data-act=addshape][data-type=rib]');
@@ -278,7 +283,7 @@ export const checks = [
   }],
 
   ['clicking a part in the top view opens its tool', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     // The guide sits on the centre line, under the dashed line and the guide blade's preview:
     // a click on it must still reach it.
     await page.locator('#topview [data-pick=guide]').first().click();
@@ -294,7 +299,7 @@ export const checks = [
   }],
 
   ['a design is saved to a file and opened again, and survives a restart', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await page.locator('#name').fill('Round trip');
     await page.locator('#name').press('Enter');
     await app.tool('pod', 'drivetrain');
@@ -307,7 +312,7 @@ export const checks = [
     // A restart brings the same design back (it is kept between sessions).
     await page.reload();
     await app.idle();
-    const noIds = (d) => JSON.stringify(d, (k, v) => (k === 'id' ? undefined : v));
+    const noIds = (d: unknown) => JSON.stringify(d, (k, v) => (k === 'id' ? undefined : v));
     assert.equal(noIds(await app.design()), noIds(saved));
     // Open the file in a fresh app.
     await app.fresh();
@@ -323,7 +328,7 @@ export const checks = [
   }],
 
   ['the library keeps parts, shares them as a file and puts them back into a design', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('pod', 'drivetrain');
     await page.click('#panel [data-act=tile][data-v=anglewinder]');
     await app.idle();
@@ -368,7 +373,7 @@ export const checks = [
   }],
 
   ['a pod STL is imported, placed and used; the chassis follows it', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     // Take the app's own pod as the STL to import.
     const [pod] = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=pod]'); });
     await page.click('#menus [data-act=importstl]');
@@ -385,7 +390,7 @@ export const checks = [
     await page.click('#dialog [data-d=adduse]');
     await page.waitForFunction(() => !!window.slotforgeFrame.state.design.pod.imported);
     await app.idle();
-    const imp = (await app.design()).pod.imported;
+    const imp = (await app.design()).pod.imported!;
     assert.equal(imp.name, 'bought pod');
     assert.equal(imp.mounts.length, 4);
     assert.ok((await app.notes()).find((n) => n.title === 'Pod fits its opening')?.ok);
@@ -412,7 +417,7 @@ export const checks = [
   }],
 
   ['an imported chassis can be made editable: its shape becomes the outline', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     // Take the app's own chassis, with a closed plate and no kick-up, as the STL to import.
     await app.tool('fill', 'fill');
     await page.click('#panel [data-act=tile][data-v=closed]');
@@ -420,7 +425,7 @@ export const checks = [
     await app.tool('shape', 'kickup');
     await page.locator('#panel input[type=checkbox][data-act=toggle]').first().uncheck();
     await app.idle();
-    const drawn = (await app.feature('outline')).params.points;
+    const drawn = (await app.feature('outline'))!.params.points;
     const [file] = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=chassis]'); });
     await page.click('#menus [data-act=importstl]');
     await page.setInputFiles(STL_FILE, await app.tempFile('bought chassis.stl', file.bytes));
@@ -436,13 +441,13 @@ export const checks = [
     await page.click('#panel [data-act=editimport]');
     await page.waitForFunction(() => !window.slotforgeFrame.state.design.chassis.imported && !window.slotforgeFrame.state.tracing);
     await app.idle();
-    const d = await app.design(), pts = (await app.feature('outline')).params.points;
+    const d = await app.design(), pts = (await app.feature('outline'))!.params.points;
     assert.equal(d.chassis.imported, undefined);
-    assert.ok(pts.length >= 6 && pts[0][1] === 0 && pts.at(-1)[1] === 0, `an outline of ${pts.length} points, from nose to tail`);
+    assert.ok(pts.length >= 6 && pts[0][1] === 0 && pts.at(-1)![1] === 0, `an outline of ${pts.length} points, from nose to tail`);
     // It is the same size as the chassis that was exported: as long, and as wide.
-    const len = (q) => Math.max(...q.map((v) => v[0])) - Math.min(...q.map((v) => v[0])), wid = (q) => Math.max(...q.map((v) => v[1]));
+    const len = (q: Point[]) => Math.max(...q.map((v) => v[0])) - Math.min(...q.map((v) => v[0])), wid = (q: Point[]) => Math.max(...q.map((v) => v[1]));
     assert.ok(Math.abs(len(pts) - len(drawn)) < 1 && Math.abs(wid(pts) - wid(drawn)) < 0.5, `${len(pts)} × ${wid(pts)} against ${len(drawn)} × ${wid(drawn)}`);
-    assert.ok(Math.abs((await app.feature('outline')).params.thickness - 1.5) < 0.11, 'the plate thickness is taken over');
+    assert.ok(Math.abs((await app.feature('outline'))!.params.thickness - 1.5) < 0.11, 'the plate thickness is taken over');
     assert.match(await page.locator('#panel .cond').first().innerText(), /draw the outline/i);
     assert.ok((await app.state(() => window.slotforgeFrame.state.error)) === null, 'and it builds');
     // One step back is the imported chassis again.
@@ -452,7 +457,7 @@ export const checks = [
   }],
 
   ['the Anvil link: a chassis file goes out, a body comes in as a ghost', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('body');
     const [out] = await app.downloads(() => page.click('#panel [data-act=toanvil]'));
     assert.equal(out.name, 'New chassis.anvilchassis');
@@ -478,11 +483,11 @@ export const checks = [
     // A quarter turn lays it across the car: the chassis no longer fits. Three more bring it back.
     await page.click('#panel [data-act=bodyquarter]');
     await app.idle();
-    assert.equal((await app.design()).body.turn, 90);
+    assert.equal((await app.design()).body!.turn, 90);
     assert.match(await page.locator('#panel').innerText(), /The chassis sticks out of the body/);
     for (let i = 0; i < 3; i++) await page.click('#panel [data-act=bodyquarter]');
     await app.idle();
-    assert.equal((await app.design()).body.turn, 0);
+    assert.equal((await app.design()).body!.turn, 0);
     assert.match(await page.locator('#panel').innerText(), /The chassis stays inside the body/);
     assert.equal(await app.field('body.up').inputValue(), '+z');
     // Push it far back: the chassis now sticks out, and the Final check says so.
@@ -500,7 +505,7 @@ export const checks = [
   }],
 
   ['a body is traced into the chassis outline, and Undo brings the old one back', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline', 'trace');
     assert.equal(await page.locator('#panel [data-act=tracebody]').count(), 0, 'nothing to trace without a body');
     // A body: an open box 146 x 62 x 35, narrower than the default chassis is long.
@@ -513,20 +518,20 @@ export const checks = [
     await page.setInputFiles('#bodyfile', await app.tempFile('Trace body.stl', stl));
     await page.waitForFunction(() => !!window.slotforgeFrame.state.design.body);
     await app.idle();
-    const before = (await app.feature('outline')).params.points;
+    const before = (await app.feature('outline'))!.params.points;
     // The tool's own settings are not part of the design: changing one is no undo step.
     await app.set('ui.trace.gap', 2);
-    assert.deepEqual((await app.feature('outline')).params.points, before);
+    assert.deepEqual((await app.feature('outline'))!.params.points, before);
     assert.equal(await app.state(() => window.slotforgeFrame.state.ui.trace.gap), 2);
     await page.click('#panel [data-act=tracebody]');
     await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /Outline traced from the body/.test(t.textContent)));
     await app.idle();
-    const pts = (await app.feature('outline')).params.points;
+    const pts = (await app.feature('outline'))!.params.points;
     assert.notDeepEqual(pts, before);
     // (The body's walls lean in a little, and the plate keeps clear of that as far up as it reaches: about 0.3 mm more.)
     const reach = Math.max(...pts.map((q) => q[1]));
     assert.ok(reach < 29.01 && reach > 28.4, `the sides sit 2 mm inside the 62 mm body (${reach})`);
-    assert.ok(pts.at(-1)[0] - pts[0][0] < 142.2 && pts.at(-1)[0] - pts[0][0] > 139.5, `and so do the bumpers (${pts.at(-1)[0] - pts[0][0]})`);
+    assert.ok(pts.at(-1)![0] - pts[0][0] < 142.2 && pts.at(-1)![0] - pts[0][0] > 139.5, `and so do the bumpers (${pts.at(-1)![0] - pts[0][0]})`);
     // Drawn in at the wheels: at the front axle the plate ends inside the tyre.
     // (the tyre's inner face is 21 mm out; 1 mm of room is left beside it, 1.5 mm ahead of and behind it)
     const well = pts.filter((q) => Math.abs(q[1] - 20) < 0.06).map((q) => q[0]);
@@ -548,12 +553,12 @@ export const checks = [
     await page.click('#panel [data-act=tracebody]');
     await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /Outline traced from the body/.test(t.textContent)));
     await app.idle();
-    const under = (await app.feature('outline')).params.points, body = (await app.design()).body;
+    const under = (await app.feature('outline'))!.params.points, body = (await app.design()).body!;
     assert.ok(Math.abs(Math.max(...under.map((q) => q[1])) - 32) < 0.2, 'the sides lie 1 mm outside the 62 mm body');
-    assert.ok(Math.abs(under.at(-1)[0] - under[0][0] - 148) < 0.5, 'and the ends 1 mm beyond its bumpers');
+    assert.ok(Math.abs(under.at(-1)![0] - under[0][0] - 148) < 0.5, 'and the ends 1 mm beyond its bumpers');
     assert.equal(body.onPlate, true);
     assert.equal(body.lift, 3.5, 'the body is set down on the plate');
-    assert.equal((await app.feature('kickup')).enabled, false, 'and the plate is flat: the kick-up is switched off');
+    assert.equal((await app.feature('kickup'))!.enabled, false, 'and the plate is flat: the kick-up is switched off');
     await app.tool('body');
     const panel = await page.locator('#panel').innerText();
     assert.match(panel, /The body stands on the chassis/);
@@ -565,24 +570,24 @@ export const checks = [
     await page.click('#panel [data-act=tracebody]');
     await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /Outline traced from the body/.test(t.textContent)));
     await app.idle();
-    assert.equal((await app.design()).body.onPlate, false);
-    assert.equal((await app.design()).body.lift, 2, 'the body is level with the underside of the chassis again');
+    assert.equal((await app.design()).body!.onPlate, false);
+    assert.equal((await app.design()).body!.lift, 2, 'the body is level with the underside of the chassis again');
     await page.keyboard.press('Control+z');
     await app.idle();
     await page.keyboard.press('Control+z');
     await app.idle();
-    assert.equal((await app.design()).body.lift, 2, 'undo puts the body back as well');
-    assert.notEqual((await app.feature('kickup')).enabled, false, 'and the kick-up');
+    assert.equal((await app.design()).body!.lift, 2, 'undo puts the body back as well');
+    assert.notEqual((await app.feature('kickup'))!.enabled, false, 'and the kick-up');
     // One step back gives the drawn outline again.
     await page.keyboard.press('Control+z');
     await app.idle();
-    assert.deepEqual((await app.feature('outline')).params.points, before);
+    assert.deepEqual((await app.feature('outline'))!.params.points, before);
   }],
 
   ['the axles are fitted to the wheel arches of a body', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     // A shell 150 x 64 with arches 30 and 100 mm from its nose: 70 apart, against a wheelbase of 83.4.
-    const tris = [], quad = (a, b, c, d) => tris.push([a, b, c], [a, c, d]);
+    const tris: number[][][] = [], quad = (a: number[], b: number[], c: number[], d: number[]) => tris.push([a, b, c], [a, c, d]);
     const cuts = [0, 19, 41, 88, 112, 150];
     for (const s of [32, -32]) for (let i = 0; i < 5; i++) { const low = i % 2 ? 14 : 0; quad([cuts[i], s, low], [cuts[i + 1], s, low], [cuts[i + 1], s, 30], [cuts[i], s, 30]); }
     for (const x of [0, 150]) quad([x, -32, 0], [x, 32, 0], [x, 32, 30], [x, -32, 30]);
@@ -595,14 +600,14 @@ export const checks = [
     await page.waitForFunction(() => !!window.slotforgeFrame.state.design.body);
     await app.idle();
     assert.match(await page.locator('#panel').innerText(), /The axles are not in the wheel arches/);
-    const tail = (await app.feature('outline')).params.points.at(-1)[0];
+    const tail = (await app.feature('outline'))!.params.points.at(-1)![0];
     await page.click('#panel [data-act=fitarches]');
     await app.idle();
     const d = await app.design();
     assert.ok(Math.abs(d.car.wheelbase - 70) <= 0.6, `the wheelbase follows the arches (${d.car.wheelbase})`);
-    assert.ok(Math.abs(d.body.shift - 10) <= 0.6, `the body moves so the front arch is over the front axle (${d.body.shift})`);
+    assert.ok(Math.abs(d.body!.shift - 10) <= 0.6, `the body moves so the front arch is over the front axle (${d.body!.shift})`);
     assert.match(await page.locator('#panel').innerText(), /The axles sit in the wheel arches/);
-    assert.ok(Math.abs((await app.feature('outline')).params.points.at(-1)[0] - (tail + d.car.wheelbase - 83.4)) < 0.11, 'the rear of the chassis came along');
+    assert.ok(Math.abs((await app.feature('outline'))!.params.points.at(-1)![0] - (tail + d.car.wheelbase - 83.4)) < 0.11, 'the rear of the chassis came along');
     assert.ok((await app.state(() => window.slotforgeFrame.state.error)) === null);
     // In 3D the body can be shown solid: it then hides what lies under it.
     assert.equal(await page.locator('[data-act=show][data-show=solid]').count(), 0, 'no Solid switch in the top view');
@@ -623,16 +628,16 @@ export const checks = [
     await page.keyboard.press('Control+z');
     await app.idle();
     assert.equal((await app.design()).car.wheelbase, 83.4);
-    assert.equal((await app.design()).body.shift, 0);
+    assert.equal((await app.design()).body!.shift, 0);
   }],
 
   ['the pod can be put on top of the chassis; its motor and axle drop through it', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('pod', 'base');
     assert.equal(await app.field('.drop').count(), 0, 'nothing to drop while the pod sits in its opening');
     await page.locator('#panel input[type=checkbox][data-path$=".onTop"]').check();
     await app.idle();
-    const base = (await app.feature('base')).params;
+    const base = (await app.feature('base'))!.params;
     assert.equal(base.onTop, true);
     assert.equal(base.drop, -1.5, 'the motor and axle go down by the plate\'s thickness');
     assert.equal(await app.field('.drop').inputValue(), '-1.5');
@@ -643,15 +648,15 @@ export const checks = [
     assert.match(await page.locator('#panel').innerText(), /rides 1\.5 mm lower/i);
     await page.click('#panel [data-act=podlevel]');
     await app.idle();
-    assert.equal((await app.feature('base')).params.drop, -1.5);
+    assert.equal((await app.feature('base'))!.params.drop, -1.5);
     // Back into its opening: nothing is dropped any more.
     await page.locator('#panel input[type=checkbox][data-path$=".onTop"]').uncheck();
     await app.idle();
-    assert.deepEqual([(await app.feature('base')).params.onTop, (await app.feature('base')).params.drop], [false, 0]);
+    assert.deepEqual([(await app.feature('base'))!.params.onTop, (await app.feature('base'))!.params.drop], [false, 0]);
   }],
 
   ['lengths can be shown and typed in inches; the design stays in millimetres', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('car', 'wheels');
     assert.equal(await app.field('car.wheelbase').inputValue(), '83.4');
     await page.click('#status [data-act=units][data-v=in]');
@@ -659,13 +664,13 @@ export const checks = [
     assert.equal((await app.design()).units, 'in');
     assert.equal(await app.field('car.wheelbase').inputValue(), '3.283', '83.4 mm is 3.283 in');
     assert.match(await page.locator('#status').innerText(), /WHEELBASE\s*3\.283/i);
-    assert.match(await page.locator('#topview').textContent(), /wheelbase 3\.283 in/);
+    assert.match((await page.locator('#topview').textContent())!, /wheelbase 3\.283 in/);
     // Typed in inches, kept in millimetres.
     await app.set('car.wheelbase', 3);
     assert.equal((await app.design()).car.wheelbase, 76.2);
     assert.equal(await app.field('car.front.tyreD').inputValue(), '0.768', 'the tyre sizes too');
     await app.tool('outline');
-    assert.equal(await page.locator('#panel [data-point="1"]').first().inputValue(), String(Math.round(((await app.feature('outline')).params.points[1][0] / 25.4) * 1000) / 1000), 'and the outline points');
+    assert.equal(await page.locator('#panel [data-point="1"]').first().inputValue(), String(Math.round(((await app.feature('outline'))!.params.points[1][0] / 25.4) * 1000) / 1000), 'and the outline points');
     // The choice travels with the design, and switching back shows millimetres again.
     await page.reload();
     await app.idle();
@@ -677,8 +682,8 @@ export const checks = [
   }],
 
   ['the measuring tool gives the distance between two places in the top view', async (app) => {
-    const { page, assert } = app;
-    const at = (x, y) => page.evaluate(([cx, cy]) => { const p = new DOMPoint(cx, cy).matrixTransform(document.querySelector('#topview').getScreenCTM()); return [p.x, p.y]; }, [x, y]);
+    const { page } = app, assert: App['assert'] = app.assert;
+    const at = (x: number, y: number) => page.evaluate(([cx, cy]) => { const p = new DOMPoint(cx, cy).matrixTransform((document.querySelector('#topview') as SVGGraphicsElement).getScreenCTM()!); return [p.x, p.y]; }, [x, y]);
     const tool = await app.state(() => window.slotforgeFrame.state.tool);
     await page.click('#viewbar [data-act=measure]');
     assert.match(await page.locator('#measured').innerText(), /first place/i);
@@ -692,7 +697,7 @@ export const checks = [
     // (A click lands on a whole pixel, so allow a tenth or two either way.)
     const m = /^([\d.]+) mm · along ([\d.]+) · across ([\d.]+)$/i.exec(text.trim());
     assert.ok(m && Math.abs(+m[1] - 88.63) < 0.3 && Math.abs(+m[2] - 83.4) < 0.3 && Math.abs(+m[3] - 30) < 0.3, text);
-    assert.match(await page.locator('#topview .measure').textContent(), /88\.\d/);
+    assert.match((await page.locator('#topview .measure').textContent())!, /88\.\d/);
     assert.equal(await app.state(() => window.slotforgeFrame.state.tool), tool, 'measuring does not pick tools');
     // A third click starts again; switching the tool off clears it.
     await page.mouse.click(x, y);
@@ -703,7 +708,7 @@ export const checks = [
   }],
 
   ['the Light / Dark switch works and is remembered', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tone), 'dark');
     await page.click('[data-act=tone][data-tone=light]');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tone), 'light');
@@ -718,7 +723,7 @@ export const checks = [
   }],
 
   ['components: built-in ones are listed, your own are made, edited, used and shared', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const rows = () => page.locator('#dialog .plist .prow').count();
     // The Drivetrain panel leads to the motors.
     await app.tool('pod', 'drivetrain');
@@ -742,21 +747,21 @@ export const checks = [
     // A number outside the limits is pulled back in.
     await page.locator('#dialog [data-d=cfield][data-key=shaftD]').fill('99');
     await page.locator('#dialog [data-d=cfield][data-key=shaftD]').press('Tab');
-    await page.waitForFunction(() => document.querySelector('#dialog [data-d=cfield][data-key=shaftD]')?.value === '6');
+    await page.waitForFunction(() => (document.querySelector('#dialog [data-d=cfield][data-key=shaftD]') as HTMLInputElement | null)?.value === '6');
     await page.click('#dialog [data-d=cconfirm]');
     await page.waitForFunction(() => !/Unconfirmed/.test(document.querySelector('#dialog .plist .prow.cur')?.textContent ?? ''));
     // Use it: the design takes a copy and the pod is rebuilt around it.
     await page.click('#dialog [data-d=use]');
     await app.idle();
     const d = await app.design(), id = d.drivetrain.motor;
-    assert.equal(d.custom.motor[id].name, 'Club long can');
-    assert.equal(d.custom.motor[id].length, 30);
+    assert.equal(d.custom!.motor![id].name, 'Club long can');
+    assert.equal(d.custom!.motor![id].length, 30);
     assert.match(await page.locator('#top .who .note').innerText(), /Club long can/);
     assert.match(await page.locator('#panel [data-path="drivetrain.motor"]').innerText(), /Club long can · 30 × 20\.4 × 15\.4/);
     // It survives a restart inside the design.
     await page.reload();
     await app.idle();
-    assert.equal((await app.design()).custom.motor[id].length, 30);
+    assert.equal((await app.design()).custom!.motor![id].length, 30);
     // Share the motor on its own, and the pod that uses it.
     await page.click('#menus [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
@@ -777,7 +782,7 @@ export const checks = [
     await page.click('#dialog [data-d=use]');
     await app.idle();
     const e = await app.design();
-    assert.equal(e.custom.motor[e.drivetrain.motor].name, 'Club long can');
+    assert.equal(e.custom!.motor![e.drivetrain.motor].name, 'Club long can');
     await page.click('#menus [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
@@ -789,8 +794,8 @@ export const checks = [
   }],
 
   ['a rule set, a printer and a car preset from the library change the design', async (app) => {
-    const { page, assert } = app;
-    const use = async (kind, text) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    const use = async (kind: string, text: string) => {
       await page.click('#menus [data-act=library]');
       await page.click(`#dialog [data-d=kind][data-kind=${kind}]`);
       await page.locator('#dialog .plist .prow', { hasText: text }).first().click();
@@ -807,7 +812,7 @@ export const checks = [
     await use('car', 'Carrera Dodge Charger');
     const after = await app.design();
     assert.equal(after.car.wheelbase, 92.5);
-    const tail = (d) => Math.max(...d.chassis.features.find((f) => f.type === 'outline').params.points.map((p) => p[0]));
+    const tail = (d: Design) => Math.max(...(d.chassis.features.find((f) => f.type === 'outline') as Feature<'outline'>).params.points.map((p) => p[0]));
     assert.ok(Math.abs(tail(after) - tail(before) - (92.5 - 83.4)) < 0.02, 'the tail moved back by the difference');
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
     // One undo brings the old car back.
@@ -838,9 +843,9 @@ export const checks = [
     await use('printer', 'PLA+');
     // A guide and a bearing from the built-in lists set their sizes.
     await use('guide', 'Carrera 1/32');
-    assert.equal((await app.feature('guide')).params.hole, 4);
+    assert.equal((await app.feature('guide'))!.params.hole, 4);
     await use('bearing', 'Sloting Plus universal');
-    assert.equal((await app.feature('uprights')).params.seat, 4.8);
+    assert.equal((await app.feature('uprights'))!.params.seat, 4.8);
     // A gear set brings its layout.
     await use('gear', 'NSR sidewinder');
     const dt = (await app.design()).drivetrain;
@@ -851,19 +856,19 @@ export const checks = [
   }],
 
   ['the anglewinder angle is set in the Drivetrain panel', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('pod', 'drivetrain');
     assert.equal(await app.field('drivetrain.angle').count(), 0, 'an inline motor has no angle to set');
     await page.click('#panel [data-act=tile][data-v=anglewinder]');
     await app.idle();
     assert.equal(await app.field('drivetrain.angle').inputValue(), '25', 'it starts at the angle the gears are cut for');
     // An anglewinder's gear clears the tyre, so the pod stays on the centre line; the chassis is closed round it.
-    assert.equal((await app.feature('base')).params.sideways, 0);
+    assert.equal((await app.feature('base'))!.params.sideways, 0);
     assert.deepEqual((await app.notes()).filter((n) => !n.ok), [], 'closed round the pod, gear and tyre free: no faults at all');
     // A sidewinder's long gear reaches the tyre: choosing it moves the pod over, and "Move it there" does the same by hand.
     await page.click('#panel [data-act=tile][data-v=sidewinder]');
     await app.idle();
-    const moved = (await app.feature('base')).params.sideways;
+    const moved = (await app.feature('base'))!.params.sideways;
     assert.ok(moved <= -1 && moved > -1.3, `the pod moved away from the gear (${moved})`);
     assert.ok(!(await app.notes()).some((n) => n.title === 'The gear touches a rear tyre'));
     await app.tool('pod', 'base');
@@ -872,7 +877,7 @@ export const checks = [
     assert.ok((await app.notes()).some((n) => n.title === 'The gear touches a rear tyre'), 'back on the centre line the gear runs into the tyre');
     await page.click('#panel [data-act=podfit]');
     await app.idle();
-    assert.equal((await app.feature('base')).params.sideways, moved, '"Move it there" puts it back');
+    assert.equal((await app.feature('base'))!.params.sideways, moved, '"Move it there" puts it back');
     await app.tool('pod', 'drivetrain');
     await page.click('#panel [data-act=tile][data-v=anglewinder]');
     await app.idle();
@@ -895,7 +900,7 @@ export const checks = [
     assert.equal(await app.field('drivetrain.angle').inputValue(), '15', 'NSR gears bring their own 15 degrees');
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
     // The motor can drive the other rear wheel: gear, motor and pod change sides.
-    const gearY = () => app.state(() => +document.querySelector('#topview').innerHTML.length && window.slotforgeFrame.state.built.top.pod.flat().reduce((m, q) => (Math.abs(q[1]) > Math.abs(m) ? q[1] : m), 0));
+    const gearY = () => app.state(() => +document.querySelector('#topview')!.innerHTML.length && window.slotforgeFrame.state.built.top.pod.flat().reduce((m: number, q: number[]) => (Math.abs(q[1]) > Math.abs(m) ? q[1] : m), 0));
     const widestRight = await gearY();
     await page.locator('#panel [data-path="drivetrain.drives"]').selectOption('left');
     await app.idle();
@@ -910,7 +915,7 @@ export const checks = [
   }],
 
   ['the calibration coupon is shown, exported, and sets the two hole fixes', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('print', 'coupon');
     await page.waitForSelector('#panel [data-act=exportcoupon]:not([disabled])');
     // The picture shows every hole: five sizes, six of each.
@@ -947,7 +952,7 @@ export const checks = [
   }],
 
   ['wheel inserts: a pattern is picked, layered, drawn, shown in 3D and exported as a set', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const built = () => page.waitForFunction(() => { const b = window.slotforgeFrame.state.insBuilt; return b?.data && b.key === JSON.stringify([window.slotforgeFrame.state.design.inserts.rear, window.slotforgeFrame.state.design.printer.nozzle, window.slotforgeFrame.state.design.car.axleD]); }, null, { timeout: 30000 });
     const insert = () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.inserts)));
     await app.tool('inserts', 'insertRear');
@@ -990,7 +995,7 @@ export const checks = [
     await page.click('#panel [data-act=insadd][data-t=draw]');
     await built();
     const handle = page.locator('#topview [data-drag=ipt][data-i="4"]');
-    const box = await handle.boundingBox(), was = (await insert()).rear.layers[3].points[4];
+    const box = (await handle.boundingBox())!, was = (await insert()).rear.layers[3].points[4];
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 12, box.y + box.height / 2 - 6, { steps: 4 });
@@ -1030,7 +1035,7 @@ export const checks = [
   }],
 
   ['ready-made inserts: a design by Jivko is picked, sized, drilled, mirrored and used from the library', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state, b = s.insBuilt; return b?.data && b.key === JSON.stringify([s.design.inserts.rear, s.design.printer.nozzle, s.design.car.axleD]); }, null, { timeout: 30000 });
     const rear = () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.inserts.rear)));
     await app.tool('inserts', 'insertRear');
@@ -1072,9 +1077,9 @@ export const checks = [
   }],
 
   ["one-piece chassis: Peter's 1:43 Chassis is started, changed, put back, exported and used from the library", async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state; return s.built && !s.busy && s.design.onePiece; }, null, { timeout: 30000 });
-    const notes = () => app.state(() => window.slotforgeFrame.state.built.notes.map((n) => n.title));
+    const notes = () => app.state(() => window.slotforgeFrame.state.built.notes.map((n: Check) => n.title));
     await page.click('[data-act=pop][data-pop=new]');
     await page.click('.popmenu [data-act=newonepiece]');
     await built();
@@ -1106,7 +1111,7 @@ export const checks = [
     await built();
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.onePiece.motor.len), 31.3);
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.onePiece.motor.from), 18.22, 'the back wall stays, the cradle reaches forward');
-    assert.ok(!(await notes()).some((t) => /falls apart/.test(t)));
+    assert.ok(!(await notes()).some((t: string) => /falls apart/.test(t)));
     await page.locator('#panel [data-path="drivetrain.motor"]').selectOption('ff030');
     await built();
     await page.click('#panel [data-act=oplink][data-path="motor.from"]');
@@ -1117,7 +1122,7 @@ export const checks = [
     await app.set('onePiece.rear.wheelbase', 60);
     await built();
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.car.wheelbase), 60);
-    assert.ok((await notes()).some((t) => t.startsWith("Changed from Peter's design")));
+    assert.ok((await notes()).some((t: string) => t.startsWith("Changed from Peter's design")));
     await page.click('#panel [data-act=opreset]:not([data-part])');
     await built();
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.car.wheelbase), 55.02);
@@ -1142,7 +1147,7 @@ export const checks = [
   }],
 
   ['built-in motor mount: one part with the front axle in bearings, and back to a separate pod', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const settled = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state; return s.built && !s.busy; }, null, { timeout: 30000 });
     await page.click('[data-act=pop][data-pop=new]');
     await page.click('.popmenu [data-act=new][data-scale="1/24"]');
@@ -1151,7 +1156,7 @@ export const checks = [
     await page.click('#panel [data-act=builtin][data-v="1"]');
     await settled();
     assert.equal(await app.state(() => window.slotforgeFrame.state.built.pod), null);
-    assert.ok(await app.state(() => window.slotforgeFrame.state.built.notes.some((n) => n.title === 'Motor mount built in')));
+    assert.ok(await app.state(() => window.slotforgeFrame.state.built.notes.some((n: Check) => n.title === 'Motor mount built in')));
     await page.click('[data-act=pop][data-pop=export]');
     assert.equal(await page.locator('.popmenu [data-act=export][data-what=pod]').count(), 0, 'one STL');
     await page.click('[data-act=pop][data-pop=export]');
@@ -1160,20 +1165,20 @@ export const checks = [
     await page.click('#panel [data-act=tile][data-v=bearing]');
     await page.selectOption('#panel select[data-path$=".bearing"]', 'mf63');
     await settled();
-    const fa = await app.feature('frontAxle');
+    const fa = (await app.feature('frontAxle'))!;
     assert.deepEqual([fa.params.mount, fa.params.seat, fa.params.flange], ['bearing', 6, true]);
-    assert.ok(!(await app.state(() => window.slotforgeFrame.state.built.notes.some((n) => !n.ok && !n.soft))));
+    assert.ok(!(await app.state(() => window.slotforgeFrame.state.built.notes.some((n: Check) => !n.ok && !n.soft))));
     // The rear's seats at the front: a clamp holder, a spherical socket, and an axle tube that sets the spread.
     await page.click('#panel [data-act=tile][data-v=clamp]');
     await settled();
-    assert.equal((await app.feature('frontAxle')).params.holder, 'clamp');
+    assert.equal((await app.feature('frontAxle'))!.params.holder, 'clamp');
     await page.click('#panel [data-act=tile][data-v=sphere]');
     await settled();
     assert.equal(await page.locator('#panel input[data-path$=".ballD"]').count(), 1, 'the ball sizes');
     await page.click('#panel [data-act=tile][data-v=straight]');
     await page.check('#panel input[data-path$=".tube"]');
     await settled();
-    const tubed = (await app.feature('frontAxle')).params;
+    const tubed = (await app.feature('frontAxle'))!.params;
     assert.equal(tubed.spread, tubed.tubeLen - tubed.bThick, 'the tube sets the spread');
     assert.equal(await page.locator('#panel input[data-path$=".spread"]').count(), 0, 'and the spread is not typed in');
     await page.uncheck('#panel input[data-path$=".tube"]');
@@ -1186,15 +1191,15 @@ export const checks = [
     await page.fill('#panel input[data-path$=".camber"]', '-2');
     await page.press('#panel input[data-path$=".camber"]', 'Enter');
     await settled();
-    assert.equal((await app.feature('frontAxle')).params.camber, -2);
+    assert.equal((await app.feature('frontAxle'))!.params.camber, -2);
     await page.uncheck('#panel input[data-path$=".independent"]');
     await settled();
     // The hole moved up in its mounts: the front rides lower, and the checks say so.
     await page.fill('#panel input[data-path$=".raise"]', '0.5');
     await page.press('#panel input[data-path$=".raise"]', 'Enter');
     await settled();
-    assert.equal((await app.feature('frontAxle')).params.raise, 0.5);
-    assert.match(await page.locator('#panel').textContent(), /rides 0.50? mm lower/);
+    assert.equal((await app.feature('frontAxle'))!.params.raise, 0.5);
+    assert.match((await page.locator('#panel').textContent())!, /rides 0.50? mm lower/);
     await page.fill('#panel input[data-path$=".raise"]', '0');
     await page.press('#panel input[data-path$=".raise"]', 'Enter');
     await settled();
@@ -1203,9 +1208,9 @@ export const checks = [
     await page.fill('#panel input[data-path$=".raise"]', '0.4');
     await page.press('#panel input[data-path$=".raise"]', 'Enter');
     await settled();
-    assert.equal((await app.feature('uprights')).params.raise, 0.4);
-    assert.match(await page.locator('#panel').textContent(), /rides 0\.40? mm lower/);
-    assert.ok(await app.state(() => window.slotforgeFrame.state.built.notes.every((n) => n.ok || n.soft || !/axle|motor|gear/i.test(n.title))), 'nothing about the drivetrain fails');
+    assert.equal((await app.feature('uprights'))!.params.raise, 0.4);
+    assert.match((await page.locator('#panel').textContent())!, /rides 0\.40? mm lower/);
+    assert.ok(await app.state(() => window.slotforgeFrame.state.built.notes.every((n: Check) => n.ok || n.soft || !/axle|motor|gear/i.test(n.title))), 'nothing about the drivetrain fails');
     await page.fill('#panel input[data-path$=".raise"]', '0');
     await page.press('#panel input[data-path$=".raise"]', 'Enter');
     await settled();
@@ -1218,7 +1223,7 @@ export const checks = [
   }],
 
   ['inserts on the car: the inserts in the wheels in 3D, changed with the insert, and switched off', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('inserts', 'insertRear');
     await page.click('#panel [data-act=inscar]');
     await page.waitForFunction(() => window.slotforgeFrame.state.carIns?.meshes?.rear, null, { timeout: 30000 });
@@ -1239,17 +1244,17 @@ export const checks = [
   }],
 
   ['weight and balance: shown for a separate pod, a one-piece chassis and a built-in motor mount', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const settled = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state; return s.built && !s.busy; }, null, { timeout: 30000 });
     // The balance rows hold a weight and a share of the wheelbase, both real numbers.
-    const balanceShown = async (where) => {
+    const balanceShown = async (where: string) => {
       const text = await page.locator('#panel').innerText();
       const grams = /Printed parts\s+([\d.]+) g/.exec(text), share = /([\d.]+) % of the wheelbase/.exec(text);
       assert.ok(grams && Number(grams[1]) > 0, `${where}: a weight (${text.slice(0, 120)})`);
       assert.ok(share && Number.isFinite(Number(share[1])), `${where}: a balance`);
       assert.ok(!/NaN|undefined|Infinity/.test(text), `${where}: no broken numbers`);
     };
-    const design = async (make) => { await page.click('[data-act=pop][data-pop=new]'); await page.click(make); await settled(); };
+    const design = async (make: string) => { await page.click('[data-act=pop][data-pop=new]'); await page.click(make); await settled(); };
     await design('.popmenu [data-act=new][data-scale="1/32"]');
     await app.tool('print', 'printer');
     await balanceShown('separate pod, Print > Printer');
@@ -1269,7 +1274,7 @@ export const checks = [
   }],
 
   ['rear wings: a wing is picked, changed, given its own endplate, shown in 3D and exported with its template', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const wing = () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.wing)));
     const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state, b = s.wingBuilt; return b?.data && b.key === JSON.stringify([s.design.wing, s.design.printer.nozzle, s.design.rules.maxWidth]); }, null, { timeout: 30000 });
     await app.state(() => { window.builtBefore = window.slotforgeFrame.state.built; });
@@ -1293,7 +1298,7 @@ export const checks = [
     await page.click('#panel [data-act=wingownfrom]');
     await built();
     assert.equal((await wing()).plate, 'own');
-    const handle = page.locator('#topview [data-drag=wpt][data-i="2"]'), box = await handle.boundingBox(), was = (await wing()).plateOwn[2];
+    const handle = page.locator('#topview [data-drag=wpt][data-i="2"]'), box = (await handle.boundingBox())!, was = (await wing()).plateOwn[2];
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 15, box.y + box.height / 2 - 10, { steps: 4 });
@@ -1321,7 +1326,7 @@ export const checks = [
   }],
 
   ['every tool opens its panel and every shaping tool adds a feature that builds', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     for (const menu of await page.locator('#menus [data-act=menu]').evaluateAll((els) => els.map((e) => e.dataset.menu))) {
       await page.click(`#menus [data-act=menu][data-menu="${menu}"]`);
       for (const tool of await page.locator('#sub [data-act=tool]').evaluateAll((els) => els.map((e) => e.dataset.tool))) {
@@ -1331,7 +1336,7 @@ export const checks = [
         if (await add.count()) {
           await add.click();
           await app.idle();
-          assert.equal((await app.features(tool)).length, 1, `${tool} was added`);
+          assert.equal((await app.features(tool as FeatureType)).length, 1, `${tool} was added`); // a tool with an add button is a shape type
         }
       }
     }
@@ -1341,27 +1346,27 @@ export const checks = [
     assert.match(await page.locator('#panel .verdict').innerText(), /ready to print|to fix/i);
   }],
   ['positions can be measured from the rear axle, and are still kept from the front axle', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const wb = (await app.design()).car.wheelbase;
     await page.click('[data-act=zero][data-v=rear]');
     await app.idle();
     assert.equal((await app.design()).zero, 'rear');
     await app.tool('features', 'guide');
-    const along = (await app.feature('guide')).params.along;
+    const along = (await app.feature('guide'))!.params.along;
     assert.ok(Math.abs(parseFloat(await app.field('along').inputValue()) - (wb - along)) < 0.01, 'the guide shows its distance ahead of the rear axle');
     assert.match(await page.locator('#panel').innerText(), /Along, from rear axle/);
     await app.set('along', wb + 20);
-    assert.ok(Math.abs((await app.feature('guide')).params.along + 20) < 0.001, 'typed from the rear axle, kept 20 mm ahead of the front axle');
+    assert.ok(Math.abs((await app.feature('guide'))!.params.along + 20) < 0.001, 'typed from the rear axle, kept 20 mm ahead of the front axle');
     await app.tool('features', 'bodyMounts');
-    const post = (await app.feature('bodyMounts')).params.posts[0];
+    const post = (await app.feature('bodyMounts'))!.params.posts[0];
     assert.ok(Math.abs(parseFloat(await app.field('posts.0.along').inputValue()) - (wb - post.along)) < 0.01);
     await app.set('posts.0.along', 10);
-    assert.ok(Math.abs((await app.feature('bodyMounts')).params.posts[0].along - (wb - 10)) < 0.001);
+    assert.ok(Math.abs((await app.feature('bodyMounts'))!.params.posts[0].along - (wb - 10)) < 0.001);
     // A new shape keeps its place from the rear axle when the wheelbase changes.
     await app.tool('shape', 'rib');
     await page.click('#panel [data-act=addshape][data-type=rib]');
     await app.idle();
-    const rib = (await app.features('rib')).at(-1);
+    const rib = (await app.features('rib')).at(-1)!;
     assert.equal(rib.editor?.anchor?.reference, 'rear');
     // And back: the fields count from the front axle again.
     await page.click('[data-act=zero][data-v=front]');
@@ -1371,7 +1376,7 @@ export const checks = [
   }],
 
   ['a sliding front end: two parts, its range shown, its holes centred, and exported as two files', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('features', 'frontEnd');
     await page.click('#panel [data-act=toggle]');
     await app.idle();
@@ -1395,20 +1400,20 @@ export const checks = [
   }],
 
   ['a guide plate: picked, clears the body mount in its way, sized short or long, and exported as a file of its own', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('features', 'guide');
     await page.click('#panel [data-act=tile][data-v=plate]');
     await app.idle();
-    assert.equal((await app.feature('guide')).params.holds, 'plate');
+    assert.equal((await app.feature('guide'))!.params.holds, 'plate');
     assert.ok(!(await app.notes()).some((n) => !n.ok && /guide plate/i.test(n.title)), 'nothing about the plate fails');
-    assert.ok((await app.feature('bodyMounts')).params.posts.every((q) => q.side > 0 || q.along > 0), 'the centre mount ahead of the axle moved out to the sides');
+    assert.ok((await app.feature('bodyMounts'))!.params.posts.every((q) => q.side > 0 || q.along > 0), 'the centre mount ahead of the axle moved out to the sides');
     assert.match(await page.locator('#panel').innerText(), /Guide lead it can be set to/);
     await page.click('#panel [data-act=gpLen][data-v=short]');
     await app.idle();
-    assert.equal((await app.feature('guide')).params.plateL, 16);
+    assert.equal((await app.feature('guide'))!.params.plateL, 16);
     await page.click('#panel [data-act=gpLen][data-v=long]');
     await app.idle();
-    assert.equal((await app.feature('guide')).params.plateL, 28);
+    assert.equal((await app.feature('guide'))!.params.plateL, 28);
     const files = await app.downloads(async () => {
       await page.click('[data-act=pop][data-pop=export]');
       await page.click('[data-act=export][data-what=chassis]');
@@ -1417,7 +1422,7 @@ export const checks = [
   }],
 
   ['a floating body plate: switched on, given a body post, and exported with its washers', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('features', 'bodyPlate');
     await page.click('#panel [data-act=toggle]');
     await app.idle();
@@ -1425,7 +1430,7 @@ export const checks = [
     assert.ok((await app.notes()).some((n) => n.ok && /^The body plate floats/.test(n.title)));
     await page.click('#panel [data-act=addplatepost]');
     await app.idle();
-    assert.equal((await app.feature('bodyPlate')).params.posts.length, 1);
+    assert.equal((await app.feature('bodyPlate'))!.params.posts.length, 1);
     assert.ok(await page.locator('#topview .lay-float').count() === 1, 'drawn in the top view');
     const files = await app.downloads(async () => {
       await page.click('[data-act=pop][data-pop=export]');
@@ -1435,7 +1440,7 @@ export const checks = [
   }],
 
   ['a casting mould for a weight and a motor strap: each exported as a file of its own', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('features', 'holder');
     await page.click('#panel [data-act=addshape][data-type=holder]');
     await app.idle();
@@ -1454,19 +1459,19 @@ export const checks = [
   }],
 
   ['room for other gear sets: a spare axle hole is added and named, and an inline motor is told it cannot slide', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('pod', 'uprights');
     await page.click('#panel [data-act=tile][data-v=axle]');
     await app.idle();
     await page.click('#panel [data-act=addoffset]:not([data-v])');
     await app.idle();
-    assert.deepEqual((await app.feature('uprights')).params.offsets, [6]);
+    assert.deepEqual((await app.feature('uprights'))!.params.offsets, [6]);
     assert.ok((await app.notes()).some((n) => n.ok && n.title === 'The rear axle has 2 places for other gear sets'));
     assert.match(await page.locator('#panel').innerText(), /wheelbase/);
     // As a slot with spacers: a set of spacers for each place, exported with the pod.
     await page.click('#panel [data-act=tile][data-v=slot]');
     await app.idle();
-    assert.equal((await app.feature('uprights')).params.axleForm, 'slot');
+    assert.equal((await app.feature('uprights'))!.params.axleForm, 'slot');
     assert.ok((await app.notes()).some((n) => n.ok && n.title === 'The rear axle runs in a slot, with spacers for 2 places'));
     const files = await app.downloads(async () => {
       await page.click('[data-act=pop][data-pop=export]');
@@ -1478,7 +1483,7 @@ export const checks = [
     assert.match(await page.locator('#panel').innerText(), /Only a sidewinder motor can slide/);
   }],
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();
     await page.evaluate(() => localStorage.setItem('slotforge-frame.startOn', 'home'));
     await page.reload();
@@ -1531,7 +1536,7 @@ export const checks = [
     assert.equal((await app.design()).name, 'Nissan GTP');
   }],
   ['Help: the window with its start page and search, and the drawer that follows the tool', async (app) => {
-    const { page, assert } = app;
+    const { page } = app, assert: App['assert'] = app.assert;
     await page.click('#top [data-act=help]');
     assert.equal(await page.locator('dialog.help-dialog').isVisible(), true);
     assert.equal(await page.locator('.help-startcard h3').innerText(), 'YOUR FIRST CHASSIS, STEP BY STEP');

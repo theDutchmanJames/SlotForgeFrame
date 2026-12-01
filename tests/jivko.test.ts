@@ -5,12 +5,13 @@ import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, encodeProject, decodeProject } from '../src/model.ts';
 import { MODELS, MODEL_IDS, modelInsert, minDepth, modelScale, cleanInsert, insertChecks, directional, mirrored, newBase } from '../src/inserts.ts';
+import type { Insert, InsertBase } from '../src/inserts.ts';
 
 const wasm = await Module();
 wasm.setup();
 const engine = createEngine(wasm);
-const build = (ins) => engine.insert({ insert: ins, nozzle: 0.4, axleD: 2.38 });
-const at = (id, o = {}) => { const ins = modelInsert(id, { ...newBase('1/32'), ...o }); if (o.depth != null) ins.base.depth = o.depth; return ins; };
+const build = (ins: Insert) => engine.insert({ insert: ins, nozzle: 0.4, axleD: 2.38 });
+const at = (id: string, o: Partial<InsertBase> = {}) => { const ins = modelInsert(id, { ...newBase('1/32'), ...o }); if (o.depth != null) ins.base.depth = o.depth; return ins; };
 
 test('ten designs by Jivko, each named for the library', () => {
   assert.equal(MODEL_IDS.length, 10);
@@ -35,7 +36,7 @@ test('the diameter scales across only; the depth changes the back and never the 
   for (const id of ['jivko-six', 'jivko-aero-two', 'jivko-star']) {
     const m = MODELS[id], full = build(at(id, { od: 18, hole: 0, depth: m.H }));
     for (const [od, depth] of [[11.8, minDepth(m)], [11.8, 8], [16, 14]]) {
-      const r = build(at(id, { od, hole: 0, depth })), k = modelScale(m, { od });
+      const r = build(at(id, { od, hole: 0, depth })), k = modelScale(m, { od } as InsertBase); // modelScale reads only the diameter
       assert.equal(r.pieces, 1, `${id} Ø${od} × ${depth}`);
       r.size.forEach((v, i) => assert.ok(Math.abs(v - [od, od, depth][i]) < 0.01, `${id} size ${r.size}`));
       // The face is the same shape, only narrower: its volume above the back scales with k² exactly.
@@ -80,7 +81,7 @@ test('a design that turns one way is mirrored for the other side, unless you say
   const b = engine.insertSet(d);
   assert.ok(Math.abs(a.volume - b.volume) < 0.5);
   // Mirrored, the two left-hand copies differ from the right-hand ones: the plate's points are not the same.
-  const points = (r) => { const p = r.mesh.positions, out = []; for (let i = 0; i < p.length; i += 3) out.push(`${p[i].toFixed(2)} ${p[i + 1].toFixed(2)} ${p[i + 2].toFixed(2)}`); return out.sort().join(','); };
+  const points = (r: ReturnType<typeof engine.insertSet>) => { const p = r.mesh.positions, out = []; for (let i = 0; i < p.length; i += 3) out.push(`${p[i].toFixed(2)} ${p[i + 1].toFixed(2)} ${p[i + 2].toFixed(2)}`); return out.sort().join(','); };
   assert.notEqual(points(a), points(b));
 });
 

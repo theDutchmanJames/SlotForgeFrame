@@ -11,17 +11,17 @@ wasm.setup();
 const engine = createEngine(wasm);
 
 // Is there a hole of radius r along the car at (y, z)? Some of the pod's corners lie on its wall.
-function holeAt(mesh, y, z, r) {
+function holeAt(mesh: { positions: Float32Array }, y: number, z: number, r: number) {
   const P = mesh.positions;
   for (let i = 0; i < P.length; i += 3) if (Math.abs(Math.hypot(P[i + 1] - y, P[i + 2] - z) - r) < 0.02) return true;
   return false;
 }
 
 test('a slimline motor gets its screw holes on a line tilted 30°, a short can on a level one', () => {
-  for (const [id, tilt] of [['ff050', 30], ['fc130', 0]]) {
+  for (const [id, tilt] of [['ff050', 30], ['fc130', 0]] as [string, number][]) {
     const d = newDesign();
     d.drivetrain.motor = id;
-    const m = motorOf(d), place = motorPlace(d), pod = engine.build(d).pod;
+    const m = motorOf(d), place = motorPlace(d), pod = engine.build(d).pod!;
     assert.equal(MOTORS[id].screwTilt, tilt);
     assert.ok(Math.abs(place.angle) < 1e-9, 'an inline motor lies along the car');
     const fix = d.printer.boreFix ?? d.printer.holeFix, r = 1.1 + fix / 2, zs = d.car.clearance + heights(d).shaft;

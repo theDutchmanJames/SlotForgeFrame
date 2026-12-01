@@ -1,19 +1,21 @@
 // End-to-end test of the built app (dist/index.html) in a real browser, with a clean profile and no network.
 // Build first (npm run build). To choose another Chromium browser, set SLOTFORGE_BROWSER.
-// Run one check by name: node tests/browser.mjs "undo"
+// Run one check by name: node tests/browser.ts "undo"
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
-import { checks } from './browser/checks.mjs';
-import { editorChecks } from './browser/editor-checks.mjs';
+import { chromium, type BrowserContext, type Download } from 'playwright-core';
+import type { Check, Feature } from '../src/model.ts';
+import type { App, SavedFile } from './browser/app.ts';
+import { checks } from './browser/checks.ts';
+import { editorChecks } from './browser/editor-checks.ts';
 
 const artifact = new URL('../dist/index.html', import.meta.url);
 if (!existsSync(artifact)) throw Error('Build the app with npm run build before running the browser test.');
 
-const browserPaths = {
+const browserPaths: Partial<Record<NodeJS.Platform, string[]>> = {
   win32: [
     join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
     join(process.env.ProgramFiles || 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
@@ -26,7 +28,7 @@ if (!executablePath) throw Error('Install a Chromium browser (Edge or Chrome), o
 
 const testDir = await mkdtemp(join(tmpdir(), 'slotforge-frame-ui-'));
 const only = process.argv[2]?.toLowerCase();
-let context, failed = 0, ran = 0;
+let context: BrowserContext | undefined, failed = 0, ran = 0;
 try {
   context = await chromium.launchPersistentContext(join(testDir, 'profile'), {
     executablePath,
@@ -40,7 +42,7 @@ try {
   });
   const page = context.pages()[0] || (await context.newPage());
   page.setDefaultTimeout(15000);
-  const pageErrors = [], consoleErrors = [], externalRequests = [], dialogs = [];
+  const pageErrors: string[] = [], consoleErrors: string[] = [], externalRequests: string[] = [], dialogs: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   context.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   context.on('request', (r) => { if (/^(https?|wss?):/.test(r.url())) externalRequests.push(r.url()); });
@@ -49,11 +51,11 @@ try {
   page.on('dialog', (d) => { dialogs.push(d.message()); (answer ? d.accept() : d.dismiss()).catch(() => {}); });
 
   // ---- what every check gets
-  const app = {
+  const app: App = {
     page,
     testDir,
     dialogs,
-    answer: (yes) => { answer = yes; },
+    answer: (yes: boolean) => { answer = yes; },
     // Waits until the design on screen has been built.
     idle: () => page.waitForFunction(() => { const s = window.slotforgeFrame?.state; return !!s && !!s.built && !s.busy; }, null, { timeout: 60000 }),
     // A clean start: nothing kept from an earlier check.
@@ -66,18 +68,19 @@ try {
       await page.goto(artifact.href);
       await app.idle();
     },
-    state: (fn, arg) => page.evaluate(fn, arg),
+    // (Playwright's own types unwrap handles in the argument; the checks pass plain values.)
+    state: <R, A>(fn: (arg: A) => R | Promise<R>, arg?: A) => page.evaluate(fn as (arg: unknown) => R | Promise<R>, arg),
     design: () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design))),
-    feature: (type) => page.evaluate((t) => { const d = window.slotforgeFrame.state.design; return JSON.parse(JSON.stringify([...d.chassis.features, ...d.pod.features].find((f) => f.type === t) ?? null)); }, type),
-    features: (type) => page.evaluate((t) => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.chassis.features.filter((f) => f.type === t))), type),
-    notes: () => page.evaluate(() => (window.slotforgeFrame.state.built?.notes ?? []).map((n) => ({ ok: n.ok, title: n.title }))),
+    feature: (type) => page.evaluate((t) => { const d = window.slotforgeFrame.state.design; return JSON.parse(JSON.stringify([...d.chassis.features, ...d.pod.features].find((f: Feature) => f.type === t) ?? null)); }, type),
+    features: (type) => page.evaluate((t) => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.chassis.features.filter((f: Feature) => f.type === t))), type),
+    notes: () => page.evaluate(() => (window.slotforgeFrame.state.built?.notes ?? []).map((n: Check) => ({ ok: n.ok, title: n.title }))),
     async tool(menu, tool) {
       await page.click(`#menus [data-act=menu][data-menu="${menu}"]`);
       if (tool) await page.click(`#sub [data-act=tool][data-tool="${tool}"]`);
       await app.unfold();
     },
     // Opens every folded section of the panel (they stay open while the app runs).
-    unfold: () => page.evaluate(() => document.querySelectorAll('#panel .sec:not(.open) [data-act=sec]:not(:disabled)').forEach((b) => b.click())),
+    unfold: () => page.evaluate(() => document.querySelectorAll('#panel .sec:not(.open) [data-act=sec]:not(:disabled)').forEach((b) => (b as HTMLElement).click())),
     // A field of the open panel, by the end of its path (for example "thickness" or "car.wheelbase").
     field: (ending) => page.locator(`#panel [data-path$="${ending}"]`).first(),
     // Types a value into a field and leaves it with Enter.
@@ -90,17 +93,17 @@ try {
     },
     // Clicks something that saves a file, and returns the files that came out.
     async downloads(action, count = 1) {
-      const got = [];
-      const onDownload = (d) => got.push(d);
+      const got: Download[] = [];
+      const onDownload = (d: Download) => got.push(d);
       page.on('download', onDownload);
       await action();
       const until = Date.now() + 15000;
       while (got.length < count && Date.now() < until) await page.waitForTimeout(50);
       await page.waitForTimeout(150); // an extra file would be a bug; give it a moment to show up
       page.off('download', onDownload);
-      return Promise.all(got.map(async (d) => ({ name: d.suggestedFilename(), bytes: await readFile(await d.path()) })));
+      return Promise.all(got.map(async (d): Promise<SavedFile> => ({ name: d.suggestedFilename(), bytes: await readFile(await d.path()) })));
     },
-    toasts: () => page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent)),
+    toasts: () => page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent as string)),
     async tempFile(name, bytes) {
       const path = join(testDir, name);
       await writeFile(path, bytes);
@@ -122,7 +125,7 @@ try {
       console.log(`✔ ${name} (${Date.now() - started} ms)`);
     } catch (e) {
       failed++;
-      console.log(`✖ ${name}\n    ${String(e.message).split('\n').join('\n    ')}`);
+      console.log(`✖ ${name}\n    ${String((e as Error).message).split('\n').join('\n    ')}`);
       await page.screenshot({ path: join(process.cwd(), `browser-test-failure-${failed}.png`) }).catch(() => {});
     }
   }

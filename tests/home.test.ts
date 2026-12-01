@@ -39,7 +39,7 @@ test('Your designs are filtered by scale, found by name or detail, and ordered',
 test('the picture holds the plate, the pod and four wheels, and none without a build', () => {
   const car = { wheelbase: 80, front: { inOut: 28, tyreW: 10 }, rear: { inOut: 29, tyreW: 12 } };
   const built = { top: { chassis: [[[-15, -25], [100, -25], [100, 25], [-15, 25]]], pod: [[[50, -15], [95, -15], [95, 15], [50, 15]]] } };
-  const t = thumbOf({ car }, built, () => 20);
+  const t = thumbOf({ car }, built, () => 20)!;
   assert.equal(t.wheels.length, 4);
   assert.match(t.plate, /^M-15 -25L/);
   assert.match(t.pod, /^M50 -15L/);
