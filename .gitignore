@@ -18,3 +18,4 @@ desktop.ini
 browser-test-failure-*.png
 # Screenshots the browser checks take
 test-results/
+desktop/preload.cjs

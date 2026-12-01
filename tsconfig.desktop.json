@@ -1,0 +1,13 @@
+// The desktop shell: desktop/*.cts (main, preload, the library, the update check, the start-up test and
+// their tests). Electron and Node 24 run them directly by stripping the types; npm run build writes
+// desktop/preload.cjs for Electron's sandbox, which cannot.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2023", "dom"],
+    "types": ["node"]
+  },
+  "include": ["desktop/*.cts"]
+}
