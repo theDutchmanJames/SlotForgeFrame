@@ -1,5 +1,5 @@
 // Builds the chassis and the pod as watertight solids from a design.
-// Runs in the worker (engine.worker.js) and in Node tests.
+// Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
 import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD } from '../model.ts';

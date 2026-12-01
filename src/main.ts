@@ -700,7 +700,7 @@ function skeleton() {
 
 // ------------------------------------------------------------ settings
 
-// Settings (desktop app): Updates, the shared SlotForge update card (update-ui.js).
+// Settings (desktop app): Updates, the shared SlotForge update card (update-ui.ts).
 // The update window itself opens by itself when a newer version is published.
 let settingsBox: HTMLDialogElement | null = null;
 const updatesHolder = Object.assign(document.createElement('div'), { className: 'st-updates' });

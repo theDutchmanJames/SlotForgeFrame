@@ -1,4 +1,4 @@
-// Looks at an imported part that already stands the right way up (see stl-read.js › orient):
+// Looks at an imported part that already stands the right way up (see stl-read.ts › orient):
 // is it a closed solid, what is its outline from above, and where are its vertical holes.
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d';
 import type { TriMesh } from './stl-read.ts';

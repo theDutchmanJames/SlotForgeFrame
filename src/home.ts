@@ -3,7 +3,7 @@
 //
 // "Your designs" is a list Frame keeps of every design worked on: each as its project text, with a picture of its
 // outline and a few facts for its card. In the desktop app it lives in the library's SQLite file (a table of its
-// own, desktop/library.cjs); in a browser (development) in the page's own storage.
+// own, desktop/library.cts); in a browser (development) in the page's own storage.
 
 /** What a card says about a design: what it is, and where it stands. */
 export interface DesignInfo { kind?: string; detail?: string; bad?: number; error?: boolean; busy?: boolean; saved?: boolean; everSaved?: boolean }

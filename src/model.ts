@@ -16,7 +16,7 @@ let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 // ------------------------------------------------------------ reference data
-// The tables of motors, gears, bearings, guides and materials live in components.js.
+// The tables of motors, gears, bearings, guides and materials live in components.ts.
 import { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS, DESIGN_KINDS, COMPONENT_KINDS, cleanComponent } from './components.ts';
 import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.ts';
 import { newWing, cleanWing } from './wings.ts';
@@ -402,9 +402,9 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // Where along-the-car positions are counted from in the panels: the front axle, or the rear axle. Saved positions always count from the front axle.
     zero: 'front',
     mirror: true,
-    // Wheel inserts for the car's aluminium wheels (inserts.js): one for the rear, and one for the front.
+    // Wheel inserts for the car's aluminium wheels (inserts.ts): one for the rear, and one for the front.
     inserts: newInserts(scale),
-    // A rear wing for the body (wings.js).
+    // A rear wing for the body (wings.ts).
     wing: newWing(scale),
     printer: { name: 'My printer', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
     rules: { maxWidth: p.maxWidth, maxLength: p.maxLength ?? 0, maxHeight: p.maxHeight ?? 0, maxMagnets: p.maxMagnets ?? 0, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
@@ -671,7 +671,7 @@ export const frontStubs = (d: Design) => { const f = frontBearings(d); return f?
 export const frontTube = (p: FrontAxleParams) => p.tube === true && p.independent !== true;
 export const frontTubeSpread = (p: FrontAxleParams) => round((p.form === 'sphere' ? p.tubeLen - p.ballW + p.bThick : p.tubeLen) - p.bThick, 3);
 
-// A one-piece design: the chassis and the motor bay in one part (onepiece.js). It starts as Peter's 1:43 chassis.
+// A one-piece design: the chassis and the motor bay in one part (onepiece.ts). It starts as Peter's 1:43 chassis.
 export function newOnePieceDesign(): Design {
   const d = newDesign('1/43');
   d.name = PETER.name;
@@ -1137,7 +1137,7 @@ export function unconfirmed(d: Design): string[] {
 }
 
 // ------------------------------------------------------------ an outline traced from a body
-// What the tracer needs to know about the wheels (see engine.js › trace).
+// What the tracer needs to know about the wheels (see engine.ts › trace).
 // How far to move the pod sideways so that the gear runs free of the rear tyre: away from the gear,
 // no further than the other side has room for. 0 when nothing is needed (or for an inline motor).
 export function podSideways(d: Design) {
@@ -1257,7 +1257,7 @@ export function checks(d: Design): Check[] {
   const s = summary(d), h = heights(d), g = gearOf(d), out: Check[] = [];
   const add = (ok: boolean, title: string, text: string, soft = false) => out.push(soft ? { ok, title, text, soft } : { ok, title, text });
   add(true, `Gear ratio ${(g.gearT / g.pinionT).toFixed(2)} : 1`, `${g.gearT} / ${g.pinionT} · gear Ø${g.gearD} with pinion Ø${g.pinionD}`);
-  // A one-piece chassis is checked by its own rules (onepiece.js, with the build); the car's limits still apply.
+  // A one-piece chassis is checked by its own rules (onepiece.ts, with the build); the car's limits still apply.
   if (d.onePiece) {
     add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
     lengthChecks(d, s, add);

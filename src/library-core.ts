@@ -109,7 +109,7 @@ export function thumbOf(rings: number[][][]): Thumb | null {
 }
 
 // Checks one item and returns a clean copy with a fresh id.
-// `cleanData(kind, data)` is the design model's own check of the part's settings (model.js › cleanPart).
+// `cleanData(kind, data)` is the design model's own check of the part's settings (model.ts › cleanPart).
 // raw: untrusted, read from a file or the library.
 export function cleanItem<D extends object>(raw: any, cleanData: CleanData<D>): LibraryItem<D> {
   if (!raw || typeof raw !== 'object' || !KINDS.includes(raw.kind)) throw Error('An entry in this file is not a kind of part this app knows.');

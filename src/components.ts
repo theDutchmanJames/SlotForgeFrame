@@ -274,7 +274,7 @@ export const DESIGN_KINDS = COMPONENT_KINDS.filter((k) => KINDS[k].inDesign);
 const TABLES: Record<string, Record<string, object>> = { motor: MOTORS, bearing: BEARINGS, guide: GUIDES, printer: PRINTERS, rules: RULESETS, car: CARS };
 // The built-in entries of a kind: [{ id, ...values }].
 export function builtins(kind: string): (ComponentValues & { id: string })[] {
-  // Shown with the shape such gears usually have (see gearShape in model.js): a spur gear is a 2 mm disc with a 2 mm boss, a crown 3 mm with none.
+  // Shown with the shape such gears usually have (see gearShape in model.ts): a spur gear is a 2 mm disc with a 2 mm boss, a crown 3 mm with none.
   if (kind === 'gear') return Object.entries(GEARS).flatMap(([layout, list]) => list.map((g) => ({ angle: 0, boss: 'in', discT: layout === 'sidewinder' ? 2 : 3, bossL: layout === 'sidewinder' ? 2 : 0, bossD: Math.min(6.5, Math.round(g.gearD * 4.5) / 10), ...g, layout })));
   return Object.entries(TABLES[kind] ?? {}).filter(([id]) => !(kind === 'guide' && id === 'custom')).map(([id, c]) => ({ id, ...c }) as ComponentValues & { id: string });
 }

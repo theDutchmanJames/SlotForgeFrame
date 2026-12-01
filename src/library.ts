@@ -1,5 +1,5 @@
 // The parts library as the page sees it. In the desktop app it is a SQLite file
-// kept by the shell (desktop/library.cjs); in a browser (development) it is kept in the page's own storage.
+// kept by the shell (desktop/library.cts); in a browser (development) it is kept in the page's own storage.
 import { summaryOf } from './library-core.ts';
 import type { LibraryItem } from './library-core.ts';
 
