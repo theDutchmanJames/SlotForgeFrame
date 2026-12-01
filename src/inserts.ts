@@ -530,7 +530,8 @@ function outerOf(L: Layer): number {
   if (L.type === 'holes') return L.at + (L.shape === 'round' ? L.size : L.len) / 2;
   if (L.type === 'ring') return L.r + L.w / 2;
   if (L.type === 'bolts') return Math.max(L.count > 0 ? L.pcd + L.d / 2 : 0, L.nut !== 'none' ? L.nutD / 2 : 0);
-  // NOTE: possibly a layer of nuts should reach out too: it has no points, so it counts as reaching 0.
+  // A nut reaches to its corners (a hex nut's `d` is across the flats); one nut stands in the middle.
+  if (L.type === 'nuts') return L.count > 0 ? (L.count === 1 ? 0 : L.pcd) + (L.nutShape === 'round' ? L.d / 2 : L.d / 2 / Math.cos(Math.PI / 6)) : 0;
   return Math.max(0, ...((L as DrawLayer).points ?? []).map(([x, y]) => Math.hypot(x, y)));
 }
 

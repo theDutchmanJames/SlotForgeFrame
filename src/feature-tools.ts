@@ -67,8 +67,9 @@ export const captureAnchored = (d: Design, wheelbase = d.car.wheelbase): Anchore
 export function restoreAnchored(d: Design, saved: Anchored[], wheelbase: number) {
   for(const {f,params} of saved){f.params=params;const a=f.editor!.anchor!;translateFeature(f,referenceX(d,a.reference,wheelbase)+a.offset-featureCentre(f)[0]);}
 }
-export interface SelectionOptions { dx?: number; dy?: number; name?: string; newId?: () => string }
-export function operateSelection(d: Design, ids: string[], operation: string, {dx=0,dy=0,name='Group',newId}: SelectionOptions={}) {
+// newId makes the ids of new groups and copies (model's newId).
+export interface SelectionOptions { dx?: number; dy?: number; name?: string; newId: () => string }
+export function operateSelection(d: Design, ids: string[], operation: string, {dx=0,dy=0,name='Group',newId}: SelectionOptions) {
   const selected=d.chassis.features.filter(f=>ids.includes(f.id));
   if(!selected.length)throw Error('Select at least one chassis feature.');
   if(selected.some(f=>!COPY_TYPES.includes(f.type)))throw Error('Select repeatable shaping features.');
@@ -76,8 +77,7 @@ export function operateSelection(d: Design, ids: string[], operation: string, {d
   const copies=selected.map(f=>structuredClone(f));
   if(['copy','mirror'].includes(operation) && d.chassis.features.filter(f=>COPY_TYPES.includes(f.type)).length+copies.length>80)throw Error('A design can contain at most 80 repeatable features.');
   if(operation==='group') {
-    // NOTE: possibly undefined when no newId is passed (then a TypeError, as before).
-    const group=newId!();for(const f of copies)f.editor={...f.editor,group,groupName:name.trim().slice(0,60)||'Group'};
+    const group=newId();for(const f of copies)f.editor={...f.editor,group,groupName:name.trim().slice(0,60)||'Group'};
   } else if(operation==='ungroup') {
     for(const f of copies)if(f.editor){delete f.editor.group;delete f.editor.groupName;}
   } else if(operation==='mirror') {
@@ -92,8 +92,7 @@ export function operateSelection(d: Design, ids: string[], operation: string, {d
   } else if(['move','copy'].includes(operation))for(const f of copies)translateFeature(f,dx,dy);
   else throw Error('Unknown arrangement operation.');
   if(['copy','mirror'].includes(operation)) {
-    // NOTE: possibly undefined when no newId is passed (then a TypeError, as before).
-    const groups=new Map<string, string>();for(const f of copies){f.id=newId!();if(f.editor?.group){if(!groups.has(f.editor.group))groups.set(f.editor.group,newId!());f.editor.group=groups.get(f.editor.group);}}
+    const groups=new Map<string, string>();for(const f of copies){f.id=newId();if(f.editor?.group){if(!groups.has(f.editor.group))groups.set(f.editor.group,newId());f.editor.group=groups.get(f.editor.group);}}
     d.chassis.features.push(...copies);
   }else for(const f of copies)d.chassis.features[d.chassis.features.findIndex(q=>q.id===f.id)]=f;
   syncReferences(d);return copies.map(f=>f.id);

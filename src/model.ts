@@ -977,9 +977,6 @@ export function podLayout(d: Design): PodLayout {
   const hy = lugs.patternY / 2;
   const m = motorOf(d), place = motorPlace(d);
   const rad = (place.angle * Math.PI) / 180;
-  // Width the motor needs across the car, with a wall each side.
-  // NOTE: possibly meant to be used: the width the motor needs (|cos|·width + |sin|·length + 2·(wall + clear) + 0.4)
-  // was worked out here but never read, so it was taken out for noUnusedLocals.
   const seat = find(d.pod, 'motorSeat')?.params ?? { wall: 2, clear: 0.3 };
   const up = find(d.pod, 'uprights');
   // The base carries the bearing holders, so it is at least as wide and as long as they are.

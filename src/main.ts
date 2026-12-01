@@ -1003,7 +1003,7 @@ const PANEL_INSERT = (d: Design) => {
     gal = list.map((x) => `<button class="ins-pre" data-act="inslib" data-id="${esc(x.id)}" title="${esc(x.name)}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : '<svg viewBox="-6 -6 12 12"><circle class="ins-base" r="5.5"/></svg>'}<span>${esc(x.name)}</span></button>`).join('');
     if (!state.insLib) gal = '<div class="muted">Looking in the library…</div>';
     else if (!list.length) gal = '<div class="muted">No inserts of your own in the library yet. <b>Library…</b> under Print &amp; export saves this one.</div>';
-  } else gal = PRESET_NAMES.map((n, k) => { const p = { base: { ...b, form: b.form === 'model' ? 'disc' : b.form }, ...(presetFor(n, b) as Partial<Pattern>) } as Pattern, fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}" title="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join(''); // NOTE: possibly redundant: presetFor's own base always replaces the base (with its form) given first.
+  } else gal = PRESET_NAMES.map((n, k) => { const p = presetFor(n, b), fc = insertFace(p, 'p' + k), r = b.od / 2 + 0.3; return `<button class="ins-pre" data-act="inspreset" data-p="${esc(n)}" title="${esc(n)}"><svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}"><defs>${fc.defs}</defs>${fc.body}</svg><span>${esc(n)}</span></button>`; }).join('');
   const layersN = `${ins.layers.length} layer${ins.layers.length === 1 ? '' : 's'}`;
   h += sec(K('design'), 'Design', m ? `Jivko · ${esc(m.name)}` : layersN, `
     <div class="muted">Now: <b class="ink">${m ? `Jivko Design · ${esc(m.name)}` : `your own pattern, ${layersN}`}</b></div>

@@ -55,15 +55,18 @@ a cast in place of a small helper, and, in the start-up test, the stubs of the s
 
 ## Places strict mode flagged
 
-Kept as they were (behaviour unchanged), each marked `// NOTE: possibly` in the code:
+Kept as they were during the conversion, then fixed in a commit of their own:
 
-- `desktop/update-check.cts`: a release remembered from before, with no usable GitHub homepage now, gives a
-  `github.com/null` link. Circuit has since fixed this by refusing with `NO_REPOSITORY`.
-- `src/model.ts` `podLayout`: the width the motor needs was worked out but never used.
-- `src/feature-tools.ts` `operateSelection`: group, copy and mirror need `newId`, which is optional.
-- `src/inserts.ts` `outerOf`: a layer of nuts has no points, so it never counts as standing on the outer ring.
-- `src/home.ts` `renderHome`: the carry-on card works out how far the design stands but does not show it.
-- `src/main.ts`, the insert pattern gallery: a `base` that is always replaced by the preset's own.
+- `desktop/update-check.cts`: a release remembered from before, with no usable GitHub homepage now, gave a
+  `github.com/null` link. It now refuses with `NO_REPOSITORY`, as Circuit does (with Circuit's test).
+- `src/model.ts` `podLayout`: the width the motor needs was worked out but never used, since 0.1.0; the motor
+  seat's footprint (`seatFoot`, `widest`) does that job. The leftover comment is gone.
+- `src/feature-tools.ts` `operateSelection`: `newId` is now required, so no caller can leave it out.
+- `src/inserts.ts` `outerOf`: a layer of nuts now reaches as far as its nuts' corners, so nuts raised from the
+  outer ring of a sunk face count towards "The insert stands out of the pocket" (tested against the solid).
+- `src/home.ts` `renderHome`: the carry-on card already shows where the design stands in full; the unused
+  one-word standing is gone.
+- `src/main.ts`, the insert pattern gallery: uses `presetFor`'s pattern as it is (its own base always won).
 
 ## JavaScript that stays
 

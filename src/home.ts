@@ -182,8 +182,8 @@ const NEW: [string, string, string, Record<string, string>][] = [
 
 // h: { open, list, library, printer, filter: { scale, query, sort }, menu, version, samples }
 export function renderHome(h: HomeView) {
-  // NOTE: possibly the carry-on card was meant to show this standing: it is worked out but not used.
-  const o = h.open, [_stK, _stT] = standing(o.info);
+  // The carry-on card shows where the design stands in full (build, final check, saved), not as one word.
+  const o = h.open;
   const carry = `<article class="carry">
     <div class="carry-pic">${thumbSVG(o.thumb)}</div>
     <div class="carry-body">

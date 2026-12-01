@@ -8,7 +8,7 @@ import { PRESETS, presetFor, newLayer, layerShape, insertChecks, directional, cl
 import { cleanItem } from '../src/library-core.ts';
 import type { Check, Scale } from '../src/model.ts';
 // newLayer hands back any kind of layer; the tests name the kind they asked for.
-import type { HolesLayer, Insert, Layer, Pattern, RingLayer, SpokesLayer } from '../src/inserts.ts';
+import type { HolesLayer, Insert, Layer, NutsLayer, Pattern, RingLayer, SpokesLayer } from '../src/inserts.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -99,6 +99,12 @@ test('the face is flush with the outer ring, or sunk below it as deep as you set
   assert.ok(titles({ base: { ...base, sink: 1 }, layers: [] }).includes('The face sits too deep'));
   // A raised layer below the ring's top does not stand out of the pocket.
   assert.ok(!titles({ base: { ...base, sink: 0.4 }, layers: [{ ...(newLayer('ring', R) as RingLayer), r: 2, h: 0.3 }] }).includes('The insert stands out of the pocket'));
+  // Nuts that reach the outer ring rise from the ring, not the face, so the same height stands out.
+  const h = base.pocketDepth - base.thick + 0.2;
+  const nuts = (pcd: number): Loose => ({ base: { ...base, sink: 0.4, lip: 0.5 }, layers: [{ ...(newLayer('nuts', R) as NutsLayer), count: 5, pcd, d: 0.6, h, stud: false }] });
+  assert.ok(!titles(nuts(R / 2)).includes('The insert stands out of the pocket'), 'nuts on the face');
+  assert.ok(build(nuts(R - 0.6)).size[2] > base.pocketDepth + 0.01, 'the built nuts stand out');
+  assert.ok(titles(nuts(R - 0.6)).includes('The insert stands out of the pocket'), 'nuts on the ring');
 });
 
 test('face down needs a flat face, and a cup asks to be printed face down', () => {
