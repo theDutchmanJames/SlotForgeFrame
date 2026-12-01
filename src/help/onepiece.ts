@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the One piece menu (Peter's 1:43 Chassis).
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'op-main',
@@ -166,4 +166,4 @@ export default [
     </ul>
     <p class="help-tip"><b>Tip:</b> measure where your body's posts are and set the holes to match before printing.</p>`,
   },
-];
+] satisfies HelpArticle[];

@@ -1,9 +1,11 @@
-// @ts-nocheck
 // Builds the chassis and the pod as watertight solids from a design.
 // Runs in the worker (engine.worker.js) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeProud, flangeSides, gearSide, asRight, podShift, unshifted, podRide, kickActive, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD } from '../model.ts';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD } from '../model.ts';
+import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
+import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
+import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
 import { createClearanceInspector } from './clearance.ts';
 import { createAnalyser } from './mesh-measure.ts';
 import { layerShape, hubProfile, spinnerPegs, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.ts';
@@ -11,10 +13,19 @@ import { MESHES, STEP } from './jivko-meshes.js';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.ts';
 import { base64ToBytes } from '../library-core.ts';
 import { wingSide, legYs, pinsOf, wingChecks, deckZ } from '../wings.ts';
+import type { TriMesh } from './stl-read.ts';
+
+// A part printed on its own (a guide plate, a body plate, a mould, axle spacers); `show: false` keeps it off the car.
+interface Extra { name: string; solid: Manifold; show?: boolean }
+// The pod as built: its solid, its outlines from above, and the parts printed with it.
+interface PodPart { solid: Manifold; top: number[][][]; window: number[][][]; strap: Manifold | null; spacers: Extra[] }
+type Insert = ReturnType<typeof insertOf>;
+type BodyPlate = NonNullable<ReturnType<typeof bodyPlate>>;
+type FrontEnd = NonNullable<ReturnType<typeof frontEnd>>;
 
 // The areas a kick-up lifts, seen from above: [x0, y0, x1, y1] each. `far` is how far 'everything' reaches.
-export function kickAreas(d, far) {
-  const out = [];
+export function kickAreas(d: Design, far: number) {
+  const out: number[][] = [];
   for (const { f, front } of activeKicks(d)) {
     const p = f.params, x0 = front ? -far : p.fold - 0.01, x1 = front ? p.fold + 0.01 : far, zh = Math.max(0.5, p.zoneHalf ?? 10);
     if (p.zone === 'centre') out.push([x0, -zh, x1, zh]);
@@ -27,39 +38,39 @@ export function kickAreas(d, far) {
 // Larger than any design: cleanDesign keeps every position within ±600 mm.
 const BIG = 1000;
 
-export function createEngine(wasm) {
+export function createEngine(wasm: ManifoldToplevel) {
   const { Manifold, CrossSection } = wasm;
   wasm.setMinCircularAngle(7);
   wasm.setMinCircularEdgeLength(0.2);
 
   // Imported parts, kept as kernel solids between builds: { key: Manifold }.
   const analyser = createAnalyser(wasm);
-  const meshes = new Map();
-  function setMesh({ key, positions, indices }) {
+  const meshes = new Map<string, Manifold>();
+  function setMesh({ key, positions, indices }: { key: string } & TriMesh) {
     const solid = analyser.solidOf({ positions, indices });
     meshes.get(key)?.delete();
     meshes.set(key, solid);
     return { key };
   }
-  function dropMesh({ key }) {
+  function dropMesh({ key }: { key: string }) {
     meshes.get(key)?.delete();
     return { dropped: meshes.delete(key) };
   }
-  const imported = (key, what) => {
+  const imported = (key: string, what: string) => {
     const solid = meshes.get(key);
     if (!solid) throw Error(`The imported ${what} has lost its model. Import it again.`);
     return solid;
   };
 
   // Every kernel object made during a build is kept here and freed at the end.
-  let bin = [];
-  const K = (o) => (bin.push(o), o);
+  let bin: { delete(): void }[] = [];
+  const K = <T extends { delete(): void }>(o: T): T => (bin.push(o), o);
 
   // ---------- 2D
-  const poly = (pts) => K(new CrossSection([pts], 'NonZero'));
-  const rect = (x0, y0, x1, y1) => K(K(CrossSection.square([x1 - x0, y1 - y0], false)).translate([x0, y0]));
-  const disc = (x, y, r) => K(K(CrossSection.circle(r)).translate([x, y]));
-  const u2 = (list) => (list.length ? K(CrossSection.union(list)) : rect(0, 0, 0, 0));
+  const poly = (pts: Point[]) => K(new CrossSection([pts] as Vec2[][], 'NonZero'));
+  const rect = (x0: number, y0: number, x1: number, y1: number) => K(K(CrossSection.square([x1 - x0, y1 - y0], false)).translate([x0, y0]));
+  const disc = (x: number, y: number, r: number) => K(K(CrossSection.circle(r)).translate([x, y]));
+  const u2 = (list: CrossSection[]) => (list.length ? K(CrossSection.union(list)) : rect(0, 0, 0, 0));
   const empty2 = () => K(CrossSection.square([0, 0], false));
 
   // ---------- 3D
@@ -67,21 +78,21 @@ export function createEngine(wasm) {
   // union or a cut with an invalid solid into an empty result, which would erase the whole part.
   const none3 = () => K(Manifold.union([]));
   const EPS = 1e-6;
-  const box = (x0, y0, z0, x1, y1, z1) => (x1 - x0 > EPS && y1 - y0 > EPS && z1 - z0 > EPS ? K(K(Manifold.cube([x1 - x0, y1 - y0, z1 - z0], false)).translate([x0, y0, z0])) : none3());
-  const cylZ = (x, y, z0, z1, r) => (z1 - z0 > EPS && r > EPS ? K(K(Manifold.cylinder(z1 - z0, r, r)).translate([x, y, z0])) : none3());
-  const cylY = (x, z, y0, y1, r) => (y1 - y0 > EPS && r > EPS ? K(K(K(Manifold.cylinder(y1 - y0, r, r)).rotate([-90, 0, 0])).translate([x, y0, z])) : none3());
-  const cylX = (y, z, x0, x1, r) => (x1 - x0 > EPS && r > EPS ? K(K(K(Manifold.cylinder(x1 - x0, r, r)).rotate([0, 90, 0])).translate([x0, y, z])) : none3());
-  const u3 = (list) => K(Manifold.union(list));
+  const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => (x1 - x0 > EPS && y1 - y0 > EPS && z1 - z0 > EPS ? K(K(Manifold.cube([x1 - x0, y1 - y0, z1 - z0], false)).translate([x0, y0, z0])) : none3());
+  const cylZ = (x: number, y: number, z0: number, z1: number, r: number) => (z1 - z0 > EPS && r > EPS ? K(K(Manifold.cylinder(z1 - z0, r, r)).translate([x, y, z0])) : none3());
+  const cylY = (x: number, z: number, y0: number, y1: number, r: number) => (y1 - y0 > EPS && r > EPS ? K(K(K(Manifold.cylinder(y1 - y0, r, r)).rotate([-90, 0, 0])).translate([x, y0, z])) : none3());
+  const cylX = (y: number, z: number, x0: number, x1: number, r: number) => (x1 - x0 > EPS && r > EPS ? K(K(K(Manifold.cylinder(x1 - x0, r, r)).rotate([0, 90, 0])).translate([x0, y, z])) : none3());
+  const u3 = (list: Manifold[]) => K(Manifold.union(list));
   // The radius of a hole once the printer's fix is added; never less than a hair.
-  const holeR = (d, fix) => Math.max(0.1, (d + fix) / 2);
+  const holeR = (d: number, fix: number) => Math.max(0.1, (d + fix) / 2);
   // A 2D profile (u, v) pushed along a length: u runs along `ud`, v is up, the length runs along `wd`.
-  const prism = (profile, length, origin, ud, wd) =>
+  const prism = (profile: Point[], length: number, origin: number[], ud: number[], wd: number[]) =>
     length <= EPS || poly(profile).area() <= EPS ? none3() : K(K(poly(profile).extrude(length)).transform([ud[0], ud[1], 0, 0, 0, 0, 1, 0, wd[0], wd[1], 0, 0, origin[0], origin[1], origin[2], 1]));
-  const both = (solid, mirror) => (mirror ? u3([solid, K(solid.mirror([0, 1, 0]))]) : solid);
-  const both2 = (cs, mirror) => (mirror ? u2([cs, K(cs.mirror([0, 1]))]) : cs);
+  const both = (solid: Manifold, mirror: boolean) => (mirror ? u3([solid, K(solid.mirror([0, 1, 0]))]) : solid);
+  const both2 = (cs: CrossSection, mirror: boolean) => (mirror ? u2([cs, K(cs.mirror([0, 1]))]) : cs);
   // A strip of a given width along a line of points.
-  function strip(points, width) {
-    const out = [];
+  function strip(points: Point[], width: number) {
+    const out: CrossSection[] = [];
     for (let i = 0; i < points.length; i++) {
       out.push(disc(points[i][0], points[i][1], width / 2));
       if (i === 0) continue;
@@ -92,10 +103,10 @@ export function createEngine(wasm) {
     }
     return u2(out);
   }
-  const boxOf = (p) => rect(Math.min(p.x0, p.x1), Math.min(p.y0, p.y1), Math.max(p.x0, p.x1), Math.max(p.y0, p.y1));
-  const ext = (cs, h, z0) => (h > EPS && cs.area() > EPS ? K(K(cs.extrude(h)).translate([0, 0, z0])) : none3());
+  const boxOf = (p: { x0: number; y0: number; x1: number; y1: number }) => rect(Math.min(p.x0, p.x1), Math.min(p.y0, p.y1), Math.max(p.x0, p.x1), Math.max(p.y0, p.y1));
+  const ext = (cs: CrossSection, h: number, z0: number) => (h > EPS && cs.area() > EPS ? K(K(cs.extrude(h)).translate([0, 0, z0])) : none3());
 
-  function meshOf(solid) {
+  function meshOf(solid: Manifold) {
     const m = solid.getMesh();
     const n = m.numProp, src = m.vertProperties;
     const positions = new Float32Array((src.length / n) * 3);
@@ -104,10 +115,10 @@ export function createEngine(wasm) {
     }
     return { positions, indices: new Uint32Array(m.triVerts), volume: solid.volume() };
   }
-  const polysOf = (cs) => cs.toPolygons().map((ring) => ring.map((p) => [p[0], p[1]]));
+  const polysOf = (cs: CrossSection) => cs.toPolygons().map((ring) => ring.map((p) => [p[0], p[1]]));
 
   // Drops crumbs (under 1 mm³) that a cut can leave behind, and counts the real pieces.
-  function tidy(solid) {
+  function tidy(solid: Manifold): [Manifold, number] {
     const all = solid.decompose().map(K), keep = all.filter((p) => p.volume() > 1);
     if (!keep.length) return [solid, all.length];
     return [keep.length === all.length ? solid : u3(keep), keep.length];
@@ -115,7 +126,7 @@ export function createEngine(wasm) {
 
   // A rounded root: the cross-section of the fillet where an upright face meets the plate. `u` runs away
   // from the face along the plate, `v` up the face (down, for a rib underneath); the curve is a quarter circle.
-  const rootProfile = (r, sign = 1, down = false) => {
+  const rootProfile = (r: number, sign = 1, down = false) => {
     const pts = [[0, -0.3], [sign * r, -0.3]];
     for (let k = 0; k <= 6; k++) { const a = (k / 6) * (Math.PI / 2); pts.push([sign * (r - r * Math.sin(a)), r - r * Math.cos(a)]); }
     return down ? pts.map(([u, v]) => [u, -v]) : pts;
@@ -125,12 +136,12 @@ export function createEngine(wasm) {
   // A point marked as curved (a third entry) is not a corner: the outline bends past it, from the
   // middle of the line before it to the middle of the line after it. The line never leaves the shape the
   // points span, so a curved outline is never wider or longer than the straight one.
-  function outlinePoints(half) {
+  function outlinePoints(half: Point[]): number[][] {
     const pts = half.map(([x, y, bend]) => [x, Math.max(0, y), bend ? 1 : 0]);
     const back = pts.slice().reverse().filter(([, y]) => y > 1e-6).map(([x, y, bend]) => [x, -y, bend]);
     const ring = pts.concat(back);
     if (!ring.some((q) => q[2])) return ring.map(([x, y]) => [x, y]);
-    const out = [], n = ring.length, STEPS = 10;
+    const out: number[][] = [], n = ring.length, STEPS = 10;
     for (let i = 0; i < n; i++) {
       const cur = ring[i];
       if (!cur[2]) { out.push([cur[0], cur[1]]); continue; }
@@ -148,10 +159,10 @@ export function createEngine(wasm) {
   // ------------------------------------------------------------ chassis
 
   // The footprint of an imported pod where it passes through the chassis plate (its lugs sit higher and are left out).
-  function podFootprint(d) {
+  function podFootprint(d: Design) {
     const imp = d.pod.imported;
     if (!imp) return null;
-    const src = imported(imp.mesh, 'pod'), t = find(d.chassis, 'outline').params.thickness, rings = [];
+    const src = imported(imp.mesh, 'pod'), t = find(d.chassis, 'outline')!.params.thickness, rings: Vec2[][] = [];
     for (const z of [0.15, t / 2, Math.max(0.2, t - 0.05)])
       for (const ring of K(src.slice(z)).toPolygons()) {
         let area = 0;
@@ -159,25 +170,25 @@ export function createEngine(wasm) {
         if (area > 0) rings.push(ring);
       }
     if (!rings.length) return null;
-    return K(K(new CrossSection(rings, 'NonZero')).translate([podLayout(d).off, 0]));
+    return K(K(new CrossSection(rings, 'NonZero')).translate([podLayout(d).off!, 0]));
   }
 
   // The pod's floor from above: a rectangle, widened where a motor lies across the car.
-  const podBase = (lay) => { const cy = lay.cy ?? 0, floor = rect(lay.x0, cy - lay.width / 2, lay.x1, cy + lay.width / 2); return lay.seatFoot ? u2([floor, poly(lay.seatFoot)]) : floor; };
+  const podBase = (lay: ReturnType<typeof podLayout>) => { const cy = lay.cy ?? 0, floor = rect(lay.x0, cy - lay.width / 2, lay.x1, cy + lay.width / 2); return lay.seatFoot ? u2([floor, poly(lay.seatFoot)]) : floor; };
 
-  function buildChassis(d, notes, footprint) {
+  function buildChassis(d: Design, notes: Check[], footprint: CrossSection | null) {
     // How high the chassis really rides (see podRide): everything below is built at that height.
     if (podRide(d)) d = { ...d, car: { ...d.car, clearance: d.car.clearance - podRide(d) } };
     // Upright holes and sideways holes print differently, so each has its own fix.
     const c = d.chassis, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix;
-    const outline = find(c, 'outline').params;
+    const outline = find(c, 'outline')!.params;
     const z0 = d.car.clearance, t = outline.thickness, top = z0 + t;
     const h = heights(d);
 
-    const shapes = (type) => c.features.filter((f) => f.type === type && on(f));
+    const shapes = <T extends ShapeType>(type: T) => c.features.filter((f) => f.type === type && on(f)) as Feature<T>[];
     // An imported chassis keeps its own shape; features are added to it and cut from it.
     const imp = c.imported;
-    let plate, importedSolid = null;
+    let plate: CrossSection, importedSolid: Manifold | null = null;
     if (imp) {
       importedSolid = K(imported(imp.mesh, 'chassis').translate([-imp.frontX, 0, z0]));
       plate = K(importedSolid.project());
@@ -195,11 +206,11 @@ export function createEngine(wasm) {
       if (here.area() < 0.01) return null;
       const edge = here.bounds().max[1], out = rect(x0, edge - 1.5, x1, edge + Math.max(0, p.reach));
       return { p, edge, shape: both2(out, p.mirror), block: both2(rect(x0, edge + Math.max(0, p.reach) - Math.min(3, p.reach + 1.5), x1, edge + Math.max(0, p.reach)), p.mirror) };
-    }).filter(Boolean);
+    }).filter(Boolean) as { p: TabParams; edge: number; shape: CrossSection; block: CrossSection }[];
     if (tabs.length) plate = K(plate.add(u2(tabs.map((q) => q.shape))));
 
     // Free cut-outs: any closed shape, through the plate or sunk into it.
-    const freeShape = (f) => {
+    const freeShape = (f: Feature<'cutout'>) => {
       const pts = f.params.points.slice();
       if (pts.length < 3) return null;
       let area = 0;
@@ -212,13 +223,13 @@ export function createEngine(wasm) {
     };
 
     // Holders, wire guides and chip mounts: their outlines from above, so that a frame carries them.
-    const holderShape = (p, grow = 0) => {
+    const holderShape = (p: HolderParams, grow = 0) => {
       const bar = p.shape === 'bar';
       const one = bar ? K(rect(p.along - p.length / 2 - grow, p.side - p.width / 2 - grow, p.along + p.length / 2 + grow, p.side + p.width / 2 + grow)) : disc(p.along, p.side, p.d / 2 + grow);
       return both2(one, p.mirror && Math.abs(p.side) > 0.01);
     };
-    const wirePosts = (p) => both2(u2([1, -1].map((s) => rect(p.along - p.length / 2, p.side + s * (p.gap / 2 + p.wall / 2) - p.wall / 2, p.along + p.length / 2, p.side + s * (p.gap / 2 + p.wall / 2) + p.wall / 2))), p.mirror && Math.abs(p.side) > 0.01);
-    const chipRect = (p, grow) => rect(p.along - p.length / 2 - grow, p.side - p.width / 2 - grow, p.along + p.length / 2 + grow, p.side + p.width / 2 + grow);
+    const wirePosts = (p: WireParams) => both2(u2([1, -1].map((s) => rect(p.along - p.length / 2, p.side + s * (p.gap / 2 + p.wall / 2) - p.wall / 2, p.along + p.length / 2, p.side + s * (p.gap / 2 + p.wall / 2) + p.wall / 2))), p.mirror && Math.abs(p.side) > 0.01);
+    const chipRect = (p: ChipParams, grow: number) => rect(p.along - p.length / 2 - grow, p.side - p.width / 2 - grow, p.along + p.length / 2 + grow, p.side + p.width / 2 + grow);
 
     // The pod opening.
     const opening = find(c, 'podOpening'), lay = podLayout(d);
@@ -228,17 +239,17 @@ export function createEngine(wasm) {
       hole2 = footprint ? K(footprint.offset(g, 'Round')) : K(podBase(lay).offset(g, 'Miter'));
       // A pod that sits on top of the chassis rests on it all round: the opening is smaller than the pod.
       // Whatever of the motor hangs down to the plate still gets its room.
-      const podBaseP = find(d.pod, 'base')?.params ?? {};
+      const podBaseP = (find(d.pod, 'base')?.params ?? {}) as Partial<BaseParams>;
       if (!footprint && podBaseP.onTop === true) {
         const rest = Math.max(0, podBaseP.rest ?? 2), inner = K(podBase(lay).offset(-rest, 'Miter'));
         const m = motorOf(d), place = motorPlace(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3;
-        const motor = h.motorBottom < t + 0.3 ? [K(K(K(CrossSection.square([m.length + 2 * clear + 1, m.width + 2 * clear + 1], true)).rotate(place.angle)).translate([place.x, place.y]))] : [];
+        const motor = h.motorBottom! < t + 0.3 ? [K(K(K(CrossSection.square([m.length + 2 * clear + 1, m.width + 2 * clear + 1], true)).rotate(place.angle)).translate([place.x, place.y]))] : [];
         hole2 = u2([inner, ...motor]);
       }
     }
 
     // Solid pads the features need, whatever the fill.
-    const fill = find(c, 'fill'), fp = fill?.params ?? {};
+    const fill = find(c, 'fill'), fp = (fill?.params ?? {}) as Partial<FillParams>;
     const margin = fp.pad ?? 1.6;
     const pads = [];
     const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts');
@@ -249,9 +260,9 @@ export function createEngine(wasm) {
     // A guide plate lies on solid plate along its length, as far as it slides.
     const gp = imp ? null : guidePlate(d);
     // A guide on a sprung tongue: the tongue's shape, and solid plate round its gap.
-    const gq = find(c, 'guide')?.params, tongue = !imp && !gp && on(find(c, 'guide')) && gq.holds === 'tongue'
-      ? u2([disc(gq.along, gq.side, gq.tongueW / 2), rect(gq.along, gq.side - gq.tongueW / 2, gq.along + gq.tongueL, gq.side + gq.tongueW / 2)]) : null;
-    if (tongue) pads.push(K(tongue.offset(Math.max(0.2, gq.tongueGap) + Math.max(d.printer.minWall, 1.6), 'Round')));
+    const gq = find(c, 'guide')?.params, tongue = !imp && !gp && on(find(c, 'guide')) && gq!.holds === 'tongue'
+      ? u2([disc(gq!.along, gq!.side, gq!.tongueW / 2), rect(gq!.along, gq!.side - gq!.tongueW / 2, gq!.along + gq!.tongueL, gq!.side + gq!.tongueW / 2)]) : null;
+    if (tongue) pads.push(K(tongue.offset(Math.max(0.2, gq!.tongueGap) + Math.max(d.printer.minWall, 1.6), 'Round')));
     if (gp) pads.push(rect(gp.front - gp.forward, gp.y - gp.p.plateW / 2, gp.rear + gp.back, gp.y + gp.p.plateW / 2));
     const uprightY = on(axle) ? [axle.params.spread / 2, -axle.params.spread / 2] : [];
     if (on(axle)) for (const y of uprightY) {
@@ -260,7 +271,7 @@ export function createEngine(wasm) {
     }
     if (on(mounts)) for (const [x, y] of lay.points) pads.push(disc(x, y, mounts.params.padD / 2));
     const postPts = on(posts) ? posts.params.posts.flatMap((p) => (Math.abs(p.side) > 0.01 ? [[p.along, p.side], [p.along, -p.side]] : [[p.along, 0]])) : [];
-    for (const [x, y] of postPts) pads.push(disc(x, y, posts.params.padD / 2 + margin * 0.5));
+    for (const [x, y] of postPts) pads.push(disc(x, y, posts!.params.padD / 2 + margin * 0.5));
     // A sliding front end: closed plate under its arms, as far back as they slide, and where they leave the front.
     const fe = imp ? null : frontEnd(d);
     if (fe) {
@@ -277,7 +288,7 @@ export function createEngine(wasm) {
     // A sidewinder or anglewinder gear sits outside the pod, beside the wheel, and dips through the plate.
     const gs = gearSide(d);
     // With spare axle holes the gear can sit at any of them.
-    const axleAt = gearPlaces(d)?.mode === 'axle' ? gearPlaces(d) : { lo: 0, hi: 0 };
+    const axleAt = gearPlaces(d)?.mode === 'axle' ? gearPlaces(d)! : { lo: 0, hi: 0 };
     const gearCut = gs && !imp && d.car.rear.tyreD / 2 + rearRaise(d) - gs.r < top + 0.3 ? rect(d.car.wheelbase + axleAt.lo - gs.r - 0.8, gs.y > 0 ? gs.yd - gs.t / 2 - 0.8 : -BIG, d.car.wheelbase + axleAt.hi + gs.r + 0.8, gs.y > 0 ? BIG : gs.yd + gs.t / 2 + 0.8) : null;
 
     // An inline crown gear runs inside the pod, but reaches back past the pod's rear edge: the chassis is
@@ -290,14 +301,14 @@ export function createEngine(wasm) {
     })() : null;
 
     // The kick-up a place on the plate is lifted by, if any.
-    const kickAt = (x, y) => imp ? null : activeKicks(d).find(({ f, front }) => {
+    const kickAt = (x: number, y: number) => imp ? null : activeKicks(d).find(({ f, front }) => {
       const k = f.params, zh = Math.max(0.5, k.zoneHalf ?? 10);
       return (front ? x < k.fold : x > k.fold) && (k.zone === 'centre' ? Math.abs(y) <= zh : k.zone === 'sides' ? Math.abs(y) >= zh : true);
     }) ?? null;
 
     // The chassis always runs all the way round the pod and its gear. Where the outline as drawn is too
     // narrow for that, the plate is carried round them by a rail's width.
-    const fillP = find(c, 'fill')?.params ?? {}, ringW = Math.max(d.printer.minWall, fillP.railWidth ?? 1.6);
+    const fillP = (find(c, 'fill')?.params ?? {}) as Partial<FillParams>, ringW = Math.max(d.printer.minWall, fillP.railWidth ?? 1.6);
     let around = on(opening) && !imp ? K(hole2.offset(ringW, 'Miter')) : null;
     // The gear and the tyre run free: nothing of the chassis stands between them, or beyond the gear.
     // On that side the pod is closed in by the strip of plate between the pod and the gear, which passes
@@ -310,7 +321,7 @@ export function createEngine(wasm) {
     }
     if (around && gearCut) {
       const keep = K(hole2.offset(d.printer.minWall, 'Miter'));
-      const disc = rect(d.car.wheelbase - gs.r - 0.3, gs.yd - gs.t / 2 - 0.3, d.car.wheelbase + gs.r + 0.3, gs.yd + gs.t / 2 + 0.3);
+      const disc = rect(d.car.wheelbase - gs!.r - 0.3, gs!.yd - gs!.t / 2 - 0.3, d.car.wheelbase + gs!.r + 0.3, gs!.yd + gs!.t / 2 + 0.3);
       if (K(keep.intersect(disc)).area() > 0.05)
         notes.push({ ok: false, title: 'The chassis is open beside the gear', text: 'The pod reaches right up to the gear\'s teeth there, so no strip of plate fits between them. Move the motor away from the gear (Pod › Drivetrain: "Move motor sideways", or a steeper angle), or make the motor seat\'s wall thinner.' });
       else gearSlot = K(gearCut.subtract(keep));
@@ -335,7 +346,7 @@ export function createEngine(wasm) {
         }
         // Never out over a tyre: the bulge stops 0.8 short of each.
         const clear = [];
-        for (const [x, wh] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]])
+        for (const [x, wh] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]] as [number, Wheel][])
           for (const sg of [1, -1]) { const yi = wh.inOut - wh.tyreW / 2 - 0.8; clear.push(rect(x - wh.tyreD / 2 - 0.8, sg > 0 ? yi : -BIG, x + wh.tyreD / 2 + 0.8, sg > 0 ? BIG : -yi)); }
         if (bulges.length) plate = K(plate.add(K(u2(bulges).subtract(u2(clear)))));
       }
@@ -345,13 +356,12 @@ export function createEngine(wasm) {
     }
 
     // Fill.
-    const kick = find(c, 'kickup');
     let base = plate;
     const style = imp ? 'closed' : on(fill) ? fp.style : 'closed';
     let rim = null;
     if (style === 'frame' || style === 'lattice') {
-      const w = Math.max(d.printer.minWall, fp.railWidth);
-      const inner = K(plate.offset(-Math.max(d.printer.minWall, fp.outerRail), 'Miter'));
+      const w = Math.max(d.printer.minWall, fp.railWidth!);
+      const inner = K(plate.offset(-Math.max(d.printer.minWall, fp.outerRail!), 'Miter'));
       rim = K(plate.subtract(inner));
       const parts = [K(plate.subtract(inner)), ...pads];
       for (const f of shapes('rail')) parts.push(both2(strip(f.params.points, Math.max(d.printer.minWall, f.params.width)), f.params.mirror));
@@ -361,12 +371,12 @@ export function createEngine(wasm) {
       // so the tail is tied in behind the pod instead: a rail along the inner edge of the cut-out, from
       // the pod opening back to the tail. It stays clear of the wheel.
       if (gearCut) {
-        const sg = Math.sign(gs.y) || 1, inner = gs.yd - sg * (gs.t / 2 + 0.8), far = inner - sg * (w + 0.8);
+        const sg = Math.sign(gs!.y) || 1, inner = gs!.yd - sg * (gs!.t / 2 + 0.8), far = inner - sg * (w + 0.8);
         parts.push(rect(lay.x1 - w, Math.min(inner, far), BIG, Math.max(inner, far)));
         // Beside the pod, round the gear and where a motor lying across the car pushes the opening out,
         // the plate is closed: thin rails there would only be cut to stubs by the gear.
         const out = (lay.seatFoot ?? []).filter((q) => sg * (q[1] - lay.cy) > lay.width / 2).map((q) => q[0]);
-        const ahead = Math.min(d.car.wheelbase - gs.r - 0.8 - 4 * w, ...out) - w;
+        const ahead = Math.min(d.car.wheelbase - gs!.r - 0.8 - 4 * w, ...out) - w;
         parts.push(rect(ahead, sg > 0 ? lay.cy + lay.width / 2 : -BIG, lay.x1, sg > 0 ? BIG : lay.cy - lay.width / 2));
       }
       if (style === 'frame') {
@@ -414,7 +424,7 @@ export function createEngine(wasm) {
     if (crownCut) base = K(base.subtract(crownCut));
     // What the cuts leave thinner than half a rail is taken away: such slivers do not print and hold nothing.
     if (style === 'frame' || style === 'lattice') {
-      const thin = Math.min(Math.max(d.printer.minWall, fp.railWidth) * 0.25, d.printer.minWall * 0.4);
+      const thin = Math.min(Math.max(d.printer.minWall, fp.railWidth!) * 0.25, d.printer.minWall * 0.4);
       base = K(K(base.offset(-thin, 'Miter')).offset(thin, 'Miter'));
       // So are scraps the cuts leave standing on their own, beside the gear or in a wheel arch.
       const lumps = base.decompose().map(K), whole = base.area();
@@ -430,17 +440,17 @@ export function createEngine(wasm) {
     });
     if (wins.length) base = K(base.subtract(u2(wins)));
     // Cut-outs that go right through.
-    const through = imp ? [] : shapes('cutout').filter((f) => !(f.params.sink > 0.01)).map(freeShape).filter(Boolean);
+    const through = imp ? [] : shapes('cutout').filter((f) => !(f.params.sink > 0.01)).map(freeShape).filter(Boolean) as CrossSection[];
     if (through.length) base = K(base.subtract(u2(through)));
 
     // The plate. A bevel steps its top or bottom edge in, a print layer at a time.
-    const bevel = (v) => Math.max(0, Math.min(v ?? 0, t / 2 - 0.05, 1.5));
+    const bevel = (v: number | undefined) => Math.max(0, Math.min(v ?? 0, t / 2 - 0.05, 1.5));
     const bTop = bevel(outline.bevelTop), bBot = bevel(outline.bevelBottom);
-    let solid;
+    let solid: Manifold;
     if (bTop < 0.05 && bBot < 0.05) solid = ext(base, t, z0);
     else {
       const layers = [ext(base, t - bTop - bBot, z0 + bBot)];
-      for (const [b, up] of [[bBot, false], [bTop, true]]) {
+      for (const [b, up] of [[bBot, false], [bTop, true]] as [number, boolean][]) {
         if (b < 0.05) continue;
         const n = Math.max(1, Math.min(8, Math.round(b / 0.2))), h = b / n;
         for (let i = 0; i < n; i++) {
@@ -456,9 +466,9 @@ export function createEngine(wasm) {
       const through = [];
       if (on(opening)) through.push(hole2);
       through.push(...wins);
-      solid = through.length ? K(importedSolid.subtract(ext(u2(through), 2 * BIG, -BIG))) : importedSolid;
+      solid = through.length ? K(importedSolid!.subtract(ext(u2(through), 2 * BIG, -BIG))) : importedSolid!;
     }
-    const add = [], cut = [], moulds = [];
+    const add: Manifold[] = [], cut: Manifold[] = [], moulds: (Extra | null)[] = [];
 
     // The body plate's four mounts: posts with a hole for the screw that holds the plate.
     if (bp) for (const [x, y] of bp.mounts) {
@@ -489,7 +499,7 @@ export function createEngine(wasm) {
         const gap = Math.max(0.2, p.tongueGap);
         cut.push(ext(K(K(tongue.offset(gap, 'Round')).subtract(tongue).subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t + p.bossH + 2, z0 - 1));
         if (p.tongueT < t - 0.05) cut.push(ext(K(tongue.subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t - p.tongueT + 1, z0 - 1));
-        const T = Math.min(p.tongueT, t), E = { petg: 2100, pla: 3500, abs: 2200, nylon: 1700 }[d.printer.material] ?? 2100;
+        const T = Math.min(p.tongueT, t), E = ({ petg: 2100, pla: 3500, abs: 2200, nylon: 1700 } as Record<string, number>)[d.printer.material] ?? 2100;
         const L = p.tongueL, I = (p.tongueW * T ** 3) / 12, perN = L ** 3 / (3 * E * I);
         notes.push({ ok: true, title: `The guide rises ${perN.toFixed(2)} mm under 1 N`, text: `Its tongue is ${L} × ${p.tongueW} × ${T} mm in ${d.printer.material.toUpperCase()}: a finger's light push (about 100 g) lifts the guide that far. Thinner or longer is softer.` });
         if (T < 2 * d.printer.nozzle) notes.push({ ok: false, title: 'The guide tongue is very thin', text: `${T} mm is less than two layers of ${d.printer.nozzle} mm lines across: it may print weak. Make it thicker, or use a finer nozzle.` });
@@ -626,12 +636,12 @@ export function createEngine(wasm) {
         if (shape && deep > 0.05) cut.push(ext(shape, deep + 1, top - deep));
       }
       // A taller outer rail: the frame's edge stands up to outerH from the plate's underside, except on a kick-up.
-      if (rim && fp.outerH > t + 0.05) {
+      if (rim && fp.outerH! > t + 0.05) {
         let r = rim;
         for (const { f, front } of activeKicks(d)) r = K(r.subtract(front ? rect(-BIG, -BIG, f.params.fold, BIG) : rect(f.params.fold, -BIG, BIG, BIG)));
         // Beside the pod it stays at the plate's height, so the pod drops in past it.
         if (on(opening) && hole2) r = K(r.subtract(K(hole2.offset(ringW + 1.5, 'Round'))));
-        add.push(ext(r, fp.outerH - t + 0.3, top - 0.3));
+        add.push(ext(r, fp.outerH! - t + 0.3, top - 0.3));
       }
       // A holder: a wall round a pocket the size of the magnet or weight, standing on the plate.
       for (const f of shapes('holder')) {
@@ -665,7 +675,7 @@ export function createEngine(wasm) {
     for (const f of shapes('rib')) {
       const p = f.params, pts = p.points, w = Math.max(d.printer.minWall, p.width), under = p.side === 'under';
       const lens = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), total = lens.reduce((a, b) => a + b, 0) || 1;
-      const hAt = (s) => p.h0 + ((p.h1 - p.h0) * s) / total;
+      const hAt = (s: number) => p.h0 + ((p.h1 - p.h0) * s) / total;
       const bits = [];
       let run = 0;
       for (let i = 1; i < pts.length; i++) {
@@ -716,7 +726,7 @@ export function createEngine(wasm) {
       cut.push(both(bore, p.mirror));
     }
     // Upright panels: a wall across the car with windows in it.
-    const panels = [];
+    const panels: Manifold[] = [];
     for (const f of shapes('panel')) {
       const p = f.params, th = Math.max(d.printer.minWall, p.thick), hw = p.width / 2;
       let panel = box(0, -hw, -0.3, th, hw, p.height);
@@ -818,7 +828,7 @@ export function createEngine(wasm) {
 
     // Tyres must not touch the plate.
     const tyres = [];
-    for (const [x, w] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]])
+    for (const [x, w] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]] as [number, Wheel][])
       for (const s of [1, -1]) tyres.push(rect(x - w.tyreD / 2, s * w.inOut - w.tyreW / 2, x + w.tyreD / 2, s * w.inOut + w.tyreW / 2));
     const hit = K(u2(tyres).intersect(base)).area();
     notes.push(hit > 0.05
@@ -835,23 +845,23 @@ export function createEngine(wasm) {
       const off = bp.mounts.filter(([x, y]) => K(disc(x, y, bp.p.mountD / 2).subtract(base)).area() > 0.05).length;
       if (off) notes.push({ ok: false, title: 'A body plate mount is off the chassis', text: `${off} of its four mounts ${off === 1 ? 'has' : 'have'} no plate under ${off === 1 ? 'it' : 'them'}. Bring the mounts closer together, or move the plate.` });
       const tyres = [];
-      for (const [x, w] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]]) for (const s of [1, -1]) tyres.push(rect(x - w.tyreD / 2, s * w.inOut - w.tyreW / 2, x + w.tyreD / 2, s * w.inOut + w.tyreW / 2));
+      for (const [x, w] of [[0, d.car.front], [d.car.wheelbase, d.car.rear]] as [number, Wheel][]) for (const s of [1, -1]) tyres.push(rect(x - w.tyreD / 2, s * w.inOut - w.tyreW / 2, x + w.tyreD / 2, s * w.inOut + w.tyreW / 2));
       if (K(u2(tyres).intersect(floatShape(bp))).area() > 0.05) notes.push({ ok: false, title: 'The body plate reaches a tyre', text: 'Make the plate narrower or shorter, or move it.' });
     }
     if (plateSolid) {
       // Seen from above, the guide plate is to lie free on the plate, wherever it slides.
-      const g = guidePlate(d), sweep = ext(rect(g.front - g.forward, g.y - g.p.plateW / 2, g.rear + g.back, g.y + g.p.plateW / 2), g.p.plateT, top + 0.05);
+      const g = guidePlate(d)!, sweep = ext(rect(g.front - g.forward, g.y - g.p.plateW / 2, g.rear + g.back, g.y + g.p.plateW / 2), g.p.plateT, top + 0.05);
       if (K(sweep.intersect(solid)).volume() > 0.5) notes.push({ ok: false, title: 'The guide plate sits on something', text: 'Something stands on the chassis where the guide plate lies, a body mount or the front axle perhaps. Move it, or make the plate shorter or narrower.' });
       const hp = g.p, off = g.holes.filter((h) => K(disc(h, hp.side, hp.plateScrew / 2 + 0.6).subtract(base)).area() > 0.05);
       if (off.length) notes.push({ ok: false, title: 'A guide plate screw hole is off the chassis', text: `${off.length} of its holes ${off.length === 1 ? 'has' : 'have'} no plate round ${off.length === 1 ? 'it' : 'them'}. Move the holes, or the guide.` });
     }
-    let pieces;
+    let pieces: number;
     [solid, pieces] = tidy(solid);
     if (pieces > 1) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
 
     // Split part: the chassis cut across in two print parts, keyed together with dovetails.
     // The rear part carries the keys; the front part has the matching sockets, a little larger.
-    let split = null;
+    let split: { front: Manifold; rear: Manifold } | null = null;
     const sp = find(c, 'split');
     if (fe) {
       if (on(sp)) notes.push({ ok: false, soft: true, title: 'Not split', text: 'The sliding front end already makes the chassis two parts: switch off Shape › Split part.' });
@@ -862,11 +872,11 @@ export function createEngine(wasm) {
         const y = n === 1 ? 0 : -p.spread + (2 * p.spread * i) / (n - 1);
         keys.push(poly([[p.along + 0.01, y - p.neck / 2], [p.along - p.depth, y - p.head / 2], [p.along - p.depth, y + p.head / 2], [p.along + 0.01, y + p.neck / 2]]));
       }
-      const keys2 = u2(keys), tall = (cs) => ext(cs, 2 * BIG, -BIG);
+      const keys2 = u2(keys), tall = (cs: CrossSection) => ext(cs, 2 * BIG, -BIG);
       const rearTool = u3([box(p.along, -BIG, -BIG, BIG, BIG, BIG), tall(keys2)]);
       const frontCut = u3([box(p.along - p.play, -BIG, -BIG, BIG, BIG, BIG), tall(K(keys2.offset(p.play, 'Miter')))]);
       const [rear, rearPieces] = tidy(K(solid.intersect(rearTool))), [frontPart, frontPieces] = tidy(K(solid.subtract(frontCut)));
-      const usable = (m) => m.status() === 'NoError' && !m.isEmpty() && m.volume() > 0.5;
+      const usable = (m: Manifold) => m.status() === 'NoError' && !m.isEmpty() && m.volume() > 0.5;
       if (!usable(rear) || !usable(frontPart))
         notes.push({ ok: false, title: 'The split leaves one part empty', text: 'Move the cut onto the chassis.' });
       else {
@@ -882,13 +892,13 @@ export function createEngine(wasm) {
       const p = bp.p, play = Math.max(0, p.mouldPlay);
       moulds.push(castMould(rect(-p.pocketL / 2 + play, -p.pocketW / 2 + play, p.pocketL / 2 - play, p.pocketW / 2 - play), Math.min(p.pocketDeep, p.thick - 0.4), p.mouldWall, 'body plate weight mould', notes));
     }
-    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts, ...moulds.filter(Boolean)] };
+    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts, ...(moulds.filter(Boolean) as Extra[])] };
   }
 
   // A casting mould: a block `wall` larger all round than the shape, with the shape sunk `depth` into it.
   // It is printed on its own and never shown on the car.
   const LEAD = 11.34; // g/cm³
-  function castMould(shape, depth, wall, name, notes) {
+  function castMould(shape: CrossSection, depth: number, wall: number, name: string, notes: Check[]): Extra | null {
     if (!(shape.area() > 0.05) || !(depth > 0.05)) return null;
     const floor = Math.max(1.2, wall / 2), block = K(ext(K(shape.offset(Math.max(0.8, wall), 'Round')), depth + floor, 0).subtract(ext(shape, depth + 1, floor)));
     notes.push({ ok: true, title: `Cast in lead, the ${name.replace(/ mould/, '')} weighs ${((shape.area() * depth) / 1000 * LEAD).toFixed(1)} g`, text: 'A printed mould melts long before lead does: use it with a low-melting alloy, for lead shot set in epoxy, or as a pattern for a plaster or silicone mould. Export › Chassis STL writes the mould as a file of its own.' });
@@ -896,7 +906,7 @@ export function createEngine(wasm) {
   }
 
   // The floating body plate from above: two side bands and a cross bar, its corners rounded.
-  function floatShape(bp) {
+  function floatShape(bp: BodyPlate) {
     const p = bp.p, h = bp.half, w = Math.min(p.sideW, h);
     let shape = u2([rect(bp.x0, h - w, bp.x1, h), rect(bp.x0, -h, bp.x1, -h + w), rect(p.crossAt - p.crossW / 2, -h, p.crossAt + p.crossW / 2, h)]);
     const r = Math.max(0, Math.min(p.round || 0, w / 2 - 0.05));
@@ -904,8 +914,8 @@ export function createEngine(wasm) {
     return shape;
   }
   // The floating body plate as a part, with its pockets, body posts and brackets, and its washers.
-  function floatingPlate(d, bp, top, fix, notes) {
-    const p = bp.p, z = top + p.mountH, zt = z + p.thick, h = bp.half, add = [], cut = [];
+  function floatingPlate(d: Design, bp: BodyPlate, top: number, fix: number, notes: Check[]) {
+    const p = bp.p, z = top + p.mountH, zt = z + p.thick, h = bp.half, add: Manifold[] = [], cut: Manifold[] = [];
     let plate = ext(floatShape(bp), p.thick, z);
     for (const [x, y] of bp.mounts) cut.push(cylZ(x, y, z - 1, zt + 1, holeR(p.plateHole, fix)));
     // Pockets for lead in the side bands, sunk from the top.
@@ -926,7 +936,7 @@ export function createEngine(wasm) {
     }
     if (add.length) plate = K(plate.add(u3(add)));
     if (cut.length) plate = K(plate.subtract(u3(cut)));
-    const out = [{ name: 'body plate', solid: plate }];
+    const out: Extra[] = [{ name: 'body plate', solid: plate }];
     // A washer on each mount, under the screw's head: larger than the plate's hole, so the plate stays on.
     if (p.washers) out.push({ name: 'washers', solid: u3(bp.mounts.map(([x, y]) => K(cylZ(x, y, zt, zt + p.washerT, p.washerOD / 2).subtract(cylZ(x, y, zt - 1, zt + p.washerT + 1, holeR(p.washerID, fix)))))) });
     if (p.washers && p.washerOD < p.plateHole + 1) notes.push({ ok: false, title: 'The washers would pull through the body plate', text: `Washers of Ø${p.washerOD} over holes of Ø${p.plateHole}: make them at least Ø${(p.plateHole + 1).toFixed(1)}.` });
@@ -940,7 +950,7 @@ export function createEngine(wasm) {
   // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
   // channels on the rear part's top, each with a slot for a screw into a row of holes. Returns the whole
   // (both parts as they go together, for the views) and the two print parts.
-  function slideFront(d, notes, solid, fe, z0, top, t, fix, hole2) {
+  function slideFront(d: Design, notes: Check[], solid: Manifold, fe: FrontEnd, z0: number, top: number, t: number, fix: number, hole2: CrossSection): { solid: Manifold; split: { front: Manifold; rear: Manifold } | null } {
     const p = fe.p, ys = [fe.y, -fe.y], deep = Math.max(0, Math.min(p.channel, t - 0.4)), zb = top - deep, zt = zb + p.armT;
     const sr = holeR(p.slotW, 0), back = p.along + p.armLen + p.gap + p.play + 0.5;
     // The arms, from inside the front part back past the cut, with their slots.
@@ -959,7 +969,7 @@ export function createEngine(wasm) {
       notes.push({ ok: false, title: "The front end's arms reach the pod opening", text: 'Slid back, the arms would run into the pod. Shorten the arms, move them sideways, or give the front less room to slide back.' });
     const [rear, rearPieces] = tidy(K(K(rearAll.subtract(channels)).subtract(holes)));
     const [front, frontPieces] = tidy(K(K(solid.intersect(box(-BIG, -BIG, -BIG, p.along - p.gap, BIG, BIG))).add(arms)));
-    const usable = (m) => m.status() === 'NoError' && !m.isEmpty() && m.volume() > 0.5;
+    const usable = (m: Manifold) => m.status() === 'NoError' && !m.isEmpty() && m.volume() > 0.5;
     if (!usable(rear) || !usable(front)) {
       notes.push({ ok: false, title: 'The sliding front end leaves one part empty', text: 'Move the cut onto the chassis.' });
       return { solid, split: null };
@@ -987,7 +997,7 @@ export function createEngine(wasm) {
   // A socket for a spherical bushing, centred at (x, y, z) with the axle along Y: a ball-shaped hole, a
   // smaller opening through both faces, and `slits` across the lip on the outer side (`out`: +1 or -1),
   // reaching `half` from the middle to that face. Returns the pieces to cut away.
-  function socket(x, y, z, out, p, half, fix, grow = 0) {
+  function socket(x: number, y: number, z: number, out: number, p: { ballD: number; opening: number; slits: number; slitW: number; wall: number }, half: number, fix: number, grow = 0) {
     const R = holeR(p.ballD + grow, fix), ro = holeR(p.opening + grow, fix), reach = R + Math.max(0.4, p.wall * 0.5);
     const parts = [K(K(Manifold.sphere(R, 48)).translate([x, y, z])), cylY(x, z, y - half - 1, y + half + 1, ro)];
     const y0 = out > 0 ? y : y - half - 1, y1 = out > 0 ? y + half + 1 : y;
@@ -999,37 +1009,37 @@ export function createEngine(wasm) {
   }
 
   // A drivetrain on the left is built as its right-hand twin and turned over.
-  function buildPod(d, notes) {
+  function buildPod(d: Design, notes: Check[]): PodPart {
     // ...and a pod off the centre line is built on it and moved over.
     const o = podShift(d), left = !d.pod.imported && d.drivetrain.drives === 'left';
     if (!o && !left) return buildPodRight(d, notes);
     let part = buildPodRight(left ? asRight(unshifted(d)) : unshifted(d), notes, left ? o : -o);
-    const flip = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y]).reverse()), over = (rings) => rings.map((ring) => ring.map(([x, y]) => [x, y + o]));
-    const each = (list, fn) => list.map((e) => ({ ...e, solid: fn(e.solid) }));
+    const flip = (rings: number[][][]) => rings.map((ring) => ring.map(([x, y]) => [x, -y]).reverse()), over = (rings: number[][][]) => rings.map((ring) => ring.map(([x, y]) => [x, y + o]));
+    const each = (list: Extra[], fn: (s: Manifold) => Manifold) => list.map((e) => ({ ...e, solid: fn(e.solid) }));
     if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window), strap: part.strap && K(part.strap.mirror([0, 1, 0])), spacers: each(part.spacers, (s) => K(s.mirror([0, 1, 0]))) };
     return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window), strap: part.strap && K(part.strap.translate([0, o, 0])), spacers: each(part.spacers, (s) => K(s.translate([0, o, 0]))) } : part;
   }
   // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards.
-  function buildPodRight(d, notes, tyresAt = 0) {
+  function buildPodRight(d: Design, notes: Check[], tyresAt = 0): PodPart {
     const pod = d.pod, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix;
-    const base = find(pod, 'base').params, lay = podLayout(d), wb = d.car.wheelbase;
+    const base = find(pod, 'base')!.params, lay = podLayout(d), wb = d.car.wheelbase;
     // The pod's floor: level with the chassis's underside, or on top of the chassis. The motor and the axle
     // keep their place in the car (the wheels decide that), so in the pod they sit `drop` higher or lower.
     const drop = pod.imported ? 0 : base.drop || 0, onTop = !pod.imported && base.onTop === true;
     const z0 = d.car.clearance - drop, real = heights(d);
-    const h = { axle: real.axle + drop, shaft: real.shaft + drop, motorBottom: real.motorBottom + drop };
+    const h = { axle: real.axle + drop, shaft: real.shaft + drop, motorBottom: real.motorBottom! + drop };
     const m = motorOf(d), place = motorPlace(d), g = gearOf(d);
     const seat = find(pod, 'motorSeat'), up = find(pod, 'uprights'), lugs = find(pod, 'lugs');
-    const plateT = find(d.chassis, 'outline').params.thickness;
-    let strap = null;
-    const spacers = [];
+    const plateT = find(d.chassis, 'outline')!.params.thickness;
+    let strap: Manifold | null = null;
+    const spacers: Extra[] = [];
 
     if (pod.imported) {
-      const solid = K(imported(pod.imported.mesh, 'pod').translate([lay.off, 0, z0]));
+      const solid = K(imported(pod.imported.mesh, 'pod').translate([lay.off!, 0, z0]));
       return { solid, top: polysOf(K(solid.project())), window: [], strap: null, spacers: [] };
     }
 
-    const turn = (solid) => K(K(solid.rotate([0, 0, place.angle])).translate([place.x, place.y, z0]));
+    const turn = (solid: Manifold) => K(K(solid.rotate([0, 0, place.angle])).translate([place.x, place.y, z0]));
     const clear = seat?.params.clear ?? 0.3, wall = seat?.params.wall ?? 2;
     // Spare places for other gear sets: axle holes along the car, or a sidewinder motor sliding across itself
     // (in its own frame, +y moves it away from the axle by as much).
@@ -1050,12 +1060,12 @@ export function createEngine(wasm) {
     const gearSlot = d.drivetrain.layout === 'inline' && h.axle - gearR < base.thickness + 0.2 ? box(wb + ax.lo - gearR, gy0, z0 - 1, wb + ax.hi + gearR, gy0 + 5, z0 + h.axle) : null;
 
     let solid = ext(base2, base.thickness, z0);
-    const add = [], cut = [];
+    const add: Manifold[] = [], cut: Manifold[] = [];
 
     if (on(seat)) {
       const L = m.length / 2 + clear, W = m.width / 2 + clear, ya = sl.lo, yb = sl.hi;
       // A hole across the bulkhead, or a slot as wide as the motor slides.
-      const across = (y, z, x0, x1, r) => (yb - ya > 0.01 ? u3([cylX(y + ya, z, x0, x1, r), cylX(y + yb, z, x0, x1, r), box(x0, y + ya, z - r, x1, y + yb, z + r)]) : cylX(y, z, x0, x1, r));
+      const across = (y: number, z: number, x0: number, x1: number, r: number) => (yb - ya > 0.01 ? u3([cylX(y + ya, z, x0, x1, r), cylX(y + yb, z, x0, x1, r), box(x0, y + ya, z - r, x1, y + yb, z + r)]) : cylX(y, z, x0, x1, r));
       // A motor turned end for end drives from its endbell: the two bulkheads swap their openings,
       // and the screw holes go with the can's face to the far end.
       const rev = d.drivetrain.reverse === true, fD = rev ? m.endD : m.bossD, rD = rev ? m.bossD : m.endD;
@@ -1064,7 +1074,7 @@ export function createEngine(wasm) {
       // tilted (30°) on the slimlines.
       const tilt = ((m.screwTilt || 0) * Math.PI) / 180, sy = (m.pitch / 2) * Math.cos(tilt), sz = (m.pitch / 2) * Math.sin(tilt);
       // A motor without screw holes (pitch 0) is held by the seat alone.
-      const screws = (x0, x1) => (!(m.pitch > 0) ? [] : [across(sy, h.shaft + sz, x0, x1, 1.1 + bfix / 2), across(-sy, h.shaft - sz, x0, x1, 1.1 + bfix / 2)]);
+      const screws = (x0: number, x1: number) => (!(m.pitch > 0) ? [] : [across(sy, h.shaft + sz, x0, x1, 1.1 + bfix / 2), across(-sy, h.shaft - sz, x0, x1, 1.1 + bfix / 2)]);
       // Shaft-side bulkhead, endbell-side bulkhead and two low side rails, in the motor's own frame.
       const front = K(box(L, -W - wall + ya, 0, L + wall, W + wall + yb, fh)
         .subtract(u3([across(0, h.shaft, L - 1, L + wall + 1, (fD + bfix + 0.1) / 2), box(L - 1, -(fD + bfix + 0.1) / 2 + ya, h.shaft, L + wall + 1, (fD + bfix + 0.1) / 2 + yb, fh + 1),
@@ -1098,7 +1108,7 @@ export function createEngine(wasm) {
     }
 
     if (on(up)) {
-      const p = upP, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.axle, hw = holderSize(p) / 2 + p.wall, zt = zc + holderSize(p) / 2 + p.wall;
+      const p = upP!, ball = p.form === 'sphere', sd = seatSize(p), zc = z0 + h.axle, hw = holderSize(p) / 2 + p.wall, zt = zc + holderSize(p) / 2 + p.wall;
       const yo = uprightSpread(d) / 2, yi = uprightInner(yo, p);
       // The motor may clip a holder's corner (a shallow anglewinder does), but must leave the
       // bearing seat its wall: half the wall around the seat is kept clear.
@@ -1174,7 +1184,7 @@ export function createEngine(wasm) {
         if (ball || (p.shoulder && !p.tube)) notes.push({ ok: false, title: 'A slot needs a straight seat', text: 'Spacers fill a straight seat only: use a straight seat without a shoulder, or separate holes.' });
         const play = Math.max(0, p.spacerPlay ?? 0.1), r = sr - play;
         for (const o of ax.offsets) {
-          const pieces = [];
+          const pieces: Manifold[] = [];
           for (const s of [1, -1]) {
             const a = Math.min(s * yi, s * yo) + play, b = Math.max(s * yi, s * yo) - play;
             const fill = K(K(Manifold.hull([cylY(wb + ax.lo, zc, a, b, r), cylY(wb + ax.hi, zc, a, b, r)])).subtract(cylY(wb + o, zc, a - 1, b + 1, sr + play)));
@@ -1224,12 +1234,12 @@ export function createEngine(wasm) {
     // Nothing of the pod hangs below its underside.
     solid = K(solid.intersect(box(-BIG, -BIG, z0, BIG, BIG, BIG)));
 
-    let pieces;
+    let pieces: number;
     [solid, pieces] = tidy(solid);
     if (pieces > 1) notes.push({ ok: false, title: `The pod is in ${pieces} separate pieces`, text: 'Part of the pod is not joined to the rest. Widen the base or move the motor.' });
 
     const bearing = bearingOf(d, upP?.bearing);
-    if (on(up) && upP.form !== 'sphere' && bearing && Math.abs(bearing.seat - seatD) > 0.011)
+    if (on(up) && upP!.form !== 'sphere' && bearing && Math.abs(bearing.seat - seatD) > 0.011)
       notes.push({ ok: false, title: 'Seat differs from the bearing', text: `The ${bearing.name.split(' · ')[0].toLowerCase()} asks for Ø${bearing.seat}; the seat is Ø${seatD}.` });
 
     // The pod must stay clear of the rear tyres too (a motor lying across the car reaches furthest).
@@ -1255,15 +1265,18 @@ export function createEngine(wasm) {
   //   wellSide / wellEnd: the room left beside and ahead of / behind each tyre
   //   plateTop: how high above the track the body must be kept clear of (the top of the plate, and a little)
   //   arches: [{ x, length, inner }] — the body's wheel arches, cleared over their whole length
-  function trace({ body, band = 6, gap = 1.5, wheels = [], wellSide = 1, wellEnd = 1.5, plateTop = null, arches = [], extend = null }) {
+  function trace({ body, band = 6, gap = 1.5, wheels = [], wellSide = 1, wellEnd = 1.5, plateTop = null, arches = [], extend = null }: {
+    body: TriMesh; band?: number; gap?: number; wheels?: { x: number; inner: number; length: number }[]; wellSide?: number; wellEnd?: number;
+    plateTop?: number | null; arches?: { x: number; length: number; inner: number }[]; extend?: number | null;
+  }) {
     bin = [];
     try {
       const p = body.positions, idx = body.indices, STEP = 0.5;
       // The band is measured up from the body's lower edge where you are along the car, not from its lowest
       // point anywhere: a nose or tail that sits higher than the sills is followed all the same, and a
       // bumper that juts out above the lower edge does not count while the edge below it does.
-      const reach = Math.max(0.5, band), NEAR = Math.round(5 / STEP), lowest = new Map(), wide = new Map();
-      const walk = (visit) => {
+      const reach = Math.max(0.5, band), NEAR = Math.round(5 / STEP), lowest = new Map<number, number>(), wide = new Map<number, number>();
+      const walk = (visit: (x: number, y: number, z: number) => void) => {
         for (let t = 0; t < idx.length; t += 3)
           for (let e = 0; e < 3; e++) {
             const a = idx[t + e] * 3, b = idx[t + ((e + 1) % 3)] * 3;
@@ -1272,32 +1285,33 @@ export function createEngine(wasm) {
           }
       };
       // First where the lower edge is, every half millimetre along the car; then what lies within the band above it.
-      walk((x, y, z) => { const k = Math.round(x / STEP); if (!(lowest.get(k) <= z)) lowest.set(k, z); });
-      const floorAt = new Map();
+      // (A place not seen yet reads as undefined, which no comparison holds for.)
+      walk((x, _y, z) => { const k = Math.round(x / STEP); if (!((lowest.get(k) as number) <= z)) lowest.set(k, z); });
+      const floorAt = new Map<number, number>();
       for (const k of lowest.keys()) {
         let low = Infinity;
-        for (let j = k - NEAR; j <= k + NEAR; j++) { const z = lowest.get(j); if (z < low) low = z; }
+        for (let j = k - NEAR; j <= k + NEAR; j++) { const z = lowest.get(j) as number; if (z < low) low = z; }
         floorAt.set(k, low);
       }
       // The body's edge is there on both sides of the car. Something on one side only (an exhaust pipe, a
       // filler cap, a tow hook) is not the edge: each side is measured on its own and the lesser one counts.
-      const right = new Map(), left = new Map();
+      const right = new Map<number, number>(), left = new Map<number, number>();
       walk((x, y, z) => {
         const k = Math.round(x / STEP);
-        if (z > floorAt.get(k) + reach) return;
-        if (y >= -0.25 && !(right.get(k) >= y)) right.set(k, Math.max(0, y));
-        if (y <= 0.25 && !(left.get(k) >= -y)) left.set(k, Math.max(0, -y));
+        if (z > floorAt.get(k)! + reach) return;
+        if (y >= -0.25 && !((right.get(k) as number) >= y)) right.set(k, Math.max(0, y));
+        if (y <= 0.25 && !((left.get(k) as number) >= -y)) left.set(k, Math.max(0, -y));
       });
-      for (const [k, v] of right) if (left.has(k)) wide.set(k, Math.min(v, left.get(k)));
+      for (const [k, v] of right) if (left.has(k)) wide.set(k, Math.min(v, left.get(k)!));
       if (wide.size < 4) throw Error('The body has nothing to trace in that band. Look at more of its height.');
-      const keys = [...wide.keys()].sort((a, b) => a - b), k0 = keys[0], k1 = keys.at(-1);
+      const keys = [...wide.keys()].sort((a, b) => a - b), k0 = keys[0], k1 = keys.at(-1)!;
       // Where the band is open (a wheel arch), carry the width across from either side.
-      const prof = [];
+      const prof: number[] = [];
       for (let k = k0, last = k0; k <= k1; k++) {
-        if (wide.has(k)) { last = k; prof.push(wide.get(k)); continue; }
+        if (wide.has(k)) { last = k; prof.push(wide.get(k)!); continue; }
         let next = k;
         while (!wide.has(next)) next++;
-        prof.push(wide.get(last) + ((wide.get(next) - wide.get(last)) * (k - last)) / (next - last));
+        prof.push(wide.get(last)! + ((wide.get(next)! - wide.get(last)!) * (k - last)) / (next - last));
       }
       // The widths jitter from one half millimetre to the next where the body's edge is faceted or stepped.
       // Each is replaced by the middle one of itself and its two neighbours either side: that takes the jitter
@@ -1319,12 +1333,12 @@ export function createEngine(wasm) {
       // The body itself, as far up as the plate reaches: its walls have a thickness, and bumpers, sills
       // and whatever else hangs down inside take room too. The outline keeps the gap from all of it.
       if (plateTop !== null && extend === null) {
-        const solid = [];
+        const solid: Vec2[][] = [];
         for (let t = 0; t < idx.length; t += 3) {
           // The part of this triangle at or below that height, seen from above.
           const v = [0, 1, 2].map((e) => { const a = idx[t + e] * 3; return [p[a], p[a + 1], p[a + 2]]; });
           if (v.every((q) => q[2] > plateTop)) continue;
-          const part = [];
+          const part: Vec2[] = [];
           for (let e = 0; e < 3; e++) {
             const a = v[e], b = v[(e + 1) % 3];
             if (a[2] <= plateTop) part.push([a[0], a[1]]);
@@ -1360,7 +1374,7 @@ export function createEngine(wasm) {
       const outer = pieces[0].toPolygons().sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)))[0];
       pieces[0] = poly(outer);
       // Fewer points, as long as the shape stays within a fraction of a millimetre.
-      let half = [];
+      let half: number[][] = [];
       for (let tol = 0.15; tol < 3; tol *= 1.6) {
         const ring = K(pieces[0].simplify(tol)).toPolygons().sort((a, b) => b.length - a.length)[0] ?? [];
         half = halfOf(ring);
@@ -1374,19 +1388,19 @@ export function createEngine(wasm) {
       bin = [];
     }
   }
-  const ringArea = (ring) => ring.reduce((t, q, i) => t + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1], 0) / 2;
+  const ringArea = (ring: number[][]) => ring.reduce((t, q, i) => t + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1], 0) / 2;
   // The +Y half of a closed outline that is the same on both sides: from its nose (lowest X) to its tail.
-  function halfOf(ring) {
+  function halfOf(ring: number[][]): number[][] {
     if (ring.length < 4) return [];
-    const r1 = (v) => Math.round(v * 10) / 10;
+    const r1 = (v: number) => Math.round(v * 10) / 10;
     let nose = 0, tail = 0;
     ring.forEach(([x], i) => { if (x < ring[nose][0]) nose = i; if (x > ring[tail][0]) tail = i; });
-    const walk = (dir) => { const out = []; for (let i = nose; ; i = (i + dir + ring.length) % ring.length) { out.push(ring[i]); if (i === tail) break; } return out; };
-    const sum = (list) => list.reduce((t, q) => t + q[1], 0);
+    const walk = (dir: number) => { const out: number[][] = []; for (let i = nose; ; i = (i + dir + ring.length) % ring.length) { out.push(ring[i]); if (i === tail) break; } return out; };
+    const sum = (list: number[][]) => list.reduce((t, q) => t + q[1], 0);
     const a = walk(1), b = walk(-1), side = sum(a) >= sum(b) ? a : b;
-    const pts = [[r1(ring[nose][0]), 0]];
+    const pts: number[][] = [[r1(ring[nose][0]), 0]];
     for (const [x, y] of side) {
-      const q = [r1(x), Math.max(0, r1(y))], last = pts.at(-1);
+      const q = [r1(x), Math.max(0, r1(y))], last = pts.at(-1)!;
       if (q[1] > 0.05 && (Math.abs(q[0] - last[0]) > 0.05 || Math.abs(q[1] - last[1]) > 0.05)) pts.push(q);
     }
     pts.push([r1(ring[tail][0]), 0]);
@@ -1396,9 +1410,9 @@ export function createEngine(wasm) {
   // ------------------------------------------------------------ calibration coupon
 
   // A raised digit, drawn as the strokes of a seven-segment figure. (x, y) is its lower left corner.
-  const STROKES = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
-  function digit(n, x, y, z, w = 2.6, hgt = 4.6, s = 0.65, up = 0.5) {
-    const m = hgt / 2, seg = {
+  const STROKES: Record<number, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+  function digit(n: number, x: number, y: number, z: number, w = 2.6, hgt = 4.6, s = 0.65, up = 0.5) {
+    const m = hgt / 2, seg: Record<string, number[]> = {
       a: [0, hgt - s, w, hgt], g: [0, m - s / 2, w, m + s / 2], d: [0, 0, w, s],
       f: [0, m, s, hgt], b: [w - s, m, w, hgt], e: [0, 0, s, m], c: [w - s, 0, w, m],
     };
@@ -1407,16 +1421,16 @@ export function createEngine(wasm) {
 
   // A small test piece: every upright hole size of the design in a row, six times, each 0.1 mm larger than
   // the one before (columns 0 to 5: +0.0 to +0.5 mm), with the bearing seats behind and the axle slots in front.
-  function coupon(design) {
+  function coupon(design: Design) {
     bin = [];
     try {
       const spec = couponHoles(design), t = spec.thickness, cols = spec.steps.length;
       const widest = Math.max(4, ...spec.rows.map((r) => r.d), spec.seat ? spec.seat.d + 2 * spec.seat.wall - 3 : 0);
       const P = Math.max(7, widest + 4.5), R = Math.max(7, Math.max(3, ...spec.rows.map((r) => r.d)) + 4);
       const left = 6.5, W = left + cols * P + 2, rowsDeep = Math.max(1, spec.rows.length) * R, D = rowsDeep + 7.5;
-      const colX = (i) => left + P * (i + 0.5);
+      const colX = (i: number) => left + P * (i + 0.5);
       const front = 3, back = spec.seat ? spec.seat.thick : 0;
-      const add = [box(0, -front, 0, W, D + back, t)], cut = [];
+      const add = [box(0, -front, 0, W, D + back, t)], cut: Manifold[] = [];
       // Column numbers along the back, row numbers down the left side.
       spec.steps.forEach((_, i) => add.push(...digit(i, colX(i) - 1.3, rowsDeep + 1.5, t)));
       spec.rows.forEach((row, r) => {
@@ -1435,9 +1449,9 @@ export function createEngine(wasm) {
       if (spec.seat) {
         const s = spec.seat, sz = Math.max(s.d, s.flange?.d ?? 0), zc = t + s.wall + (sz + 0.5) / 2, zt = zc + (sz + 0.5) / 2 + s.wall;
         add.push(box(left, D, 0, W, D + back, zt));
-        spec.steps.forEach((step, i) => {
+        spec.steps.forEach((step: number, i: number) => {
           // A spherical socket: the ball and its opening both grow by the step; the slits open towards the front.
-          if (s.sphere) return cut.push(...socket(colX(i), D + back / 2, zc, -1, { ballD: s.d, opening: s.opening, slits: s.slits, slitW: s.slitW, wall: s.wall }, back / 2, 0, step));
+          if (s.sphere) { cut.push(...socket(colX(i), D + back / 2, zc, -1, { ballD: s.d, opening: s.opening, slits: s.slits, slitW: s.slitW, wall: s.wall }, back / 2, 0, step)); return; }
           const r = (s.d + step) / 2;
           cut.push(cylY(colX(i), zc, D - 1, D + back + 1, r));
           // A flange recess in the front face, growing with the seat.
@@ -1464,28 +1478,28 @@ export function createEngine(wasm) {
 
   // A one-piece chassis, as it stands on the car: turned so it runs along x with the front axle at x = 0,
   // its underside as high above the track as the rear tyres and its axle height make it.
-  function onePieceOnCar(d) {
-    const P = d.onePiece, solid = onePieceSolid({ Manifold, CrossSection, K }, P);
+  function onePieceOnCar(d: Design): Manifold {
+    const P = d.onePiece!, solid = onePieceSolid({ Manifold, CrossSection, K }, P);
     return K(K(solid.rotate([0, 0, -90])).translate([-P.front.at, 0, rideHeight(P, d.car.rear.tyreD)]));
   }
-  function buildOnePiece(design) {
+  function buildOnePiece(design: Design) {
     const solid = onePieceOnCar(design);
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
-    const notes = onePieceChecks(design.onePiece, { nozzle: design.printer.nozzle, rearTyreD: design.car.rear.tyreD, minClearance: design.rules.minClearance, maxWidth: design.rules.maxWidth });
+    const notes = onePieceChecks(design.onePiece!, { nozzle: design.printer.nozzle, rearTyreD: design.car.rear.tyreD, minClearance: design.rules.minClearance, maxWidth: design.rules.maxWidth });
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     if (pieces > 1) notes.push({ ok: false, title: 'The chassis falls apart', text: `It comes out in ${pieces} pieces: a part no longer touches the rest.` });
     return { chassis: meshOf(solid), pod: null, split: null, top: { chassis: polysOf(K(solid.project())), pod: [], window: [] }, notes, volume: solid.volume() };
   }
 
   // Axle holes and bearing seats printed that much under size, to be drilled or reamed to size (as HWP's HO chassis are).
-  const drillUnder = (d) => Math.max(0, d.car.drillUnder || 0);
-  function drillNote(d, notes) {
-    if (drillUnder(d) > 0) notes.push({ ok: false, soft: true, title: `Axle holes printed ${drillUnder(d)} mm small`, text: `Drill them to size after printing: the rear to Ø${find(d.pod, 'uprights').params.seat}, the front to Ø${(frontAxleD(d) + 0.1).toFixed(2)} (or the seat of its bearing).` });
+  const drillUnder = (d: Design) => Math.max(0, d.car.drillUnder || 0);
+  function drillNote(d: Design, notes: Check[]) {
+    if (drillUnder(d) > 0) notes.push({ ok: false, soft: true, title: `Axle holes printed ${drillUnder(d)} mm small`, text: `Drill them to size after printing: the rear to Ø${find(d.pod, 'uprights')!.params.seat}, the front to Ø${(frontAxleD(d) + 0.1).toFixed(2)} (or the seat of its bearing).` });
   }
 
   // The highest point of the car without its body, above the track: the printed parts, the motor and the tyres,
   // against the rule set's height limit (0: none). The body has to fit within what is left.
-  function heightNote(d, solids, notes) {
+  function heightNote(d: Design, solids: Manifold[], notes: Check[]) {
     if (!(d.rules.maxHeight > 0)) return;
     const m = motorOf(d), h = heights(d), z0 = d.car.clearance - podRide(d);
     const high = Math.max(...solids.map((x) => x.boundingBox().max[2]), z0 + h.shaft + m.height / 2, d.car.front.tyreD, d.car.rear.tyreD);
@@ -1494,13 +1508,13 @@ export function createEngine(wasm) {
 
   // A pod built into the chassis: the pod's opening closes round it (overlapping it a little), there are no lugs
   // and no screws, and the two are one part. The motor's and the gear's room is cut as for a pod.
-  function buildBuiltIn(design) {
-    const d = JSON.parse(JSON.stringify(design)), notes = [];
+  function buildBuiltIn(design: Design) {
+    const d: Design = JSON.parse(JSON.stringify(design)), notes: Check[] = [];
     const opening = find(d.chassis, 'podOpening'), mounts = find(d.chassis, 'podMounts'), lugs = find(d.pod, 'lugs'), split = find(d.chassis, 'split');
-    opening.enabled = true;
-    opening.params.gap = -0.1;
-    mounts.enabled = false;
-    lugs.enabled = false;
+    opening!.enabled = true;
+    opening!.params.gap = -0.1;
+    mounts!.enabled = false;
+    lugs!.enabled = false;
     if (on(split)) { split.enabled = false; notes.push({ ok: false, title: 'Not split', text: 'A chassis with its motor mount built in is printed in one piece: switch off Shape › Split part, or use a separate pod.', soft: true }); }
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
@@ -1519,15 +1533,15 @@ export function createEngine(wasm) {
     return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
 
-  function build(design) {
+  function build(design: Design) {
     bin = [];
     try {
       if (design.onePiece) return buildOnePiece(design);
       if (builtIn(design)) return buildBuiltIn(design);
-      const notes = [];
+      const notes: Check[] = [];
       const chassis = buildChassis(design, notes, podFootprint(design));
       const pod = buildPod(design, notes);
-      for (const [name, part] of [['chassis', chassis], ['pod', pod]])
+      for (const [name, part] of [['chassis', chassis], ['pod', pod]] as [string, { solid: Manifold }][])
         if (part.solid.status() !== 'NoError' || part.solid.isEmpty() || !(part.solid.volume() > 0.5))
           throw Error(`The ${name} came out empty. One of its sizes leaves nothing to build; undo the last change.`);
       const floating = chassis.extras.find((e) => e.name === 'body plate');
@@ -1560,7 +1574,7 @@ export function createEngine(wasm) {
   // for every half millimetre across the car, the lowest and highest point each has there. Where the
   // two spans overlap, they are in each other's way. Works on any mesh, closed or not.
   //   body, parts: { positions, indices }, as they stand on the car
-  function bodyClash({ body, parts }) {
+  function bodyClash({ body, parts }: { body: TriMesh; parts: TriMesh[] }) {
     const CELL = 0.5, TOL = 0.15;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const m of parts) for (let i = 0; i < m.positions.length; i += 3) {
@@ -1570,7 +1584,8 @@ export function createEngine(wasm) {
     if (!(x1 > x0)) return { area: 0, depth: 0, at: null };
     const nx = Math.ceil((x1 - x0) / CELL) + 1, ny = Math.ceil((y1 - y0) / CELL) + 1;
     const span = () => ({ lo: new Float32Array(nx * ny).fill(Infinity), hi: new Float32Array(nx * ny).fill(-Infinity) });
-    const put = (f, x, y, z) => {
+    type Span = ReturnType<typeof span>;
+    const put = (f: Span, x: number, y: number, z: number) => {
       const i = Math.round((x - x0) / CELL), j = Math.round((y - y0) / CELL);
       if (i < 0 || j < 0 || i >= nx || j >= ny) return;
       const k = j * nx + i;
@@ -1578,7 +1593,7 @@ export function createEngine(wasm) {
       if (z > f.hi[k]) f.hi[k] = z;
     };
     // Every triangle is sampled finely enough that no cell under it is missed.
-    const fill = (f, m) => {
+    const fill = (f: Span, m: TriMesh) => {
       const p = m.positions, t = m.indices;
       for (let q = 0; q < t.length; q += 3) {
         const a = t[q] * 3, b = t[q + 1] * 3, c = t[q + 2] * 3;
@@ -1594,7 +1609,7 @@ export function createEngine(wasm) {
     const car = span(), shell = span();
     for (const m of parts) fill(car, m);
     fill(shell, body);
-    let cells = 0, depth = 0, at = null;
+    let cells = 0, depth = 0, at: number[] | null = null;
     for (let k = 0; k < nx * ny; k++) {
       if (car.hi[k] === -Infinity || shell.hi[k] === -Infinity) continue;
       const over = Math.min(car.hi[k], shell.hi[k]) - Math.max(car.lo[k], shell.lo[k]);
@@ -1609,8 +1624,8 @@ export function createEngine(wasm) {
   // One insert as it prints: the back on the bed (z = 0), the face up. The 2D pattern is drawn as seen
   // from the front of the face (y down); in the solid +y is up, so it is turned over on the way in.
   // Ready-made models, unpacked once and kept: { id: Manifold }.
-  const models = new Map();
-  function modelBase(id) {
+  const models = new Map<string, Manifold>();
+  function modelBase(id: string) {
     if (!models.has(id)) {
       const packed = MESHES[id];
       if (!packed) throw Error('This ready-made insert is missing from this copy of the app.');
@@ -1618,14 +1633,14 @@ export function createEngine(wasm) {
       const q = new Int16Array(pb.buffer, pb.byteOffset, pb.byteLength / 2), idx = new Uint16Array(ib.buffer, ib.byteOffset, ib.byteLength / 2);
       models.set(id, analyser.solidOf({ positions: Float32Array.from(q, (v) => v / STEP), indices: Uint32Array.from(idx) }));
     }
-    return models.get(id);
+    return models.get(id)!;
   }
   // A ready-made model: the face as drawn, on a back made deeper or shallower, then scaled across to
   // the insert's diameter. Its height is never scaled, so the face keeps its relief.
-  function modelSolid(ins) {
-    const b = ins.base, m = modelOf(ins), src = modelBase(m.id), { lo, hi } = cutsOf(m);
+  function modelSolid(ins: Insert) {
+    const b = ins.base, m = modelOf(ins)!, src = modelBase(m.id), { lo, hi } = cutsOf(m);
     const depth = Math.max(b.depth, minDepth(m)), mid = depth - lo - (m.H - hi), k = modelScale(m, b);
-    const slab = (z0, z1) => K(src.intersect(K(K(Manifold.cube([4 * m.R0, 4 * m.R0, z1 - z0], true)).translate([0, 0, (z0 + z1) / 2]))));
+    const slab = (z0: number, z1: number) => K(src.intersect(K(K(Manifold.cube([4 * m.R0, 4 * m.R0, z1 - z0], true)).translate([0, 0, (z0 + z1) / 2]))));
     const parts = [slab(-1, lo), K(slab(hi, m.H + 1).translate([0, 0, lo + mid - hi]))];
     // The plain back between them: the model's own cross-section, as long as the depth needs (overlapping both a little).
     if (mid > -0.005) parts.push(ext(K(src.slice((lo + hi) / 2)), mid + 0.02, lo - 0.01));
@@ -1635,10 +1650,10 @@ export function createEngine(wasm) {
   }
   // The insert and any part printed apart from it (a spinner on pegs): { solid, spinners: [{ solid, print }] },
   // the spinner's solid where it sits on the face, its print lying on the bed.
-  function insertParts(ins) {
+  function insertParts(ins: Insert): { solid: Manifold; spinners: { solid: Manifold; print: Manifold }[] } {
     if (modelOf(ins)) return { solid: modelSolid(ins), spinners: [] };
     const b = ins.base, R = b.od / 2, stem = b.form === 'stem', back = b.form === 'cup' ? b.skirt : stem ? Math.max(0.3, b.stemLen) : 0, top = back + b.thick;
-    const rings = (list) => u2(list.map((r) => poly(r.map(([x, y]) => [x, -y]))));
+    const rings = (list: number[][][]) => u2(list.map((r) => poly(r.map(([x, y]) => [x, -y]))));
     let solid = cylZ(0, 0, back, top, R);
     if (b.form === 'cup') solid = u3([solid, K(cylZ(0, 0, 0, back + 0.01, R).subtract(cylZ(0, 0, -1, back + 1, Math.max(0.1, R - b.wall))))]);
     // A spider stands on its stem, which goes into the wheel's centre bore.
@@ -1673,15 +1688,17 @@ export function createEngine(wasm) {
       solid = u3([solid, K(Manifold.revolve(poly(outline), 96))]);
     }
     // The layers, in order: each is cut through, sunk into the face or raised from it, following its shape.
-    const H = top + 10 + rimUp + high + (hub ? hub.up : 0), apart = [];
+    const H = top + 10 + rimUp + high + (hub ? hub.up : 0), apart: { L: BoltsLayer; rings: number[][][] }[] = [];
     for (const L of ins.layers) {
       const sh = layerShape(L, R);
-      if (sh.apart) apart.push({ L, rings: sh.apart });
+      // (Only a spinner that prints apart is.)
+      if (sh.apart) apart.push({ L: L as BoltsLayer, rings: sh.apart });
       if (!sh.add.length) continue;
       let area = rings(sh.add);
       if (sh.sub.length) area = K(area.subtract(rings(sh.sub)));
       // Rounded corners: in and out again by the radius, which rounds every corner of the area.
-      if (L.round > 0.01) area = K(K(area.offset(-L.round, 'Round', 2, 48)).offset(L.round, 'Round', 2, 48));
+      // (Not every kind of layer has a rounding: undefined then, which is never above 0.01.)
+      if ((L as SpokesLayer).round > 0.01) area = K(K(area.offset(-(L as SpokesLayer).round, 'Round', 2, 48)).offset((L as SpokesLayer).round, 'Round', 2, 48));
       if (area.area() <= EPS) continue;
       const column = ext(area, H + 2, -1);
       if (L.mode === 'cut') solid = K(solid.subtract(column));
@@ -1693,8 +1710,8 @@ export function createEngine(wasm) {
         const shell = K(K(solid.translate([0, 0, L.h])).subtract(solid));
         solid = u3([solid, K(shell.intersect(column))]);
         // Wheel nuts: the end of each stud stands studH higher still, out of its nut.
-        if (sh.top?.length && L.studH > 0.01) {
-          const up = K(K(solid.translate([0, 0, L.studH])).subtract(solid));
+        if (sh.top?.length && (L as NutsLayer).studH > 0.01) {
+          const up = K(K(solid.translate([0, 0, (L as NutsLayer).studH])).subtract(solid));
           solid = u3([solid, K(up.intersect(ext(rings(sh.top), H + 2, -1)))]);
         }
       }
@@ -1702,10 +1719,10 @@ export function createEngine(wasm) {
       // leading one, between the hub and the rim.
       if (L.type === 'spokes' && L.twist > 0.01 && L.count > 0 && !L.crossed) {
         const n = Math.round(L.count), W = Math.max(L.wHub, L.wRim) * 1.6 + 0.4, zt = face + high + (L.mode === 'raise' ? L.h : 0) + 0.02;
-        const g = L.split > 0 ? L.split / 2 / ((L.hub + L.rim) / 2) : 0, wedges = [];
+        const g = L.split > 0 ? L.split / 2 / ((L.hub + L.rim) / 2) : 0, wedges: Manifold[] = [];
         for (let i = 0; i < n; i++) for (const off of g ? [-g, g] : [0]) {
           // Each wedge keeps to its own blade's share of the circle, so that it never reaches the next blade.
-          const a = (i / n) * Math.PI * 2 - Math.PI / 2 + off, x0 = Math.max(0.05, L.hub - 0.05), x1 = L.rim + 0.05, pts = [], share = Math.PI / (n * (g ? 2 : 1));
+          const a = (i / n) * Math.PI * 2 - Math.PI / 2 + off, x0 = Math.max(0.05, L.hub - 0.05), x1 = L.rim + 0.05, pts: Vec3[] = [], share = Math.PI / (n * (g ? 2 : 1));
           for (const x of [x0, x1]) { const h = Math.min(W / 2, x * Math.sin(share) * 0.98); pts.push([x, -h, zt], [x, h, zt - L.twist], [x, h, zt + 3], [x, -h, zt + 3]); }
           wedges.push(K(K(Manifold.hull(pts)).rotate([0, 0, (-a * 180) / Math.PI])));
         }
@@ -1714,11 +1731,11 @@ export function createEngine(wasm) {
     }
     // A spider: the ring beyond the spokes is taken away, so that only the spokes reach out.
     if (stem) {
-      const reachOut = Math.max(0, ...ins.layers.filter((l) => l.type === 'spokes' && l.mode === 'cut' && l.count > 0).map((l) => l.rim));
+      const reachOut = Math.max(0, ...ins.layers.filter((l): l is SpokesLayer => l.type === 'spokes' && l.mode === 'cut' && l.count > 0).map((l) => l.rim));
       if (reachOut > 0) solid = K(solid.subtract(K(cylZ(0, 0, -1, H, R + 1).subtract(cylZ(0, 0, -2, H + 1, reachOut)))));
     }
     // Spinners printed apart: each a part of its own, as high as its layer, on two pegs that go into holes in the face.
-    const spinners = [];
+    const spinners: { solid: Manifold; print: Manifold }[] = [];
     for (const { L, rings: rs } of apart) {
       const flat = rings(rs), th = Math.max(0.2, L.h), sit = face + high + (hub ? hub.up : 0);
       let part = ext(flat, th, 0);
@@ -1732,16 +1749,15 @@ export function createEngine(wasm) {
     if (b.hole > 0) solid = K(solid.subtract(cylZ(0, 0, -1, H, b.hole / 2)));
     return { solid, spinners };
   }
-  const insertSolid = (ins) => insertParts(ins).solid;
   // Faces down: turned over and back onto the bed. Only sensible for a flat face.
-  const placed = (solid, faceDown) => {
+  const placed = (solid: Manifold, faceDown: boolean) => {
     if (!faceDown) return solid;
     const t = K(solid.rotate([180, 0, 0]));
     return K(t.translate([0, 0, -t.boundingBox().min[2]]));
   };
-  const pieceCount = (solid) => solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
+  const pieceCount = (solid: Manifold) => solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
   // One insert, for the views: its mesh, size and pieces, the notes, and its outline from the front.
-  function insert(args) {
+  function insert(args: { insert: Insert; nozzle: number; axleD: number }) {
     bin = [];
     try {
       const ins = args.insert, parts = insertParts(ins), solid = parts.solid;
@@ -1761,10 +1777,10 @@ export function createEngine(wasm) {
   }
   // The set to print: two rear and two front inserts on one plate. A pattern that bends one way is
   // mirrored for the left-hand wheels, so both sides of the car turn the same way.
-  function insertSet(design) {
+  function insertSet(design: Design) {
     bin = [];
     try {
-      const list = [], loose = [];
+      const list: { ins: Insert; solid: Manifold }[] = [], loose: Manifold[] = [];
       for (const which of ['rear', 'front']) {
         const ins = insertOf(design, which), { solid, spinners } = insertParts(ins), flip = mirrored(ins);
         list.push({ ins, solid }, { ins, solid: flip ? K(solid.mirror([1, 0, 0])) : solid });
@@ -1774,7 +1790,7 @@ export function createEngine(wasm) {
       const all = u3(list.map(({ ins, solid }, i) => K(placed(solid, ins.faceDown).translate([(i % 2) * gap, Math.floor(i / 2) * gap, 0]))));
       if (all.status() !== 'NoError' || all.isEmpty()) throw Error('The inserts could not be built.');
       // Spinners printed apart: on a plate of their own, in a row.
-      let spin = null;
+      let spin: { mesh: ReturnType<typeof meshOf>; pieces: number } | null = null;
       if (loose.length) {
         const step = Math.max(...loose.map((q) => { const bb = q.boundingBox(); return Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]); })) + 3;
         const plate = u3(loose.map((q, i) => K(q.translate([i * step, 0, 0]))));
@@ -1788,7 +1804,7 @@ export function createEngine(wasm) {
   }
   // A calibration ring: plain discs round the middle size you set, numbered from the smallest.
   // The one that presses in firmly and stays is the size to print.
-  function insertRing(args) {
+  function insertRing(args: { ring: Parameters<typeof ringSizes>[0]; insert: Insert }) {
     bin = [];
     try {
       const sizes = ringSizes(args.ring), t = Math.min(1.2, args.insert.base.thick), gap = Math.max(...sizes) + 3;
@@ -1807,10 +1823,10 @@ export function createEngine(wasm) {
   // ---------- rear wings
   // Built as it stands on the car: x along the car, y across it, z up from the body's surface under the
   // wing's leading edge. A side-view outline (x, z) is pushed across the car from y0 for `len`.
-  const across = (cs, y0, len) => (len <= EPS || cs.area() <= EPS ? none3() : K(K(cs.extrude(len)).transform([1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, y0, 0, 1])));
-  const side2 = (pts) => poly(pts);
+  const across = (cs: CrossSection, y0: number, len: number) => (len <= EPS || cs.area() <= EPS ? none3() : K(K(cs.extrude(len)).transform([1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, y0, 0, 1])));
+  const side2 = (pts: Point[]) => poly(pts);
   // The wing in its parts: the wing with its flap, Gurney flap and endplates; and the legs with their pins.
-  function wingParts(w) {
+  function wingParts(w: Wing) {
     const sd = wingSide(w), half = w.span / 2, T = w.plateT;
     // The wing reaches `tip` into each endplate: just touching when they are one piece, half the plate's
     // thickness into a pocket when the endplates print apart.
@@ -1820,7 +1836,7 @@ export function createEngine(wasm) {
     if (sd.gurney) blade.push(across(side2(sd.gurney), -half - tip, w.span + 2 * tip));
     const plates = [1, -1].map((s) => across(side2(sd.plate), s > 0 ? half : -half - T, T));
     const wing = [...blade, ...plates];
-    const legs = [], fx = sd.leg.foot[0];
+    const legs: Manifold[] = [], fx = sd.leg.foot[0];
     for (const y of legYs(w)) {
       legs.push(across(side2(sd.leg.outline), y - w.legW / 2, w.legW));
       // Pins down through the body's wall, from inside the leg's foot.
@@ -1835,7 +1851,7 @@ export function createEngine(wasm) {
   }
   const freeBin = () => { for (const o of bin) try { o.delete(); } catch { /* already freed */ } bin = []; };
   // The wing as it stands on the car, for the views: its mesh, weight, pieces, notes and side outline.
-  function wing(args) {
+  function wing(args: { wing: Wing; nozzle: number; maxWidth: number }) {
     bin = [];
     try {
       const w = args.wing, { wing: top, legs } = wingParts(w), all = u3([top, legs]);
@@ -1848,11 +1864,11 @@ export function createEngine(wasm) {
   }
   // The wing laid out to print. In one piece it lies upside down, the top of the wing towards the bed.
   // As a kit the legs come apart: they lie on their side, and the wing has sockets they fit into.
-  function wingPrint(args) {
+  function wingPrint(args: { wing: Wing }) {
     bin = [];
     try {
       const w = args.wing, { wing: top, legs } = wingParts(w);
-      const flip = (solid) => { const t = K(solid.rotate([180, 0, 0])); return K(t.translate([0, 0, -t.boundingBox().min[2]])); };
+      const flip = (solid: Manifold) => { const t = K(solid.rotate([180, 0, 0])); return K(t.translate([0, 0, -t.boundingBox().min[2]])); };
       if (w.printAs === 'one') {
         const one = flip(u3([top, legs]));
         return { mesh: meshOf(one), pieces: pieceCount(one) };
@@ -1860,14 +1876,14 @@ export function createEngine(wasm) {
       // Sockets: the legs, 0.1 mm larger all round, cut out of the wing where they meet it.
       const { blade, plates } = wingParts(w), sd = wingSide(w), grown = K(side2(sd.leg.outline).offset(0.1, 'Miter'));
       const sockets = u3(legYs(w).map((y) => across(grown, y - w.legW / 2 - 0.1, w.legW + 0.2)));
-      let wingOnly, parts;
+      let wingOnly: Manifold, parts: Manifold[];
       if (w.printAs === 'parts' && w.flat !== 'none') {
         // All apart with a flat side: each element is turned level and laid on its flat side (the Gurney flap
         // goes with the last element), so that it prints flat on the bed.
         const half = w.span / 2, tip = w.plateT / 2;
-        const el = (pts) => across(side2(pts), -half - tip, w.span + 2 * tip);
+        const el = (pts: Point[]) => across(side2(pts), -half - tip, w.span + 2 * tip);
         const gur = sd.gurney ? el(sd.gurney) : null;
-        const elems = [[u3([el(sd.main.pts), ...(gur && !sd.flap ? [gur] : [])]), w.angle], ...(sd.flap ? [[u3([el(sd.flap.pts), ...(gur ? [gur] : [])]), w.angle2]] : [])];
+        const elems = [[u3([el(sd.main.pts), ...(gur && !sd.flap ? [gur] : [])]), w.angle], ...(sd.flap ? [[u3([el(sd.flap.pts), ...(gur ? [gur] : [])]), w.angle2]] : [])] as [Manifold, number][];
         let y = 0;
         parts = elems.map(([solid, angle]) => {
           let s = K(K(solid.subtract(sockets)).rotate([0, angle, 0]));
@@ -1904,13 +1920,13 @@ export function createEngine(wasm) {
   }
   // A drilling template: a thin strip with a hole for every pin, to lay on the body and drill through,
   // with a notch on the car's centre line at the front edge.
-  function wingTemplate(args) {
+  function wingTemplate(args: { wing: Wing }) {
     bin = [];
     try {
       const w = args.wing, sd = wingSide(w), pins = pinsOf(w, sd), ys = legYs(w), t = 0.8;
       // With no pins (glued), the template marks where each leg's foot goes instead: one small hole each.
       const xs = pins.length ? pins.map((p) => p.x) : [sd.leg.foot[0]], x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, y0 = Math.min(...ys) - 5, y1 = Math.max(...ys) + 5;
-      const cut = [];
+      const cut: Manifold[] = [];
       for (const y of ys) for (const x of xs) cut.push(cylZ(x, y, -1, t + 1, pins.length ? (w.pinD + 0.15) / 2 : 0.4));
       const notch = K(K(poly([[0, -0.8], [1.4, 0], [0, 0.8]]).extrude(t + 2)).translate([x0 - 0.01, 0, -1]));
       const strip = K(box(x0, y0, 0, x1, y1, t).subtract(u3([...cut, notch])));
@@ -1918,5 +1934,5 @@ export function createEngine(wasm) {
     } finally { freeBin(); }
   }
 
-  return { inspectClearance: createClearanceInspector(wasm), build, coupon, trace, bodyClash, setMesh, dropMesh, insert, insertSet, insertRing, wing, wingPrint, wingTemplate, analyse: (mesh) => analyser.analyse(mesh) };
+  return { inspectClearance: createClearanceInspector(wasm), build, coupon, trace, bodyClash, setMesh, dropMesh, insert, insertSet, insertRing, wing, wingPrint, wingTemplate, analyse: (mesh: TriMesh) => analyser.analyse(mesh) };
 }

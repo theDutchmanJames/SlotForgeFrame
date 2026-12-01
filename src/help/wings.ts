@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Wings menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'wing',
@@ -92,4 +92,4 @@ export default [
     </ul>
     <p class="help-tip"><b>Tip:</b> printed all apart with a flat top, the wing rests on its Gurney flap. Use a flat underside, or leave the flap off.</p>`,
   },
-];
+] satisfies HelpArticle[];

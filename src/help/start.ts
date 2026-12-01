@@ -1,5 +1,14 @@
-// @ts-nocheck
 // Help: getting started, and what is the same everywhere in Frame.
+// One help article: what the Help window lists, searches and shows.
+export interface HelpArticle {
+  id: string;
+  title: string;
+  note: string; // one line in plain words
+  words: string; // extra search words
+  related?: string[]; // ids of the articles it leads to
+  tool?: string; // the menu tool this article explains
+  body: string; // HTML
+}
 export default [
   {
     id: 'first-chassis',
@@ -175,4 +184,4 @@ export default [
     <p><b>Download</b> saves the new version in your Downloads folder; then close Frame and install it. Frame never installs anything by itself, and nothing about you or your designs is sent when it checks. Your designs, library and settings stay where they are when you update.</p>
     <p class="help-tip"><b>Tip:</b> Frame keeps your designs and library in its data folder. <b>Help › Show data folder</b> in the window's menu opens it, for backups.</p>`,
   },
-];
+] satisfies HelpArticle[];

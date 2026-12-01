@@ -8,5 +8,5 @@
     "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
     "types": ["vite/client"]
   },
-  "include": ["types/page.d.ts", "src/**/*.ts", "src/**/*.d.ts"]
+  "include": ["types/*.d.ts", "src/**/*.ts", "src/**/*.d.ts"]
 }

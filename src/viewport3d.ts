@@ -1,13 +1,52 @@
-// @ts-nocheck
 // The 3D view: the printed parts as solids, the bought parts as a see-through preview.
 import { installViewportTools } from './viewport-tools.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { PartsLayout } from './model.ts';
 
-const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+// A mesh as the engine or a file hands it over (BuiltMesh in model.ts): corners, and three corners a triangle.
+interface MeshData { positions: THREE.TypedArray; indices: THREE.TypedArray }
+// A wheel with its insert, as it stands on the car (see setWheels).
+interface CarWheel {
+  x: number; y: number; z: number;
+  side: number;
+  tyreW: number; tyreD: number; wheelD: number;
+  pocketD: number; pocketDepth: number;
+  mesh: MeshData | null;
+  mirror: boolean;
+  tilt?: number; py?: number; pz?: number;
+}
+// What the view tells the app: a feature picked or dragged, and a distance measured.
+interface ViewportEvents {
+  onPick?: (id: string, add: boolean) => void;
+  onMove?: (id: string | null | undefined, dx: number, dy: number) => void;
+  onMeasure?: (distance: number | null) => void;
+}
+type ViewportTools = ReturnType<typeof installViewportTools>;
+type ShowOptions = { chassis?: boolean; pod?: boolean; parts?: boolean; track?: boolean; body?: boolean; solid?: boolean };
+// What createViewport hands the app.
+export interface Viewport {
+  canvas: HTMLCanvasElement;
+  setEditor: ViewportTools['set'];
+  projectPoint: ViewportTools['project'];
+  set(scene: { chassis?: MeshData | null; pod?: MeshData | null; parts?: PartsLayout | null; target?: number }): void;
+  setBody(mesh: MeshData | null | undefined): void;
+  show(options: ShowOptions): void;
+  setWheels(list: CarWheel[] | null | undefined): void;
+  showWheels(on: boolean): void;
+  setInsert(mesh: MeshData | null | undefined): void;
+  mode(m: string): void;
+  frame(r: number, c: number[]): void;
+  colours(): void;
+  resize(): void;
+  wheelsKey?: string | null; // set by the app: the wheels shown, so they are only made again when they change
+  bodyKey?: string | null; // set by the app: the body shown, likewise
+}
+
+const css = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 // Colours may be written as color-mix(); let the browser resolve them.
-function resolve(value) {
+function resolve(value: string): THREE.Color {
   const probe = document.createElement('span');
   probe.style.color = value;
   document.body.append(probe);
@@ -22,7 +61,7 @@ function resolve(value) {
   return c ? new THREE.Color(+c[1], +c[2], +c[3]) : new THREE.Color('#888');
 }
 
-export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
+export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }: ViewportEvents = {}): Viewport {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   host.append(renderer.domElement);
@@ -57,8 +96,8 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
   };
   const groups = { chassis: new THREE.Group(), pod: new THREE.Group(), parts: new THREE.Group(), body: new THREE.Group(), track: new THREE.Group(), insert: new THREE.Group(), wheels: new THREE.Group() };
   for (const g of Object.values(groups)) scene.add(g);
-  let grid = null;
-  let shown = 'car', saved = null;
+  let grid: THREE.GridHelper | null = null;
+  let shown = 'car', saved: { pos: THREE.Vector3; target: THREE.Vector3; vis: Record<string, boolean> } | null = null;
   groups.insert.visible = false;
 
   function colours() {
@@ -80,14 +119,14 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     draw();
   }
 
-  function clear(group) {
+  function clear(group: THREE.Group) {
     for (const child of [...group.children]) {
       if (child === grid) continue;
       group.remove(child);
-      child.geometry?.dispose();
+      (child as THREE.Mesh).geometry?.dispose();
     }
   }
-  function setMesh(group, mesh, material) {
+  function setMesh(group: THREE.Group, mesh: MeshData | null | undefined, material: THREE.Material) {
     clear(group);
     if (!mesh) return;
     let geo = new THREE.BufferGeometry();
@@ -98,7 +137,7 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
   }
 
   // A cylinder whose axis lies along the car's Y (wheels, axles, gear) or at an angle in the XY plane.
-  function cyl(d, len, x, y, z, angle = 90) {
+  function cyl(d: number, len: number, x: number, y: number, z: number, angle = 90) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(d / 2, d / 2, len, 40), mats.part);
     mesh.rotation.z = ((angle - 90) * Math.PI) / 180; // three's cylinder runs along Y
     mesh.position.set(x, y, z);
@@ -106,15 +145,16 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
   }
 
   // A part along Y leaned by `deg` about the car's X axis through (py, pz): a front wheel with camber, its stub and bearing.
-  function lean(mesh, deg, py, pz) {
+  function lean(mesh: THREE.Mesh, deg: number | undefined, py: number | undefined, pz: number | undefined) {
     if (!deg) return mesh;
-    const a = (deg * Math.PI) / 180, dy = mesh.position.y - py, dz = mesh.position.z - pz;
-    mesh.position.y = py + dy * Math.cos(a) - dz * Math.sin(a);
-    mesh.position.z = pz + dy * Math.sin(a) + dz * Math.cos(a);
+    // A tilt always comes with its pivot (py, pz).
+    const a = (deg * Math.PI) / 180, dy = mesh.position.y - py!, dz = mesh.position.z - pz!;
+    mesh.position.y = py! + dy * Math.cos(a) - dz * Math.sin(a);
+    mesh.position.z = pz! + dy * Math.sin(a) + dz * Math.cos(a);
     mesh.rotation.x = a;
     return mesh;
   }
-  function setParts(p) {
+  function setParts(p: PartsLayout | null | undefined) {
     clear(groups.parts);
     if (!p) return;
     const g = groups.parts;
@@ -130,7 +170,7 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     const sl = Math.hypot(p.shaft.x1 - p.shaft.x0, p.shaft.y1 - p.shaft.y0);
     g.add(cyl(p.shaft.d, sl, (p.shaft.x0 + p.shaft.x1) / 2, (p.shaft.y0 + p.shaft.y1) / 2, p.shaft.z, p.motor.angle));
     g.add(cyl(p.pinion.d, p.pinion.length, p.pinion.x, p.pinion.y, p.pinion.z, p.pinion.angle));
-    g.add(cyl(p.gear.d, p.gear.width, p.gear.x, p.gear.y, p.gear.z));
+    g.add(cyl(p.gear!.d, p.gear!.width, p.gear!.x, p.gear!.y, p.gear!.z)); // partsLayout always places the gear
     if (p.gearBoss) g.add(cyl(p.gearBoss.d, p.gearBoss.width, p.gearBoss.x, p.gearBoss.y, p.gearBoss.z));
     for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));
     if (p.guide) {
@@ -149,10 +189,10 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
 
   // A slot car tyre in section, from the wheel (radius R) out to the tread (radius T), `half` its half width:
   // flat sidewalls within the tyre's width, rounded shoulders and a slightly crowned tread whose middle is the full diameter.
-  function tyreProfile(R, T, half) {
+  function tyreProfile(R: number, T: number, half: number) {
     const wall = T - R, rr = Math.max(0.05, Math.min(wall * 0.45, half * 0.35)), crown = Math.min(0.12, wall * 0.04);
-    const tread = (y) => T - crown * (y / half) ** 2, E = tread(half - rr); // the tread's radius, and at its edges
-    const pts = [];
+    const tread = (y: number) => T - crown * (y / half) ** 2, E = tread(half - rr); // the tread's radius, and at its edges
+    const pts: [number, number][] = [];
     // Round the section: the inner sidewall up from the wheel, a shoulder, the tread across, a shoulder, the outer sidewall down.
     for (let i = 0; i <= 6; i++) pts.push([R + (E - rr - R) * (i / 6), -half]);
     for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([E - rr + rr * Math.sin(a), -(half - rr + rr * Math.cos(a))]); }
@@ -164,15 +204,15 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
 
   // The wheels with their inserts, as they stand on the car. Each: { x, y, z, side (+1 right, -1 left), tyreW,
   // wheelD, pocketD, pocketDepth, mesh (the insert, back at z = 0 and face up), mirror }.
-  function setWheels(list) {
+  function setWheels(list: CarWheel[] | null | undefined) {
     clear(groups.wheels);
     for (const w of list ?? []) {
       // A front wheel with camber leans, with its insert, about the middle of its upright (py, pz).
-      const holder = w.tilt ? new THREE.Group() : groups.wheels, oy = w.tilt ? w.py : 0, oz = w.tilt ? w.pz : 0;
+      const holder = w.tilt ? new THREE.Group() : groups.wheels, oy = w.tilt ? w.py! : 0, oz = w.tilt ? w.pz! : 0;
       if (w.tilt) { holder.position.set(0, oy, oz); holder.rotation.x = (w.tilt * Math.PI) / 180; groups.wheels.add(holder); }
       // The aluminium wheel: a disc as wide as the tyre with a pocket in its outer face, turned about the axle (three's Y).
       const R = w.wheelD / 2, P = Math.min(w.pocketD / 2, R - 0.1), half = w.tyreW / 2, pd = Math.min(w.pocketDepth, w.tyreW - 0.2);
-      const prof = [[0.01, -half], [R, -half], [R, half], [P, half], [P, half - pd], [0.01, half - pd]].map(([r, y]) => new THREE.Vector2(r, y));
+      const prof = ([[0.01, -half], [R, -half], [R, half], [P, half], [P, half - pd], [0.01, half - pd]] as [number, number][]).map(([r, y]) => new THREE.Vector2(r, y));
       const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), mats.rim);
       rim.scale.y = w.side;
       rim.position.set(w.x, w.y - oy, w.z - oz);
@@ -219,7 +259,7 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
     canvas: renderer.domElement,
     setEditor: editor.set,
     projectPoint: editor.project,
-    set({ chassis, pod, parts, target }) {
+    set({ chassis, pod, parts, target }: Parameters<Viewport['set']>[0]) {
       setMesh(groups.chassis, chassis, mats.chassis);
       setMesh(groups.pod, pod, mats.pod);
       setParts(parts);
@@ -229,11 +269,11 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
       draw();
     },
     // The body from Anvil, see-through, or nothing.
-    setBody(mesh) {
+    setBody(mesh: MeshData | null | undefined) {
       setMesh(groups.body, mesh, mats.body);
       draw();
     },
-    show({ chassis = true, pod = true, parts = true, track = true, body = true, solid = false }) {
+    show({ chassis = true, pod = true, parts = true, track = true, body = true, solid = false }: ShowOptions) {
       groups.body.visible = body;
       // The body as a see-through ghost, or solid, to judge how chassis and body fit.
       if (mats.body.transparent === solid) {
@@ -247,13 +287,13 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
       draw();
     },
     setWheels,
-    showWheels(on) { groups.wheels.visible = on && shown === 'car'; draw(); },
+    showWheels(on: boolean) { groups.wheels.visible = on && shown === 'car'; draw(); },
     // A wheel insert, shown on its own (mode 'insert') with the camera close in; 'car' brings the car back.
-    setInsert(mesh) {
+    setInsert(mesh: MeshData | null | undefined) {
       setMesh(groups.insert, mesh, mats.insert);
       draw();
     },
-    mode(m) {
+    mode(m: string) {
       if (m === shown) return;
       if (m === 'insert') {
         saved = { pos: camera.position.clone(), target: controls.target.clone(), vis: Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, g.visible])) };
@@ -271,7 +311,7 @@ export function createViewport(host, { onPick, onMove, onMeasure } = {}) {
       draw();
     },
     // Puts the camera round a part of radius `r` centred at `c`, from the same side as for an insert.
-    frame(r, c) {
+    frame(r: number, c: number[]) {
       const k = r / 6;
       controls.target.set(c[0], c[1], c[2]);
       camera.position.set(c[0] - 9 * k, c[1] - 16 * k, c[2] + 15 * k);

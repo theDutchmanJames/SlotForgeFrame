@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Pod menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'drivetrain',
@@ -111,4 +111,4 @@ export default [
     <p>The pod opening's gap must leave half the float all round. Final check warns when the pod cannot float in its opening, and when the bearing holders reach past the pod's base.</p>
     <p class="help-tip"><b>Tip:</b> the pod lug's hole is one of the sizes on the calibration coupon. Print it to see which hole your screws fit.</p>`,
   },
-];
+] satisfies HelpArticle[];

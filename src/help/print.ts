@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Print menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'printer',
@@ -63,4 +63,4 @@ export default [
     </ul>
     <p>The gap check needs closed solids. Parts meant to touch can give a zero gap. It is a check of the shapes as they stand: it does not account for flex, movement or gear teeth.</p>`,
   },
-];
+] satisfies HelpArticle[];

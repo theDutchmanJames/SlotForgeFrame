@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Features menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'guide',
@@ -339,4 +339,4 @@ export default [
     <p>Click a part in 3D to open its settings. Orange handles move it along or across the car, as one undo step.</p>
     <p class="help-tip"><b>Tip:</b> older versions of Frame open projects with groups and references, but leave them out when they save.</p>`,
   },
-];
+] satisfies HelpArticle[];

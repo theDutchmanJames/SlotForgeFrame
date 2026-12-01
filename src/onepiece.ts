@@ -1,13 +1,25 @@
-// @ts-nocheck
 // One-piece chassis: the motor sits in the chassis itself, with no separate pod.
 // The settings start from Peter's 1:43 chassis (designed by Peter on SlotForum, included with the designer's permission):
 // with them untouched, the build is his chassis. Every size can be changed.
 //
 // The part is drawn in its own frame: y along the car from the front of the guide post (0) to the back,
 // x across the car (0 in the middle), z up from the underside of the plate. Sizes in mm.
+import type { Manifold, ManifoldToplevel, Vec2 } from 'manifold-3d';
+import type { Check, Motor } from './model.ts';
 
-export const ONE_PIECE_PARTS = ['plate', 'guide', 'front', 'motor', 'gear', 'rear', 'mounts'];
-export const ONE_PIECE_NAMES = {
+/** The parts of the chassis that have settings. */
+export type OnePiecePart = 'plate' | 'guide' | 'front' | 'motor' | 'gear' | 'rear' | 'mounts';
+/** A one-piece chassis: Peter's settings, as changed, and which linked settings still follow theirs. */
+export type OnePiece = typeof PETER & { links: Record<string, boolean> };
+/** The kernel the solid is built with; K keeps every object made so the caller can free them. */
+export interface Kernel {
+  Manifold: ManifoldToplevel['Manifold'];
+  CrossSection: ManifoldToplevel['CrossSection'];
+  K: <T extends { delete(): void }>(o: T) => T;
+}
+
+export const ONE_PIECE_PARTS: OnePiecePart[] = ['plate', 'guide', 'front', 'motor', 'gear', 'rear', 'mounts'];
+export const ONE_PIECE_NAMES: Record<string, string> = {
   plate: 'Plate and side pans', guide: 'Guide post', front: 'Front axle', motor: 'Motor bay',
   gear: 'Gear well', rear: 'Rear axle', mounts: 'Body mounts',
 };
@@ -25,7 +37,7 @@ export const PETER = {
 };
 
 // Where the main things are, worked out from the settings.
-export function layout(P) {
+export function layout(P: OnePiece) {
   const frontY = P.front.at, rearY = frontY + P.rear.wheelbase;
   const bayFrom = P.motor.from, bayTo = bayFrom + P.motor.len;
   return { frontY, rearY, bayFrom, bayTo, wellFrom: bayTo + P.motor.rearWall, panTo: P.plate.panFrom + P.plate.panLen, bellFrom: bayFrom - P.motor.bellLen };
@@ -33,23 +45,23 @@ export function layout(P) {
 
 // Builds the solid in the part's own frame. `k` is the kernel: { Manifold, CrossSection, K } where K keeps
 // every object made so the caller can free them.
-export function onePieceSolid(k, P) {
+export function onePieceSolid(k: Kernel, P: OnePiece) {
   const { Manifold, CrossSection, K } = k;
   const L = layout(P), pl = P.plate, g = P.guide, f = P.front, m = P.motor, w = P.gear, r = P.rear, mt = P.mounts;
   // Round parts are made of 96 sides, whatever the app's own setting: fine enough to match Peter's model.
   const BIG = 100, E = 0.01, SEG = 96;
   // A box that sizes have turned inside out (a motor bay reaching ahead of the side pans) is left out.
-  const box = (x0, x1, y0, y1, z0, z1) => (x1 > x0 && y1 > y0 && z1 > z0 ? K(K(Manifold.cube([x1 - x0, y1 - y0, z1 - z0], false)).translate([x0, y0, z0])) : K(Manifold.union([])));
-  const both = (x0, x1, y0, y1, z0, z1) => [box(x0, x1, y0, y1, z0, z1), box(-x1, -x0, y0, y1, z0, z1)];
-  const cylZ = (x, y, z0, z1, d) => K(K(Manifold.cylinder(z1 - z0, d / 2, d / 2, SEG)).translate([x, y, z0]));
+  const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => (x1 > x0 && y1 > y0 && z1 > z0 ? K(K(Manifold.cube([x1 - x0, y1 - y0, z1 - z0], false)).translate([x0, y0, z0])) : K(Manifold.union([])));
+  const both = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => [box(x0, x1, y0, y1, z0, z1), box(-x1, -x0, y0, y1, z0, z1)];
+  const cylZ = (x: number, y: number, z0: number, z1: number, d: number) => K(K(Manifold.cylinder(z1 - z0, d / 2, d / 2, SEG)).translate([x, y, z0]));
   // A cylinder along x, from x0 to x1, its axis at (y, z).
-  const cylX = (x0, x1, y, z, d) => K(K(K(Manifold.cylinder(x1 - x0, d / 2, d / 2, SEG)).rotate([0, 90, 0])).translate([x0, y, z]));
+  const cylX = (x0: number, x1: number, y: number, z: number, d: number) => K(K(K(Manifold.cylinder(x1 - x0, d / 2, d / 2, SEG)).rotate([0, 90, 0])).translate([x0, y, z]));
   // An oval along y, from y0 to y1: `wide` across, `tall` up, its middle at height z.
-  const ovalY = (y0, y1, z, wide, tall) => K(K(K(K(Manifold.cylinder(y1 - y0, 0.5, 0.5, SEG)).scale([wide, tall, 1])).rotate([-90, 0, 0])).translate([0, y0, z]));
+  const ovalY = (y0: number, y1: number, z: number, wide: number, tall: number) => K(K(K(K(Manifold.cylinder(y1 - y0, 0.5, 0.5, SEG)).scale([wide, tall, 1])).rotate([-90, 0, 0])).translate([0, y0, z]));
   // A side view (y, z) pushed across the car from x0 to x1; `across` does it from -x to x.
-  const side = (pts, x0, x1) => K(K(K(K(new CrossSection([pts], 'NonZero')).extrude(x1 - x0)).rotate([90, 0, 90])).translate([x0, 0, 0]));
-  const across = (pts, x) => side(pts, -x, x);
-  const U = (list) => K(Manifold.union(list.flat()));
+  const side = (pts: Vec2[], x0: number, x1: number) => K(K(K(K(new CrossSection([pts], 'NonZero')).extrude(x1 - x0)).rotate([90, 0, 90])).translate([x0, 0, 0]));
+  const across = (pts: Vec2[], x: number) => side(pts, -x, x);
+  const U = (list: (Manifold | Manifold[])[]) => K(Manifold.union(list.flat()));
 
   // ---- what is there
   const panTo = L.panTo;
@@ -88,7 +100,7 @@ export function onePieceSolid(k, P) {
 
   // ---- what is taken away
   // The motor bay: an oval cradle along the car, through the floor except at its front end, where the floor steps down.
-  const ov = (y0, y1) => ovalY(y0, y1, m.axis, m.width, m.height);
+  const ov = (y0: number, y1: number) => ovalY(y0, y1, m.axis, m.width, m.height);
   const cuts = [
     ov(L.bayFrom + m.step + m.stepLen, L.bayTo),
     K(ov(L.bayFrom + m.step, L.bayFrom + m.step + m.stepLen + E).intersect(box(-BIG, BIG, -BIG, BIG, m.stepFloor, BIG))),
@@ -113,7 +125,7 @@ export function onePieceSolid(k, P) {
     ...mt.at.flatMap((y) => [cylZ(mt.x, y, -1, BIG, mt.hole), cylZ(-mt.x, y, -1, BIG, mt.hole)]),
   ];
   // The axle seats: round, with key slots above and below so a bushing cannot turn.
-  const seat = (e, y, x0, x1) => [cylX(x0, x1, y, e.height, e.hole), ...(e.key > 0 ? [box(x0, x1, y - e.key / 2, y + e.key / 2, e.height - e.keyLen / 2, e.height + e.keyLen / 2)] : [])];
+  const seat = (e: { height: number; hole: number; key: number; keyLen: number }, y: number, x0: number, x1: number) => [cylX(x0, x1, y, e.height, e.hole), ...(e.key > 0 ? [box(x0, x1, y - e.key / 2, y + e.key / 2, e.height - e.keyLen / 2, e.height + e.keyLen / 2)] : [])];
   holes.push(...seat(f, L.frontY, f.inner - E, f.inner + f.thick + E), ...seat(f, L.frontY, -f.inner - f.thick - E, -f.inner + E));
   holes.push(...seat(r, L.rearY, r.inner - E, r.inner + r.thick + E), ...seat(r, L.rearY, -r.inner - r.thick - E, -r.inner + E));
   return K(solid.subtract(U(holes)));
@@ -122,7 +134,7 @@ export function onePieceSolid(k, P) {
 // ------------------------------------------------------------ settings
 
 // What each setting is called in the panel, by part. Every one is a length in mm.
-export const ONE_PIECE_FIELDS = {
+export const ONE_PIECE_FIELDS: Record<string, [string, string][]> = {
   plate: [['length', 'Length'], ['panW', 'Side pans: width'], ['panLen', 'Side pans: length'], ['panFrom', 'Side pans: from the front'], ['panT', 'Side pans: thickness'],
     ['frontW', 'Front: width'], ['frontT', 'Front: thickness'], ['rearW', 'Rear: width'], ['rearT', 'Rear: thickness'], ['arcR', 'Cut-out round the guide: radius'], ['arcAt', 'Cut-out: middle from the front'],
     ['wall', 'Side walls: thickness'], ['wallH', 'Side walls: height'], ['wallFrom', 'Side walls: from the front'], ['back', 'Back wall: thickness']],
@@ -134,43 +146,45 @@ export const ONE_PIECE_FIELDS = {
   mounts: [['x', 'Holes from the middle'], ['hole', 'Hole diameter'], ['bossX', 'Boss: middle from the middle'], ['bossD', 'Boss: diameter'], ['bossH', 'Boss: height']],
 };
 const RANGE = [0, 200];
-const clamp = (v, def, [lo, hi] = RANGE) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const round = (v) => Math.round(v * 1000) / 1000;
+const clamp = (v: unknown, def: number, [lo, hi] = RANGE) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
+const round = (v: number) => Math.round(v * 1000) / 1000;
 
 // The settings most chassis need, on the one Chassis page. Everything else stays on the part pages.
-export const MAIN_FIELDS = [['rear.wheelbase', 'Wheelbase'], ['plate.length', 'Length'], ['plate.frontW', 'Centre width, front and rear'],
+export const MAIN_FIELDS: [string, string][] = [['rear.wheelbase', 'Wheelbase'], ['plate.length', 'Length'], ['plate.frontW', 'Centre width, front and rear'],
   ['plate.panW', 'Side pans: width'], ['plate.panLen', 'Side pans: length'], ['plate.panFrom', 'Side pans: from the front'],
   ['front.height', 'Axle height, front and rear'], ['front.hole', 'Axle seats, front and rear: diameter'], ['front.key', 'Axle seats: key slots width (0: none)'],
   ['motor.len', 'Motor cradle: length'], ['motor.width', 'Motor cradle: width'], ['motor.height', 'Motor cradle: height'],
   ['guide.hole', 'Guide hole'], ['mounts.x', 'Body mounts: holes from the middle']];
 // Linked settings, as [setting, the one it follows]. A linked setting stays at Peter's distance from the one it follows
 // (so untouched, the build is still Peter's chassis), until it is unlinked and set by hand.
-export const LINKS = [['plate.wallFrom', 'plate.panFrom'], ['motor.from', 'plate.panFrom'], ['plate.rearW', 'plate.frontW'], ['plate.rearT', 'plate.frontT'],
+export const LINKS: [string, string][] = [['plate.wallFrom', 'plate.panFrom'], ['motor.from', 'plate.panFrom'], ['plate.rearW', 'plate.frontW'], ['plate.rearT', 'plate.frontT'],
   ['rear.height', 'front.height'], ['rear.hole', 'front.hole'], ['rear.key', 'front.key'], ['rear.keyLen', 'front.keyLen'], ['guide.spineH', 'guide.h']];
-const valueAt = (P, path) => path.split('.').reduce((o, k) => o?.[k], P);
-const put = (P, path, v) => { const [part, k] = path.split('.'); P[part][k] = v; };
-export const linkOffset = (to, from) => round(valueAt(PETER, to) - valueAt(PETER, from));
-export const linkOf = (path) => LINKS.find(([to]) => to === path);
-export const isLinked = (P, path) => !!linkOf(path) && P.links?.[path] !== false;
+// A setting by its path, "part.key".
+const valueAt = (P: object, path: string) => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], P) as number;
+const put = (P: OnePiece, path: string, v: number) => { const [part, k] = path.split('.'); (P as unknown as Record<string, Record<string, number>>)[part][k] = v; };
+export const linkOffset = (to: string, from: string) => round(valueAt(PETER, to) - valueAt(PETER, from));
+export const linkOf = (path: string) => LINKS.find(([to]) => to === path);
+export const isLinked = (P: OnePiece, path: string) => !!linkOf(path) && P.links?.[path] !== false;
 // Sets every linked setting from the one it follows.
-export function applyLinks(P) {
+export function applyLinks(P: OnePiece) {
   for (const [to, from] of LINKS) if (isLinked(P, to)) put(P, to, round(valueAt(P, from) + linkOffset(to, from)));
   return P;
 }
-export const newOnePiece = () => ({ ...clone(PETER), links: Object.fromEntries(LINKS.map(([to]) => [to, true])) });
+export const newOnePiece = (): OnePiece => ({ ...clone(PETER), links: Object.fromEntries(LINKS.map(([to]) => [to, true])) });
 
 
 // Checks what a file brings: every setting a number in range, the body mounts a short list.
-export function cleanOnePiece(raw) {
+// raw: untrusted, read from a file.
+export function cleanOnePiece(raw: any) {
   const out = newOnePiece();
   raw = raw && typeof raw === 'object' ? raw : {};
   if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 80);
   for (const part of ONE_PIECE_PARTS) {
     const src = raw[part] && typeof raw[part] === 'object' ? raw[part] : {};
-    for (const [k, dv] of Object.entries(out[part])) if (typeof dv === 'number' && k !== 'boss') out[part][k] = clamp(src[k], dv);
+    for (const [k, dv] of Object.entries(out[part])) if (typeof dv === 'number' && k !== 'boss') (out[part] as Record<string, number>)[k] = clamp(src[k], dv);
   }
-  const at = Array.isArray(raw.mounts?.at) ? raw.mounts.at.filter(Number.isFinite).slice(0, 6).map((v) => clamp(v, 0)) : null;
+  const at = Array.isArray(raw.mounts?.at) ? raw.mounts.at.filter(Number.isFinite).slice(0, 6).map((v: unknown) => clamp(v, 0)) : null;
   if (at) out.mounts.at = at;
   const boss = raw.mounts?.boss;
   out.mounts.boss = Number.isInteger(boss) && boss >= -1 && boss < out.mounts.at.length ? boss : Math.min(PETER.mounts.boss, out.mounts.at.length - 1);
@@ -183,9 +197,9 @@ export function cleanOnePiece(raw) {
 }
 
 // The settings that differ from Peter's, as "part.key".
-export function changedFromPeter(P) {
-  const out = [];
-  for (const part of ONE_PIECE_PARTS) for (const [k, v] of Object.entries(PETER[part])) if (JSON.stringify(P[part]?.[k]) !== JSON.stringify(v)) out.push(`${part}.${k}`);
+export function changedFromPeter(P: OnePiece) {
+  const out: string[] = [];
+  for (const part of ONE_PIECE_PARTS) for (const [k, v] of Object.entries(PETER[part])) if (JSON.stringify((P[part] as Record<string, unknown>)?.[k]) !== JSON.stringify(v)) out.push(`${part}.${k}`);
   return out;
 }
 
@@ -194,7 +208,7 @@ export function changedFromPeter(P) {
 // grows or shrinks towards the front; the shaft stays at the rear axle's height. Every size can still be set by hand.
 const FF030 = { length: 18.6, width: 15.5, height: 12.0, bossD: 4.7 };
 export const CRADLE_ROOM = { len: round(PETER.motor.len - FF030.length), width: round(PETER.motor.width - FF030.width), height: round(PETER.motor.height - FF030.height), shaftD: round(PETER.motor.shaftD - FF030.bossD) };
-export function fitCradle(P, m) {
+export function fitCradle(P: OnePiece | undefined, m: Motor | null | undefined) {
   if (!P || !m) return P;
   const c = P.motor, end = c.from + c.len, len = round(m.length + CRADLE_ROOM.len);
   if (Math.abs(len - c.len) > 1e-6) {
@@ -209,21 +223,21 @@ export function fitCradle(P, m) {
 }
 
 // Linked sizes: a new wheelbase carries the gear well's slot and the end of the plate with the rear axle.
-export function moveRearAxle(P, wheelbase, from) {
+export function moveRearAxle(P: OnePiece, wheelbase: number, from: number) {
   const d = wheelbase - from;
   P.gear.slotFrom = round(P.gear.slotFrom + d);
   P.plate.length = round(P.plate.length + d);
 }
 
 // How high the chassis rides: its underside sits so far above the track that the rear axle is at the tyres' middle.
-export const rideHeight = (P, rearTyreD) => rearTyreD / 2 - P.rear.height;
+export const rideHeight = (P: OnePiece, rearTyreD: number) => rearTyreD / 2 - P.rear.height;
 
 // Checks that need no solid: walls round the axle seats, the motor clearing the track, the width.
-export function onePieceChecks(P, ctx = {}) {
-  const nozzle = ctx.nozzle ?? 0.4, out = [], add = (ok, title, text, soft) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}) });
+export function onePieceChecks(P: OnePiece, ctx: { nozzle?: number; rearTyreD?: number; minClearance?: number; maxWidth?: number } = {}) {
+  const nozzle = ctx.nozzle ?? 0.4, out: Check[] = [], add = (ok: boolean, title: string, text: string, soft?: boolean) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}) });
   const changed = changedFromPeter(P).length;
   add(true, changed ? `Changed from Peter's design: ${changed} setting${changed > 1 ? 's' : ''}` : "Exactly Peter's design", changed ? "Back to Peter's, in the panel, undoes the changes." : 'Every size is as Peter drew it.');
-  for (const [part, e] of [['Front', P.front], ['Rear', P.rear]]) {
+  for (const [part, e] of [['Front', P.front], ['Rear', P.rear]] as const) {
     const ring = (e.outer - e.hole) / 2, keyed = (e.outer - e.keyLen) / 2;
     if (ring < nozzle) add(false, `${part} axle eyes too thin`, `Only ${round(ring)} mm round the seat: at least one nozzle (${nozzle} mm) is needed.`);
     else if (e.key > 0 && keyed < nozzle) add(false, `${part} key slots break through`, `The key slots leave ${round(Math.max(0, keyed))} mm of eye above and below them.`);
@@ -243,8 +257,8 @@ export function onePieceChecks(P, ctx = {}) {
 }
 
 // The plate seen from above, as it stands on the car (front axle at x = 0): for pictures in the library.
-export function outlineOf(P) {
-  const L = layout(P), pl = P.plate, x = (y) => y - P.front.at;
+export function outlineOf(P: OnePiece) {
+  const L = layout(P), pl = P.plate, x = (y: number) => y - P.front.at;
   return [[[x(pl.arcAt), -pl.frontW / 2], [x(pl.panFrom), -pl.frontW / 2], [x(pl.panFrom), -pl.panW / 2], [x(L.panTo), -pl.panW / 2], [x(L.panTo), -pl.rearW / 2], [x(pl.length), -pl.rearW / 2],
     [x(pl.length), pl.rearW / 2], [x(L.panTo), pl.rearW / 2], [x(L.panTo), pl.panW / 2], [x(pl.panFrom), pl.panW / 2], [x(pl.panFrom), pl.frontW / 2], [x(pl.arcAt), pl.frontW / 2]]];
 }

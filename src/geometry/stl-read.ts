@@ -1,14 +1,21 @@
-// @ts-nocheck
 // Reads an STL file (binary or text) into a welded mesh, and turns a mesh to stand the right way up.
 
 export const TRIANGLE_LIMIT = 1_000_000;
 
-export function readSTL(bytes) {
+/** A welded mesh: x, y, z per corner, and three corners per triangle. */
+export interface TriMesh {
+  positions: Float32Array;
+  indices: Uint32Array;
+}
+/** The axis of the file that points up. */
+export type Up = '+z' | '-z' | '+y' | '-y' | '+x' | '-x';
+
+export function readSTL(bytes: Uint8Array | ArrayBuffer): TriMesh {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   if (bytes.length < 15) throw Error('This file is too small to be an STL model.');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.length >= 84 ? view.getUint32(80, true) : 0;
-  let tris;
+  let tris: Float64Array;
   if (bytes.length >= 84 && bytes.length === 84 + count * 50 && count > 0) {
     if (count > TRIANGLE_LIMIT) throw Error(`This model has ${count.toLocaleString('en')} triangles; the limit is ${TRIANGLE_LIMIT.toLocaleString('en')}.`);
     tris = new Float64Array(count * 9);
@@ -17,9 +24,9 @@ export function readSTL(bytes) {
   } else {
     const text = new TextDecoder('ascii').decode(bytes);
     if (!/^\s*solid\b/i.test(text) || !/\bvertex\b/i.test(text)) throw Error('This is not an STL model.');
-    const nums = [];
+    const nums: number[] = [];
     const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
-    for (let m; (m = re.exec(text)); ) {
+    for (let m: RegExpExecArray | null; (m = re.exec(text)); ) {
       nums.push(+m[1], +m[2], +m[3]);
       if (nums.length > TRIANGLE_LIMIT * 9) throw Error(`This model has more than ${TRIANGLE_LIMIT.toLocaleString('en')} triangles.`);
     }
@@ -32,8 +39,8 @@ export function readSTL(bytes) {
 }
 
 // Joins corners that share a place, and drops triangles with no area.
-export function weld(tris, tol = 1e-4) {
-  const ids = new Map(), pos = [], idx = [];
+export function weld(tris: ArrayLike<number>, tol = 1e-4): TriMesh {
+  const ids = new Map<string, number>(), pos: number[] = [], idx: number[] = [];
   for (let t = 0; t < tris.length; t += 9) {
     const tri = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
@@ -52,7 +59,7 @@ export function weld(tris, tol = 1e-4) {
   return { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
 }
 
-export function boundsOf({ positions }) {
+export function boundsOf({ positions }: { positions: ArrayLike<number> }): { min: number[]; max: number[]; size: number[] } {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3)
     for (let k = 0; k < 3; k++) {
@@ -62,9 +69,9 @@ export function boundsOf({ positions }) {
   return { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
 }
 
-export const UPS = ['+z', '-z', '+y', '-y', '+x', '-x'];
+export const UPS: string[] = ['+z', '-z', '+y', '-y', '+x', '-x'];
 // Rotations that bring the named axis of the file to point up (+Z). Each is a proper rotation.
-const UP_MATRIX = {
+const UP_MATRIX: Record<Up, number[]> = {
   '+z': [1, 0, 0, 0, 1, 0, 0, 0, 1],
   '-z': [1, 0, 0, 0, -1, 0, 0, 0, -1],
   '+y': [1, 0, 0, 0, 0, -1, 0, 1, 0],
@@ -75,8 +82,8 @@ const UP_MATRIX = {
 
 // Stands the model up, turns it about the vertical (0, 90, 180 or 270°), optionally scales it,
 // then puts its underside on Z = 0, its middle on Y = 0 and its front end on X = 0.
-export function orient(mesh, { up = '+z', turn = 0, scale = 1 } = {}) {
-  const m = UP_MATRIX[up] ?? UP_MATRIX['+z'];
+export function orient<I extends ArrayLike<number>>(mesh: { positions: ArrayLike<number>; indices: I }, { up = '+z', turn = 0, scale = 1 }: { up?: string; turn?: number; scale?: number } = {}): { positions: Float32Array; indices: I } {
+  const m = UP_MATRIX[up as Up] ?? UP_MATRIX['+z'];
   const q = ((Math.round(turn / 90) % 4) + 4) % 4, c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q];
   const src = mesh.positions, out = new Float32Array(src.length);
   for (let i = 0; i < src.length; i += 3) {
@@ -97,7 +104,7 @@ export function orient(mesh, { up = '+z', turn = 0, scale = 1 } = {}) {
 
 // A first guess at how the file lies: the thinnest direction is up, the flatter face is the underside,
 // and the longest direction runs along the car.
-export function guessOrientation(mesh) {
+export function guessOrientation(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }): { up: string; turn: number } {
   const b = boundsOf(mesh), axis = b.size.indexOf(Math.min(...b.size)), name = 'xyz'[axis];
   // Area of faces lying on the lowest and on the highest plane along that axis.
   let low = 0, high = 0;

@@ -1,10 +1,32 @@
-// @ts-nocheck
 // Home: where Frame opens. Carry on with the design you had open, start a new one, or pick one of yours.
 // Laid out after Foundry's Home; the design reference is docs/ui-reference/home.html.
 //
 // "Your designs" is a list Frame keeps of every design worked on: each as its project text, with a picture of its
 // outline and a few facts for its card. In the desktop app it lives in the library's SQLite file (a table of its
 // own, desktop/library.cjs); in a browser (development) in the page's own storage.
+
+/** What a card says about a design: what it is, and where it stands. */
+export interface DesignInfo { kind?: string; detail?: string; bad?: number; error?: boolean; busy?: boolean; saved?: boolean; everSaved?: boolean }
+/** The picture on a card: a view box, the plate's and the pod's paths, and the wheels as [x, y, w, h]. */
+export interface DesignThumb { vb: number[]; plate: string; pod: string; wheels: number[][] }
+/** A design in Your designs, as its card shows it. */
+export interface DesignCard { id: string; name: string; scale: string; updated: number; info?: DesignInfo; thumb?: DesignThumb | null }
+/** A design in Your designs, with its project text. */
+export interface DesignEntry extends DesignCard { text: string }
+/** What the picture needs of a design: the wheelbase and where the wheels stand. */
+interface ThumbCar { car: { wheelbase: number; front: { inOut: number; tyreW: number }; rear: { inOut: number; tyreW: number } } }
+/** What the picture needs of a build: the chassis and the pod from above, as rings of [x, y]. */
+type ThumbBuilt = { top?: { chassis?: number[][][]; pod?: number[][][] } } | null | undefined;
+/** Everything Home shows. */
+export interface HomeView {
+  open: DesignCard & { info: DesignInfo };
+  list: DesignCard[];
+  library: { rows: (string | number)[][] };
+  printer: { name: string; line: string };
+  filter: { scale: string; query: string; sort: string };
+  menu: string | null;
+  version?: string;
+}
 
 const LOCAL = 'slotforge-frame.designs';
 export const START_ON = 'slotforge-frame.startOn';
@@ -17,15 +39,16 @@ export const WHATS_NEW = [
   'The guide on a sprung tongue',
 ];
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const ico = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]!);
+const ico = (id: string) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
 const desktop = () => (typeof window !== 'undefined' && typeof window.slotforgeDesktop?.library === 'function' ? window.slotforgeDesktop.library : null);
-async function viaDesktop(action, payload) {
-  const res = await desktop()(action, payload);
+async function viaDesktop(action: string, payload?: unknown) {
+  const res = await desktop()!(action, payload);
   if (res?.error) throw Error(res.error);
   return res.value;
 }
-function readLocal() {
+// The designs kept in the page's storage: untrusted, as anything could have written them.
+function readLocal(): any[] {
   try {
     const list = JSON.parse(localStorage.getItem(LOCAL) || '[]');
     return Array.isArray(list) ? list : [];
@@ -33,30 +56,30 @@ function readLocal() {
     return [];
   }
 }
-function writeLocal(list) {
+function writeLocal(list: DesignEntry[]) {
   try {
     localStorage.setItem(LOCAL, JSON.stringify(list));
   } catch {
     throw Error('There is no more room to keep designs in this browser. Remove one, or use the desktop app.');
   }
 }
-const card = ({ text, ...rest }) => rest;
+const card = ({ text, ...rest }: DesignEntry): DesignCard => rest;
 
 export const designs = {
-  async list() {
+  async list(): Promise<DesignCard[]> {
     if (desktop()) return viaDesktop('designs');
     return readLocal().sort((a, b) => b.updated - a.updated).map(card);
   },
-  async get(id) {
+  async get(id: string): Promise<DesignEntry | null> {
     if (desktop()) return viaDesktop('design', { id });
     return readLocal().find((x) => x.id === id) ?? null;
   },
-  async put(entry) {
+  async put(entry: DesignEntry) {
     if (desktop()) return viaDesktop('putdesign', { design: entry });
     writeLocal([...readLocal().filter((x) => x.id !== entry.id), entry]);
     return { id: entry.id };
   },
-  async remove(id) {
+  async remove(id: string) {
     if (desktop()) return viaDesktop('removedesign', { id });
     writeLocal(readLocal().filter((x) => x.id !== id));
     return { removed: true };
@@ -68,20 +91,20 @@ export const newDesignId = () => 'd' + Date.now().toString(36) + Math.random().t
 export function startOn() {
   try { return localStorage.getItem(START_ON) === 'last' ? 'last' : 'home'; } catch { return 'home'; }
 }
-export function setStartOn(v) {
+export function setStartOn(v: string) {
   try { localStorage.setItem(START_ON, v === 'last' ? 'last' : 'home'); } catch { /* kept for this session only */ }
 }
 
 // ------------------------------------------------------------ the picture on a card
 
-const r1 = (v) => Math.round(v * 10) / 10;
-const pathOf = (rings) => (rings ?? []).filter((r) => r.length > 2).map((ring) => 'M' + ring.map(([x, y]) => `${r1(x)} ${r1(y)}`).join('L') + 'Z').join('');
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const pathOf = (rings: number[][][] | undefined) => (rings ?? []).filter((r) => r.length > 2).map((ring) => 'M' + ring.map(([x, y]) => `${r1(x)} ${r1(y)}`).join('L') + 'Z').join('');
 // The chassis and the pod from above, as built, with the four wheels: { vb, plate, pod, wheels: [[x, y, w, h]] }.
-export function thumbOf(design, built, wheelD) {
+export function thumbOf(design: ThumbCar, built: ThumbBuilt, wheelD: (which: 'front' | 'rear') => number): DesignThumb | null {
   const plate = built?.top?.chassis ?? [], pod = built?.top?.pod ?? [];
   if (!plate.length) return null;
-  const c = design.car, wheels = [];
-  for (const [which, x] of [['front', 0], ['rear', c.wheelbase]]) {
+  const c = design.car, wheels: number[][] = [];
+  for (const [which, x] of [['front', 0], ['rear', c.wheelbase]] as const) {
     const w = c[which], d = wheelD(which), half = w.inOut;
     for (const s of [-1, 1]) wheels.push([r1(x - d / 2), r1(s * half - w.tyreW / 2), r1(d), r1(w.tyreW)]);
   }
@@ -90,23 +113,23 @@ export function thumbOf(design, built, wheelD) {
   for (const [x, y, w, h] of wheels) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + w); y0 = Math.min(y0, y); y1 = Math.max(y1, y + h); }
   return { vb: [r1(x0 - 3), r1(y0 - 3), r1(x1 - x0 + 6), r1(y1 - y0 + 6)], plate: pathOf(plate), pod: pathOf(pod), wheels };
 }
-export function thumbSVG(t) {
+export function thumbSVG(t: DesignThumb | null | undefined) {
   if (!t?.vb) return '<svg class="dthumb" viewBox="0 0 100 50"><rect class="none" x="20" y="12" width="60" height="26" rx="5"/></svg>';
   const sw = t.vb[2] / 160;
   return `<svg class="dthumb" viewBox="${t.vb.join(' ')}" preserveAspectRatio="xMidYMid meet">${(t.wheels ?? []).map(([x, y, w, h]) => `<rect class="wh" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r1(h / 4)}"/>`).join('')}<path class="pl" fill-rule="evenodd" stroke-width="${r1(sw * 1.2 * 10) / 10}" d="${t.plate}"/>${t.pod ? `<path class="pd" fill-rule="evenodd" stroke-width="${r1(sw * 10) / 10}" d="${t.pod}"/>` : ''}</svg>`;
 }
 
 // Simple pictures for the "Start a new design" tiles: a plate, a pod (or a motor in the plate) and the wheels.
-const SAMPLE = {
+const SAMPLE: Record<string, { L: number; W: number; nose: number; wb: number; pod: number[]; wd: number[] }> = {
   '1/32': { L: 112, W: 56, nose: 12, wb: 78, pod: [70, 34], wd: [26, 10] },
   '1/24': { L: 150, W: 76, nose: 18, wb: 102, pod: [96, 44], wd: [34, 14] },
   '1/64 HO': { L: 60, W: 30, nose: 7, wb: 38, pod: [22, 12], wd: [13, 6] },
   '1/43': { L: 84, W: 44, nose: 10, wb: 62, pod: [22, 12], wd: [20, 8] },
 };
-export function sampleThumb(key) {
+export function sampleThumb(key: string) {
   const s = SAMPLE[key];
   if (!s) return null;
-  const front = 10 + s.wd[0] / 2 - s.nose / 2, x = (v) => v - front, hw = s.W / 2, n = s.nose, t = 5;
+  const front = 10 + s.wd[0] / 2 - s.nose / 2, x = (v: number) => v - front, hw = s.W / 2, n = s.nose, t = 5;
   const plate = [[[x(0), -hw + n], [x(n), -hw], [x(s.L - t), -hw], [x(s.L), -hw + t], [x(s.L), hw - t], [x(s.L - t), hw], [x(n), hw], [x(0), hw - n]]];
   const [pl, pw] = s.pod, px = s.wb - pl * 0.72;
   const pod = [[[px, -pw / 2], [px + pl, -pw / 2], [px + pl, pw / 2], [px, pw / 2]]];
@@ -116,7 +139,7 @@ export const SAMPLES = Object.fromEntries(Object.keys(SAMPLE).map((k) => [k, sam
 
 // ------------------------------------------------------------ the page
 
-export const when = (ms, now = Date.now()) => {
+export const when = (ms: number | null | undefined, now = Date.now()) => {
   if (!ms) return '';
   const min = Math.floor((now - ms) / 60000);
   if (min < 1) return 'just now';
@@ -131,7 +154,7 @@ export const when = (ms, now = Date.now()) => {
 };
 
 // What a card says about where the design stands.
-export function standing(info = {}) {
+export function standing(info: DesignInfo = {}): [string, string] {
   if (info.error) return ['bad', 'Cannot be built'];
   if (info.bad) return ['bad', `Final check: ${info.bad} note${info.bad === 1 ? '' : 's'}`];
   if (!info.everSaved) return ['kept', 'Only kept here'];
@@ -140,8 +163,8 @@ export function standing(info = {}) {
 }
 
 const SCALES = ['1/24', '1/32', '1/43', '1/64'];
-const SORTS = { latest: 'Latest first', name: 'By name', scale: 'By scale' };
-export function shownDesigns(list, { scale = 'all', query = '', sort = 'latest' } = {}) {
+const SORTS: Record<string, string> = { latest: 'Latest first', name: 'By name', scale: 'By scale' };
+export function shownDesigns<T extends DesignCard>(list: T[], { scale = 'all', query = '', sort = 'latest' }: { scale?: string; query?: string; sort?: string } = {}) {
   const q = query.trim().toLowerCase();
   const out = list.filter((d) => (scale === 'all' || d.scale === scale) && (!q || `${d.name} ${d.info?.detail ?? ''}`.toLowerCase().includes(q)));
   if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name));
@@ -150,7 +173,7 @@ export function shownDesigns(list, { scale = 'all', query = '', sort = 'latest' 
   return out;
 }
 
-const NEW = [
+const NEW: [string, string, string, Record<string, string>][] = [
   ['1/32', 'Chassis and pod', 'Slot.it, NSR and Scaleauto pods; or the motor built in', { scale: '1/32' }],
   ['1/24', 'Chassis and pod', 'Larger motors, 3 mm axles, flanged bearings', { scale: '1/24' }],
   ['1/64 HO', 'One part, N20 can', 'Pickup shoes, guide pin, traction magnets', { scale: '1/64' }],
@@ -158,8 +181,9 @@ const NEW = [
 ];
 
 // h: { open, list, library, printer, filter: { scale, query, sort }, menu, version, samples }
-export function renderHome(h) {
-  const o = h.open, [stK, stT] = standing(o.info);
+export function renderHome(h: HomeView) {
+  // NOTE: possibly the carry-on card was meant to show this standing: it is worked out but not used.
+  const o = h.open, [_stK, _stT] = standing(o.info);
   const carry = `<article class="carry">
     <div class="carry-pic">${thumbSVG(o.thumb)}</div>
     <div class="carry-body">

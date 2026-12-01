@@ -1,6 +1,5 @@
-// @ts-nocheck
 // Binary STL, in millimetres, with a normal per face.
-export function encodeSTL({ positions, indices }, header = 'SlotForge Frame') {
+export function encodeSTL({ positions, indices }: { positions: ArrayLike<number>; indices: ArrayLike<number> }, header = 'SlotForge Frame'): Uint8Array {
   const tris = indices.length / 3;
   const out = new DataView(new ArrayBuffer(84 + tris * 50));
   for (let i = 0; i < Math.min(80, header.length); i++) out.setUint8(i, header.charCodeAt(i) & 0x7f);
@@ -21,7 +20,7 @@ export function encodeSTL({ positions, indices }, header = 'SlotForge Frame') {
 }
 
 // Lays a part flat for printing: underside on Z = 0, centred on X and Y.
-export function layFlat({ positions, indices }) {
+export function layFlat<I extends ArrayLike<number>>({ positions, indices }: { positions: ArrayLike<number>; indices: I }): { positions: Float32Array; indices: I } {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3)
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], positions[i + k]); max[k] = Math.max(max[k], positions[i + k]); }

@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Shape menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'kickup',
@@ -192,4 +192,4 @@ export default [
 <p>Final check warns <b>The split leaves one part empty</b> when the cut misses the chassis, and <b>A split part falls into pieces</b> when the cut or the keys land on open rails. With a <b>Sliding front end</b> on, the chassis is already in two parts and it says <b>Not split</b>.</p>
 <p class="help-tip"><b>Tip:</b> the play starts at 0.15 mm. If the joint is too tight or too loose on your printer, change it a little and print the two parts again.</p>`,
   },
-];
+] satisfies HelpArticle[];

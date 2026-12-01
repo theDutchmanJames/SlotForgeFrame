@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Fill menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'fill',
@@ -90,4 +90,4 @@ export default [
 <p>A sunk cut-out always leaves 0.4 mm of plate under it. A cut-out right through can cut the chassis apart; Final check then says it is in separate pieces.</p>
 <p class="help-tip"><b>Tip:</b> a shallow sunk cut-out is a light way to take weight off a closed plate while keeping its stiffness underneath.</p>`,
   },
-];
+] satisfies HelpArticle[];

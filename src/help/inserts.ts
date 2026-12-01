@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Inserts menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'insertRear',
@@ -60,4 +60,4 @@ export default [
     <p>Picking a disc sets the insert to that size, and the clearance to match the pocket.</p>
     <p class="help-tip"><b>Tip:</b> leave the middle size as it was while you try the discs: the numbers refer to the sizes the ring was made with.</p>`,
   },
-];
+] satisfies HelpArticle[];

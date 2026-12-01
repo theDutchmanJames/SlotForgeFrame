@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Outline menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'outline',
@@ -56,4 +56,4 @@ export default [
     <p>Tracing replaces the outline; <b>Undo</b> brings it back. The guide holder, kick-up folds and cross rails move along when they would fall off the new shape. Under the body, the body is set down on the plate and a kick-up is switched off, since the plate must be flat.</p>
     <p class="help-tip"><b>Tip:</b> Final check then says whether the chassis and wheels stay inside the body, and whether the body runs into the chassis in 3D.</p>`,
   },
-];
+] satisfies HelpArticle[];

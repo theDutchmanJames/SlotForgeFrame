@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Car menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'wheels',
@@ -50,4 +50,4 @@ export default [
     <p>At 1/64, Final check also holds the design to HOPRA's shortest wheelbase (31.75 mm), and notes neodymium magnets, which HOPRA allows only in its Neo-Mod and Unlimited classes.</p>
     <p class="help-tip"><b>Tip:</b> make a rule set of your own for your club in the Library (<b>New rule set</b> under Rule sets), so every new design can use it.</p>`,
   },
-];
+] satisfies HelpArticle[];

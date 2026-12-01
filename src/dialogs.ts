@@ -1,4 +1,3 @@
-// @ts-nocheck
 // The Library window and the Import STL window (Workshop Windows, as in the design preview).
 import { library } from './library.ts';
 import { cleanItem, encodeShare, decodeShare, packMesh, unpackMesh, thumbOf, newItemId } from './library-core.ts';
@@ -9,27 +8,105 @@ import { cleanWing, ENDPLATES } from './wings.ts';
 import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, useFrontBearing, FEATURE_NAMES } from './model.ts';
 import { KINDS as COMPONENTS, COMPONENT_KINDS, builtins } from './components.ts';
 import { newOnePiece, outlineOf, changedFromPeter, PETER, fitCradle } from './onepiece.ts';
+import type { MeshArrays, Thumb } from './library-core.ts';
+import type { TriMesh } from './geometry/stl-read.ts';
+import type { Analysis } from './geometry/mesh-measure.ts';
+import type { ComponentValues } from './components.ts';
+import type { Design, Car, Rules, Drivetrain, Feature, CustomComponents, ImportedPod, ImportedChassis, Wing, OnePiece, Scale, Gear, Bearing, Motor, Printer, Wheel } from './model.ts';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const ico = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
-const f2 = (v) => (Number.isFinite(v) ? String(round(v, 2)) : '–');
-const when = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// What the app hands the windows (main.ts).
+interface DialogsContext {
+  state: {
+    design: Design;
+    // The chassis and the pod as built, with their outlines from above.
+    built: { top?: Record<string, number[][][] | undefined> } | null;
+    meshes: Record<string, MeshArrays>;
+    wingBuilt: { key: string; data?: { side?: number[][][] } } | null;
+    insBuilt: { key: string; data?: { top?: number[][][] } } | null;
+    tool: string;
+  };
+  call(method: string, args: unknown): Promise<unknown>;
+  commit(): void;
+  toast(text: string, bad?: boolean): void;
+  download(bytes: BlobPart, name: string, type?: string): void;
+  useMesh(key: string, mesh: MeshArrays): Promise<void>;
+  insertKey(): 'front' | 'rear';
+  newOnePieceDesign(): Design;
+}
+type Insert = Design['inserts']['rear'];
+// A library part's settings (model.ts › cleanPart); only the ones for its kind are there.
+interface PartData {
+  wing?: Wing;
+  insert?: Insert;
+  onePiece?: OnePiece;
+  imported?: ImportedPod | ImportedChassis;
+  scale?: string;
+  drivetrain?: Drivetrain;
+  car?: Car;
+  rules?: Rules;
+  features?: Feature[];
+  custom?: CustomComponents;
+}
+// One entry in the Library list: one of yours, or one that comes with the app. A component's data is its values.
+interface Row {
+  id: string;
+  kind: string;
+  name: string;
+  builtin?: boolean;
+  source?: string;
+  scale?: string;
+  thumb?: Thumb | null;
+  updated?: number;
+  data: PartData | ComponentValues;
+}
+// The Library window.
+interface LibraryDlg { type: 'library'; kind: string; sel: string | null; items: Row[]; filter: string }
+// A screw point of an imported pod; `on` when it is used, `hand` when added by hand.
+interface Mount { x: number; y: number; d: number; on: boolean; hand?: boolean }
+// The Import STL window.
+interface ImportDlg {
+  type: 'import';
+  raw: TriMesh;
+  fileName: string;
+  name: string;
+  kind: string;
+  up: string;
+  turn: number;
+  scale: number;
+  info: Analysis | null;
+  mesh: TriMesh | null;
+  mounts: Mount[];
+  holeD: number;
+  axleX: number;
+  axleZ: number;
+  frontX: number;
+  busy: boolean;
+  error: string | null;
+  fresh: boolean;
+}
+// A window's button: the element clicked, and the click.
+type Handlers = Record<string, ((el: HTMLElement, e: Event) => unknown) | undefined>;
+
+const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
+const ico = (id: string) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+const f2 = (v: number) => (Number.isFinite(v) ? String(round(v, 2)) : '–');
+const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 // ctx: { state, call, commit, toast, download, useMesh(key, mesh), insertKey() }
-export function createDialogs(ctx) {
+export function createDialogs(ctx: DialogsContext) {
   const host = Object.assign(document.createElement('div'), { id: 'dialog' });
   document.body.append(host);
   const libFile = Object.assign(document.createElement('input'), { type: 'file', accept: '.framelib,.json', hidden: true });
   const stlFile = Object.assign(document.createElement('input'), { type: 'file', accept: '.stl', hidden: true });
   document.body.append(libFile, stlFile);
-  let dlg = null; // { type: 'library' | 'import', … }
+  let dlg: LibraryDlg | ImportDlg | null = null; // { type: 'library' | 'import', … }
 
   const close = () => { dlg = null; host.innerHTML = ''; };
-  const fail = (e) => ctx.toast(e?.message ?? String(e), true);
+  const fail = (e: unknown) => ctx.toast((e as Error | undefined)?.message ?? String(e), true);
 
   // ------------------------------------------------------------ library
 
-  const isComponent = (kind) => COMPONENT_KINDS.includes(kind);
+  const isComponent = (kind: string) => COMPONENT_KINDS.includes(kind);
 
   async function openLibrary(kind = 'pod') {
     dlg = { type: 'library', kind, sel: null, items: [], filter: 'all' };
@@ -43,11 +120,11 @@ export function createDialogs(ctx) {
       fail(e);
     }
     const shown = visible();
-    if (!shown.some((x) => x.id === dlg.sel)) dlg.sel = shown[0]?.id ?? null;
+    if (!shown.some((x) => x.id === (dlg as LibraryDlg).sel)) dlg.sel = shown[0]?.id ?? null;
     drawLibrary();
   }
   // The ready-made wheel inserts that come with the app, sized for the insert being edited.
-  function builtinInserts() {
+  function builtinInserts(): Row[] {
     const base = ctx.state.design.inserts[ctx.insertKey()].base;
     return MODEL_IDS.map((id) => {
       const m = MODELS[id];
@@ -55,87 +132,87 @@ export function createDialogs(ctx) {
     });
   }
   // What the list shows: your own entries, and for components and wheel inserts the built-in ones after them.
-  function visible() {
-    const mine = dlg.items.filter((x) => x.kind === dlg.kind);
-    if (dlg.kind === 'chassis') {
+  function visible(): Row[] {
+    const mine = (dlg as LibraryDlg).items.filter((x) => x.kind === (dlg as LibraryDlg).kind);
+    if ((dlg as LibraryDlg).kind === 'chassis') {
       // Peter's 1:43 Chassis comes with the app.
-      const peter = [{ id: 'builtin:peter-143', kind: 'chassis', name: PETER.name, builtin: true, source: 'builtin', scale: '1/43', thumb: thumbOf(outlineOf(PETER)), data: { onePiece: newOnePiece() } }];
-      if (dlg.filter === 'builtin') return peter;
-      const own = mine.filter((x) => dlg.filter === 'all' || x.source === dlg.filter);
-      return dlg.filter === 'all' ? [...own, ...peter] : own;
+      const peter = [{ id: 'builtin:peter-143', kind: 'chassis', name: PETER.name, builtin: true, source: 'builtin', scale: '1/43', thumb: thumbOf(outlineOf(PETER as OnePiece)), data: { onePiece: newOnePiece() } }];
+      if ((dlg as LibraryDlg).filter === 'builtin') return peter;
+      const own = mine.filter((x) => (dlg as LibraryDlg).filter === 'all' || x.source === (dlg as LibraryDlg).filter);
+      return (dlg as LibraryDlg).filter === 'all' ? [...own, ...peter] : own;
     }
-    if (dlg.kind === 'insert') {
-      if (dlg.filter === 'builtin') return builtinInserts();
-      const own = mine.filter((x) => dlg.filter === 'all' || x.source === dlg.filter);
-      return dlg.filter === 'all' ? [...own, ...builtinInserts()] : own;
+    if ((dlg as LibraryDlg).kind === 'insert') {
+      if ((dlg as LibraryDlg).filter === 'builtin') return builtinInserts();
+      const own = mine.filter((x) => (dlg as LibraryDlg).filter === 'all' || x.source === (dlg as LibraryDlg).filter);
+      return (dlg as LibraryDlg).filter === 'all' ? [...own, ...builtinInserts()] : own;
     }
-    if (!isComponent(dlg.kind)) return mine.filter((x) => dlg.filter === 'all' || x.source === dlg.filter);
-    const built = builtins(dlg.kind).map(({ id, ...data }) => ({ id: 'builtin:' + id, kind: dlg.kind, name: data.name, builtin: true, data }));
-    return dlg.filter === 'made' ? mine : dlg.filter === 'builtin' ? built : [...mine, ...built];
+    if (!isComponent((dlg as LibraryDlg).kind)) return mine.filter((x) => (dlg as LibraryDlg).filter === 'all' || x.source === (dlg as LibraryDlg).filter);
+    const built = builtins((dlg as LibraryDlg).kind).map(({ id, ...data }) => ({ id: 'builtin:' + id, kind: (dlg as LibraryDlg).kind, name: data.name, builtin: true, data }));
+    return (dlg as LibraryDlg).filter === 'made' ? mine : (dlg as LibraryDlg).filter === 'builtin' ? built : [...mine, ...built];
   }
-  const current = () => visible().find((x) => x.id === dlg.sel) ?? null;
+  const current = () => visible().find((x) => x.id === (dlg as LibraryDlg).sel) ?? null;
 
-  const KIND_NAME = { pod: 'Pod', chassis: 'Chassis', insert: 'Wheel insert', wing: 'Rear wing' };
-  function thumb(item) {
+  const KIND_NAME: Record<string, string> = { pod: 'Pod', chassis: 'Chassis', insert: 'Wheel insert', wing: 'Rear wing' };
+  function thumb(item: Row) {
     const t = item.thumb;
     if (!t) return `<svg viewBox="0 0 70 30"><text x="35" y="18" text-anchor="middle" class="lbl">No picture</text></svg>`;
     return `<svg viewBox="${t.vb.map(Number).join(' ')}" preserveAspectRatio="xMidYMid meet"><path class="${item.kind === 'pod' ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" d="${esc(t.d)}"/></svg>`;
   }
-  function details(item) {
-    const d = item.data, rows = [['Kind', KIND_NAME[item.kind]], ...(item.builtin ? [] : [['Scale', item.scale]]), ['Source', item.builtin ? 'Built in' : item.source === 'imported' ? 'Imported STL' : 'Made here']];
+  function details(item: Row) {
+    const d = item.data as PartData, rows: [string, unknown][] = [['Kind', KIND_NAME[item.kind]], ...(item.builtin ? [] : [['Scale', item.scale] as [string, unknown]]), ['Source', item.builtin ? 'Built in' : item.source === 'imported' ? 'Imported STL' : 'Made here']];
     if (item.kind === 'wing') {
-      const w = d.wing;
+      const w = d.wing!;
       rows.push(['Size', `${f2(w.span)} × ${f2(w.chord)}, ${f2(w.angle)}°`], ['Endplates', ENDPLATES[w.plate]], ['Legs', `${w.count} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'}, ${w.fix === 'melt' ? 'melted pins' : 'glued'}`]);
     } else if (item.kind === 'insert' && modelOf(d.insert)) {
-      const b = d.insert.base, m = modelOf(d.insert);
+      const b = d.insert!.base, m = modelOf(d.insert)!;
       rows.push(['Design', `${m.name}, by Jivko`], ['Size', `Ø${f2(b.od)} × ${f2(b.depth)}`], ['Face', `${f2(m.faceDepth)} deep, as drawn`], ['Axle hole', b.hole > 0 ? `Ø${f2(b.hole)}` : 'none'], ['Turns one way', m.directional ? 'yes: mirrored for the other side' : 'no']);
     } else if (item.kind === 'insert') {
-      const b = d.insert.base;
-      rows.push(['Diameter', `Ø${f2(b.od)} × ${f2(b.thick)}`], ['For a wheel of', `Ø${f2(b.wheelD)}, pocket Ø${f2(b.pocketD)}`], ['Pattern', d.insert.layers.map((l) => LAYER_NAMES[l.type]).join(', ') || 'plain']);
+      const b = d.insert!.base;
+      rows.push(['Diameter', `Ø${f2(b.od)} × ${f2(b.thick)}`], ['For a wheel of', `Ø${f2(b.wheelD)}, pocket Ø${f2(b.pocketD)}`], ['Pattern', d.insert!.layers.map((l) => LAYER_NAMES[l.type]).join(', ') || 'plain']);
     } else if (item.kind === 'chassis' && d.onePiece) {
       const P = d.onePiece, n = changedFromPeter(P).length;
       rows.push(['Kind of chassis', 'One piece: the motor sits in it'], ['Wheelbase', f2(P.rear.wheelbase)], ['Size', `${f2(P.plate.length)} × ${f2(P.plate.panW)}`], ["From Peter's design", n ? `${n} setting${n > 1 ? 's' : ''} changed` : 'exactly as Peter drew it']);
     } else if (d.imported) {
-      if (item.kind === 'pod') rows.push(['Screw points', d.imported.mounts.length], ['Axle from front', f2(d.imported.axleX)], ['Axle height', f2(d.imported.axleZ)]);
-      else rows.push(['Size', `${f2(d.imported.size[0])} × ${f2(d.imported.size[1])}`], ['Front axle from front', f2(d.imported.frontX)]);
+      if (item.kind === 'pod') rows.push(['Screw points', (d.imported as ImportedPod).mounts.length], ['Axle from front', f2((d.imported as ImportedPod).axleX)], ['Axle height', f2((d.imported as ImportedPod).axleZ)]);
+      else rows.push(['Size', `${f2((d.imported as ImportedChassis).size[0])} × ${f2((d.imported as ImportedChassis).size[1])}`], ['Front axle from front', f2((d.imported as ImportedChassis).frontX)]);
     } else if (item.kind === 'pod') {
-      const fake = { drivetrain: d.drivetrain, custom: d.custom };
-      rows.push(['Layout', d.drivetrain.layout], ['Motor', motorOf(fake).name], ['Gears', `${gearOf(fake).gearT} / ${gearOf(fake).pinionT}`], ['Offset', f2(d.drivetrain.offset)]);
-    } else rows.push(['Wheelbase', f2(d.car.wheelbase)], ['Features', d.features.length], ['Shaping', d.features.filter((f) => !['outline', 'podOpening', 'fill', 'guide', 'frontAxle', 'podMounts', 'bodyMounts', 'kickup', 'profile', 'kickfront', 'split', 'frontEnd', 'bodyPlate'].includes(f.type)).map((f) => FEATURE_NAMES[f.type]).join(', ') || 'none']);
-    if (!item.builtin) rows.push(['Changed', when(item.updated)]);
+      const fake = { drivetrain: d.drivetrain, custom: d.custom } as Design; // motorOf and gearOf read only these
+      rows.push(['Layout', d.drivetrain!.layout], ['Motor', motorOf(fake).name], ['Gears', `${gearOf(fake).gearT} / ${gearOf(fake).pinionT}`], ['Offset', f2(d.drivetrain!.offset)]);
+    } else rows.push(['Wheelbase', f2(d.car!.wheelbase)], ['Features', d.features!.length], ['Shaping', d.features!.filter((f) => !['outline', 'podOpening', 'fill', 'guide', 'frontAxle', 'podMounts', 'bodyMounts', 'kickup', 'profile', 'kickfront', 'split', 'frontEnd', 'bodyPlate'].includes(f.type)).map((f) => FEATURE_NAMES[f.type]).join(', ') || 'none']);
+    if (!item.builtin) rows.push(['Changed', when(item.updated!)]);
     return rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('');
   }
 
   // The right-hand column for a component: its values, to read (built in) or to edit (your own).
-  function componentDetail(cur) {
-    const k = COMPONENTS[cur.kind], c = cur.data;
+  function componentDetail(cur: Row) {
+    const k = COMPONENTS[cur.kind]!, c = cur.data as ComponentValues;
     const tag = k.noConfirm ? '' : `<span class="pill ${c.confirmed ? 'ok' : 'un'}">${c.confirmed ? 'Published or measured' : 'Unconfirmed'}</span>`;
     if (cur.builtin)
       return `<div><span class="eyebrow">${k.one} · built in</span><div class="cond">${esc(c.name)}</div></div>
-        <div class="kv">${Object.entries(k.choices ?? {}).map(([key, opts]) => `<span>${key === 'layout' ? 'Layout' : key === 'material' ? 'Material' : 'Scale'}</span><b>${esc(opts[c[key]] ?? '')}</b>`).join('')}${k.fields.map(([key, label, , unit]) => `<span>${label}</span><b>${f2(c[key] ?? 0)}${unit ? ' ' + unit : ''}</b>`).join('')}</div>
+        <div class="kv">${Object.entries(k.choices ?? {}).map(([key, opts]) => `<span>${key === 'layout' ? 'Layout' : key === 'material' ? 'Material' : 'Scale'}</span><b>${esc(opts[c[key] as string] ?? '')}</b>`).join('')}${k.fields.map(([key, label, , unit]) => `<span>${label}</span><b>${f2((c[key] ?? 0) as number)}${unit ? ' ' + unit : ''}</b>`).join('')}</div>
         <div class="row">${tag}</div>
         <div class="note">Built-in entries cannot be changed. <b>Duplicate to edit</b> makes a copy of your own that you can.</div>`;
     return `<div><span class="eyebrow">${k.one} · yours</span>
         <input class="name" data-d="cname" value="${esc(c.name)}" aria-label="Name" spellcheck="false" style="font: italic 700 20px/1.1 var(--font-title); text-transform: uppercase; width: 100%; background: none; border: 0; border-bottom: 1px dashed var(--line); color: var(--ink); padding: 2px 0"></div>
       ${Object.entries(k.choices ?? {}).map(([key, opts]) => `<label class="fx">${key === 'layout' ? 'Layout' : key === 'material' ? 'Material' : 'Scale'}<select class="num" data-d="cchoice" data-key="${key}">${Object.entries(opts).map(([v, t]) => `<option value="${esc(v)}" ${v === c[key] ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
-      <div class="g2">${k.fields.map(([key, label, , unit]) => `<label class="fx">${label}<span class="num"><input data-d="cfield" data-key="${key}" value="${f2(c[key])}" inputmode="decimal">${unit ? `<small>${unit}</small>` : ''}</span></label>`).join('')}</div>
+      <div class="g2">${k.fields.map(([key, label, , unit]) => `<label class="fx">${label}<span class="num"><input data-d="cfield" data-key="${key}" value="${f2(c[key] as number)}" inputmode="decimal">${unit ? `<small>${unit}</small>` : ''}</span></label>`).join('')}</div>
       ${k.noConfirm ? '' : `<label class="chk"><input type="checkbox" data-d="cconfirm" ${c.confirmed ? 'checked' : ''}>I measured these, or the maker publishes them</label><div class="row">${tag}</div>`}
       <div class="note">Changes are kept as you make them. A design that already uses this ${k.one.toLowerCase()} keeps its own copy until you use it again.</div>`;
   }
 
   function drawLibrary() {
-    const shown = visible(), cur = current(), comp = isComponent(dlg.kind), k = comp ? COMPONENTS[dlg.kind] : null;
-    const count = (kind) => dlg.items.filter((x) => x.kind === kind).length + (isComponent(kind) ? builtins(kind).length : kind === 'insert' ? MODEL_IDS.length : kind === 'chassis' ? 1 : 0);
+    const shown = visible(), cur = current(), comp = isComponent((dlg as LibraryDlg).kind), k = comp ? COMPONENTS[(dlg as LibraryDlg).kind] : null;
+    const count = (kind: string) => (dlg as LibraryDlg).items.filter((x) => x.kind === kind).length + (isComponent(kind) ? builtins(kind).length : kind === 'insert' ? MODEL_IDS.length : kind === 'chassis' ? 1 : 0);
     const design = ctx.state.design;
-    const cat = (kind, label) => `<button class="${dlg.kind === kind ? 'on' : ''}" data-d="kind" data-kind="${kind}">${label}<small>${count(kind)}</small></button>`;
-    const filters = comp ? [['all', 'All'], ['made', 'Yours'], ['builtin', 'Built in']] : dlg.kind === 'insert' ? [['all', 'All'], ['made', 'Made here'], ['builtin', 'Built in']] : dlg.kind === 'chassis' ? [['all', 'All'], ['made', 'Made here'], ['imported', 'Imported'], ['builtin', 'Built in']] : [['all', 'All'], ['made', 'Made here'], ['imported', 'Imported']];
+    const cat = (kind: string, label: string) => `<button class="${(dlg as LibraryDlg).kind === kind ? 'on' : ''}" data-d="kind" data-kind="${kind}">${label}<small>${count(kind)}</small></button>`;
+    const filters = comp ? [['all', 'All'], ['made', 'Yours'], ['builtin', 'Built in']] : (dlg as LibraryDlg).kind === 'insert' ? [['all', 'All'], ['made', 'Made here'], ['builtin', 'Built in']] : (dlg as LibraryDlg).kind === 'chassis' ? [['all', 'All'], ['made', 'Made here'], ['imported', 'Imported'], ['builtin', 'Built in']] : [['all', 'All'], ['made', 'Made here'], ['imported', 'Imported']];
     const list = !shown.length
-      ? `<div class="note">${comp ? `None of your own yet. <b>New ${k.one.toLowerCase()}</b> starts one, or duplicate a built-in one to change it.` : `No ${{ pod: 'pods', chassis: 'chassis', insert: 'wheel inserts', wing: 'rear wings' }[dlg.kind]} here yet. Add this design's ${dlg.kind === 'wing' ? 'rear wing' : dlg.kind}${dlg.kind === 'insert' || dlg.kind === 'wing' ? '' : ', import an STL'}, or open a library file someone shared with you.`}</div>`
+      ? `<div class="note">${comp ? `None of your own yet. <b>New ${k!.one.toLowerCase()}</b> starts one, or duplicate a built-in one to change it.` : `No ${{ pod: 'pods', chassis: 'chassis', insert: 'wheel inserts', wing: 'rear wings' }[(dlg as LibraryDlg).kind]} here yet. Add this design's ${(dlg as LibraryDlg).kind === 'wing' ? 'rear wing' : (dlg as LibraryDlg).kind}${(dlg as LibraryDlg).kind === 'insert' || (dlg as LibraryDlg).kind === 'wing' ? '' : ', import an STL'}, or open a library file someone shared with you.`}</div>`
       : comp
-        ? `<div class="plist tall">${shown.map((x) => `<div class="prow ${x.id === dlg.sel ? 'cur' : ''}" data-d="sel" data-id="${esc(x.id)}"><span>${esc(x.data.name)}<small>${esc(k.line(x.data))}</small></span>${x.builtin ? '<span class="pill">Built in</span>' : '<span class="pill ok">Yours</span>'}${k.noConfirm || x.data.confirmed ? '' : '<span class="pill un">Unconfirmed</span>'}</div>`).join('')}</div>`
-        : `<div class="cards">${shown.map((x) => `<div class="card2 ${x.id === dlg.sel ? 'on' : ''}" data-d="sel" data-id="${esc(x.id)}"><div class="thumb">${thumb(x)}</div><b>${esc(x.name)}</b><small>${x.builtin ? (x.kind === 'chassis' ? 'Built in · 1/43 one piece' : 'Built in · any scale') : `${x.source === 'imported' ? 'Imported STL' : 'Made here'} · ${esc(x.scale)}`}</small></div>`).join('')}</div>`;
+        ? `<div class="plist tall">${shown.map((x) => `<div class="prow ${x.id === (dlg as LibraryDlg).sel ? 'cur' : ''}" data-d="sel" data-id="${esc(x.id)}"><span>${esc((x.data as ComponentValues).name)}<small>${esc(k!.line(x.data as ComponentValues))}</small></span>${x.builtin ? '<span class="pill">Built in</span>' : '<span class="pill ok">Yours</span>'}${k!.noConfirm || (x.data as ComponentValues).confirmed ? '' : '<span class="pill un">Unconfirmed</span>'}</div>`).join('')}</div>`
+        : `<div class="cards">${shown.map((x) => `<div class="card2 ${x.id === (dlg as LibraryDlg).sel ? 'on' : ''}" data-d="sel" data-id="${esc(x.id)}"><div class="thumb">${thumb(x)}</div><b>${esc(x.name)}</b><small>${x.builtin ? (x.kind === 'chassis' ? 'Built in · 1/43 one piece' : 'Built in · any scale') : `${x.source === 'imported' ? 'Imported STL' : 'Made here'} · ${esc(x.scale)}`}</small></div>`).join('')}</div>`;
     const detail = !cur ? '<div class="muted">Nothing chosen.</div>'
-      : comp ? componentDetail(cur) + (dlg.kind === 'car' && cur.data.scale !== design.scale ? `<div class="note warn">This car is ${esc(cur.data.scale)}; the design is ${esc(design.scale)}. Only the wheelbase is taken over.</div>` : dlg.kind === 'car' ? '<div class="note">Using this car sets the wheelbase, and the tyres and the track where they are known. Length, width and weight are there to compare with.</div>' : '')
+      : comp ? componentDetail(cur) + ((dlg as LibraryDlg).kind === 'car' && cur.data.scale !== design.scale ? `<div class="note warn">This car is ${esc(cur.data.scale)}; the design is ${esc(design.scale)}. Only the wheelbase is taken over.</div>` : (dlg as LibraryDlg).kind === 'car' ? '<div class="note">Using this car sets the wheelbase, and the tyres and the track where they are known. Length, width and weight are there to compare with.</div>' : '')
       : `<div><span class="eyebrow">${KIND_NAME[cur.kind]}${cur.builtin ? ' · built in' : ''}</span>
             ${cur.builtin ? `<div class="cond">${esc(cur.name)}</div>` : `<input class="name" data-d="rename" value="${esc(cur.name)}" aria-label="Name" spellcheck="false" style="font: italic 700 20px/1.1 var(--font-title); text-transform: uppercase; width: 100%; background: none; border: 0; border-bottom: 1px dashed var(--line); color: var(--ink); padding: 2px 0">`}</div>
           <div class="kv">${details(cur)}</div>
@@ -161,11 +238,11 @@ export function createDialogs(ctx) {
           <button data-d="stl">${ico('import')}<span style="flex:1;margin-left:6px">Import an STL</span></button>
           <span class="eyebrow" style="padding:10px 9px 4px">Share</span>
           <button data-d="importfile">${ico('open')}<span style="flex:1;margin-left:6px">Open a library file</span></button>
-          <button data-d="exportall" ${dlg.items.length ? '' : 'disabled'}>${ico('export')}<span style="flex:1;margin-left:6px">Export the whole library</span></button>
+          <button data-d="exportall" ${(dlg as LibraryDlg).items.length ? '' : 'disabled'}>${ico('export')}<span style="flex:1;margin-left:6px">Export the whole library</span></button>
         </div>
         <div class="list">
-          <div class="row"><div class="seg">${filters.map(([v, t]) => `<button class="${dlg.filter === v ? 'on' : ''}" data-d="filter" data-filter="${v}">${t}</button>`).join('')}</div>
-            ${comp ? `<button class="btn sm ghost" data-d="newcomp" style="margin-left:auto">${ico('plus')}New ${k.one.toLowerCase()}</button>` : ''}</div>
+          <div class="row"><div class="seg">${filters.map(([v, t]) => `<button class="${(dlg as LibraryDlg).filter === v ? 'on' : ''}" data-d="filter" data-filter="${v}">${t}</button>`).join('')}</div>
+            ${comp ? `<button class="btn sm ghost" data-d="newcomp" style="margin-left:auto">${ico('plus')}New ${k!.one.toLowerCase()}</button>` : ''}</div>
           ${list}
         </div>
         <div class="detail">${detail}</div>
@@ -180,7 +257,7 @@ export function createDialogs(ctx) {
   }
 
   // Makes a library item from the open design.
-  function itemFromDesign(kind) {
+  function itemFromDesign(kind: string) {
     const { design, built, meshes } = ctx.state;
     if (kind === 'wing') {
       const built = ctx.state.wingBuilt, side = built?.key === JSON.stringify([design.wing, design.printer.nozzle, design.rules.maxWidth]) ? built.data?.side : null;
@@ -191,7 +268,7 @@ export function createDialogs(ctx) {
       const top = built?.key === JSON.stringify([design.inserts[key], design.printer.nozzle, design.car.axleD]) ? built.data?.top : null;
       return cleanItem({ kind, name: `${design.name} ${key} insert`, scale: design.scale, updated: Date.now(), thumb: top?.length ? thumbOf(top) : null, data: { insert: design.inserts[key] } }, cleanPart);
     }
-    const part = design[kind], imp = part.imported;
+    const part = design[kind as 'pod' | 'chassis'], imp = part.imported;
     const data = kind === 'pod'
       ? (imp ? { imported: imp } : { scale: design.scale, drivetrain: design.drivetrain, features: part.features, custom: design.custom })
       : { scale: design.scale, car: design.car, rules: design.rules, features: part.features, custom: design.custom, ...(imp ? { imported: imp } : {}), ...(design.onePiece ? { onePiece: design.onePiece } : {}) };
@@ -202,11 +279,11 @@ export function createDialogs(ctx) {
     }, cleanPart);
   }
 
-  async function useItem(id) {
+  async function useItem(id: string) {
     const stored = await library.get(id);
     if (!stored) throw Error('This part is no longer in the library.');
-    const item = cleanItem(stored, cleanPart), d = ctx.state.design, data = item.data;
-    let key = null;
+    const item = cleanItem(stored, cleanPart), d = ctx.state.design, data = item.data as PartData;
+    let key: string | null = null;
     if (data.imported) {
       key = 'm' + newItemId();
       await ctx.useMesh(key, unpackMesh(item.mesh));
@@ -218,19 +295,19 @@ export function createDialogs(ctx) {
     if (item.kind === 'wing') d.wing = cleanWing(data.wing, d.scale);
     else if (item.kind === 'insert') d.inserts[ctx.insertKey()] = cleanInsert(data.insert, d.scale);
     else if (item.kind === 'pod') {
-      if (data.imported) d.pod.imported = { ...data.imported, mesh: key };
+      if (data.imported) d.pod.imported = { ...(data.imported as ImportedPod), mesh: key! };
       else {
         delete d.pod.imported;
-        d.drivetrain = data.drivetrain;
-        d.pod.features = data.features;
+        d.drivetrain = data.drivetrain!;
+        d.pod.features = data.features!;
       }
     } else {
-      d.car = data.car;
-      d.rules = data.rules;
-      d.scale = item.scale;
-      d.chassis = { features: data.features };
+      d.car = data.car!;
+      d.rules = data.rules!;
+      d.scale = item.scale as Scale;
+      d.chassis = { features: data.features! };
       delete d.onePiece;
-      if (data.imported) d.chassis.imported = { ...data.imported, mesh: key };
+      if (data.imported) d.chassis.imported = { ...(data.imported as ImportedChassis), mesh: key! };
     }
     close();
     ctx.commit();
@@ -238,7 +315,7 @@ export function createDialogs(ctx) {
   }
 
   // A ready-made insert: the one being edited in Inserts takes the design, and keeps its wheel, size, hole and mirroring.
-  function useBuiltinInsert(row) {
+  function useBuiltinInsert(row: Row) {
     const d = ctx.state.design, key = ctx.insertKey(), was = d.inserts[key];
     d.inserts[key] = { ...modelInsert(row.id.slice(8), was.base), mirror: was.mirror !== false };
     close();
@@ -246,36 +323,36 @@ export function createDialogs(ctx) {
     ctx.toast(`Now using "${row.name}".`);
   }
   // A one-piece chassis: the design becomes 1/43 with it; what belongs to the body and the printer stays.
-  function useOnePiece(P, name) {
+  function useOnePiece(P: OnePiece, name: string) {
     const d = ctx.state.design, fresh = ctx.newOnePieceDesign();
     Object.assign(d, { scale: '1/43', car: fresh.car, rules: fresh.rules, onePiece: JSON.parse(JSON.stringify(P)) });
-    d.car.wheelbase = d.onePiece.rear.wheelbase;
+    d.car.wheelbase = d.onePiece!.rear.wheelbase;
     d.drivetrain.motor = fresh.drivetrain.motor;
     close();
     ctx.commit();
     ctx.toast(`Now using "${name}".`);
   }
   // Puts a component to work in the open design. Your own ones are copied into the design.
-  function useComponent(row) {
-    const d = ctx.state.design, kind = row.kind, c = cleanPart(kind, row.data), id = row.builtin ? row.id.slice(8) : row.id;
+  function useComponent(row: Row) {
+    const d = ctx.state.design, kind = row.kind, c = cleanPart(kind, row.data) as ComponentValues, id = row.builtin ? row.id.slice(8) : row.id;
     if (!row.builtin) adopt(d, kind, id, c);
-    if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c); }
-    else if (kind === 'gear') Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c, c.layout)), angle: null });
+    if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c as unknown as Motor); }
+    else if (kind === 'gear') Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c as unknown as Gear, c.layout as string)), angle: null });
     // A bearing picked from the front axle's page goes to the front uprights; otherwise to the rear.
-    else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && find(d.chassis, 'frontAxle')?.params.mount === 'bearing') { const p = find(d.chassis, 'frontAxle').params; p.bearing = id; useFrontBearing(p, c); }
-    else if (kind === 'bearing') { const p = find(d.pod, 'uprights').params; p.bearing = id; useBearing(p, c); }
-    else if (kind === 'guide') Object.assign(find(d.chassis, 'guide').params, { guide: id, hole: c.hole });
-    else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang };
-    else if (kind === 'rules') d.rules = { maxWidth: c.maxWidth, maxLength: c.maxLength ?? 0, maxHeight: c.maxHeight ?? 0, maxMagnets: c.maxMagnets ?? 0, guideLeadMax: c.guideLeadMax, minClearance: c.minClearance };
+    else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && find(d.chassis, 'frontAxle')?.params.mount === 'bearing') { const p = find(d.chassis, 'frontAxle')!.params; p.bearing = id; useFrontBearing(p, c as unknown as Bearing); }
+    else if (kind === 'bearing') { const p = find(d.pod, 'uprights')!.params; p.bearing = id; useBearing(p, c as unknown as Bearing); }
+    else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { guide: id, hole: c.hole });
+    else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang } as Printer;
+    else if (kind === 'rules') d.rules = { maxWidth: c.maxWidth, maxLength: c.maxLength ?? 0, maxHeight: c.maxHeight ?? 0, maxMagnets: c.maxMagnets ?? 0, guideLeadMax: c.guideLeadMax, minClearance: c.minClearance } as Rules;
     else if (kind === 'car') {
       const from = d.car.wheelbase;
-      d.car.wheelbase = c.wheelbase;
-      moveRear(d, from, c.wheelbase);
+      d.car.wheelbase = c.wheelbase as number;
+      moveRear(d, from, c.wheelbase as number);
       // The tyres and the track too, where the car's maker publishes them (and the car is the design's scale).
       if (c.scale === d.scale) {
-        const end = (w, D, W, track) => { if (D > 0) w.tyreD = D; if (W > 0) w.tyreW = W; if (track > 0) w.inOut = round(track / 2, 2); };
-        end(d.car.front, c.tyreFD, c.tyreFW, c.trackF);
-        end(d.car.rear, c.tyreRD, c.tyreRW, c.trackR);
+        const end = (w: Wheel, D: number, W: number, track: number) => { if (D > 0) w.tyreD = D; if (W > 0) w.tyreW = W; if (track > 0) w.inOut = round(track / 2, 2); };
+        end(d.car.front, c.tyreFD as number, c.tyreFW as number, c.trackF as number);
+        end(d.car.rear, c.tyreRD as number, c.tyreRW as number, c.trackR as number);
       }
     }
     close();
@@ -283,18 +360,18 @@ export function createDialogs(ctx) {
     ctx.toast(`Now using "${c.name}".`);
   }
   // Stores a component of your own and shows it.
-  async function keepComponent(kind, data, id = newItemId()) {
+  async function keepComponent(kind: string, data: ComponentValues, id = newItemId()) {
     const item = cleanItem({ kind, data, updated: Date.now() }, cleanPart);
     item.id = id;
     await library.put(item);
-    dlg.kind = kind;
-    dlg.sel = id;
-    if (dlg.filter === 'builtin') dlg.filter = 'all';
+    (dlg as LibraryDlg).kind = kind;
+    (dlg as LibraryDlg).sel = id;
+    if ((dlg as LibraryDlg).filter === 'builtin') (dlg as LibraryDlg).filter = 'all';
     await refresh();
     return item;
   }
   // Changes one value of the chosen component of your own.
-  async function editComponent(change) {
+  async function editComponent(change: (c: ComponentValues) => void) {
     const cur = current();
     if (!cur || cur.builtin) return;
     const stored = await library.get(cur.id);
@@ -304,25 +381,25 @@ export function createDialogs(ctx) {
     await keepComponent(cur.kind, data, cur.id);
   }
 
-  const LIB = {
+  const LIB: Handlers = {
     close,
     scrim(el, e) { if (e.target === el) close(); },
-    kind(el) { dlg.kind = el.dataset.kind; dlg.sel = null; dlg.filter = 'all'; refresh(); },
-    filter(el) { dlg.filter = el.dataset.filter; refresh(); },
-    sel(el) { dlg.sel = el.dataset.id; drawLibrary(); },
+    kind(el) { (dlg as LibraryDlg).kind = el.dataset.kind!; (dlg as LibraryDlg).sel = null; (dlg as LibraryDlg).filter = 'all'; refresh(); },
+    filter(el) { (dlg as LibraryDlg).filter = el.dataset.filter!; refresh(); },
+    sel(el) { (dlg as LibraryDlg).sel = el.dataset.id!; drawLibrary(); },
     async save(el) {
-      const item = itemFromDesign(el.dataset.kind);
+      const item = itemFromDesign(el.dataset.kind!);
       await library.put(item);
-      dlg.kind = item.kind;
-      dlg.sel = item.id;
-      dlg.filter = 'all';
+      (dlg as LibraryDlg).kind = item.kind;
+      (dlg as LibraryDlg).sel = item.id;
+      (dlg as LibraryDlg).filter = 'all';
       await refresh();
       ctx.toast(`Added "${item.name}" to the library.`);
     },
-    async newcomp() { await keepComponent(dlg.kind, COMPONENTS[dlg.kind].fresh); },
+    async newcomp() { await keepComponent((dlg as LibraryDlg).kind, COMPONENTS[(dlg as LibraryDlg).kind]!.fresh); },
     async dup() {
       const cur = current();
-      if (cur) await keepComponent(cur.kind, { ...cur.data, name: `${cur.data.name} (copy)`.slice(0, 80), confirmed: false });
+      if (cur) await keepComponent(cur.kind, { ...(cur.data as ComponentValues), name: `${(cur.data as ComponentValues).name} (copy)`.slice(0, 80), confirmed: false });
     },
     async delete() {
       const cur = current();
@@ -331,7 +408,7 @@ export function createDialogs(ctx) {
       await refresh();
     },
     async export() {
-      const item = await library.get(dlg.sel);
+      const item = await library.get((dlg as LibraryDlg).sel!);
       if (item) ctx.download(encodeShare([item]), `${item.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'part'}.framelib`, 'application/json');
     },
     async exportall() {
@@ -345,7 +422,7 @@ export function createDialogs(ctx) {
       const cur = current();
       if (!cur) return;
       if (cur.kind === 'insert' && cur.builtin) return useBuiltinInsert(cur);
-      if (cur.kind === 'chassis' && cur.builtin) return useOnePiece(cur.data.onePiece, cur.name);
+      if (cur.kind === 'chassis' && cur.builtin) return useOnePiece((cur.data as PartData).onePiece!, cur.name);
       return isComponent(cur.kind) ? useComponent(cur) : useItem(cur.id);
     },
   };
@@ -386,13 +463,13 @@ export function createDialogs(ctx) {
   });
 
   async function analyse() {
-    const d = dlg;
+    const d = dlg as ImportDlg;
     d.busy = true;
     d.error = null;
     drawImport();
     try {
       const stood = orient(d.raw, { up: d.up, turn: d.turn, scale: d.scale });
-      const info = await ctx.call('analyse', { positions: stood.positions, indices: stood.indices });
+      const info = (await ctx.call('analyse', { positions: stood.positions, indices: stood.indices })) as Analysis;
       if (dlg !== d) return;
       // Put the screw points' middle on the centre line, when four were found.
       const picked = pickMounts(info.holes);
@@ -415,14 +492,14 @@ export function createDialogs(ctx) {
       if (dlg !== d) return;
       d.info = null;
       d.mesh = null;
-      d.error = e.message;
+      d.error = (e as Error).message;
     }
     d.busy = false;
     drawImport();
   }
 
   function drawImport() {
-    const d = dlg, info = d.info, pod = d.kind === 'pod';
+    const d = dlg as ImportDlg, info = d.info, pod = d.kind === 'pod';
     let picture = `<div class="note">${d.busy ? 'Reading the model…' : esc(d.error ?? '')}</div>`;
     if (info) {
       const [L, W] = info.size, pad = 6;
@@ -432,7 +509,7 @@ export function createDialogs(ctx) {
         : `<line class="part line" x1="${d.frontX}" y1="${-W / 2 - 3}" x2="${d.frontX}" y2="${W / 2 + 3}"/><text class="lbl" x="${d.frontX + 1}" y="${-W / 2 - 3.5}">front axle</text>`;
       picture = `<svg class="imp" viewBox="${-pad} ${-W / 2 - pad - 4} ${L + 2 * pad} ${W + 2 * pad + 6}"><path class="${pod ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" d="${path}"/>${marks}<text class="lbl" x="${-pad + 1}" y="${W / 2 + pad}">front</text><text class="lbl" x="${L + pad - 1}" y="${W / 2 + pad}" text-anchor="end">rear</text></svg>`;
     }
-    const numf = (label, key, unit = 'mm') => `<label class="fx">${label}<span class="num"><input data-d="num" data-key="${key}" value="${f2(d[key])}" inputmode="decimal">${unit ? `<small>${unit}</small>` : ''}</span></label>`;
+    const numf = (label: string, key: 'axleX' | 'axleZ' | 'holeD' | 'frontX', unit = 'mm') => `<label class="fx">${label}<span class="num"><input data-d="num" data-key="${key}" value="${f2(d[key])}" inputmode="decimal">${unit ? `<small>${unit}</small>` : ''}</span></label>`;
     host.innerHTML = `<div class="scrim" data-d="scrim"><div class="win imp" role="dialog" aria-label="Import an STL">
       <header><div><span class="eyebrow">Import · ${esc(d.fileName)}</span><h2 class="sf-title">Import an STL</h2></div><span style="margin-left:auto"></span><button class="btn icon" data-d="close" title="Close">${ico('x')}</button></header>
       <div class="body two">
@@ -466,36 +543,36 @@ export function createDialogs(ctx) {
   }
 
   function importedItem() {
-    const d = dlg, info = d.info, pod = d.kind === 'pod';
+    const d = dlg as ImportDlg, info = d.info!, pod = d.kind === 'pod';
     const placed = pod
       ? { mesh: 'lib', name: d.name, mounts: d.mounts.filter((m) => m.on).map((m) => [m.x, m.y]), holeD: d.holeD, axleX: d.axleX, axleZ: d.axleZ, box: [0, info.size[0], info.size[1]] }
       : { mesh: 'lib', name: d.name, frontX: d.frontX, size: info.size };
     const design = ctx.state.design;
     const data = pod ? { imported: placed } : { scale: design.scale, car: design.car, rules: design.rules, imported: placed, features: design.chassis.features.map((f) => (['guide', 'frontAxle', 'podMounts', 'bodyMounts', 'podOpening', 'kickup'].includes(f.type) ? { ...f, enabled: false } : f)).filter((f) => !['rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'rail'].includes(f.type)) };
-    return cleanItem({ kind: d.kind, name: d.name, scale: design.scale, updated: Date.now(), thumb: thumbOf(info.outline), data, mesh: packMesh(d.mesh) }, cleanPart);
+    return cleanItem({ kind: d.kind, name: d.name, scale: design.scale, updated: Date.now(), thumb: thumbOf(info.outline), data, mesh: packMesh(d.mesh!) }, cleanPart);
   }
 
-  const IMP = {
+  const IMP: Handlers = {
     close,
     scrim(el, e) { if (e.target === el) close(); },
-    set(el) { dlg[el.dataset.key] = el.dataset.v; return analyse(); },
-    turn(el) { dlg.turn = (dlg.turn + +el.dataset.by) % 360; return analyse(); },
-    addmount() { dlg.mounts.push({ x: round(dlg.info.size[0] / 2), y: 10, d: dlg.holeD, on: true, hand: true }); drawImport(); },
+    set(el) { (dlg as ImportDlg)[el.dataset.key as 'kind'] = el.dataset.v!; return analyse(); },
+    turn(el) { (dlg as ImportDlg).turn = ((dlg as ImportDlg).turn + +el.dataset.by!) % 360; return analyse(); },
+    addmount() { (dlg as ImportDlg).mounts.push({ x: round((dlg as ImportDlg).info!.size[0] / 2), y: 10, d: (dlg as ImportDlg).holeD, on: true, hand: true }); drawImport(); },
     async add() { const item = importedItem(); await library.put(item); close(); ctx.toast(`Added "${item.name}" to the library.`); },
     async adduse() { const item = importedItem(); await library.put(item); await useItem(item.id); },
   };
 
   host.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-d]');
+    const el = (e.target as Element).closest('[data-d]') as HTMLElement | null;
     if (!el || !dlg || el.matches('input, select')) return;
-    Promise.resolve((dlg.type === 'library' ? LIB : IMP)[el.dataset.d]?.(el, e)).catch(fail);
+    Promise.resolve((dlg.type === 'library' ? LIB : IMP)[el.dataset.d!]?.(el, e)).catch(fail);
   });
   host.addEventListener('change', (e) => {
-    const el = e.target, d = dlg;
+    const el = e.target as HTMLInputElement, d = dlg;
     if (!d) return;
     const run = async () => {
       if (d.type === 'library' && el.dataset.d === 'rename') {
-        const item = await library.get(d.sel);
+        const item = await library.get(d.sel!);
         if (!item) return;
         item.name = el.value.trim().slice(0, 80) || item.name;
         item.updated = Date.now();
@@ -505,22 +582,22 @@ export function createDialogs(ctx) {
       if (d.type === 'library') {
         const what = el.dataset.d, key = el.dataset.key;
         if (what === 'cname') return editComponent((c) => { c.name = el.value; });
-        if (what === 'cchoice') return editComponent((c) => { c[key] = el.value; });
+        if (what === 'cchoice') return editComponent((c) => { c[key!] = el.value; });
         if (what === 'cconfirm') return editComponent((c) => { c.confirmed = el.checked; });
         if (what === 'cfield') {
           const v = parseFloat(el.value.replace(',', '.'));
-          return Number.isFinite(v) ? editComponent((c) => { c[key] = v; }) : drawLibrary();
+          return Number.isFinite(v) ? editComponent((c) => { c[key!] = v; }) : drawLibrary();
         }
         return;
       }
       if (d.type !== 'import') return;
-      if (el.dataset.d === 'text') d[el.dataset.key] = el.value.trim().slice(0, 80) || d.name;
+      if (el.dataset.d === 'text') d[el.dataset.key as 'name'] = el.value.trim().slice(0, 80) || d.name;
       else if (el.dataset.d === 'num') {
         const v = parseFloat(el.value.replace(',', '.'));
-        if (Number.isFinite(v)) d[el.dataset.key] = v;
+        if (Number.isFinite(v)) d[el.dataset.key as 'axleX' | 'axleZ' | 'holeD' | 'frontX'] = v;
         drawImport();
-      } else if (el.dataset.d === 'mount') { d.mounts[+el.dataset.i].on = el.checked; drawImport(); }
-      else if (el.dataset.d === 'pick') { d[el.dataset.key] = el.dataset.key === 'scale' ? +el.value : el.value; await analyse(); }
+      } else if (el.dataset.d === 'mount') { d.mounts[+el.dataset.i!].on = el.checked; drawImport(); }
+      else if (el.dataset.d === 'pick') { (d as unknown as Record<string, unknown>)[el.dataset.key!] = el.dataset.key === 'scale' ? +el.value : el.value; await analyse(); }
     };
     run().catch(fail);
   });

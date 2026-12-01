@@ -1,5 +1,5 @@
-// @ts-nocheck
 // Help: the Body menu.
+import type { HelpArticle } from './start.ts';
 export default [
   {
     id: 'body',
@@ -22,4 +22,4 @@ export default [
     <p>With a body loaded, the panel and Final check say whether the axles sit in the wheel arches, whether the chassis and the wheels stay inside the body seen from above, and whether the body runs into the chassis or the pod, checked in 3D. It names the worst place.</p>
     <p class="help-tip"><b>Tip:</b> when no wheel arches are found, set the wheelbase under <b>Car › Wheels and axles</b> and move the body by hand. With the body in place, <b>Outline › From body</b> can trace the chassis from it.</p>`,
   },
-];
+] satisfies HelpArticle[];

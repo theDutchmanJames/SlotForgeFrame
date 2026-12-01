@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Components: the bought parts and settings a design is built around.
 // Motors, gear sets, bearings and guides; printer profiles, rule sets and car presets.
 //
@@ -7,12 +6,21 @@
 // A design that uses one of your own components carries a copy of it, so the design still
 // builds on a computer that does not have your library.
 
+import type { Motor, Gear, Bearing, Guide, Material, Printer, Rules } from './model.ts';
+
+/** A component's values: its name, its numbers and its choices. */
+export type ComponentValues = { name: string; confirmed?: boolean; [key: string]: string | number | boolean | undefined };
+/** A club's or a series' limits, as a component. */
+export type RuleSet = Rules & { name: string; confirmed: boolean };
+/** A well-known car's sizes (0: not known). */
+export type CarPreset = { name: string; scale: string; wheelbase: number; length: number; width: number; trackF: number; trackR: number; tyreFD: number; tyreFW: number; tyreRD: number; tyreRW: number; weight: number; confirmed: boolean };
+
 // Mabuchi's outline drawings give every size here. The slot makers' motors use these cans: their long cans
 // (Slot.it Boxer, NSR King, Sloting Plus Speed, Scaleauto Sprinter) are FK-180 cans, their short cans FC-130.
 // `screwTilt`: the line through the two front screw holes, in degrees from level (30° on the slimlines).
 // `pitch` 0: no screw holes (the open-frame SH-030 is held by its frame). The 1:43 cars: SCX Compact and Carrera GO!!!
 // run FF-030 type cans (Viking Slot Car Club's motor list, Carrera's 1.5 mm pinions).
-export const MOTORS = {
+export const MOTORS: Record<string, Motor> = {
   fc130: { name: 'Short can (FC-130 · Slot.it V12, NSR Shark)', length: 25.0, width: 20.1, height: 15.1, bossD: 6.15, bossL: 1.7, endD: 10.0, endL: 2.3, shaftD: 2.0, shaftOut: 9.4, pitch: 12.4, screwTilt: 0, confirmed: true },
   fk130: { name: 'Short can, FK-130 type', length: 25.1, width: 20.4, height: 15.4, bossD: 6.15, bossL: 1.6, endD: 6.15, endL: 1.6, shaftD: 2.0, shaftOut: 9.6, pitch: 12.4, screwTilt: 0, confirmed: true },
   fk130p: { name: 'Short can, FK-130 with plastic endbell (FK-130RD, FC-140)', length: 25.0, width: 20.4, height: 15.4, bossD: 6.15, bossL: 1.6, endD: 10.0, endL: 3.0, shaftD: 2.0, shaftOut: 9.6, pitch: 12.4, screwTilt: 0, confirmed: false },
@@ -29,7 +37,7 @@ export const MOTORS = {
 };
 
 // Gear sets per layout. Pinion Ø + gear Ø is the figure a pod is built for.
-export const GEARS = {
+export const GEARS: Record<string, Gear[]> = {
   inline: [
     { id: 'si-in-27-9', name: 'Slot.it inline · crown 27 / pinion 9', gearD: 15.8, gearT: 27, pinionD: 5.5, pinionT: 9, confirmed: true },
     { id: 'si-in-28-9', name: 'Slot.it inline · crown 28 / pinion 9', gearD: 16.3, gearT: 28, pinionD: 5.5, pinionT: 9, confirmed: true },
@@ -63,8 +71,8 @@ export const GEARS = {
 // Bearings and bushings for the axles. `flanges`: 1, or 2 for one with a flange on each side of the upright.
 // `ecc`: an eccentric bushing's offset, how far its bore sits off its centre (it turns to set the axle's height).
 // The flanged ball bearings are NSK's catalogue sizes; Sloting Plus gives the holes its parts need (parts-data.md).
-const bearing = (b) => ({ flanges: 1, ecc: 0, ...b });
-export const BEARINGS = {
+const bearing = (b: Omit<Bearing, 'flanges' | 'ecc'> & Partial<Bearing>): Bearing => ({ flanges: 1, ecc: 0, ...b });
+export const BEARINGS: Record<string, Bearing> = {
   ball: bearing({ name: 'Ball bearing 3/32" · seat Ø4.75', seat: 4.75, width: 2.4, flangeD: 0, flangeT: 0, confirmed: true }),
   fr133zz: bearing({ name: 'Flanged ball bearing 3/32", shielded (NSK FR133ZZ, R133-2Z) · seat Ø4.76', seat: 4.76, width: 2.38, flangeD: 5.94, flangeT: 0.79, confirmed: true }),
   fr133: bearing({ name: 'Flanged ball bearing 3/32", open (NSK FR133) · seat Ø4.76', seat: 4.76, width: 1.59, flangeD: 5.94, flangeT: 0.46, confirmed: true }),
@@ -87,7 +95,7 @@ export const BEARINGS = {
   sc1353: bearing({ name: 'Eccentric nylon bushing 3/32", 0.5 mm (Scaleauto SC-1353) · seat Ø5', seat: 5.0, width: 2.5, flangeD: 6.5, flangeT: 0.6, flanges: 2, ecc: 0.5, confirmed: false }),
 };
 
-export const GUIDES = {
+export const GUIDES: Record<string, Guide> = {
   slotit: { name: 'Slot.it CH85 (screw-in)', hole: 3.7, bladeL: 21, confirmed: false },
   nsr: { name: 'NSR 4844', hole: 3.5, bladeL: 21, confirmed: false },
   sloting: { name: 'Sloting Plus SP101003', hole: 3.7, bladeL: 24, confirmed: true },
@@ -100,14 +108,14 @@ export const GUIDES = {
   custom: { name: 'Custom', hole: 3.7, bladeL: 21, confirmed: false },
 };
 
-export const MATERIALS = {
+export const MATERIALS: Record<string, Material> = {
   petg: { name: 'PETG', density: 1.27 },
   pla: { name: 'PLA+', density: 1.24 },
   abs: { name: 'ABS / ASA', density: 1.05 },
   nylon: { name: 'SLS / MJF nylon', density: 1.01 },
 };
 
-export const PRINTERS = {
+export const PRINTERS: Record<string, Printer> = {
   petg04: { name: 'PETG · 0.4 nozzle', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
   pla04: { name: 'PLA+ · 0.4 nozzle', material: 'pla', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 10, overhang: 55 },
   abs04: { name: 'ABS / ASA · 0.4 nozzle', material: 'abs', nozzle: 0.4, holeFix: 0.25, boreFix: 0.25, minWall: 0.8, bridge: 6, overhang: 45 },
@@ -116,7 +124,7 @@ export const PRINTERS = {
 };
 
 // Limits a club or series sets. The Final check compares the design with the chosen set.
-export const RULESETS = {
+export const RULESETS: Record<string, RuleSet> = {
   bscra32gt: { name: 'BSCRA 1/32 Sports / GT', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.5, confirmed: true },
   bscra32saloon: { name: 'BSCRA 1/32 Saloon', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 107, minClearance: 0.5, confirmed: true },
   bscra32f1: { name: 'BSCRA 1/32 F1', maxWidth: 68, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: true },
@@ -133,7 +141,7 @@ export const RULESETS = {
 // them: length, width, track (tyre centre to tyre centre), tyres (diameter × width) and weight. 0: not known.
 // Designer's, retailer's and makers' figures (parts-data.md).
 export const CAR_SIZES = ['length', 'width', 'trackF', 'trackR', 'tyreFD', 'tyreFW', 'tyreRD', 'tyreRW', 'weight'];
-const sized = (cars) => Object.fromEntries(Object.entries(cars).map(([id, c]) => [id, { ...Object.fromEntries(CAR_SIZES.map((k) => [k, 0])), ...c }]));
+const sized = (cars: Record<string, Partial<CarPreset>>) => Object.fromEntries(Object.entries(cars).map(([id, c]) => [id, { ...Object.fromEntries(CAR_SIZES.map((k) => [k, 0])), ...c }])) as Record<string, CarPreset>;
 export const CARS = sized({
   'sx-mini': { name: 'Scalextric Mini', scale: '1/32', wheelbase: 63, confirmed: false },
   'sx-capri': { name: 'Scalextric Capri / Escort Mexico', scale: '1/32', wheelbase: 75, confirmed: false },
@@ -191,15 +199,27 @@ export const CARS = sized({
 
 // ------------------------------------------------------------ what each kind holds
 // field: [key, label, [lowest, highest], unit, whole number?]
+export type Field = [key: string, label: string, range: [number, number], unit: string, whole?: boolean];
+export interface ComponentKind {
+  one: string;
+  many: string;
+  group: string;
+  inDesign?: boolean;
+  choices?: Record<string, Record<string, string>>;
+  fields: Field[];
+  fresh: ComponentValues;
+  line(c: ComponentValues): string;
+  noConfirm?: boolean;
+}
 
-const LAYOUTS = { inline: 'Inline', sidewinder: 'Sidewinder', anglewinder: 'Anglewinder' };
-export const KINDS = {
+const LAYOUTS: Record<string, string> = { inline: 'Inline', sidewinder: 'Sidewinder', anglewinder: 'Anglewinder' };
+export const KINDS: Record<string, ComponentKind> = {
   motor: {
     one: 'Motor', many: 'Motors', group: 'Components', inDesign: true,
     fields: [['length', 'Can length', [5, 80], 'mm'], ['width', 'Across the round sides', [5, 60], 'mm'], ['height', 'Across the flats', [5, 60], 'mm'], ['bossD', 'Front boss diameter', [1, 20], 'mm'], ['bossL', 'Front boss length', [0, 10], 'mm'],
       ['endD', 'Rear boss diameter', [1, 30], 'mm'], ['endL', 'Rear boss length', [0, 10], 'mm'], ['shaftD', 'Shaft diameter', [0.5, 6], 'mm'], ['shaftOut', 'Shaft beyond the can', [1, 30], 'mm'], ['pitch', 'Screw spacing (0: none)', [0, 40], 'mm'], ['screwTilt', 'Screw line, from level', [-90, 90], '°']],
     fresh: { ...MOTORS.fc130, name: 'My motor', confirmed: false },
-    line: (c) => `${c.length} × ${c.width} × ${c.height}`,
+    line: (c: Motor & ComponentValues) => `${c.length} × ${c.width} × ${c.height}`,
   },
   gear: {
     one: 'Gear set', many: 'Gear sets', group: 'Components', inDesign: true,
@@ -207,34 +227,34 @@ export const KINDS = {
     fields: [['gearD', 'Gear diameter', [4, 60], 'mm'], ['gearT', 'Gear teeth', [6, 120], '', true], ['pinionD', 'Pinion diameter', [2, 30], 'mm'], ['pinionT', 'Pinion teeth', [5, 40], '', true], ['angle', 'Motor angle to the axle (anglewinder)', [0, 45], '°'],
       ['discT', 'Thickness of the toothed disc', [0.5, 10], 'mm'], ['bossL', 'Boss length (0 for none)', [0, 10], 'mm'], ['bossD', 'Boss diameter', [1, 20], 'mm']],
     fresh: { name: 'My gear set', layout: 'sidewinder', boss: 'in', gearD: 18, gearT: 34, pinionD: 6.5, pinionT: 11, angle: 25, discT: 2, bossL: 2, bossD: 6.5, confirmed: false },
-    line: (c) => `${LAYOUTS[c.layout]} · ${c.gearT} / ${c.pinionT} · Ø${c.gearD} + Ø${c.pinionD}`,
+    line: (c: Gear & ComponentValues) => `${LAYOUTS[c.layout!]} · ${c.gearT} / ${c.pinionT} · Ø${c.gearD} + Ø${c.pinionD}`,
   },
   bearing: {
     one: 'Bearing', many: 'Bearings', group: 'Components', inDesign: true,
     fields: [['seat', 'Seat diameter', [1, 20], 'mm'], ['width', 'Width (between the flanges, with two)', [0.5, 10], 'mm'], ['flangeD', 'Flange diameter (0 for none)', [0, 30], 'mm'], ['flangeT', 'Flange thickness', [0, 5], 'mm'],
       ['flanges', 'Flanges (1, or 2: one each side)', [1, 2], '', true], ['ecc', 'Eccentric offset (0 for none)', [0, 2], 'mm']],
     fresh: { name: 'My bearing', seat: 4.75, width: 2.4, flangeD: 0, flangeT: 0, flanges: 1, ecc: 0, confirmed: false },
-    line: (c) => `seat Ø${c.seat}${c.flangeD > 0 ? ` · ${c.flanges === 2 ? 'two flanges' : 'flange'} Ø${c.flangeD} × ${c.flangeT}` : ''}${c.ecc > 0 ? ` · eccentric ${c.ecc}` : ''}`,
+    line: (c: Bearing & ComponentValues) => `seat Ø${c.seat}${c.flangeD > 0 ? ` · ${c.flanges === 2 ? 'two flanges' : 'flange'} Ø${c.flangeD} × ${c.flangeT}` : ''}${c.ecc > 0 ? ` · eccentric ${c.ecc}` : ''}`,
   },
   guide: {
     one: 'Guide', many: 'Guides', group: 'Components', inDesign: true,
     fields: [['hole', 'Hole in the chassis', [0.5, 12], 'mm'], ['bladeL', 'Blade length (a pin: its diameter)', [1, 60], 'mm']],
     fresh: { name: 'My guide', hole: 3.7, bladeL: 21, confirmed: false },
-    line: (c) => `hole Ø${c.hole} · blade ${c.bladeL}`,
+    line: (c: Guide & ComponentValues) => `hole Ø${c.hole} · blade ${c.bladeL}`,
   },
   printer: {
     one: 'Printer', many: 'Printers', group: 'Setup',
     choices: { material: Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.name])) },
     fields: [['nozzle', 'Nozzle', [0.1, 2], 'mm'], ['holeFix', 'Fix for upright holes', [-0.5, 1], 'mm'], ['boreFix', 'Fix for sideways holes', [-0.5, 1], 'mm'], ['minWall', 'Minimum wall', [0.2, 5], 'mm'], ['bridge', 'Longest bridge', [0, 200], 'mm'], ['overhang', 'Steepest overhang', [0, 89], '°']],
     fresh: { ...PRINTERS.petg04, name: 'My printer' },
-    line: (c) => `${MATERIALS[c.material]?.name ?? ''} · ${c.nozzle} nozzle · hole fix ${c.holeFix} / ${c.boreFix}`,
+    line: (c: Printer & ComponentValues) => `${MATERIALS[c.material]?.name ?? ''} · ${c.nozzle} nozzle · hole fix ${c.holeFix} / ${c.boreFix}`,
     noConfirm: true,
   },
   rules: {
     one: 'Rule set', many: 'Rule sets', group: 'Setup',
     fields: [['maxWidth', 'Widest allowed', [1, 500], 'mm'], ['maxLength', 'Longest allowed (0: no limit)', [0, 1000], 'mm'], ['maxHeight', 'Highest allowed, body on (0: no limit)', [0, 500], 'mm'], ['maxMagnets', 'Most traction magnets (0: no limit)', [0, 20], '', true], ['guideLeadMax', 'Longest guide lead', [1, 1000], 'mm'], ['minClearance', 'Least clearance', [0, 50], 'mm']],
     fresh: { name: 'My club', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.75, confirmed: false },
-    line: (c) => `width ${c.maxWidth} · lead ${c.guideLeadMax} · clearance ${c.minClearance}`,
+    line: (c: RuleSet & ComponentValues) => `width ${c.maxWidth} · lead ${c.guideLeadMax} · clearance ${c.minClearance}`,
   },
   car: {
     one: 'Car preset', many: 'Car presets', group: 'Setup',
@@ -244,30 +264,31 @@ export const KINDS = {
       ['tyreFD', 'Front tyre diameter', [0, 100], 'mm'], ['tyreFW', 'Front tyre width', [0, 60], 'mm'], ['tyreRD', 'Rear tyre diameter', [0, 100], 'mm'], ['tyreRW', 'Rear tyre width', [0, 60], 'mm'],
       ['weight', 'Weight (0: not known)', [0, 1000], 'g']],
     fresh: { name: 'My car', scale: '1/32', wheelbase: 80, length: 0, width: 0, trackF: 0, trackR: 0, tyreFD: 0, tyreFW: 0, tyreRD: 0, tyreRW: 0, weight: 0, confirmed: false },
-    line: (c) => [`${c.scale} · wheelbase ${c.wheelbase}`, c.length ? `length ${c.length}` : '', c.width ? `width ${c.width}` : '', c.tyreRD ? `rear tyres ${c.tyreRD} × ${c.tyreRW}` : '', c.weight ? `${c.weight} g` : ''].filter(Boolean).join(' · '),
+    line: (c: CarPreset & ComponentValues) => [`${c.scale} · wheelbase ${c.wheelbase}`, c.length ? `length ${c.length}` : '', c.width ? `width ${c.width}` : '', c.tyreRD ? `rear tyres ${c.tyreRD} × ${c.tyreRW}` : '', c.weight ? `${c.weight} g` : ''].filter(Boolean).join(' · '),
   },
 };
 export const COMPONENT_KINDS = Object.keys(KINDS);
 // Kinds a design can carry its own copy of.
 export const DESIGN_KINDS = COMPONENT_KINDS.filter((k) => KINDS[k].inDesign);
 
-const TABLES = { motor: MOTORS, bearing: BEARINGS, guide: GUIDES, printer: PRINTERS, rules: RULESETS, car: CARS };
+const TABLES: Record<string, Record<string, object>> = { motor: MOTORS, bearing: BEARINGS, guide: GUIDES, printer: PRINTERS, rules: RULESETS, car: CARS };
 // The built-in entries of a kind: [{ id, ...values }].
-export function builtins(kind) {
+export function builtins(kind: string): (ComponentValues & { id: string })[] {
   // Shown with the shape such gears usually have (see gearShape in model.js): a spur gear is a 2 mm disc with a 2 mm boss, a crown 3 mm with none.
   if (kind === 'gear') return Object.entries(GEARS).flatMap(([layout, list]) => list.map((g) => ({ angle: 0, boss: 'in', discT: layout === 'sidewinder' ? 2 : 3, bossL: layout === 'sidewinder' ? 2 : 0, bossD: Math.min(6.5, Math.round(g.gearD * 4.5) / 10), ...g, layout })));
-  return Object.entries(TABLES[kind] ?? {}).filter(([id]) => !(kind === 'guide' && id === 'custom')).map(([id, c]) => ({ id, ...c }));
+  return Object.entries(TABLES[kind] ?? {}).filter(([id]) => !(kind === 'guide' && id === 'custom')).map(([id, c]) => ({ id, ...c }) as ComponentValues & { id: string });
 }
 
 // One component, checked: known fields only, numbers within their limits, a plain name.
-export function cleanComponent(kind, raw) {
+// raw: untrusted, from the library or a file.
+export function cleanComponent(kind: string, raw: any): ComponentValues {
   const k = KINDS[kind];
   if (!k) throw Error('This is not a known kind of component.');
   raw = raw && typeof raw === 'object' ? raw : {};
-  const out = { name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : k.fresh.name };
+  const out: ComponentValues = { name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : k.fresh.name };
   for (const [key, options] of Object.entries(k.choices ?? {})) out[key] = Object.hasOwn(options, raw[key]) ? raw[key] : k.fresh[key];
   for (const [key, , [lo, hi], , whole] of k.fields) {
-    const v = typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.min(hi, Math.max(lo, raw[key])) : k.fresh[key];
+    const v = typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.min(hi, Math.max(lo, raw[key])) : k.fresh[key] as number;
     out[key] = whole ? Math.round(v) : v;
   }
   if (!k.noConfirm) out.confirmed = raw.confirmed === true;

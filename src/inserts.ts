@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Wheel inserts: a disc, or a cup with a skirt, that presses into the pocket in the face of an
 // aluminium wheel, with a pattern on its face. The pattern is a list of layers; each one repeats
 // round the centre by itself and is cut through, sunk into the face or raised from it.
@@ -6,21 +5,59 @@
 // or shallower, so the face keeps its height and its detail.
 // Pure data and 2D shapes (mm, centre at 0,0, y down as drawn): the app draws them, the engine builds them.
 import { JIVKO } from './jivko.js';
+import type { JivkoInsert } from './jivko.js';
+import type { Check } from './model.ts';
 
-export const LAYER_TYPES = ['spokes', 'holes', 'ring', 'bolts', 'nuts', 'draw'];
-export const LAYER_NAMES = { spokes: 'Spokes', holes: 'Holes', ring: 'Ring', bolts: 'Bolts & nut', nuts: 'Wheel nuts', draw: 'Draw your own' };
-export const MODES = ['cut', 'recess', 'raise'];
-export const MODE_NAMES = { cut: 'Cut through', recess: 'Sunk', raise: 'Raised' };
+/** A point on the face, [x, y] in mm. */
+export type XY = [number, number];
+/** The insert itself: its size, its form and its face (see newBase). */
+export interface InsertBase {
+  form: string; wheelD: number; pocketD: number; pocketDepth: number; hole: number; clear: number; od: number; thick: number;
+  dish: number; faceForm: string; lip: number; sink: number; rimUp: number; skirt: number; wall: number; stemD: number; stemLen: number;
+  model: string; depth: number; hubOn: boolean; hubUp: number; hubD: number; hubEdge: string; hubEdgeSize: number;
+}
+// The layers, one of each type (see newLayer). Every layer is cut through, sunk or raised (`mode`) by h.
+export type SpokesLayer = { type: 'spokes'; mode: string; h: number; count: number; hub: number; rim: number; wHub: number; wRim: number; curve: number; split: number; crossed: boolean; tip: string; round: number; twist: number };
+export type HolesLayer = { type: 'holes'; mode: string; h: number; count: number; at: number; shape: string; size: number; len: number; round: number };
+// A ring has no count: it is one.
+export type RingLayer = { type: 'ring'; mode: string; h: number; r: number; w: number; count?: undefined };
+export type BoltsLayer = { type: 'bolts'; mode: string; h: number; count: number; pcd: number; d: number; head: string; nut: string; nutD: number; ears: number; earLen: number; apart: boolean; pegD: number; pegLen: number };
+export type NutsLayer = { type: 'nuts'; mode: string; h: number; count: number; pcd: number; d: number; nutShape: string; stud: boolean; studD: number; studH: number };
+export type DrawLayer = { type: 'draw'; mode: string; h: number; count: number; points: XY[]; round: number };
+export type Layer = SpokesLayer | HolesLayer | RingLayer | BoltsLayer | NutsLayer | DrawLayer;
+/** A pattern: the insert and its layers. */
+export interface Pattern { base: InsertBase; layers: Layer[] }
+/** One wheel insert. */
+export interface Insert extends Pattern { faceDown: boolean; mirror: boolean }
+/** The calibration ring: the middle size and the step between its discs. */
+export interface CalibrationRing { centre: number; step: number }
+/** A design's inserts: the rear's, the front's, and the calibration ring. */
+export interface Inserts { same: boolean; rear: Insert; front: Insert; ring: CalibrationRing }
+/** A ready-made model, with who made it. */
+export type InsertModel = JivkoInsert & { maker: string; title: string };
+/** What one layer draws: rings to add and to take away, the spinner printed apart, the studs on top. */
+export interface LayerShape { add: XY[][]; sub: XY[][]; apart?: XY[][]; top?: XY[][] }
+// A preset's layer: its type and whatever it sets; the rest comes from a fresh layer.
+type PartialLayer<L> = L extends Layer ? Partial<L> & { type: L['type'] } : never;
+type LayerSpec = PartialLayer<Layer>;
+interface PresetSpec { base: Partial<InsertBase>; layers: LayerSpec[] }
+// A layer's lengths (LEN), read by name.
+type Lengths = Partial<Record<(typeof LEN)[number], number>>;
+
+export const LAYER_TYPES: string[] = ['spokes', 'holes', 'ring', 'bolts', 'nuts', 'draw'];
+export const LAYER_NAMES: Record<string, string> = { spokes: 'Spokes', holes: 'Holes', ring: 'Ring', bolts: 'Bolts & nut', nuts: 'Wheel nuts', draw: 'Draw your own' };
+export const MODES: string[] = ['cut', 'recess', 'raise'];
+export const MODE_NAMES: Record<string, string> = { cut: 'Cut through', recess: 'Sunk', raise: 'Raised' };
 
 // What each scale's wheels usually are. The pocket is nobody's published size: measure your own.
-const WHEELS = {
+const WHEELS: Record<string, { wheelD: number; pocketD: number; pocketDepth: number; hole: number }> = {
   '1/32': { wheelD: 15.8, pocketD: 12.0, pocketDepth: 1.6, hole: 2.6 },
   '1/24': { wheelD: 21.0, pocketD: 16.0, pocketDepth: 2.0, hole: 3.2 },
   '1/43': { wheelD: 11.5, pocketD: 8.5, pocketDepth: 1.2, hole: 2.2 },
   // 1/64 (HO): plastic rear hubs about 0.265" (6.7) across on a 1/16" axle. Inserts this small take plain patterns.
   '1/64': { wheelD: 6.7, pocketD: 5.2, pocketDepth: 0.8, hole: 1.7 },
 };
-export function newBase(scale = '1/32') {
+export function newBase(scale = '1/32'): InsertBase {
   const w = WHEELS[scale] ?? WHEELS['1/32'], clear = 0.1, od = round(w.pocketD - 2 * clear);
   // hubOn: the centre raised hubUp above the face, hubD across, its top edge square, rounded or
   // chamfered by hubEdgeSize.
@@ -32,11 +69,11 @@ export function newBase(scale = '1/32') {
 }
 // The raised centre's outline in section, from the face (h = 0) to its top: [[r, h], ...] from the outer foot
 // in to the axis, the top edge as set. Its radius stays 0.2 mm inside the insert's edge; null when not raised.
-export function hubProfile(b) {
+export function hubProfile(b: InsertBase) {
   const up = b.hubOn ? Math.max(0, b.hubUp ?? 0) : 0, r = Math.min(Math.max(0.15, (b.hubD ?? 0) / 2), b.od / 2 - 0.2);
   if (up < 0.001 || r <= 0.15) return null;
   const e = b.hubEdge === 'square' ? 0 : Math.max(0, Math.min(b.hubEdgeSize ?? 0, up, r * 0.9));
-  const pts = [[r, 0]];
+  const pts: XY[] = [[r, 0]];
   if (e < 0.001) pts.push([r, up]);
   else if (b.hubEdge === 'chamfer') pts.push([r, up - e], [r - e, up]);
   else for (let i = 0; i <= 12; i++) { const a = (i / 12) * (Math.PI / 2); pts.push([r - e + e * Math.cos(a), up - e + e * Math.sin(a)]); }
@@ -46,25 +83,25 @@ export function hubProfile(b) {
 
 // ------------------------------------------------------------ ready-made models
 // Each: { id, name, R0, H, zb, zf, faceDepth, hubR, directional, rings } (see tools/jivko-pack.mjs).
-export const MODELS = Object.fromEntries(JIVKO.map((m) => [m.id, { ...m, maker: 'Jivko Design', title: `Jivko Design - ${m.name}` }]));
+export const MODELS: Record<string, InsertModel> = Object.fromEntries(JIVKO.map((m) => [m.id, { ...m, maker: 'Jivko Design', title: `Jivko Design - ${m.name}` }]));
 export const MODEL_IDS = Object.keys(MODELS);
-export const modelOf = (ins) => (ins?.base?.form === 'model' ? MODELS[ins.base.model] ?? null : null);
+export const modelOf = (ins: Insert | null | undefined) => (ins?.base?.form === 'model' ? MODELS[ins.base.model] ?? null : null);
 // The back is kept at least this thick under the face (and never thinner than its own details at the bed).
 export const MIN_BACK = 0.6;
 // Where the engine cuts the model to make the back deeper or shallower: just inside the plain back.
-export const cutsOf = (m) => ({ lo: m.zb + 0.05, hi: m.zf - 0.05 });
-export const minDepth = (m) => { const c = cutsOf(m); return Math.ceil((m.H - c.hi + Math.max(MIN_BACK, c.lo)) * 100) / 100; };
+export const cutsOf = (m: JivkoInsert) => ({ lo: m.zb + 0.05, hi: m.zf - 0.05 });
+export const minDepth = (m: JivkoInsert) => { const c = cutsOf(m); return Math.ceil((m.H - c.hi + Math.max(MIN_BACK, c.lo)) * 100) / 100; };
 // Across, the model is scaled to the insert's diameter; its height is never scaled.
-export const modelScale = (m, base) => base.od / (2 * m.R0);
+export const modelScale = (m: JivkoInsert, base: InsertBase) => base.od / (2 * m.R0);
 // A ready-made model for this wheel: the wheel, the size and the centre hole stay; the back starts 1 mm thicker than it must be.
-export function modelInsert(id, base) {
+export function modelInsert(id: string, base: InsertBase): Insert {
   const m = MODELS[id];
   if (!m) throw Error('Not a ready-made insert this app knows.');
   return { base: { ...base, form: 'model', model: id, depth: round(minDepth(m) + 1, 2), dish: 0, sink: 0 }, layers: [], faceDown: false, mirror: true };
 }
 // A fresh layer of each type, sized for an insert of radius R.
-export function newLayer(type, R = 5.9) {
-  const k = R / 5.9, r = (v) => round(v * k);
+export function newLayer(type: string, R = 5.9): Layer {
+  const k = R / 5.9, r = (v: number) => round(v * k);
   switch (type) {
     // round: the corners of what the layer cuts, sinks or raises rounded by that radius. tip: a spoke's end square or
     // round. twist: each spoke's top falls by that much across its width, as a fan blade.
@@ -84,8 +121,8 @@ export function newLayer(type, R = 5.9) {
   }
 }
 // The shape a new "Draw your own" layer starts with: a leaf in the segment that points up.
-function leaf(R) {
-  const out = [];
+function leaf(R: number) {
+  const out: XY[] = [];
   for (let j = 0; j <= 8; j++) { const t = j / 8, rr = R * (0.38 + 0.5 * t), a = -Math.PI / 2 + 0.42 * Math.sin(Math.PI * t) * (1 - 0.3 * t); out.push([round(rr * Math.cos(a)), round(rr * Math.sin(a))]); }
   for (let j = 7; j >= 1; j--) { const t = j / 8, rr = R * (0.38 + 0.5 * t), a = -Math.PI / 2 + 0.08 * Math.sin(Math.PI * t); out.push([round(rr * Math.cos(a)), round(rr * Math.sin(a))]); }
   return out;
@@ -93,9 +130,9 @@ function leaf(R) {
 
 // Ready-made patterns: each is a base and a set of layers, all of which can be changed. Drawn for a Ø11.8 insert
 // (radius 5.9); presetFor scales them to yours. The classic wheels are Frame's own takes on those styles.
-const P = (base, layers) => ({ base, layers });
-const tri = (r0, r1, half) => [[0, -r0], [-r1 * Math.sin(half), -r1 * Math.cos(half)], [r1 * Math.sin(half), -r1 * Math.cos(half)]].map(([x, y]) => [round(x), round(y)]);
-export const PRESETS = {
+const P = (base: Partial<InsertBase>, layers: LayerSpec[]): PresetSpec => ({ base, layers });
+const tri = (r0: number, r1: number, half: number) => [[0, -r0], [-r1 * Math.sin(half), -r1 * Math.cos(half)], [r1 * Math.sin(half), -r1 * Math.cos(half)]].map(([x, y]): XY => [round(x), round(y)]);
+export const PRESETS: Record<string, PresetSpec> = {
   '5-spoke': P({}, [{ type: 'spokes', count: 5, hub: 2.3, rim: 5.3, wHub: 1.5, wRim: 1.9 }, { type: 'bolts', count: 5, pcd: 3.0, d: 0.45 }]),
   'Split 10': P({}, [{ type: 'spokes', count: 5, hub: 2.0, rim: 5.3, wHub: 0.7, wRim: 0.8, split: 0.9 }, { type: 'bolts', count: 0, nut: 'lock', nutD: 2.2, h: 0.3 }]),
   'Mesh': P({ lip: 0.6 }, [{ type: 'spokes', count: 14, hub: 2.2, rim: 5.3, wHub: 0.45, wRim: 0.45, curve: 40, crossed: true }, { type: 'ring', r: 2.2, w: 0.5 }, { type: 'bolts', count: 0, nut: 'lock', nutD: 2.6, h: 0.3 }]),
@@ -140,45 +177,45 @@ export const PRESETS = {
 };
 // A preset made for this insert: sizes scale with the insert, as the presets are drawn for a Ø11.8 one.
 // The lengths in a layer that grow and shrink with the insert's diameter (heights and counts do not).
-const LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD', 'earLen', 'round', 'studD'];
+const LEN = ['hub', 'rim', 'wHub', 'wRim', 'split', 'at', 'size', 'len', 'r', 'w', 'pcd', 'd', 'nutD', 'earLen', 'round', 'studD'] as const;
 // The pattern of a flat disc or cup made k times as large across: its layers, a drawn shape's points, the outer
 // ring and the raised centre, so that it keeps its look on an insert of another diameter. The centre hole is the
 // axle's and stays.
-export function scalePattern(ins, k) {
+export function scalePattern<P extends Pattern>(ins: P, k: number): P {
   if (!(k > 0) || Math.abs(k - 1) < 1e-9 || ins.base.form === 'model') return ins;
   for (const L of ins.layers) {
-    for (const key of LEN) if (typeof L[key] === 'number') L[key] = round(L[key] * k);
-    if (Array.isArray(L.points)) L.points = L.points.map(([x, y]) => [round(x * k), round(y * k)]);
+    for (const key of LEN) if (typeof (L as Lengths)[key] === 'number') (L as Lengths)[key] = round((L as Lengths)[key]! * k);
+    if (Array.isArray((L as DrawLayer).points)) (L as DrawLayer).points = (L as DrawLayer).points.map(([x, y]): XY => [round(x * k), round(y * k)]);
   }
-  for (const key of ['lip', 'hubD', 'hubEdgeSize']) if (typeof ins.base[key] === 'number') ins.base[key] = round(ins.base[key] * k);
+  for (const key of ['lip', 'hubD', 'hubEdgeSize'] as const) if (typeof ins.base[key] === 'number') ins.base[key] = round(ins.base[key] * k);
   return ins;
 }
 // The pattern's centre and its outer ring: the solid middle inside the first opening (radius c) and the band outside
 // the last (from radius o to the edge R), found from the layers (bolts and nuts belong to the centre). Null without
 // a pattern, or for a ready-made design.
-function reach(L) {
+function reach(L: Layer): [number, number] | null {
   if (L.type === 'spokes') return L.count > 0 ? [L.hub, L.rim] : null;
   if (L.type === 'holes') { if (!(L.count > 0)) return null; const e = L.shape === 'round' ? L.size / 2 : L.shape === 'arc' ? L.size / 2 : L.len / 2; return [L.at - e, L.at + e]; }
   if (L.type === 'ring') return [L.r - L.w / 2, L.r + L.w / 2];
   if (L.type === 'draw') { const r = (L.points ?? []).map(([x, y]) => Math.hypot(x, y)); return r.length ? [Math.min(...r), Math.max(...r)] : null; }
   return null;
 }
-export function patternZone(ins) {
+export function patternZone(ins: Pattern) {
   if (ins.base.form === 'model') return null;
-  const R = ins.base.od / 2, all = ins.layers.map(reach).filter(Boolean);
+  const R = ins.base.od / 2, all = ins.layers.map(reach).filter(Boolean) as [number, number][];
   if (!all.length) return null;
   return { c: round(Math.max(0, Math.min(...all.map((q) => q[0]))), 3), o: round(Math.min(R, Math.max(...all.map((q) => q[1]))), 3), R };
 }
 // Moves the pattern's centre to radius c2 and the inside of its outer ring to o2: what lies in the centre (the bolts,
 // the nut, the raised centre) grows with it, the openings stretch between the two, and what lies in the outer ring
 // keeps to it. Widths and the centre hole stay; set them after.
-export function rezone(ins, c2, o2) {
+export function rezone<P extends Pattern>(ins: P, c2: number, o2: number): P {
   const z = patternZone(ins);
   if (!z) return ins;
   const { c, o, R } = z;
   o2 = Math.min(R, Math.max(0.2, o2));
   c2 = Math.max(0, Math.min(c2, o2 - 0.2));
-  const m = (r) => r <= c ? (c > 1e-6 ? r * (c2 / c) : r) : r <= o ? c2 + ((r - c) * (o2 - c2)) / Math.max(1e-6, o - c) : (R - o > 1e-6 ? o2 + ((r - o) * (R - o2)) / (R - o) : o2);
+  const m = (r: number) => r <= c ? (c > 1e-6 ? r * (c2 / c) : r) : r <= o ? c2 + ((r - c) * (o2 - c2)) / Math.max(1e-6, o - c) : (R - o > 1e-6 ? o2 + ((r - o) * (R - o2)) / (R - o) : o2);
   const kc = c > 1e-6 ? c2 / c : 1;
   for (const L of ins.layers) {
     if (L.type === 'spokes') { L.hub = round(m(L.hub)); L.rim = round(m(L.rim)); }
@@ -186,80 +223,83 @@ export function rezone(ins, c2, o2) {
     if (L.type === 'ring') L.r = round(m(L.r));
     if (L.type === 'bolts') { L.pcd = round(m(L.pcd)); L.nutD = round(L.nutD * kc); L.earLen = round(L.earLen * kc); }
     if (L.type === 'nuts') { L.pcd = round(m(L.pcd)); if (L.count === 1) { L.d = round(L.d * kc); L.studD = round(L.studD * kc); } }
-    if (L.type === 'draw') L.points = L.points.map(([x, y]) => { const r = Math.hypot(x, y), k = r > 1e-6 ? m(r) / r : 1; return [round(x * k), round(y * k)]; });
+    if (L.type === 'draw') L.points = L.points.map(([x, y]): XY => { const r = Math.hypot(x, y), k = r > 1e-6 ? m(r) / r : 1; return [round(x * k), round(y * k)]; });
   }
   if (typeof ins.base.hubD === 'number') ins.base.hubD = round(2 * m(ins.base.hubD / 2));
   return ins;
 }
-export function presetFor(name, base) {
+export function presetFor(name: string, base: InsertBase): Pattern {
   const p = PRESETS[name];
   if (!p) throw Error('Not a pattern this app knows.');
   const R = base.od / 2, k = R / 5.9;
   const layers = p.layers.map((l) => {
-    const out = { ...newLayer(l.type, R), ...l };
-    for (const key of LEN) if (key in l) out[key] = round(l[key] * k);
-    if (l.points) out.points = l.points.map(([x, y]) => [round(x * k), round(y * k)]);
+    const out = { ...newLayer(l.type, R), ...l } as Layer;
+    for (const key of LEN) if (key in l) (out as Lengths)[key] = round((l as Lengths)[key]! * k);
+    if ((l as Partial<DrawLayer>).points) (out as DrawLayer).points = (l as Partial<DrawLayer>).points!.map(([x, y]): XY => [round(x * k), round(y * k)]);
     return out;
   });
   // What the pattern does not set goes back to plain: a flat face, no wall round it, no raised centre. A spider
   // gives way to a disc unless the pattern is one; a cup stays a cup.
   const b = { ...base, dish: 0, faceForm: 'round', lip: 0.5, rimUp: 0, hubOn: false, form: base.form === 'stem' || base.form === 'model' ? 'disc' : base.form, model: '', ...p.base };
-  for (const key of ['lip', 'hubD', 'hubEdgeSize']) if (key in p.base) b[key] = round(p.base[key] * k);
+  for (const key of ['lip', 'hubD', 'hubEdgeSize'] as const) if (key in p.base) b[key] = round(p.base[key]! * k);
   return { base: b, layers };
 }
 
-export function newInsert(scale = '1/32') {
+export function newInsert(scale = '1/32'): Insert {
   const base = newBase(scale);
   return { ...presetFor('5-spoke', base), faceDown: false, mirror: true };
 }
 // The calibration ring: seven discs round a middle size you set (your best guess at the pocket),
 // `step` apart. Disc 4 is the middle one.
 export const RING_COUNT = 7;
-export const newRing = (scale = '1/32') => ({ centre: newBase(scale).od, step: 0.05 });
-export const ringSizes = (ring) => Array.from({ length: RING_COUNT }, (_, i) => round(ring.centre + (i - (RING_COUNT - 1) / 2) * ring.step));
-export function newInserts(scale = '1/32') {
+export const newRing = (scale = '1/32'): CalibrationRing => ({ centre: newBase(scale).od, step: 0.05 });
+export const ringSizes = (ring: CalibrationRing) => Array.from({ length: RING_COUNT }, (_, i) => round(ring.centre + (i - (RING_COUNT - 1) / 2) * ring.step));
+export function newInserts(scale = '1/32'): Inserts {
   return { same: true, rear: newInsert(scale), front: newInsert(scale), ring: newRing(scale) };
 }
 // The insert for one end of the car: the front copies the rear when both are the same.
-export const insertOf = (d, which) => (which === 'front' && !d.inserts.same ? d.inserts.front : d.inserts.rear);
+export const insertOf = (d: { inserts: Inserts }, which: string) => (which === 'front' && !d.inserts.same ? d.inserts.front : d.inserts.rear);
 
 // ------------------------------------------------------------ checking what a file brings
-const BASE_RANGE = { hubUp: [0, 5], hubD: [0.3, 50], hubEdgeSize: [0, 5], rimUp: [0, 10], stemD: [0.5, 30], stemLen: [0.3, 15], wheelD: [4, 60], pocketD: [2, 50], pocketDepth: [0.2, 10], clear: [-0.5, 1], od: [2, 50], thick: [0.3, 10], dish: [0, 5], lip: [0, 10], sink: [0, 10], hole: [0, 20], skirt: [0.3, 15], wall: [0.3, 10], depth: [0, 60] };
-const LAYER_RANGE = { studD: [0.05, 10], studH: [0.02, 3], round: [0, 5], twist: [0, 5], ears: [2, 4], earLen: [0.1, 20], pegD: [0.2, 5], pegLen: [0.2, 5], h: [0.05, 5], count: [0, 48], hub: [0, 30], rim: [0.2, 30], wHub: [0.05, 20], wRim: [0.05, 20], curve: [-120, 120], split: [0, 10], at: [0, 30], size: [0.1, 20], len: [0.1, 30], r: [0.1, 30], w: [0.05, 20], pcd: [0, 30], d: [0.05, 10], nutD: [0.2, 30] };
-const CHOICE = { mode: MODES, shape: ['round', 'slot', 'window', 'arc'], nut: ['none', 'hex', 'lock', 'spinner'], head: ['round', 'hex'], nutShape: ['hex', 'round'], tip: ['square', 'round'], faceForm: ['round', 'cone', 'dome'], form: ['disc', 'cup', 'stem', 'model'], hubEdge: ['square', 'round', 'chamfer'], model: ['', ...MODEL_IDS] };
+const BASE_RANGE: Record<string, [number, number]> = { hubUp: [0, 5], hubD: [0.3, 50], hubEdgeSize: [0, 5], rimUp: [0, 10], stemD: [0.5, 30], stemLen: [0.3, 15], wheelD: [4, 60], pocketD: [2, 50], pocketDepth: [0.2, 10], clear: [-0.5, 1], od: [2, 50], thick: [0.3, 10], dish: [0, 5], lip: [0, 10], sink: [0, 10], hole: [0, 20], skirt: [0.3, 15], wall: [0.3, 10], depth: [0, 60] };
+const LAYER_RANGE: Record<string, [number, number]> = { studD: [0.05, 10], studH: [0.02, 3], round: [0, 5], twist: [0, 5], ears: [2, 4], earLen: [0.1, 20], pegD: [0.2, 5], pegLen: [0.2, 5], h: [0.05, 5], count: [0, 48], hub: [0, 30], rim: [0.2, 30], wHub: [0.05, 20], wRim: [0.05, 20], curve: [-120, 120], split: [0, 10], at: [0, 30], size: [0.1, 20], len: [0.1, 30], r: [0.1, 30], w: [0.05, 20], pcd: [0, 30], d: [0.05, 10], nutD: [0.2, 30] };
+const CHOICE: Record<string, string[]> = { mode: MODES, shape: ['round', 'slot', 'window', 'arc'], nut: ['none', 'hex', 'lock', 'spinner'], head: ['round', 'hex'], nutShape: ['hex', 'round'], tip: ['square', 'round'], faceForm: ['round', 'cone', 'dome'], form: ['disc', 'cup', 'stem', 'model'], hubEdge: ['square', 'round', 'chamfer'], model: ['', ...MODEL_IDS] };
 const WHOLE = new Set(['count', 'ears']);
-const clampNum = (v, def, [lo, hi], whole) => {
+const clampNum = (v: unknown, def: number, [lo, hi]: [number, number], whole?: boolean) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return def;
   const x = Math.min(hi, Math.max(lo, v));
   return whole ? Math.round(x) : x;
 };
-function cleanObj(def, raw, range) {
-  const out = {};
+// raw: untrusted, read from a file.
+function cleanObj<T extends object>(def: T, raw: any, range: Record<string, [number, number]>): T {
+  const out: Record<string, unknown> = {};
   raw = raw && typeof raw === 'object' ? raw : {};
-  for (const [k, dv] of Object.entries(def)) {
+  for (const [k, dv] of Object.entries(def as Record<string, unknown>)) {
     const v = raw[k];
     if (k === 'type') out.type = dv;
     else if (k === 'points') {
-      const pts = Array.isArray(v) ? v.slice(0, 300).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(([x, y]) => [clampNum(x, 0, [-40, 40]), clampNum(y, 0, [-40, 40])]) : [];
+      const pts = Array.isArray(v) ? v.slice(0, 300).filter((q: unknown) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(([x, y]: unknown[]) => [clampNum(x, 0, [-40, 40]), clampNum(y, 0, [-40, 40])]) : [];
       out.points = pts.length >= 3 ? pts : dv;
     } else if (typeof dv === 'boolean') out[k] = typeof v === 'boolean' ? v : dv;
     else if (typeof dv === 'string') out[k] = CHOICE[k]?.includes(v) ? v : dv;
-    else out[k] = clampNum(v, dv, range[k] ?? [-100, 100], WHOLE.has(k));
+    else out[k] = clampNum(v, dv as number, range[k] ?? [-100, 100], WHOLE.has(k));
   }
-  return out;
+  return out as T;
 }
-export function cleanInsert(raw, scale = '1/32') {
+// raw: untrusted, read from a file.
+export function cleanInsert(raw: any, scale = '1/32'): Insert {
   raw = raw && typeof raw === 'object' ? raw : {};
   const base = cleanObj(newBase(scale), raw.base, BASE_RANGE);
   // A model this copy of the app does not have becomes a plain disc; a model's depth is never less than its face needs.
   if (base.form === 'model' && !MODELS[base.model]) base.form = 'disc';
   if (base.form === 'model') base.depth = Math.max(base.depth, minDepth(MODELS[base.model]));
   const layers = (Array.isArray(raw.layers) ? raw.layers : []).slice(0, 24)
-    .filter((l) => l && LAYER_TYPES.includes(l.type))
-    .map((l) => cleanObj(newLayer(l.type, base.od / 2), l, LAYER_RANGE));
+    .filter((l: any) => l && LAYER_TYPES.includes(l.type))
+    .map((l: any) => cleanObj(newLayer(l.type, base.od / 2), l, LAYER_RANGE));
   return { base, layers, faceDown: base.form !== 'model' && raw.faceDown === true, mirror: raw.mirror !== false };
 }
-export function cleanInserts(raw, scale = '1/32') {
+// raw: untrusted, read from a file.
+export function cleanInserts(raw: any, scale = '1/32'): Inserts {
   if (!raw || typeof raw !== 'object') return newInserts(scale);
   const rear = cleanInsert(raw.rear, scale), ring = cleanObj({ centre: rear.base.od, step: 0.05 }, raw.ring, { centre: [2, 50], step: [0.01, 0.5] });
   return { same: raw.same !== false, rear, front: cleanInsert(raw.front ?? raw.rear, scale), ring };
@@ -268,23 +308,23 @@ export function cleanInserts(raw, scale = '1/32') {
 // ------------------------------------------------------------ the pattern as 2D shapes
 // Each layer's area is the union of `add` minus the union of `sub`; every ring is a list of [x, y].
 const TAU = Math.PI * 2;
-const pol = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+const pol = (r: number, a: number): XY => [r * Math.cos(a), r * Math.sin(a)];
 // Copies go round from straight up (as the face is drawn, y down), so a layer of one shows at the top.
-const angleOf = (i, n) => (i / n) * TAU - Math.PI / 2;
-export function circle(cx, cy, r, n = 0) {
+const angleOf = (i: number, n: number) => (i / n) * TAU - Math.PI / 2;
+export function circle(cx: number, cy: number, r: number, n = 0) {
   n = n || Math.max(16, Math.min(96, Math.ceil(r * 14)));
-  const out = [];
+  const out: XY[] = [];
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
   return out;
 }
-const rotate = (ring, a) => { const c = Math.cos(a), s = Math.sin(a); return ring.map(([x, y]) => [x * c - y * s, x * s + y * c]); };
-export const mirrorRing = (ring) => ring.map(([x, y]) => [-x, y]).reverse();
+const rotate = (ring: XY[], a: number) => { const c = Math.cos(a), s = Math.sin(a); return ring.map(([x, y]): XY => [x * c - y * s, x * s + y * c]); };
+export const mirrorRing = (ring: XY[]) => ring.map(([x, y]): XY => [-x, y]).reverse();
 
 // One spoke from the hub out to the rim: as wide as wHub at the hub and wRim at the rim,
 // bent by `curve` degrees on its way out.
 // A round tip ends it in a half circle, the end of the spoke at the rim.
-function spoke(L, a0, sign = 1) {
-  const n = Math.abs(L.curve) > 0.5 ? 16 : 1, left = [], right = [];
+function spoke(L: SpokesLayer, a0: number, sign = 1) {
+  const n = Math.abs(L.curve) > 0.5 ? 16 : 1, left: XY[] = [], right: XY[] = [];
   const r0 = Math.max(0.05, L.hub), round_ = L.tip === 'round', r1 = Math.max(r0 + 0.05, L.rim - (round_ ? L.wRim / 2 : 0));
   for (let i = 0; i <= n; i++) {
     const t = i / n, r = r0 + (r1 - r0) * t, w = L.wHub + (L.wRim - L.wHub) * t;
@@ -298,8 +338,8 @@ function spoke(L, a0, sign = 1) {
   return [...left, ...right.reverse()];
 }
 // A slot along the circle of radius `at` round angle a: len long on that circle, w wide, with round ends.
-function arcSlot(at, a, len, w) {
-  const span = Math.max(0.01, (len - w) / Math.max(0.1, at)), r0 = Math.max(0.05, at - w / 2), r1 = at + w / 2, out = [], m = Math.max(8, Math.ceil(span * 16));
+function arcSlot(at: number, a: number, len: number, w: number) {
+  const span = Math.max(0.01, (len - w) / Math.max(0.1, at)), r0 = Math.max(0.05, at - w / 2), r1 = at + w / 2, out: XY[] = [], m = Math.max(8, Math.ceil(span * 16));
   for (let j = 0; j <= m; j++) out.push(pol(r1, a - span / 2 + (j / m) * span));
   const [ex, ey] = pol(at, a + span / 2);
   for (let j = 1; j < 10; j++) { const b = a + span / 2 + (j / 10) * Math.PI; out.push([ex + (w / 2) * Math.cos(b), ey + (w / 2) * Math.sin(b)]); }
@@ -309,11 +349,11 @@ function arcSlot(at, a, len, w) {
   return out;
 }
 // A knock-off spinner: a round middle (nutD across) with `ears` ears, earLen past it, narrowing to a rounded end.
-export function spinnerRings(L) {
+export function spinnerRings(L: BoltsLayer) {
   const r = Math.max(0.1, L.nutD / 2), out = [circle(0, 0, r)], n = Math.max(2, Math.round(L.ears ?? 3));
   for (let i = 0; i < n; i++) {
-    const a = angleOf(i, n), reach = r + Math.max(0.1, L.earLen), w0 = r * 0.95, w1 = Math.max(0.15, r * 0.42), ear = [];
-    const side = (rr, w, s) => { const [x, y] = pol(rr, a); return [x + s * w * Math.cos(a + Math.PI / 2), y + s * w * Math.sin(a + Math.PI / 2)]; };
+    const a = angleOf(i, n), reach = r + Math.max(0.1, L.earLen), w0 = r * 0.95, w1 = Math.max(0.15, r * 0.42), ear: XY[] = [];
+    const side = (rr: number, w: number, s: number): XY => { const [x, y] = pol(rr, a); return [x + s * w * Math.cos(a + Math.PI / 2), y + s * w * Math.sin(a + Math.PI / 2)]; };
     ear.push(side(r * 0.3, w0, -1), side(reach - w1, w1, -1));
     const [cx, cy] = pol(reach - w1, a);
     for (let j = 1; j < 10; j++) { const b = a - Math.PI / 2 + (j / 10) * Math.PI; ear.push([cx + w1 * Math.cos(b), cy + w1 * Math.sin(b)]); }
@@ -323,11 +363,11 @@ export function spinnerRings(L) {
   return out;
 }
 // Where a spinner printed apart sits on its pegs: one on each of its first two ears, halfway out.
-export const spinnerPegs = (L) => { const r = L.nutD / 2, n = Math.max(2, Math.round(L.ears ?? 3)); return [0, 1].map((i) => pol(r + L.earLen * 0.45, angleOf(i, n))); };
-const hexAt = (x, y, r) => [0, 1, 2, 3, 4, 5].map((i) => { const [px, py] = pol(r, i * Math.PI / 3 + Math.PI / 6); return [x + px, y + py]; });
+export const spinnerPegs = (L: BoltsLayer) => { const r = L.nutD / 2, n = Math.max(2, Math.round(L.ears ?? 3)); return [0, 1].map((i) => pol(r + L.earLen * 0.45, angleOf(i, n))); };
+const hexAt = (x: number, y: number, r: number) => [0, 1, 2, 3, 4, 5].map((i): XY => { const [px, py] = pol(r, i * Math.PI / 3 + Math.PI / 6); return [x + px, y + py]; });
 // What one layer draws on a face of radius R.
-export function layerShape(L, R) {
-  const add = [], sub = [];
+export function layerShape(L: Layer, R: number): LayerShape {
+  const add: XY[][] = [], sub: XY[][] = [];
   const n = Math.max(0, Math.round(L.count ?? 0));
   if (L.type === 'spokes') {
     if (!n) return { add, sub };
@@ -346,7 +386,7 @@ export function layerShape(L, R) {
       else if (L.shape === 'arc') add.push(arcSlot(L.at, a, Math.max(L.len, L.size), L.size));
       else if (L.shape === 'slot') {
         // A slot along the radius: two half circles joined.
-        const r = L.size / 2, h = Math.max(0, (L.len - L.size) / 2), ring = [];
+        const r = L.size / 2, h = Math.max(0, (L.len - L.size) / 2), ring: XY[] = [];
         for (let j = 0; j <= 12; j++) { const b = a - Math.PI / 2 + (j / 12) * Math.PI; ring.push([x + Math.cos(a) * h + r * Math.cos(b), y + Math.sin(a) * h + r * Math.sin(b)]); }
         for (let j = 0; j <= 12; j++) { const b = a + Math.PI / 2 + (j / 12) * Math.PI; ring.push([x - Math.cos(a) * h + r * Math.cos(b), y - Math.sin(a) * h + r * Math.sin(b)]); }
         add.push(ring);
@@ -365,12 +405,12 @@ export function layerShape(L, R) {
     if (L.nut === 'hex') add.push([0, 1, 2, 3, 4, 5].map((i) => pol(r, i * Math.PI / 3 + Math.PI / 6)));
     // A spinner printed apart is not part of the face: it is a part of its own (`apart`).
     if (L.nut === 'spinner') { if (L.apart) return { add, sub, apart: spinnerRings(L) }; add.push(...spinnerRings(L)); }
-    if (L.nut === 'lock') { const ring = []; for (let i = 0; i < 72; i++) { const a = (i / 72) * TAU; ring.push(pol(r * (0.8 + 0.2 * Math.max(0, Math.cos(a * 3)) ** 3), a)); } add.push(ring); }
+    if (L.nut === 'lock') { const ring: XY[] = []; for (let i = 0; i < 72; i++) { const a = (i / 72) * TAU; ring.push(pol(r * (0.8 + 0.2 * Math.max(0, Math.cos(a * 3)) ** 3), a)); } add.push(ring); }
   } else if (L.type === 'nuts') {
     // One nut is the centre nut; more stand round the middle, the first straight up.
-    const top = [];
+    const top: XY[][] = [];
     for (let i = 0; i < n; i++) {
-      const [x, y] = n === 1 ? [0, 0] : pol(L.pcd, angleOf(i, n));
+      const [x, y]: XY = n === 1 ? [0, 0] : pol(L.pcd, angleOf(i, n));
       add.push(L.nutShape === 'round' ? circle(x, y, L.d / 2, 32) : hexAt(x, y, L.d / 2 / Math.cos(Math.PI / 6)));
       if (L.stud && L.studD > 0.05) top.push(circle(x, y, Math.min(L.studD, L.d * 0.9) / 2, 24));
     }
@@ -383,24 +423,24 @@ export function layerShape(L, R) {
 }
 
 // A pattern that bends one way: the insert on the other side of the car is its mirror image.
-export const directional = (ins) => (ins.base?.form === 'model' ? !!modelOf(ins)?.directional : ins.layers.some((l) => (l.type === 'spokes' && ((Math.abs(l.curve) > 0.5 && !l.crossed) || l.twist > 0)) || l.type === 'draw'));
+export const directional = (ins: Insert) => (ins.base?.form === 'model' ? !!modelOf(ins)?.directional : ins.layers.some((l) => (l.type === 'spokes' && ((Math.abs(l.curve) > 0.5 && !l.crossed) || l.twist > 0)) || l.type === 'draw'));
 // Whether the set mirrors the left-hand pair: only for a pattern that bends one way, and only if wanted.
-export const mirrored = (ins) => directional(ins) && ins.mirror !== false;
+export const mirrored = (ins: Insert) => directional(ins) && ins.mirror !== false;
 
 // Fits an imported outline (a list of [x, y] in any units, y down) into the segment that points up:
 // between the hub (40 % of the radius) and the rim (90 %), as wide as the segment allows.
-export function fitToSegment(pts, R, count) {
+export function fitToSegment(pts: number[][], R: number, count: number) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const w = Math.max(...xs) - Math.min(...xs) || 1, h = Math.max(...ys) - Math.min(...ys) || 1;
   const r0 = R * 0.4, r1 = R * 0.9, mid = (r0 + r1) / 2, wide = 2 * mid * Math.sin(Math.PI / Math.max(1, count)) * 0.85;
   const k = Math.min((r1 - r0) / h, wide / w), cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-  return pts.map(([x, y]) => [round((x - cx) * k), round((y - cy) * k - mid)]);
+  return pts.map(([x, y]): XY => [round((x - cx) * k), round((y - cy) * k - mid)]);
 }
 
 // ------------------------------------------------------------ checks that need no geometry
-export function insertChecks(ins, ctx = {}) {
-  const b = ins.base, R = b.od / 2, nozzle = ctx.nozzle ?? 0.4, axleD = ctx.axleD ?? 2.38, out = [];
-  const add = (ok, title, text, soft) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}) });
+export function insertChecks(ins: Insert, ctx: { nozzle?: number; axleD?: number } = {}) {
+  const b = ins.base, R = b.od / 2, nozzle = ctx.nozzle ?? 0.4, axleD = ctx.axleD ?? 2.38, out: Check[] = [];
+  const add = (ok: boolean, title: string, text: string, soft?: boolean) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}) });
   const fit = round(b.pocketD - 2 * b.clear);
   if (Math.abs(fit - b.od) > 0.011) add(false, 'The insert does not match the pocket', `With a Ø${b.pocketD} pocket and ${b.clear} mm clearance the insert should be Ø${fit}; it is Ø${b.od}.`, true);
   else add(true, `Fits a Ø${b.pocketD} pocket`, `Ø${b.od}, with ${b.clear} mm all round.`);
@@ -416,7 +456,7 @@ export function insertChecks(ins, ctx = {}) {
     return out;
   }
   // The face lies `sink` below the outer ring. A raised layer rises from the face, or from the ring where it reaches it.
-  const sink = Math.max(0, b.sink), onRing = (l) => sink > 0 && outerOf(l) > R - b.lip;
+  const sink = Math.max(0, b.sink), onRing = (l: Layer) => sink > 0 && outerOf(l) > R - b.lip;
   const hub = hubProfile(b), dome = b.faceForm === 'dome' ? Math.max(0, b.dish) : 0, rimUp = Math.max(0, b.rimUp ?? 0);
   const above = Math.max(0, rimUp, dome - sink + (hub ? hub.up : 0), hub ? hub.up - sink : 0, ...ins.layers.filter((l) => l.mode === 'raise').map((l) => (onRing(l) ? l.h : l.h - sink) + (l.type === 'nuts' && l.stud ? l.studH : 0) + (l.type === 'nuts' && hub && l.count === 1 ? hub.up : 0)));
   const tall = b.thick + (b.form === 'cup' ? b.skirt : b.form === 'stem' ? b.stemLen : 0) + above;
@@ -443,7 +483,8 @@ export function insertChecks(ins, ctx = {}) {
     }
     if (L.type === 'spokes' && L.twist > 0 && Math.abs(L.curve) > 0.5) add(false, 'Twisted blades are cut straight', 'The twist follows a straight line out from the hub: on bent spokes it runs off their middle. Set the bend to 0 for an even twist.', true);
   }
-  if (ins.faceDown && (sink > 0 || above > 0 || hub || dome > 0 || ins.layers.some((l) => l.mode === 'raise' || l.twist > 0 || (l.nut === 'spinner' && !l.apart))))
+  // Read on any layer: one without a twist or a nut reads undefined, which counts as none.
+  if (ins.faceDown && (sink > 0 || above > 0 || hub || dome > 0 || ins.layers.some((l) => l.mode === 'raise' || (l as SpokesLayer).twist > 0 || ((l as BoltsLayer).nut === 'spinner' && !(l as BoltsLayer).apart))))
     add(false, 'The face is not flat for printing face down', 'Face down, the face lies on the bed. Set the face depth to 0 and sink or cut the layers instead of raising them, or print it face up.');
   else if (ins.faceDown && b.dish > 0) add(false, 'A dished face does not lie flat', 'Face down, only the outer ring touches the bed and the dish prints in the air. It may print, but a flat face prints cleaner.', true);
   if (b.form === 'cup' && !ins.faceDown) add(false, 'A cup prints best face down', 'Face up, the face is printed in the air over the skirt. Turn on "Print face down" in the panel.', true);
@@ -484,15 +525,16 @@ export function insertChecks(ins, ctx = {}) {
 }
 
 // How far out from the centre a layer reaches.
-function outerOf(L) {
+function outerOf(L: Layer): number {
   if (L.type === 'spokes') return L.rim;
   if (L.type === 'holes') return L.at + (L.shape === 'round' ? L.size : L.len) / 2;
   if (L.type === 'ring') return L.r + L.w / 2;
   if (L.type === 'bolts') return Math.max(L.count > 0 ? L.pcd + L.d / 2 : 0, L.nut !== 'none' ? L.nutD / 2 : 0);
-  return Math.max(0, ...(L.points ?? []).map(([x, y]) => Math.hypot(x, y)));
+  // NOTE: possibly a layer of nuts should reach out too: it has no points, so it counts as reaching 0.
+  return Math.max(0, ...((L as DrawLayer).points ?? []).map(([x, y]) => Math.hypot(x, y)));
 }
 
-export function round(v, n = 3) {
+export function round(v: number, n = 3) {
   const k = 10 ** n;
   return Math.round(v * k) / k;
 }
