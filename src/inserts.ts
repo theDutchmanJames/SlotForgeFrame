@@ -82,7 +82,7 @@ export function hubProfile(b: InsertBase) {
 }
 
 // ------------------------------------------------------------ ready-made models
-// Each: { id, name, R0, H, zb, zf, faceDepth, hubR, directional, rings } (see tools/jivko-pack.mjs).
+// Each: { id, name, R0, H, zb, zf, faceDepth, hubR, directional, rings } (see tools/jivko-pack.ts).
 export const MODELS: Record<string, InsertModel> = Object.fromEntries(JIVKO.map((m) => [m.id, { ...m, maker: 'Jivko Design', title: `Jivko Design - ${m.name}` }]));
 export const MODEL_IDS = Object.keys(MODELS);
 export const modelOf = (ins: Insert | null | undefined) => (ins?.base?.form === 'model' ? MODELS[ins.base.model] ?? null : null);

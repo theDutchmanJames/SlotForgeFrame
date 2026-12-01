@@ -9,6 +9,7 @@ interface DesktopReply<T = unknown> {
   error?: string;
 }
 
+// The replies are any: what comes back over IPC is checked by the page where it is used.
 interface SlotforgeDesktop {
   desktop: true;
   platform: string;
@@ -19,5 +20,6 @@ interface SlotforgeDesktop {
 
 interface Window {
   slotforgeDesktop?: SlotforgeDesktop;
+  // The app's live state, for the tests (set at the end of src/main.ts); any on purpose.
   slotforgeFrame?: any;
 }

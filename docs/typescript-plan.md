@@ -1,5 +1,7 @@
 # TypeScript plan
 
+**Done** (2026-12-01): every phase below is finished; `npm run typecheck` reports 0 errors.
+
 Frame moves from JavaScript to TypeScript the way Circuit, Livery, Telemetry and Decals did: TypeScript 7.0.2
 (exact), `"strict": true` in every config plus `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns` and
 `noFallthroughCasesInSwitch`, and `npm run typecheck` at 0 errors.
@@ -13,15 +15,16 @@ Frame moves from JavaScript to TypeScript the way Circuit, Livery, Telemetry and
 - **Desktop** (`desktop/*.cts`): main, the library, the update check and the scripts are CommonJS TypeScript that
   Electron runs as they are, including in the packaged app. The preload runs in Electron's sandbox, which cannot
   strip types, so `npm run build` writes `desktop/preload.cts` out as `desktop/preload.cjs` (generated, not in git).
-- **Tests**: the unit tests of the page modules are ES modules (`tests/*.test.ts`) because the modules they test are;
-  the desktop tests, the smoke test and the scripts are `.cts`. Node runs them all directly.
+- **Tests**: the unit tests of the page modules are ES modules (`tests/*.test.ts`, and the browser test
+  `tests/browser.ts`) because the modules they test are; the desktop tests, the start-up test and the desktop scripts
+  are `.cts`. Node runs them all directly.
 
 ## Configs
 
 - `tsconfig.base.json`: the shared strict options.
 - `tsconfig.json`: the page (`src/`), with DOM types and `vite/client`.
 - `tsconfig.desktop.json`: `desktop/*.cts` with Node and Electron types.
-- `tsconfig.tools.json`: the tests and `tools/`, with Node types.
+- `tsconfig.tools.json`: the tests, `tools/` and `vite.config.ts`, with Node types.
 - `npm run typecheck` runs all three.
 
 ## Phases
@@ -42,6 +45,25 @@ local commit.
    `showItemInFolder` and the dialogs, and runs on a throwaway profile.
 5. **Tests and scripts.** `tests/*.test.ts`, the browser test and its checks, `desktop/*.test.cts`,
    `tools/jivko-pack.ts`, `vite.config.ts`.
+
+## How the conversion was checked
+
+Each module, test and desktop file, with its types stripped, was compared with the JavaScript it replaced. Apart from
+brackets left by casts, they differ only by unused imports, locals and bindings removed (none had side effects),
+unused parameters renamed with `_`, a duplicate `screw` entry removed from `RANGE` in `model.ts` (the same value),
+a cast in place of a small helper, and, in the start-up test, the stubs of the shell's windows and dialogs.
+
+## Places strict mode flagged
+
+Kept as they were (behaviour unchanged), each marked `// NOTE: possibly` in the code:
+
+- `desktop/update-check.cts`: a release remembered from before, with no usable GitHub homepage now, gives a
+  `github.com/null` link. Circuit has since fixed this by refusing with `NO_REPOSITORY`.
+- `src/model.ts` `podLayout`: the width the motor needs was worked out but never used.
+- `src/feature-tools.ts` `operateSelection`: group, copy and mirror need `newId`, which is optional.
+- `src/inserts.ts` `outerOf`: a layer of nuts has no points, so it never counts as standing on the outer ring.
+- `src/home.ts` `renderHome`: the carry-on card works out how far the design stands but does not show it.
+- `src/main.ts`, the insert pattern gallery: a `base` that is always replaced by the preset's own.
 
 ## JavaScript that stays
 

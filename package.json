@@ -9,6 +9,9 @@
   "private": true,
   "type": "module",
   "main": "desktop/main.cts",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
     "dev": "vite --host 127.0.0.1",
