@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, find, cleanDesign, gearOf, gearSide, meshCentre, podLayout, partsLayout, motorPlace, podSideways, podShift, podRide, rideClearance, heights, checks, gearShape, uprightSpread, frontStub, newShape, balance, centroidOf, MATERIALS } from '../src/model.ts';
+import { canGap, canSection, newDesign, find, cleanDesign, gearOf, gearSide, meshCentre, podLayout, partsLayout, motorPlace, podSideways, podShift, podRide, rideClearance, heights, checks, gearShape, uprightSpread, frontStub, newShape, balance, centroidOf, MATERIALS } from '../src/model.ts';
 import { cleanComponent } from '../src/components.ts';
 import type { Vec2 } from 'manifold-3d';
-import type { BuiltMesh, Check, Design, Feature, FeatureParamsMap, FillParams, Gear, Layout, ShapeType } from '../src/model.ts';
+import type { BuiltMesh, Check, Design, Feature, Motor, FeatureParamsMap, FillParams, Gear, Layout, ShapeType } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -817,4 +817,26 @@ test('a body mount set beside the plate is named, and does not count against a b
     assert.ok(bad.includes('Body mount 3 stands off the plate'), bad.join(' | '));
     assert.ok(!bad.includes('The motor mount does not join the chassis'), 'the mount itself is joined');
   }
+});
+
+test('a sidewinder can is measured against the rear axle by its round side', () => {
+  const fc = cleanComponent('motor', { name: 'can', length: 25, width: 20, height: 15 }) as unknown as Motor;
+  assert.ok(Math.abs(canGap(fc, 11, 0) - 1) < 1e-6, 'level with the shaft: the round side');
+  assert.ok(Math.abs(canGap(fc, 0, 8.5) - 1) < 1e-6, 'above it: the flat top');
+  assert.ok(canGap(fc, 5, 0) < 0, 'inside the can');
+  assert.equal(canSection({ width: 9.5, height: 18 }).length, 4, 'an open frame taller than wide is a plain box');
+  const row = (gear: string) => {
+    const d = newDesign();
+    Object.assign(d.drivetrain, { layout: 'sidewinder', gear });
+    d.drivetrain.centre = meshCentre(gearOf(d), 'sidewinder');
+    return checks(d).find((c) => /rear axle/.test(c.title) && /motor/i.test(c.title))!;
+  };
+  // Slot.it's own pod: paper-thin, as on a real one.
+  const si = row('si-sw-34-11');
+  assert.ok(si.ok && /clears the rear axle by 0\.0\d mm/.test(si.title), si.title);
+  // A few hundredths over on paper: a warning; most of a millimetre: a fault.
+  const nsr = row('nsr-sw-32-11');
+  assert.ok(!nsr.ok && nsr.soft, nsr.title);
+  const sc = row('sc-sw-30-11');
+  assert.ok(!sc.ok && !sc.soft, sc.title);
 });

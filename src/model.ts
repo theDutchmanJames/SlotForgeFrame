@@ -739,6 +739,27 @@ function tabBoxes(d: Design, motor: PartsLayout['motor'], m: Motor, rev: boolean
     return { x: motor.x + lx * c - ly * s, y: motor.y + lx * s + ly * c, z: motor.z + u, length: t.out, width: t.w, height: t.h, angle: motor.angle };
   });
 }
+// The can's cross-section about the shaft, as [across, up] points: round sides of the can's width, cut flat top and
+// bottom at its height. A can as tall as it is wide or taller (the open-frame SH-030) is a plain rectangle.
+export function canSection(m: Pick<Motor, 'width' | 'height'>, steps = 24): [number, number][] {
+  const R = m.width / 2, H = m.height / 2;
+  if (H >= R - 1e-9) return [[R, -H], [R, H], [-R, H], [-R, -H]];
+  const a = Math.asin(H / R), out: [number, number][] = [];
+  for (const side of [1, -1]) for (let i = 0; i <= steps; i++) { const t = -a + (2 * a * i) / steps; out.push([side * R * Math.cos(t), side * R * Math.sin(t)]); }
+  return out;
+}
+// How far a point in the section's plane lies from the can (negative: inside it).
+export function canGap(m: Motor, across: number, up: number): number {
+  const pts = canSection(m, 180), R = m.width / 2, H = m.height / 2;
+  let least = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((across - ax) * dx + (up - ay) * dy) / (dx * dx + dy * dy || 1)));
+    least = Math.min(least, Math.hypot(across - ax - t * dx, up - ay - t * dy));
+  }
+  const inside = Math.abs(up) <= H && (H >= R ? Math.abs(across) <= R : across * across + up * up <= R * R);
+  return inside ? -least : least;
+}
 export const motorOf = (d: Design): Motor => own(d, 'motor', d.drivetrain.motor) ?? (Object.hasOwn(MOTORS, d.drivetrain.motor) ? (MOTORS as Record<string, Motor>)[d.drivetrain.motor] : MOTORS.fc130);
 // The gear sets a layout can use: the built-in ones, then the design's own.
 export function gearsFor(d: Design, layout: string = d.drivetrain.layout): Gear[] {
@@ -1340,6 +1361,14 @@ export function checks(d: Design): Check[] {
     const got = d.car.wheelbase - parts.pinion.x, off = Math.abs(got - want);
     add(off <= 0.6, off <= 0.6 ? 'Pinion meets the gear' : 'Pinion does not meet the gear',
       `These gears ask for the pinion ${want.toFixed(2)} mm ahead of the axle; it sits at ${got.toFixed(2)} mm.`);
+    // A sidewinder's can lies along the axle with its round side towards it, as close as the gears put it.
+    if (d.drivetrain.layout === 'sidewinder') {
+      const ax = parts.axles[1], gap = canGap(motorOf(d), ax.x - parts.motor.x, ax.z - parts.motor.z) - ax.d / 2;
+      // Real cans and gears are a few tenths off their drawings: a little over on paper may still just clear.
+      if (gap >= 0) add(true, `The motor clears the rear axle by ${gap.toFixed(2)} mm`, gap < 0.2 ? 'About as close as on Slot.it’s own sidewinder pods (about 0.05 mm): make sure the axle turns freely.' : 'From the can’s round side to the axle.');
+      else if (gap > -0.3) add(false, 'The motor may touch the rear axle', `On paper the can's round side reaches ${(-gap).toFixed(2)} mm into the axle. Real cans and gears are a few tenths off their drawings, so it may just clear: make sure the axle turns freely, or raise the axle a little above the shaft (Pod › Drivetrain › Offset).`, true);
+      else add(false, 'The motor runs into the rear axle', `The can's round side reaches ${(-gap).toFixed(2)} mm into the axle: these gears put the shaft ${d.drivetrain.centre} mm from it. Choose gears with more teeth between them, or a smaller motor. Moving the motor (Pod › Drivetrain) frees it, but loosens the gears.`);
+    }
   }
   const up = find(d.pod, 'uprights');
   if (!d.pod.imported && on(up) && up.params.tube) {

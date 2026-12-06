@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PartsLayout } from './model.ts';
+import { canSection } from './model.ts';
 
 // A mesh as the engine or a file hands it over (BuiltMesh in model.ts): corners, and three corners a triangle.
 interface MeshData { positions: THREE.TypedArray; indices: THREE.TypedArray }
@@ -163,7 +164,12 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }:
       if (a.inner == null) g.add(cyl(a.d, a.half * 2, a.x, 0, a.z));
       else for (const s of [1, -1]) g.add(lean(cyl(a.d, a.half - a.inner, a.x, (s * (a.half + a.inner)) / 2, a.z), s * (a.camber || 0), s * (a.pivot || 0), a.z));
     }
-    const m = new THREE.Mesh(new THREE.BoxGeometry(p.motor.length, p.motor.width, p.motor.height), mats.part);
+    // The can with its round sides, along its shaft: the section extruded, then turned so the extrusion runs along x.
+    const sec = canSection(p.motor), shape = new THREE.Shape(sec.map(([u, v]) => new THREE.Vector2(u, v)));
+    const can = new THREE.ExtrudeGeometry(shape, { depth: p.motor.length, bevelEnabled: false, curveSegments: 1 });
+    can.translate(0, 0, -p.motor.length / 2);
+    can.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+    const m = new THREE.Mesh(can, mats.part);
     m.rotation.z = (p.motor.angle * Math.PI) / 180;
     m.position.set(p.motor.x, p.motor.y, p.motor.z);
     g.add(m);
