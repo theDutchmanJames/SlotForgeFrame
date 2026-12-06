@@ -1543,6 +1543,51 @@ export const checks: BrowserCheck[] = [
     assert.ok(angle([b[0].x - a[0].x, b[0].y - a[0].y], [b[1].x - a[1].x, b[1].y - a[1].y]) > 10, 'the left button turns the view');
   }],
 
+  ['the top view zooms with the wheel, moves with the wheel pressed or the right button, and Fit shows it all again', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.tool('outline');
+    const view = () => page.evaluate(() => document.querySelector('#topview')!.getAttribute('viewBox')!.split(' ').map(Number));
+    // A place in the drawing (millimetres) as it lies on the screen, and back.
+    const toScreen = (x: number, y: number) => page.evaluate(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform((document.querySelector('#topview') as SVGSVGElement).getScreenCTM()!); return [p.x, p.y]; }, [x, y]);
+    const toMm = (x: number, y: number) => page.evaluate(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform((document.querySelector('#topview') as SVGSVGElement).getScreenCTM()!.inverse()); return [p.x, p.y]; }, [x, y]);
+    const fit = await view();
+    // Zoom in on the rear axle: it stays under the pointer.
+    const wb = (await app.design()).car.wheelbase, [sx, sy] = await toScreen(wb, 0);
+    await page.mouse.move(sx, sy);
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(100);
+    const zoomed = await view();
+    assert.ok(zoomed[2] < fit[2] * 0.7, `the wheel zooms in (${fit[2]} → ${zoomed[2]})`);
+    const [mx, my] = await toMm(sx, sy);
+    assert.ok(Math.abs(mx - wb) < 0.5 && Math.abs(my) < 0.5, 'the place under the pointer stays under it');
+    // Dragging with the wheel pressed, then the right button, moves the view; the drawing goes with the mouse.
+    for (const button of ['middle', 'right'] as const) {
+      const before = await view();
+      await page.mouse.move(sx, sy);
+      await page.mouse.down({ button });
+      await page.mouse.move(sx - 60, sy - 30, { steps: 5 });
+      await page.mouse.up({ button });
+      const after = await view();
+      assert.ok(after[0] > before[0] && after[1] > before[1] && Math.abs(after[2] - before[2]) < 1e-6, `${button}: the view moved, at the same zoom`);
+    }
+    // Zoomed in, an outline point still drags by as much as the mouse moves: the one nearest the middle of the view.
+    const v = await view(), mid = [v[0] + v[2] / 2, v[1] + v[3] / 2], pts = (await app.feature('outline'))!.params.points as number[][];
+    const i = pts.reduce((best, q, k) => (Math.hypot(q[0] - mid[0], q[1] - mid[1]) < Math.hypot(pts[best][0] - mid[0], pts[best][1] - mid[1]) ? k : best), 0);
+    const p0 = pts[i];
+    const [px, py] = await toScreen(p0[0], p0[1]), [ax] = await toMm(px, py), [bx] = await toMm(px + 40, py);
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    await page.mouse.move(px + 40, py, { steps: 5 });
+    await page.mouse.up();
+    await app.idle();
+    const p1 = (await app.feature('outline'))!.params.points[i];
+    assert.ok(Math.abs(p1[0] - p0[0] - (bx - ax)) < 0.6, `the point moved ${(p1[0] - p0[0]).toFixed(1)} mm for ${(bx - ax).toFixed(1)} mm of mouse`);
+    // Fit: the whole drawing again.
+    await page.click('#viewbar [data-act=fitview]');
+    const again = await view();
+    assert.ok(again.every((v, i) => Math.abs(v - fit[i]) < 0.5), 'Fit shows the whole drawing');
+  }],
+
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();

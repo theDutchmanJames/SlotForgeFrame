@@ -882,11 +882,28 @@ function insertFace(ins: Pattern, id = 'f', o: { sel?: number } = {}) {
   if (b.hole > 0) out.push(`<circle class="ins-cut" r="${b.hole / 2}"/>`);
   return { defs: defs.join(''), body: out.join('') };
 }
+// ------------------------------------------------------------ the top view's camera
+// Zoom and position over the drawing's own fitted view (Fit puts them back): one camera for each kind of drawing
+// (chassis, one-piece chassis, wheel insert, wing), so another one starts fitted.
+const topCam = { key: '', k: 1, dx: 0, dy: 0, fit: [0, 0, 1, 1] };
+const camKey = () => (insMode() ? 'insert' : wingMode() ? 'wing' : state.design.onePiece ? 'onepiece' : 'chassis');
+function placeView(svg: Element, vb: number[]) {
+  const key = camKey();
+  if (topCam.key !== key) Object.assign(topCam, { key, k: 1, dx: 0, dy: 0 });
+  topCam.fit = vb.slice();
+  applyCam(svg);
+}
+function applyCam(svg: Element) {
+  const [x, y, w, h] = topCam.fit, W = w / topCam.k, H = h / topCam.k;
+  svg.setAttribute('viewBox', [x + w / 2 + topCam.dx - W / 2, y + h / 2 + topCam.dy - H / 2, W, H].join(' '));
+}
+const fitButton = () => `<div class="seg"><button data-act="fitview" title="Show the whole drawing again (the wheel zooms; drag with the wheel pressed, or the right button, to move it)">${ico('select')}Fit</button></div>`;
+
 function insertSVG() {
   const ins = insCur(), b = ins.base, R = b.od / 2, L = ins.layers[state.insSel], v = state.insView;
   const span = v.wheel ? b.wheelD / 2 + 4.6 : R + 2.2;
   const svg = $('#topview');
-  svg.setAttribute('viewBox', `${-span * 1.25} ${-span} ${span * 2.5} ${span * 2}`);
+  placeView(svg, [-span * 1.25, -span, span * 2.5, span * 2]);
   const f = insertFace(ins, 'v', { sel: state.insSel });
   const out = [];
   if (v.wheel) out.push(`<circle class="ins-tyre" r="${b.wheelD / 2 + 2.4}"/><circle class="ins-alu" r="${b.wheelD / 2}"/><circle class="ins-pocket" r="${b.pocketD / 2}"/>`);
@@ -1180,7 +1197,7 @@ function onePieceSVG() {
   const dy = half + 7;
   out.push(`<path class="dim" d="M0 ${dy}H${d.car.wheelbase}M0 ${dy - 1}v2M${d.car.wheelbase} ${dy - 1}v2"/><text class="lbl" x="${d.car.wheelbase / 2}" y="${dy + 4}" text-anchor="middle">wheelbase ${f2(d.car.wheelbase)}</text>`);
   const svg = $('#topview');
-  svg.setAttribute('viewBox', vb.join(' '));
+  placeView(svg, vb);
   svg.innerHTML = out.join('');
   if (opMode()) onePieceSide();
 }
@@ -1290,7 +1307,7 @@ function wingSVG() {
   const k = Math.min(4, Math.max(1, (rw * 0.55) / sw)), gap = rw * 0.1, ox = rear.x1 + gap - side.x0 * k;
   const yTop = Math.min(-rear.z1, -side.z1 * k), yBot = Math.max(-rear.z0, -side.z0 * k), H = yBot - yTop, Wd = ox + side.x1 * k - rear.x0;
   const fs = Math.max(H, Wd * 0.3) * 0.04, m = fs * 3;
-  svg.setAttribute('viewBox', `${rear.x0 - m} ${yTop - m} ${Wd + 2 * m} ${H + 2 * m}`);
+  placeView(svg, [rear.x0 - m, yTop - m, Wd + 2 * m, H + 2 * m]);
   const sd = side.sd, b = sd.box, out = [rear.body];
   const ty = -rear.z1 - fs * 0.6;
   out.push(`<path class="ins-dim" d="M${-rear.half} ${ty}H${rear.half}" style="stroke-width:${fs * 0.06}"/><text class="ins-dimt" style="font-size:${fs}px" x="0" y="${ty - fs * 0.35}">span ${f1(w.span)} · ${f1(w.span + 2 * w.plateT)} over the endplates</text>`);
@@ -2304,7 +2321,7 @@ function topSVG() {
   }
 
   const svg = $('#topview');
-  svg.setAttribute('viewBox', vb.join(' '));
+  placeView(svg, vb);
   // The measuring tool: its two places and the line between them.
   if (state.measure.on && state.measure.a) {
     const { a, b } = state.measure;
@@ -2351,6 +2368,7 @@ function renderView() {
     <div class="seg"><button class="${v.wheel ? 'on' : ''}" data-act="insview" data-k="wheel" data-v="1">In the wheel</button><button class="${v.wheel ? '' : 'on'}" data-act="insview" data-k="wheel" data-v="">Insert alone</button></div>` : ''}
     ${!top && insMode() ? `<div class="seg"><button class="${v.car ? '' : 'on'}" data-act="insview" data-k="car" data-v="">Insert alone</button><button class="${v.car ? 'on' : ''}" data-act="insview" data-k="car" data-v="1">On the car</button></div>` : ''}
     <span class="gap"></span>
+    ${top ? fitButton() : ''}
     ${!top && insMode() && v.car && state.design.body ? `<div class="seg"><button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}</div>` : ''}`;
   }
   $('#viewbar').innerHTML = `
@@ -2359,6 +2377,7 @@ function renderView() {
     <span class="gap"></span>
     ${state.busy ? '<span class="pill">Building…</span>' : ''}
     ${top && state.measure.on ? `<span class="pill" id="measured">${measuredText()}</span>` : ''}
+    ${top ? fitButton() : ''}
     ${top ? `<div class="seg"><button class="${state.measure.on ? 'on' : ''}" data-act="measure" title="Measure a distance in the top view: click two places">${ico('ruler')}Measure</button></div>` : ''}
     <div class="seg"><button class="${state.show.parts ? 'on' : ''}" data-act="show" data-show="parts">${ico('eye')}Parts</button>${state.design.body ? `<button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.view === '3d' && state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}` : ''}${top ? '' : `<button class="${state.show.inserts ? 'on' : ''}" data-act="show" data-show="inserts" title="The wheel inserts in the wheels">Inserts</button><button class="${state.show.track ? 'on' : ''}" data-act="show" data-show="track">Track</button>`}</div>`;
 }
@@ -2707,6 +2726,11 @@ const ACTIONS = {
     commit();
   },
   // Links a setting to the one it follows again, or lets it be set by hand.
+  // The top view shows the whole drawing again.
+  fitview() {
+    Object.assign(topCam, { k: 1, dx: 0, dy: 0 });
+    applyCam($('#topview'));
+  },
   // The solder tabs: set in this design, starting from the motor's, or the motor's own again.
   tabsown() {
     const p = find(state.design.pod, 'motorSeat')?.params;
@@ -3342,9 +3366,48 @@ function wire() {
     }
   });
   app.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; // the other buttons move the view
     const el = (e.target as FieldEl).closest?.('[data-drag]');
     if (el && (!state.measure.on || partMode())) startDrag(e, el as Acted);
   });
+  // The top view: the wheel zooms about the pointer; dragging with the wheel pressed, or the right button, moves it.
+  const top = $<SVGSVGElement>('#topview');
+  const at = (e: { clientX: number; clientY: number }) => new DOMPoint(e.clientX, e.clientY).matrixTransform(top.getScreenCTM()!.inverse());
+  top.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const before = at(e);
+    topCam.k = Math.min(40, Math.max(0.5, topCam.k * Math.exp(-e.deltaY * 0.0015)));
+    applyCam(top);
+    // The place under the pointer stays under it.
+    const after = at(e);
+    topCam.dx += before.x - after.x;
+    topCam.dy += before.y - after.y;
+    applyCam(top);
+  }, { passive: false });
+  let pan: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
+  top.addEventListener('pointerdown', (e) => {
+    if (e.button !== 1 && e.button !== 2) return;
+    e.preventDefault();
+    pan = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: topCam.dx, dy: topCam.dy };
+    top.setPointerCapture(e.pointerId);
+  });
+  top.addEventListener('pointermove', (e) => {
+    if (!pan || e.pointerId !== pan.id) return;
+    const s = top.getScreenCTM()!.a; // screen pixels to a millimetre
+    topCam.dx = pan.dx - (e.clientX - pan.x) / s;
+    topCam.dy = pan.dy - (e.clientY - pan.y) / s;
+    applyCam(top);
+  });
+  const endPan = (e: PointerEvent) => {
+    if (!pan || e.pointerId !== pan.id) return;
+    pan = null;
+    if (top.hasPointerCapture(e.pointerId)) top.releasePointerCapture(e.pointerId);
+  };
+  top.addEventListener('pointerup', endPan);
+  top.addEventListener('pointercancel', endPan);
+  // The wheel pressed would start the browser's scrolling, and the right button its menu.
+  top.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+  top.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => {
     // F1: the Help drawer for the tool in use, or closes it again. Esc closes it.
     if (e.key === 'F1') { e.preventDefault(); if (!help.windowOpen) help.toggleDrawer(helpHere()); return; }
