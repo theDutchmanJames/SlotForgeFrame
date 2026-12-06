@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: motor solder tabs preview</title>
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./anvil-style.css">
+<style>
+/* Design preview: room for the motor's solder tabs in the motor seat. Everything on the page is live: the
+   bulkhead is drawn from the same numbers Frame builds it from (wall, play, the endbell's boss, the shaft height). */
+:root { --c-part: #6fb6ff; --c-tab: #e6b84a; --c-bad: #ff6b5e; }
+:root[data-tone='light'] { --c-part: #1f6fd6; --c-tab: #b5860f; --c-bad: #d23a2c; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 var(--font-ui); }
+.brand-name { font: italic 700 27px/1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; }
+.brand-name b { color: var(--accent-text); }
+.pb .end { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.sub { display: flex; gap: 4px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel-soft); }
+.sub .lab { font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); margin-right: 6px; }
+.new { font: 700 9px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; padding: 1px 5px; border-radius: 6px; background: var(--accent); color: var(--on-accent); margin-left: 4px; }
+.work { display: grid; grid-template-columns: 1fr 340px; height: calc(100vh - 150px); min-height: 620px; }
+.view { position: relative; background: var(--canvas); overflow: hidden; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; box-sizing: border-box; }
+.view .grid { position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+.stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+.card { position: relative; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 70%, transparent); display: flex; flex-direction: column; min-height: 0; }
+.card h4 { margin: 0; padding: 8px 12px 0; font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.card svg { flex: 1; width: 100%; min-height: 0; }
+.views { position: relative; display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; color: var(--muted); padding: 4px 10px; font: 500 12px var(--font-ui); cursor: pointer; }
+.seg button.on { background: var(--sel, var(--hover)); color: var(--ink); }
+.checks { margin-left: auto; display: flex; gap: 8px; font-size: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.checks span { display: inline-flex; gap: 5px; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.dot.w { background: var(--warn); }
+.dot.b { background: var(--c-bad); }
+.side > * { flex-shrink: 0; }
+.side { background: var(--panel); overflow-y: auto; padding: 12px 14px 30px; }
+.side h3 { margin: 0 0 2px; font: italic 700 18px var(--font-title); text-transform: uppercase; }
+.eb { font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
+.side p.d { color: var(--muted); margin: 2px 0 10px; font-size: 12px; }
+.sec { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; padding: 8px 10px; background: var(--panel-soft, var(--panel)); }
+.sec > .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.sec > .t small { color: var(--muted); font: 500 11px var(--font-mono); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 6px 0; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+label.f input, label.f select { background: var(--box, var(--canvas)); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; font: 500 12.5px var(--font-mono); width: 100%; box-sizing: border-box; }
+label.f select { font: 12px var(--font-ui); }
+.chk { display: flex; gap: 7px; align-items: center; margin: 5px 0; font-size: 12.5px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.tile { border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); color: var(--muted); padding: 6px 4px; text-align: center; font-size: 11.5px; cursor: pointer; }
+.tile svg { width: 64px; height: 44px; display: block; margin: 0 auto 2px; }
+.tile.on { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.note { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-left: 3px solid var(--c-part); border-radius: 8px; padding: 7px 9px; margin: 8px 0; background: var(--canvas); }
+.note.warn { border-left-color: var(--warn); }
+.note b { color: var(--ink); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; margin: 6px 0; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.unc { color: var(--warn); font-size: 11px; }
+.explain { max-width: 1200px; margin: 0 auto; padding: 18px 20px 40px; color: var(--muted); font-size: 13px; }
+.explain h2 { color: var(--ink); font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 14px 0 8px; }
+.explain li { margin: 3px 0; }
+.explain b { color: var(--ink); }
+/* drawing */
+.wall { fill: color-mix(in srgb, var(--accent) 38%, var(--canvas)); stroke: var(--accent); stroke-width: .12; }
+.floor { fill: color-mix(in srgb, var(--accent) 22%, var(--canvas)); stroke: var(--accent); stroke-width: .1; }
+.cut { fill: var(--canvas); }
+.can { fill: color-mix(in srgb, var(--c-part) 12%, transparent); stroke: var(--c-part); stroke-width: .14; stroke-dasharray: .6 .35; }
+.boss { fill: none; stroke: var(--c-part); stroke-width: .12; }
+.shaft { fill: var(--c-part); }
+.tab { fill: var(--c-tab); stroke: color-mix(in srgb, var(--c-tab) 60%, #000); stroke-width: .05; }
+.tab.hit { fill: var(--c-bad); }
+.wire { stroke: var(--c-tab); stroke-width: .35; fill: none; stroke-linecap: round; opacity: .75; }
+.dim { stroke: var(--muted); stroke-width: .06; fill: none; }
+.dimt { fill: var(--muted); font: 500 .8px var(--font-mono); text-anchor: middle; }
+.lbl { fill: var(--muted); font: 600 .7px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; }
+@media (max-width: 1100px) { .work { grid-template-columns: 1fr; height: auto; } .view { height: 900px; } .stage { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="pb" style="display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)">
+  <span class="brand-name"><b>F</b>rame</span>
+  <div><div style="font:600 10.5px var(--font-ui);letter-spacing:.12em;color:var(--muted)">1/32 · CHASSIS + POD</div><div style="font:italic 700 18px var(--font-title);text-transform:uppercase">New chassis</div></div>
+  <div class="end"><span class="seg"><button data-tone-set="light">Light</button><button data-tone-set="dark" class="on">Dark</button></span></div>
+</header>
+<nav style="display:flex;gap:4px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--panel)">
+  <button class="tbtn">Car</button><button class="tbtn">Outline</button><button class="tbtn">Shape</button><button class="tbtn">Fill</button><button class="tbtn">Features</button>
+  <button class="tbtn on">Pod</button><button class="tbtn">Body</button><button class="tbtn">Inserts</button><button class="tbtn">Wings</button><button class="tbtn">Print</button>
+</nav>
+<div class="sub"><span class="lab">Pod</span><button class="tbtn">Drivetrain</button><button class="tbtn">Base plate</button><button class="tbtn on">Motor seat<span class="new">Tabs</span></button><button class="tbtn">Axle uprights</button><button class="tbtn">Mounting lugs</button></div>
+
+<div class="work">
+  <div class="view">
+    <div class="grid"></div>
+    <div class="views"><span class="seg"><button class="on">Seat</button><button title="Not drawn in this preview">3D</button></span><div class="checks" id="checks"></div></div>
+    <div class="stage">
+      <div class="card"><h4><span>Endbell end · from behind the motor</span><span id="endInfo"></span></h4><svg id="endv"></svg></div>
+      <div class="card"><h4><span>From the side · through a tab</span><span id="sideInfo"></span></h4><svg id="sidev"></svg></div>
+    </div>
+  </div>
+  <aside class="side" id="panel"></aside>
+</div>
+
+<div class="explain">
+  <h2>The problem</h2>
+  <ul>
+    <li>The motor's two <b>solder tabs</b> stick out of the endbell, a few millimetres along the shaft, off to the sides of it. Frame's motor seat has a <b>bulkhead at the endbell end</b>, 0.3 mm from the endbell, as wide as the seat and taller than the motor's middle. Its only opening is the slot for the endbell's boss, 10.2 mm wide on the short can. Anything further out than about 5 mm from the shaft runs into solid wall, and the tabs are further out than that, on every motor Frame knows. So no motor drops into the seat as printed.</li>
+    <li>The motor goes in <b>from above</b>. A hole for each tab is not enough: each tab needs a slot open to the top, so it can come down into it.</li>
+    <li>The tabs need more room than the tab itself: there is a blob of solder and a wire on each, and people bend tabs. The wires also need a way out of the pod.</li>
+  </ul>
+
+  <h2>What changes</h2>
+  <ul>
+    <li><b>Every motor knows its solder tabs:</b> how far apart they are (centre to centre), the angle of the line through them (0° level, as seen from behind the endbell), how wide they are, and how far they stick out of the endbell. The built-in motors come with values, shown as <b>not confirmed</b> until they are measured; your own motors (Library › Motors) get the same four fields.</li>
+    <li><b>A new section in Pod › Motor seat: Endbell end.</b> Three choices:
+      <ul>
+        <li><b>Tab slots</b> (the new default): the bulkhead still holds the endbell's boss, with a slot for each tab, open to the top and right through the wall, so the wires leave out of the back. A strip of wall thinner than 1 mm left between two slots is taken away with them rather than printed as a sliver.</li>
+        <li><b>Open end:</b> no bulkhead at the endbell. The motor is held by its shaft-side bulkhead and screws (and the strap, if you have one). Fits any motor whatever its tabs, and leaves the most room for wiring.</li>
+        <li><b>Closed:</b> the bulkhead as Frame builds it now, for a motor whose tabs you have cut off or bent flat. Final check says so if the tabs would hit it.</li>
+      </ul></li>
+    <li><b>Room round the tabs</b> (default 0.8 mm) is added on every side of each tab, for the solder and the wire; <b>Tabs turned over</b> mirrors them, for a motor sitting the other way up in the seat.</li>
+    <li>A motor <b>turned end for end</b> (drives from its endbell) has its tabs at the shaft-side bulkhead: the slots go there.</li>
+    <li>The <b>3D view</b> draws the tabs on the motor, so you can see where they go, and <b>Final check</b> gets two rows: <i>The solder tabs fit the motor seat</i>, or <i>A solder tab runs into the endbell bulkhead</i>, which says by how much and suggests Tab slots or Open end.</li>
+    <li>The <b>1:43 one-piece chassis</b> has its own cradle with an endbell pocket; it is checked the same way, and gets slots there if its pocket does not already clear the tabs.</li>
+  </ul>
+
+  <h2>What the preview shows</h2>
+  <ul>
+    <li>On the short can the lower tab sits about 4 mm below the shaft. Its slot, open to the top, leaves under 2 mm of bulkhead below it, and runs into the round seat of the endbell's boss on that side: with Tab slots the bulkhead holds the boss from one side and below only. It still keeps the motor from twisting, but <b>Open end</b> may be the better default: decide after measuring, when the drawing shows the real tabs.</li>
+  </ul>
+
+  <h2>What I need from you</h2>
+  <ul>
+    <li>No maker publishes where the tabs are. Please measure the short can in your photo with calipers: <b>the distance between the two tabs' centres</b>, <b>the angle of the line through them</b> (or how high each one sits above or below the shaft), <b>their width</b>, and <b>how far they stick out of the endbell</b>. If you have a long can or a slimline to hand, those too. Until then the values here are estimates from the photo.</li>
+  </ul>
+
+  <h2>Work, in order</h2>
+  <ol>
+    <li>Motor table and custom motors: the four tab fields, with the confirmed flag per motor; a design file from an earlier version gets the motor's defaults.</li>
+    <li>Motor seat: the Endbell end section, Tab slots / Open end / Closed, Room round the tabs, Tabs turned over; the slot geometry in the engine; the reverse-mounted motor.</li>
+    <li>Final check rows, the tabs in the 3D parts view, the one-piece cradle.</li>
+    <li>Tests: a tab never overlaps the printed seat with Tab slots or Open end, for every built-in motor and layout; Closed reports the overlap; old files open unchanged in everything else. A Help article update for Motor seat.</li>
+  </ol>
+</div>
+
+<script>
+// ---- motors: sizes from Frame's table; the tab values are estimates (not confirmed) until measured.
+const MOTORS = {
+  fc130: { name: 'Short can (FC-130 · Slot.it V12, NSR Shark)', width: 20.1, height: 15.1, endD: 10.0, endL: 2.3, tabs: { span: 14, angle: 35, w: 2.0, out: 3.0 } },
+  fk180: { name: 'Long can (FK-180 · Slot.it Boxer, NSR King)', width: 20.4, height: 15.4, endD: 6.15, endL: 2.1, tabs: { span: 14, angle: 35, w: 2.0, out: 3.0 } },
+  ff050: { name: 'Slimline (FF-050)', width: 15.5, height: 12.0, endD: 4.7, endL: 1.9, tabs: { span: 10, angle: 0, w: 1.6, out: 2.5 } },
+  n20: { name: 'N20 bare can (1/64)', width: 12.0, height: 10.0, endD: 5.0, endL: 1.0, tabs: { span: 7, angle: 0, w: 1.2, out: 2.0 } },
+};
+const S = { motor: 'fc130', mode: 'slots', wall: 2, clear: 0.3, play: 0.8, flip: false, ...structuredClone(MOTORS.fc130.tabs) };
+const SLIVER = 1.0;
+const r2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+
+// The seat in the motor's frame: y across (as seen from behind the endbell), z up from the pod's floor.
+function seat() {
+  const m = MOTORS[S.motor], baseT = 1.5, mb = -0.05, shaft = mb + m.height / 2;
+  const W = m.width / 2 + S.clear, out = W + S.wall, rD = m.endD + 0.1, rh = shaft + m.endD / 2 + 2;
+  const a = ((S.flip ? -S.angle : S.angle) * Math.PI) / 180;
+  const tabs = [1, -1].map((s) => ({ y: (s * S.span / 2) * Math.cos(a), z: shaft + (s * S.span / 2) * Math.sin(a) }));
+  // Cuts through the bulkhead: [y0, y1, zFrom] (each open to the top).
+  const cuts = [[-rD / 2, rD / 2, shaft]];
+  const bossHole = { y: 0, z: shaft, r: rD / 2 };
+  if (S.mode === 'slots') {
+    for (const t of tabs) cuts.push([t.y - S.w / 2 - S.play, t.y + S.w / 2 + S.play, t.z - S.w / 2 - S.play]);
+    // Slivers: a strip of wall narrower than SLIVER between two cuts goes with them.
+    cuts.sort((p, q) => p[0] - q[0]);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [p, q] = [cuts[i], cuts[i + 1]];
+      if (q[0] - p[1] < SLIVER && q[0] > p[1]) cuts.push([p[1] - 0.01, q[0] + 0.01, Math.max(p[2], q[2]), 'sliver']);
+    }
+  }
+  const railH = Math.min(Math.max(shaft - 1, baseT + 1), 5);
+  return { m, baseT, mb, shaft, W, out, rD, rh, tabs, cuts, bossHole, railH };
+}
+
+// Does a tab (as a square of its width) run into the printed bulkhead?
+function hits(s, t) {
+  if (S.mode === 'open') return 0;
+  const half = S.w / 2, y0 = t.y - half, y1 = t.y + half, z0 = t.z - half, z1 = t.z + half;
+  if (y1 < -s.out || y0 > s.out || z0 > s.rh) return 0;
+  // Inside a cut that reaches below the tab: clear.
+  for (const c of s.cuts) if (y0 >= c[0] - 1e-6 && y1 <= c[1] + 1e-6 && z0 >= c[2] - 1e-6) return 0;
+  // Inside the boss hole: clear.
+  if (Math.hypot(t.y, t.z - s.shaft) + half <= s.bossHole.r) return 0;
+  // How far it reaches into the wall (roughly: past the boss slot's edge).
+  return Math.max(0.05, Math.min(Math.abs(t.y) + half - s.rD / 2, half * 2));
+}
+
+function svgEnd(s) {
+  const P = 2.5, x0 = -s.out - P, x1 = s.out + P, top = Math.max(s.rh, s.shaft + S.span / 2 + S.w) + P, bot = -P - 1;
+  const Z = (z) => -z;
+  let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${Z(top)} ${x1 - x0} ${top - bot}" preserveAspectRatio="xMidYMid meet">`;
+  // Pod floor (the motor hangs through its window).
+  g += `<rect class="floor" x="${x0 + 1}" y="${Z(s.baseT)}" width="${x1 - x0 - 2}" height="${s.baseT}"/>`;
+  g += `<rect class="cut" x="${-s.W}" y="${Z(s.baseT) - 0.01}" width="${2 * s.W}" height="${s.baseT + 0.02}"/>`;
+  if (S.mode === 'open') {
+    // Only the side rails remain at this end.
+    for (const sg of [1, -1]) g += `<rect class="wall" x="${sg > 0 ? s.W : -s.out}" y="${Z(s.railH)}" width="${S.wall}" height="${s.railH}"/>`;
+  } else {
+    g += `<rect class="wall" x="${-s.out}" y="${Z(s.rh)}" width="${2 * s.out}" height="${s.rh}"/>`;
+    g += `<circle class="cut" cx="0" cy="${Z(s.shaft)}" r="${s.bossHole.r}"/>`;
+    for (const c of s.cuts) g += `<rect class="cut" x="${c[0]}" y="${Z(s.rh + 1)}" width="${c[1] - c[0]}" height="${s.rh + 1 - c[2]}"/>`;
+    // Tidy the outline over the cuts.
+    g += `<rect x="${-s.out}" y="${Z(s.rh)}" width="${2 * s.out}" height="${s.rh}" fill="none" stroke="var(--accent)" stroke-width=".08" stroke-dasharray=".3 .3" opacity=".5"/>`;
+  }
+  // The can's end face and the endbell's boss.
+  g += `<rect class="can" x="${-s.m.width / 2}" y="${Z(s.mb + s.m.height)}" width="${s.m.width}" height="${s.m.height}" rx="1.2"/>`;
+  g += `<circle class="boss" cx="0" cy="${Z(s.shaft)}" r="${s.m.endD / 2}"/><circle class="shaft" cx="0" cy="${Z(s.shaft)}" r=".6"/>`;
+  // Tabs with a wire from each.
+  for (const t of s.tabs) {
+    const hit = hits(s, t) > 0;
+    g += `<path class="wire" d="M${t.y} ${Z(t.z)} q ${t.y > 0 ? 3 : -3} ${-2} ${t.y > 0 ? 4 : -4} ${-5}"/>`;
+    g += `<rect class="tab${hit ? ' hit' : ''}" x="${t.y - S.w / 2}" y="${Z(t.z + S.w / 2)}" width="${S.w}" height="${S.w}"/>`;
+  }
+  // Dimensions: tab spacing and the wall left under the slots.
+  const [a, b] = s.tabs, dy = -1.2;
+  g += `<line class="dim" x1="${a.y}" y1="${Z(a.z) + dy}" x2="${b.y}" y2="${Z(b.z) + dy}"/><text class="dimt" x="${(a.y + b.y) / 2}" y="${Z((a.z + b.z) / 2) + dy - 0.4}">${r2(S.span)}</text>`;
+  if (S.mode !== 'open') {
+    const low = Math.min(...s.cuts.map((c) => c[2]));
+    g += `<line class="dim" x1="${s.out + 1}" y1="${Z(0)}" x2="${s.out + 1}" y2="${Z(low)}"/><text class="dimt" x="${s.out + 1.8}" y="${Z(low / 2)}" transform="rotate(-90 ${s.out + 1.8} ${Z(low / 2)})">${r2(low)}</text>`;
+  }
+  g += `<text class="lbl" x="${x0 + 1}" y="${Z(top) + 1.2}">${S.mode === 'open' ? 'open end: side rails only' : S.mode === 'slots' ? 'bulkhead with tab slots' : 'closed bulkhead'}</text>`;
+  return g + '</svg>';
+}
+
+// Side view through the upper tab: the can's end, the bulkhead at that tab's y, the tab sticking out.
+function svgSide(s) {
+  const t = s.tabs.reduce((p, q) => (q.z > p.z ? q : p)), L = 8, P = 2.5;
+  const x0 = -L - P, x1 = S.clear + S.wall + Math.max(S.out, s.m.endL) + 5, top = Math.max(s.rh, t.z + S.w) + P, bot = -P - 1;
+  const Z = (z) => -z;
+  let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${Z(top)} ${x1 - x0} ${top - bot}" preserveAspectRatio="xMidYMid meet">`;
+  g += `<rect class="floor" x="${x0 + 1}" y="${Z(s.baseT)}" width="${x1 - x0 - 2}" height="${s.baseT}"/>`;
+  // The bulkhead where this tab is: up to the slot's bottom, or the whole height.
+  const bx = S.clear, bw = S.wall;
+  if (S.mode === 'open') g += `<rect class="wall" x="${bx}" y="${Z(s.railH)}" width="${bw}" height="${s.railH}" opacity=".5"/>`;
+  else {
+    let h = s.rh;
+    for (const c of s.cuts) if (t.y - S.w / 2 >= c[0] - 1e-6 && t.y + S.w / 2 <= c[1] + 1e-6) h = Math.min(h, c[2]);
+    g += `<rect class="wall" x="${bx}" y="${Z(h)}" width="${bw}" height="${h}"/>`;
+    if (h < s.rh) g += `<rect x="${bx}" y="${Z(s.rh)}" width="${bw}" height="${s.rh - h}" fill="none" stroke="var(--accent)" stroke-width=".08" stroke-dasharray=".3 .3" opacity=".6"/>`;
+  }
+  // Can, endbell boss, tab and its wire.
+  g += `<rect class="can" x="${-L}" y="${Z(s.mb + s.m.height)}" width="${L}" height="${s.m.height}"/>`;
+  g += `<rect class="boss" x="0" y="${Z(s.shaft + s.m.endD / 2)}" width="${s.m.endL}" height="${s.m.endD}"/>`;
+  const hit = hits(s, t) > 0;
+  g += `<rect class="tab${hit ? ' hit' : ''}" x="0" y="${Z(t.z + S.w / 2)}" width="${S.out}" height="${S.w}"/>`;
+  g += `<path class="wire" d="M${S.out} ${Z(t.z)} q 2 0 3 ${-2}"/>`;
+  g += `<line class="dim" x1="0" y1="${Z(t.z + S.w / 2) - 1}" x2="${S.out}" y2="${Z(t.z + S.w / 2) - 1}"/><text class="dimt" x="${S.out / 2}" y="${Z(t.z + S.w / 2) - 1.4}">${r2(S.out)}</text>`;
+  g += `<text class="lbl" x="${x0 + 1}" y="${Z(top) + 1.2}">endbell · ${r2(S.clear)} play · ${r2(S.wall)} wall</text>`;
+  return g + '</svg>';
+}
+
+function tileSvg(mode) {
+  const wall = 'fill="color-mix(in srgb, var(--accent) 38%, var(--canvas))" stroke="var(--accent)" stroke-width=".8"';
+  const tab = 'fill="var(--c-tab)"';
+  if (mode === 'open') return `<svg viewBox="0 0 64 44"><rect x="6" y="28" width="6" height="12" ${wall}/><rect x="52" y="28" width="6" height="12" ${wall}/><rect x="16" y="8" width="32" height="28" rx="3" fill="none" stroke="var(--c-part)" stroke-dasharray="2 1.4"/><rect x="15" y="12" width="5" height="5" ${tab}/><rect x="44" y="27" width="5" height="5" ${tab}/></svg>`;
+  if (mode === 'closed') return `<svg viewBox="0 0 64 44"><path d="M6 4H58V40H6Z M27 4V22A5 5 0 0 0 37 22V4Z" fill-rule="evenodd" ${wall}/><rect x="15" y="12" width="5" height="5" fill="var(--c-bad)"/><rect x="44" y="27" width="5" height="5" fill="var(--c-bad)"/></svg>`;
+  return `<svg viewBox="0 0 64 44"><path d="M6 4H58V40H6Z M27 4V22A5 5 0 0 0 37 22V4Z M13 4V10H22V4Z M42 4V25H51V4Z" fill-rule="evenodd" ${wall}/><rect x="15" y="12" width="5" height="5" ${tab}/><rect x="44" y="27" width="5" height="5" ${tab}/></svg>`;
+}
+
+function render() {
+  const s = seat();
+  const hit = s.tabs.map((t) => hits(s, t)), anyHit = hit.some((h) => h > 0);
+  const slivers = s.cuts.filter((c) => c[3] === 'sliver').length;
+  const low = S.mode === 'open' ? 0 : Math.min(...s.cuts.map((c) => c[2]));
+  document.getElementById('endv').outerHTML = svgEnd(s).replace('<svg ', '<svg id="endv" ');
+  document.getElementById('sidev').outerHTML = svgSide(s).replace('<svg ', '<svg id="sidev" ');
+  document.getElementById('endInfo').textContent = S.mode === 'open' ? 'no bulkhead' : `wall ${r2(s.rh)} high`;
+  document.getElementById('sideInfo').textContent = `tab sticks out ${r2(S.out)}`;
+  const chips = [];
+  chips.push(anyHit ? ['b', `A solder tab runs into the endbell bulkhead (${r2(Math.max(...hit))} mm)`] : ['', 'The solder tabs fit the motor seat']);
+  if (S.mode === 'slots' && low < s.baseT + 1) chips.push(['w', `Only ${r2(low)} mm of bulkhead under the slots`]);
+  if (slivers) chips.push(['w', `${slivers} thin strip${slivers > 1 ? 's' : ''} of wall taken away`]);
+  if (S.mode === 'open') chips.push(['w', 'Held at the shaft end only']);
+  document.getElementById('checks').innerHTML = chips.map(([k, t]) => `<span><i class="dot ${k}"></i>${t}</span>`).join('');
+
+  const m = MOTORS[S.motor];
+  const changed = ['span', 'angle', 'w', 'out'].some((k) => S[k] !== m.tabs[k]);
+  document.getElementById('panel').innerHTML = `
+    <div class="eb">Pod</div><h3>Motor seat</h3>
+    <p class="d">Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.</p>
+    <div class="sec"><div class="t">Bulkheads <small>wall ${r2(S.wall)} · play ${r2(S.clear)}</small></div>
+      <div class="g2"><label class="f">Wall thickness<input type="number" step="0.1" data-k="wall" value="${S.wall}"></label><label class="f">Play around the motor<input type="number" step="0.05" data-k="clear" value="${S.clear}"></label></div></div>
+    <div class="sec"><div class="t">Endbell end <span class="new">New</span> <small>${S.mode === 'slots' ? 'tab slots' : S.mode === 'open' ? 'open' : 'closed'}</small></div>
+      <div class="tiles">${[['slots', 'Tab slots'], ['open', 'Open end'], ['closed', 'Closed']].map(([k, t]) => `<div class="tile ${S.mode === k ? 'on' : ''}" data-mode="${k}">${tileSvg(k)}${t}</div>`).join('')}</div>
+      ${S.mode !== 'closed' ? `<div class="g2"><label class="f">Room round the tabs<input type="number" step="0.1" data-k="play" value="${S.play}"></label></div>` : ''}
+      <label class="chk"><input type="checkbox" data-k="flip" ${S.flip ? 'checked' : ''}>Tabs turned over (motor the other way up)</label>
+      <div class="note${S.mode === 'closed' ? ' warn' : ''}">${S.mode === 'slots' ? 'A slot for each tab, open to the top, so the motor drops in with its tabs; the wires leave out of the back.' : S.mode === 'open' ? 'No bulkhead at the endbell: the shaft-side bulkhead and its screws (and the strap) hold the motor. Room for any tabs and wiring.' : 'The bulkhead as before. Only for a motor whose tabs are cut off or bent flat.'}</div></div>
+    <div class="sec"><div class="t">Solder tabs <small>this motor</small></div>
+      <label class="f">Motor<select data-k="motor">${Object.entries(MOTORS).map(([k, x]) => `<option value="${k}" ${k === S.motor ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+      <div class="g2">
+        <label class="f">Apart, centre to centre<input type="number" step="0.1" data-k="span" value="${S.span}"></label>
+        <label class="f">Line through them, ° from level<input type="number" step="1" data-k="angle" value="${S.angle}"></label>
+        <label class="f">Tab width<input type="number" step="0.1" data-k="w" value="${S.w}"></label>
+        <label class="f">Sticks out of the endbell<input type="number" step="0.1" data-k="out" value="${S.out}"></label></div>
+      <div class="unc">${changed ? 'Your own values: kept with this design’s motor.' : 'Not confirmed: estimated from a photo. Measure yours.'}</div>
+      <div class="kv"><span>Endbell boss</span><span>Ø${r2(m.endD)} × ${r2(m.endL)}</span><span>Bulkhead height</span><span>${r2(s.rh)}</span></div></div>`;
+  for (const el of document.querySelectorAll('#panel [data-k]')) el.addEventListener('change', () => {
+    const k = el.dataset.k;
+    if (k === 'motor') { S.motor = el.value; Object.assign(S, structuredClone(MOTORS[S.motor].tabs)); }
+    else if (k === 'flip') S.flip = el.checked;
+    else S[k] = Math.max(0, Number(el.value) || 0);
+    render();
+  });
+  for (const el of document.querySelectorAll('#panel [data-mode]')) el.addEventListener('click', () => { S.mode = el.dataset.mode; render(); });
+}
+for (const b of document.querySelectorAll('[data-tone-set]')) b.addEventListener('click', () => {
+  document.documentElement.dataset.tone = document.documentElement.dataset.theme = b.dataset.toneSet;
+  for (const x of document.querySelectorAll('[data-tone-set]')) x.classList.toggle('on', x === b);
+});
+render();
+</script>
+</body>
+</html>
