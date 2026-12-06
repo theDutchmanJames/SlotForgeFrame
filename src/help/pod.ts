@@ -49,8 +49,8 @@ export default [
     id: 'motorSeat',
     tool: 'motorSeat',
     title: 'Motor seat',
-    note: 'Two bulkheads that hold the motor by its bosses, with an optional strap screwed down over the motor.',
-    words: 'motor seat bulkhead bulkheads motor mount boss screws play clearance strap clamp hold down motor strap ears',
+    note: 'Two bulkheads that hold the motor by its bosses, room for its solder tabs, and an optional strap screwed down over the motor.',
+    words: 'motor seat bulkhead bulkheads motor mount boss screws play clearance strap clamp hold down motor strap ears solder tabs terminals wires endbell slots open end',
     related: ['drivetrain', 'uprights', 'base', 'printer'],
     body: `<p>The motor seat holds the motor in the pod. The bulkhead on the shaft side takes the motor's screws; the other holds its back boss. Untick <b>Build the motor seat</b> to leave it off.</p>
     <h4>Bulkheads</h4>
@@ -59,6 +59,21 @@ export default [
       <li><b>Play around the motor</b>: the room left round the can.</li>
     </ul>
     <p>Below them Frame shows the motor, its screw spacing (and the angle of the screw line, where it has one) and the size of its front boss, all from the library.</p>
+    <h4>Endbell end</h4>
+    <p>The motor's two solder tabs stick out of its endbell, and the motor drops into the seat from above. What the seat does at that end:</p>
+    <ul class="help-list">
+      <li><b>Tab slots</b>: the bulkhead still holds the endbell's boss, with a slot for each tab, open to the top and right through the wall, so the wires leave out of the back. A strip of wall too thin to print, left between two slots, is taken away with them.</li>
+      <li><b>Open end</b>: no bulkhead at the endbell. The shaft-side bulkhead and the motor's screws (and the strap) hold the motor; any tabs fit, and the wiring has the most room.</li>
+      <li><b>Closed</b>: the bulkhead with only the opening for the boss, for a motor whose tabs are cut off or bent flat.</li>
+    </ul>
+    <p>On a motor turned end for end the endbell faces the gear, and the slots go to that bulkhead.</p>
+    <h4>Solder tabs</h4>
+    <p>Where the tabs are: each tab's middle from the shaft, looking at the endbell from behind the motor (<b>across</b>, + to the right; <b>up</b>, + above the shaft), its width and height, and how far it sticks out of the endbell. They are the motor's own, from the library, until you press <b>Set them here</b>: then every value is yours to change for this design, starting from the motor's. <b>Use the motor's tabs again</b> goes back.</p>
+    <ul class="help-list">
+      <li><b>Room round the tabs</b> (with Tab slots): added on every side of each tab, for the solder and the wire.</li>
+    </ul>
+    <p>The built-in motors' tabs are estimates: no maker publishes where they are. Measure yours with calipers and set them here, or give your own motor its tabs in <b>Library › Motors</b>. The 3D view shows the tabs on the motor.</p>
+    <p class="help-tip"><b>Tip:</b> Final check says when a solder tab runs into anything printed, the pod or the chassis. With the motor's estimated tabs it is a warning, since your motor's may sit elsewhere; with tabs you set here, or a closed end, it is a fault.</p>
     <h4>Strap over the motor</h4>
     <p>Tick <b>A strap over the motor, screwed down</b> for a strap of its own that holds the motor in its seat. It helps with a motor without screw holes, or one you swap often.</p>
     <ul class="help-list">

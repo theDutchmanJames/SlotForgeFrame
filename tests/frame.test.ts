@@ -53,12 +53,15 @@ test('beside a sidewinder or anglewinder gear the frame is tied to the tail behi
     }
 });
 
+// A seat as Frame built it before the solder tabs: the endbell end closed, and no tabs.
+const noTabs = (d: Design) => (Object.assign(find(d.pod, 'motorSeat')!.params, { endbell: 'closed', tabOwn: true, tabOut: 0 }), d);
 test('the drivetrain can sit on the left: pod, gear and motor are the mirror image', () => {
   const box = (mesh: BuiltMesh) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < mesh.positions.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], mesh.positions[i + k]); hi[k] = Math.max(hi[k], mesh.positions[i + k]); } return { lo, hi }; };
   const near = (a: number, b: number, tol = 0.01) => Math.abs(a - b) <= tol;
   assert.equal(newDesign().drivetrain.drives, 'right');
   for (const [layout, gear] of [['anglewinder', 'si-aw-28-11'], ['sidewinder', 'si-sw-34-11'], ['inline', null]] as [Layout, string | null][]) {
-    const d = newDesign();
+    // The motor's solder tabs are not mirrored with the pod (they are where they are on the motor): left out here.
+    const d = noTabs(newDesign());
     Object.assign(d.drivetrain, { layout, angle: null, shiftY: 0.5 }, gear ? { gear } : {});
     if (gear) d.drivetrain.centre = meshCentre(gearOf(d), layout);
     const right = engine.build(d), pr = partsLayout(d), mr = motorPlace(d), lr = podLayout(d);
@@ -219,7 +222,7 @@ test('a motor can be turned end for end: the bulkheads swap openings and the scr
     }
     return cx / vol;
   };
-  const d = newDesign(); // inline: the shaft points back, at the rear axle
+  const d = noTabs(newDesign()); // inline: the shaft points back, at the rear axle; the tab slots left out
   assert.equal(d.drivetrain.reverse, false);
   // FK-130 type: both bosses are the same size, so only the two screw holes move, from the rear bulkhead to the front one.
   d.drivetrain.motor = 'fk130';

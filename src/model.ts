@@ -47,6 +47,10 @@ export interface Profile {
 export interface Motor {
   name: string; length: number; width: number; height: number; bossD: number; bossL: number; endD: number; endL: number;
   shaftD: number; shaftOut: number; pitch: number; screwTilt: number; confirmed?: boolean;
+  // The two solder tabs on the endbell, point-symmetric about the shaft: centre to centre (0: none), the line through
+  // them in degrees from level (seen from behind the endbell, + rising to the right), their width, and how far they
+  // stick out of the endbell.
+  tabSpan: number; tabAngle: number; tabW: number; tabOut: number;
 }
 // A gear set; a design's own ones are kept without their id, which is their key.
 export interface Gear {
@@ -123,6 +127,11 @@ export interface BaseParams { width: number; thickness: number; sideways: number
 export interface MotorSeatParams {
   wall: number; clear: number; strap: boolean; strapAt: number; strapW: number; strapT: number; strapClear: number;
   strapEar: number; strapHole: number; strapScrew: number;
+  // The endbell end: a bulkhead with a slot for each solder tab, no bulkhead, or a closed one (as Frame built it before).
+  endbell: 'slots' | 'open' | 'closed';
+  // The solder tabs: the motor's own (tabOwn false), or set here: each one's place from the shaft (across, + to the
+  // right seen from behind the endbell; up), its size, how far it sticks out, and the room round it.
+  tabOwn: boolean; tabA1: number; tabU1: number; tabA2: number; tabU2: number; tabW: number; tabH: number; tabOut: number; tabPlay: number;
 }
 export interface UprightsParams extends SeatParams {
   spread: number; buttress: boolean;
@@ -235,6 +244,8 @@ export interface PartsLayout {
   shoes?: { x: number; y: number; length: number; width: number; z: number }[];
   bushes: { x: number; y: number; z: number; d: number; w: number; flange?: boolean; tilt?: number; py?: number; pz?: number }[];
   gearBoss: { x: number; y: number; z: number; d: number; width: number } | null;
+  // The motor's solder tabs, as boxes turned as the motor is (see solderTabs).
+  tabs: { x: number; y: number; z: number; length: number; width: number; height: number; angle: number }[];
 }
 // The pod's screw points and base (podLayout).
 export interface PodLayout {
@@ -514,7 +525,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // strap: a strap of its own over the motor's top (as on the GT40 conversion's motor mount), strapW wide along the
     // motor at strapAt from its middle, strapT thick, strapClear above the motor, with an ear each side reaching
     // strapEar past the seat's wall, screwed (strapHole) into a block on the pod drilled strapScrew.
-    feature('motorSeat', { wall: 2.0, clear: 0.3, strap: false, strapAt: 0, strapW: 6, strapT: 1.6, strapClear: 0.2, strapEar: 4.5, strapHole: 2.2, strapScrew: 1.8 }),
+    feature('motorSeat', { wall: 2.0, clear: 0.3, strap: false, strapAt: 0, strapW: 6, strapT: 1.6, strapClear: 0.2, strapEar: 4.5, strapHole: 2.2, strapScrew: 1.8,
+      endbell: 'slots', tabOwn: false, tabA1: 5.73, tabU1: 4.02, tabA2: -5.73, tabU2: -4.02, tabW: 2, tabH: 2, tabOut: 3, tabPlay: 0.8 }),
     // form: a straight seat for a bearing or bushing, or a round socket for a spherical bushing (a ball with flat sides,
     // ballD x ballW) that snaps in past a lip (`opening`) and can tilt; `slits` let the lip give.
     // tube: one axle tube through both uprights (tubeLen end to end): its length sets how far apart they stand.
@@ -561,7 +573,9 @@ function onePieceParts(d: Design) {
     guide: { x: at(P.guide.at), y: 0, length: 12 },
     bushes: [],
     gearBoss: null,
+    tabs: [],
   };
+  out.tabs = tabBoxes(d, out.motor, m, false);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]] as const)
     for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2, d: w.tyreD, w: w.tyreW });
   for (const [x, e] of [[0, P.front], [wb, P.rear]] as const)
@@ -699,6 +713,32 @@ export const on = <F extends Feature>(f: F | null | undefined): f is F => !!f &&
 // A design may carry its own components (from the library): d.custom = { motor: { id: {…} }, gear: …, bearing: …, guide: … }.
 // They are looked up before the built-in ones.
 const own = <K extends DesignKind>(d: Design, kind: K, id: unknown): NonNullable<CustomComponents[K]>[string] | undefined => (typeof id === 'string' && d.custom?.[kind] && Object.hasOwn(d.custom[kind]!, id) ? d.custom[kind]![id] as NonNullable<CustomComponents[K]>[string] : undefined);
+// The motor's two solder tabs as the motor seat sees them: each one's place from the shaft, across (+ to the right,
+// seen from behind the endbell) and up, their size, how far they stick out of the endbell, the room left round them,
+// and what the seat does at the endbell. They are the motor's own unless the design sets its own in the seat.
+export interface SolderTabs { mode: 'slots' | 'open' | 'closed'; own: boolean; at: [number, number][]; w: number; h: number; out: number; play: number }
+export function motorTabsOf(m: Motor): Pick<SolderTabs, 'at' | 'w' | 'h' | 'out'> {
+  const r = m.tabSpan / 2, a = (m.tabAngle * Math.PI) / 180;
+  const at: [number, number][] = r > 0 ? [[round(r * Math.cos(a)), round(r * Math.sin(a))], [round(-r * Math.cos(a)), round(-r * Math.sin(a))]] : [];
+  return { at, w: m.tabW, h: m.tabW, out: m.tabOut };
+}
+export function solderTabs(d: Design): SolderTabs {
+  const p = find(d.pod, 'motorSeat')?.params, mine = motorTabsOf(motorOf(d));
+  if (!p) return { mode: 'slots', own: false, play: 0.8, ...mine };
+  const own = p.tabOwn ? { at: [[p.tabA1, p.tabU1], [p.tabA2, p.tabU2]] as [number, number][], w: p.tabW, h: p.tabH, out: p.tabOut } : mine;
+  return { mode: p.endbell, own: p.tabOwn, play: p.tabPlay, ...own };
+}
+// The solder tabs as boxes on the car, for the 3D view and the check that they have room: at the endbell end of the
+// motor (the end the shaft leaves from, on a motor turned end for end), turned as the motor is.
+function tabBoxes(d: Design, motor: PartsLayout['motor'], m: Motor, rev: boolean): PartsLayout['tabs'] {
+  const t = solderTabs(d), rad = (motor.angle * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
+  if (!(t.out > 0)) return [];
+  const lx = (rev ? 1 : -1) * (m.length / 2 + t.out / 2);
+  return t.at.map(([a, u]) => {
+    const ly = rev ? a : -a;
+    return { x: motor.x + lx * c - ly * s, y: motor.y + lx * s + ly * c, z: motor.z + u, length: t.out, width: t.w, height: t.h, angle: motor.angle };
+  });
+}
 export const motorOf = (d: Design): Motor => own(d, 'motor', d.drivetrain.motor) ?? (Object.hasOwn(MOTORS, d.drivetrain.motor) ? (MOTORS as Record<string, Motor>)[d.drivetrain.motor] : MOTORS.fc130);
 // The gear sets a layout can use: the built-in ones, then the design's own.
 export function gearsFor(d: Design, layout: string = d.drivetrain.layout): Gear[] {
@@ -1052,6 +1092,7 @@ export function partsLayout(d: Design): PartsLayout {
     // Pickup shoes, riding on the rails.
     shoes: (() => { const f = d.chassis.features.find((x): x is Feature<'shoes'> => x.type === 'shoes'); if (!on(f)) return []; const p = f.params; return [1, -1].map((s) => ({ x: p.along + p.shoeL / 2, y: s * p.side, length: p.shoeL, width: p.shoeW, z: (d.track?.railH ?? 0) + 0.15 })); })(),
   }) as PartsLayout;
+  out.tabs = tabBoxes(d, out.motor, m, d.drivetrain.reverse === true);
   const lean = frontStubs(d);
   for (const [x, w] of [[0, d.car.front], [wb, d.car.rear]] as const)
     for (const s of [1, -1]) out.wheels.push({ x, y: s * w.inOut, z: w.tyreD / 2 + (x === 0 ? frontRaise(d) : rearRaise(d)), d: w.tyreD, w: w.tyreW, ...(x === 0 && lean?.camber ? { tilt: s * lean.camber, py: s * lean.pivot, pz: z0 + h.frontAxle } : {}) });
@@ -1346,10 +1387,11 @@ export function decodeProject(text: string): Design {
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
   style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
+  tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],

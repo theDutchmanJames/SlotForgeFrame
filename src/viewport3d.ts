@@ -167,6 +167,13 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }:
     m.rotation.z = (p.motor.angle * Math.PI) / 180;
     m.position.set(p.motor.x, p.motor.y, p.motor.z);
     g.add(m);
+    // The motor's solder tabs.
+    for (const t of p.tabs ?? []) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(t.length, t.width, t.height), mats.part);
+      b.rotation.z = (t.angle * Math.PI) / 180;
+      b.position.set(t.x, t.y, t.z);
+      g.add(b);
+    }
     const sl = Math.hypot(p.shaft.x1 - p.shaft.x0, p.shaft.y1 - p.shaft.y0);
     g.add(cyl(p.shaft.d, sl, (p.shaft.x0 + p.shaft.x1) / 2, (p.shaft.y0 + p.shaft.y1) / 2, p.shaft.z, p.motor.angle));
     g.add(cyl(p.pinion.d, p.pinion.length, p.pinion.x, p.pinion.y, p.pinion.z, p.pinion.angle));

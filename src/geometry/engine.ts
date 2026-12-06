@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD } from '../model.ts';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD, solderTabs, partsLayout } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
 import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
@@ -1013,14 +1013,15 @@ export function createEngine(wasm: ManifoldToplevel) {
     // ...and a pod off the centre line is built on it and moved over.
     const o = podShift(d), left = !d.pod.imported && d.drivetrain.drives === 'left';
     if (!o && !left) return buildPodRight(d, notes);
-    let part = buildPodRight(left ? asRight(unshifted(d)) : unshifted(d), notes, left ? o : -o);
+    let part = buildPodRight(left ? asRight(unshifted(d)) : unshifted(d), notes, left ? o : -o, left);
     const flip = (rings: number[][][]) => rings.map((ring) => ring.map(([x, y]) => [x, -y]).reverse()), over = (rings: number[][][]) => rings.map((ring) => ring.map(([x, y]) => [x, y + o]));
     const each = (list: Extra[], fn: (s: Manifold) => Manifold) => list.map((e) => ({ ...e, solid: fn(e.solid) }));
     if (left) part = { solid: K(part.solid.mirror([0, 1, 0])), top: flip(part.top), window: flip(part.window), strap: part.strap && K(part.strap.mirror([0, 1, 0])), spacers: each(part.spacers, (s) => K(s.mirror([0, 1, 0]))) };
     return o ? { solid: K(part.solid.translate([0, o, 0])), top: over(part.top), window: over(part.window), strap: part.strap && K(part.strap.translate([0, o, 0])), spacers: each(part.spacers, (s) => K(s.translate([0, o, 0]))) } : part;
   }
-  // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards.
-  function buildPodRight(d: Design, notes: Check[], tyresAt = 0): PodPart {
+  // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards; `mirrored`: the
+  // pod is built right-handed and mirrored for a left-hand drive, so the motor's solder tabs are swapped across first.
+  function buildPodRight(d: Design, notes: Check[], tyresAt = 0, mirrored = false): PodPart {
     const pod = d.pod, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix;
     const base = find(pod, 'base')!.params, lay = podLayout(d), wb = d.car.wheelbase;
     // The pod's floor: level with the chassis's underside, or on top of the chassis. The motor and the axle
@@ -1083,7 +1084,38 @@ export function createEngine(wasm: ManifoldToplevel) {
         .subtract(u3([across(0, h.shaft, -L - wall - 1, -L + 1, (rD + bfix + 0.1) / 2), box(-L - wall - 1, -(rD + bfix + 0.1) / 2 + ya, h.shaft, -L + 1, (rD + bfix + 0.1) / 2 + yb, rh + 1),
           ...(rev ? screws(-L - wall - 1, -L + 1) : [])])));
       const railH = Math.min(Math.max(h.shaft - 1, base.thickness + 1), 5);
-      add.push(turn(u3([front, rear, box(-L - wall, W + yb, 0, L + wall, W + wall + yb, railH), box(-L - wall, -W - wall + ya, 0, L + wall, -W + ya, railH)])));
+      // The endbell end (the shaft end, on a motor turned end for end): a slot for each solder tab, open to the top
+      // and right through the bulkhead, so the motor drops in with its tabs and the wires leave out of the back; no
+      // bulkhead at all; or a closed one.
+      const tabs = solderTabs(d), tabY = (a: number) => (rev ? a : -a) * (mirrored ? -1 : 1);
+      let bell = rev ? front : rear;
+      const shaftEnd = rev ? rear : front;
+      if (tabs.mode === 'slots' && tabs.at.length) {
+        const x0 = rev ? L - 0.01 : -L - wall - 1, x1 = rev ? L + wall + 1 : -L + 0.01, top = (rev ? fh : rh) + 1, half = (rD + bfix + 0.1) / 2;
+        const minWall = Math.max(0.8, d.printer.minWall || 0);
+        // Each opening across the bulkhead, [from, to, from what height], with the room for the boss and the open
+        // air past the wall's sides: a strip of wall thinner than minWall left between two goes with them.
+        const open: [number, number, number][] = [[-Infinity, -W - wall + ya, -Infinity], [W + wall + yb, Infinity, -Infinity], [-half + ya, half + yb, h.shaft]];
+        const slots: [number, number, number][] = tabs.at.map(([a, u]) => [tabY(a) - tabs.w / 2 - tabs.play + ya, tabY(a) + tabs.w / 2 + tabs.play + yb, h.shaft + u - tabs.h / 2 - tabs.play]);
+        const all = [...open, ...slots].sort((p, q) => p[0] - q[0]);
+        for (let i = 0, end = all[0][1], z = all[0][2]; i + 1 < all.length; i++) {
+          const next = all[i + 1], gap = next[0] - end;
+          if (gap > 0 && gap < minWall) slots.push([end - 0.01, next[0] + 0.01, Math.max(z, next[2])]);
+          if (next[1] > end) [end, z] = [next[1], next[2]];
+        }
+        bell = K(bell.subtract(u3(slots.map(([y0, y1, z0]) => box(x0, y0, z0, x1, y1, top)))));
+      }
+      // Where a tab comes down to the pod's floor (a motor set low, a pod on top of the chassis), its slot goes on
+      // through the floor.
+      if (tabs.mode !== 'closed')
+        for (const [a, u] of tabs.at) {
+          if (h.shaft + u - tabs.h / 2 - tabs.play > base.thickness + 0.01) continue;
+          const e = m.length / 2, reach = tabs.out + tabs.play, y = tabY(a);
+          cut.push(turn(box(rev ? e - 0.01 : -e - reach, y - tabs.w / 2 - tabs.play + ya, -1, rev ? e + reach : -e + 0.01, y + tabs.w / 2 + tabs.play + yb, h.shaft + u + tabs.h / 2 + tabs.play)));
+        }
+      if (tabs.mode === 'open' && !(m.pitch > 0) && !seat.params.strap)
+        notes.push({ ok: false, soft: true, title: 'Nothing holds the motor at its endbell', text: 'The endbell end is open and this motor has no screw holes: put a strap over it (Pod › Motor seat), or close the endbell end.' });
+      add.push(turn(u3([shaftEnd, ...(tabs.mode === 'open' ? [] : [bell]), box(-L - wall, W + yb, 0, L + wall, W + wall + yb, railH), box(-L - wall, -W - wall + ya, 0, L + wall, -W + ya, railH)])));
       if (places?.mode === 'motor') notes.push({ ok: true, title: `The motor slides ${(sl.hi - sl.lo).toFixed(2)} mm for other gear sets`, text: 'Its screw holes and the openings for its bosses are slots across the bulkheads: loosen the screws, slide the motor to the gears you fit, and tighten them.' });
       // A strap over the motor's top: a bar across, a leg down each side to the rail, and an ear on each side
       // screwed into a block on the pod.
@@ -1486,6 +1518,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const solid = onePieceOnCar(design);
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
     const notes = onePieceChecks(design.onePiece!, { nozzle: design.printer.nozzle, rearTyreD: design.car.rear.tyreD, minClearance: design.rules.minClearance, maxWidth: design.rules.maxWidth });
+    tabNote(design, [solid], notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     if (pieces > 1) notes.push({ ok: false, title: 'The chassis falls apart', text: `It comes out in ${pieces} pieces: a part no longer touches the rest.` });
     return { chassis: meshOf(solid), pod: null, split: null, top: { chassis: polysOf(K(solid.project())), pod: [], window: [] }, notes, volume: solid.volume() };
@@ -1495,6 +1528,23 @@ export function createEngine(wasm: ManifoldToplevel) {
   const drillUnder = (d: Design) => Math.max(0, d.car.drillUnder || 0);
   function drillNote(d: Design, notes: Check[]) {
     if (drillUnder(d) > 0) notes.push({ ok: false, soft: true, title: `Axle holes printed ${drillUnder(d)} mm small`, text: `Drill them to size after printing: the rear to Ø${find(d.pod, 'uprights')!.params.seat}, the front to Ø${(frontAxleD(d) + 0.1).toFixed(2)} (or the seat of its bearing).` });
+  }
+
+  // The motor's solder tabs need room: where one runs into a printed part, the motor does not go in. Looked at on the
+  // parts as built (a mirrored pod, a one-piece cradle, a motor mount built in), against where the tabs really are.
+  function tabNote(d: Design, solids: Manifold[], notes: Check[]) {
+    if (!d.onePiece && d.pod.imported) return;
+    const tabs = partsLayout(d).tabs;
+    if (!tabs.length) return;
+    const boxes = u3(tabs.map((t) => K(K(box(-t.length / 2, -t.width / 2, -t.height / 2, t.length / 2, t.width / 2, t.height / 2).rotate([0, 0, t.angle])).translate([t.x, t.y, t.z]))));
+    if (K(boxes.intersect(u3(solids))).volume() > 0.01) {
+      const t = d.onePiece ? null : solderTabs(d);
+      // The built-in motors' tab places are estimates: until the design sets its own, a tab elsewhere in the way is a warning.
+      notes.push({ ok: false, ...(t?.mode !== 'closed' && !t?.own ? { soft: true } : {}), title: `A solder tab runs into the ${d.onePiece ? 'motor cradle' : 'pod'}`, text: t?.mode === 'closed'
+        ? 'The endbell end is closed, so the tabs have nowhere to go: choose Tab slots or Open end in Pod › Motor seat, or cut the tabs off.'
+        : !t ? 'Make the endbell pocket longer or wider (One piece › Motor), or set where the tabs are on your motor in Library › Motors.'
+          : `Something printed, such as a bearing holder, stands where a tab is${t.own ? '' : ' (where this motor’s tabs are thought to be: measure yours)'}. Set where the tabs are on your motor in Pod › Motor seat › Solder tabs, bend the tab, or make room there.` });
+    } else notes.push({ ok: true, title: 'The solder tabs have room', text: d.onePiece ? 'Nothing printed stands where the tabs are.' : solderTabs(d).mode === 'open' ? 'The endbell end is open.' : 'Each tab has a slot in the endbell bulkhead, open to the top, for the motor to drop in with its tabs.' });
   }
 
   // The highest point of the car without its body, above the track: the printed parts, the motor and the tyres,
@@ -1524,6 +1574,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     // With a sliding front end the motor mount is part of the chassis behind it.
     const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
     heightNote(d, [solid], notes);
+    tabNote(d, [solid], notes);
     drillNote(d, notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     notes.push(pieces > 1
@@ -1547,6 +1598,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       const floating = chassis.extras.find((e) => e.name === 'body plate');
       if (floating && K(floating.solid.intersect(pod.strap ? u3([pod.solid, pod.strap]) : pod.solid)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the pod', text: 'The pod or its motor stands up into the plate. Move the plate\'s side bands out past the pod, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
       heightNote(design, [chassis.solid, pod.solid], notes);
+      tabNote(design, [chassis.solid, pod.solid], notes);
       drillNote(design, notes);
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();
       notes.push(overlap > 0.5

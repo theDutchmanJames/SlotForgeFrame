@@ -72,7 +72,7 @@ Each part is a list of features, replayed in order. Each feature has a type, a p
 | Feature | What the user sets |
 |---|---|
 | Base plate | outline, thickness |
-| Motor seat | motor, orientation, angle, bulkheads, screw holes |
+| Motor seat | motor, orientation, angle, bulkheads, screw holes, endbell end (tab slots, open, closed), solder tabs |
 | Rear axle uprights | axle Ø, bushing type, cup type, height (offset), spread, cross brace |
 | Mount lugs | pattern, hole size, lug height |
 | Gear clearance | from the chosen gear |

@@ -1482,6 +1482,36 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.match(await page.locator('#panel').innerText(), /Only a sidewinder motor can slide/);
   }],
+  ['solder tabs: a slot for each tab, an open or closed endbell end, and tabs set for the design', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.tool('pod', 'motorSeat');
+    const tabNote = async () => (await app.notes()).find((n) => /solder tab/i.test(n.title));
+    const podVolume = () => app.state(() => window.slotforgeFrame.state.built.pod.volume as number);
+    assert.equal((await tabNote())?.ok, true, 'a new design has a slot for each tab');
+    const slots = await podVolume();
+    await page.click('#panel [data-act=tile][data-v=closed]');
+    await app.idle();
+    assert.equal((await tabNote())?.ok, false, 'closed: the tabs run into the bulkhead');
+    await page.click('#panel [data-act=tile][data-v=open]');
+    await app.idle();
+    assert.equal((await tabNote())?.ok, true);
+    assert.ok((await podVolume()) < slots, 'an open end has no bulkhead');
+    await page.click('#panel [data-act=tile][data-v=slots]');
+    await app.idle();
+    // Set here: the motor's tabs become fields, and a tab moved out into the seat's side rail is in the way.
+    await page.click('#panel [data-act=tabsown]');
+    await app.idle();
+    assert.equal((await app.feature('motorSeat'))!.params.tabOwn, true);
+    await app.set('tabA2', -11);
+    assert.equal((await tabNote())?.ok, false, 'a tab in the side rail');
+    await app.set('tabA2', -7);
+    assert.equal((await tabNote())?.ok, true, 'its slot moved with it');
+    assert.equal((await app.feature('motorSeat'))!.params.tabA2, -7);
+    await page.click('#panel [data-act=tabsown]');
+    await app.idle();
+    assert.equal((await app.feature('motorSeat'))!.params.tabOwn, false, 'the motor’s tabs again');
+  }],
+
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();

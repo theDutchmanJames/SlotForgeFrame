@@ -23,7 +23,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -1738,9 +1738,23 @@ const PANELS: Record<string, (d: Design) => string> = {
       about('<div class="note">The base is never narrower than the bearing holders or the motor need. Its length follows the screw pattern.</div>');
   },
   motorSeat(d) {
-    const f = find(d.pod, 'motorSeat')!, m = motorOf(d), p = f.params;
+    const f = find(d.pod, 'motorSeat')!, m = motorOf(d), p = f.params, t = solderTabs(d);
+    const END: Record<string, string> = { slots: 'tab slots', open: 'open', closed: 'closed' };
+    const at = (i: number) => (t.at[i] ? `${f2(t.at[i][0])} across, ${f2(t.at[i][1])} up` : 'none');
+    const tabFields = t.own
+      ? `<div class="g2">${num('Tab 1 across', P(f, 'tabA1'))}${num('Tab 1 up', P(f, 'tabU1'))}${num('Tab 2 across', P(f, 'tabA2'))}${num('Tab 2 up', P(f, 'tabU2'))}${num('Tab width', P(f, 'tabW'), 'mm', { min: 0.2 })}${num('Tab height', P(f, 'tabH'), 'mm', { min: 0.2 })}${num('Sticks out of the endbell', P(f, 'tabOut'), 'mm', { min: 0 })}</div>`
+      : kv([['Tab 1', at(0)], ['Tab 2', at(1)], ['Size', t.at.length ? `${f2(t.w)} × ${f2(t.h)}, out ${f2(t.out)}` : '—']]);
     return head('Pod', 'Motor seat', 'Two bulkheads hold the motor by its bosses; the shaft-side one takes the motor screws.') + enable(f, 'Build the motor seat') +
       S('seat', 'Bulkheads', `wall ${f2(p.wall)} · play ${f2(p.clear)}`, `<div class="g2">${num('Wall thickness', P(f, 'wall'), 'mm', { min: 0.8 })}${num('Play around the motor', P(f, 'clear'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('endbell', 'Endbell end', END[p.endbell], tiles(P(f, 'endbell'), [
+        ['slots', 'Tab slots', '<path d="M3 4V21H31V4H27V14H23V4H20V10A3 3 0 0 1 14 10V4H11V8H7V4Z"/>'],
+        ['open', 'Open end', '<path d="M3 21H31M5 21V14M29 21V14"/>'],
+        ['closed', 'Closed', '<path d="M3 4V21H31V4H20V10A3 3 0 0 1 14 10V4Z"/>'],
+      ], 3) + `<div class="hint">${p.endbell === 'slots' ? 'A slot for each solder tab, open to the top and right through the bulkhead: the motor drops in with its tabs, and the wires leave out of the back.' : p.endbell === 'open' ? 'No bulkhead at the endbell: the shaft-side bulkhead and the motor screws (and the strap) hold the motor. Room for any tabs and wiring.' : 'The bulkhead with only the opening for the boss: for a motor whose tabs are cut off or bent flat.'}</div>`) +
+      S('tabs', 'Solder tabs', t.at.length ? `${t.own ? 'set here' : 'the motor’s'} · ${f2(t.w)} × ${f2(t.h)} · out ${f2(t.out)}` : 'none', `${tabFields}
+      ${p.endbell === 'slots' ? `<div class="g2">${num('Room round the tabs', P(f, 'tabPlay'), 'mm', { min: 0 })}</div>` : ''}
+      <div class="hint">Each tab's middle from the shaft, looking at the endbell from behind the motor: across, + to the right; up, + above the shaft. ${t.own ? 'Set here for this design.' : 'They are the motor’s, and estimates for the built-in motors: measure yours, and set them here.'}</div>
+      <div class="row"><button class="btn sm ghost" data-act="tabsown">${ico('link')}${t.own ? 'Use the motor’s tabs again' : 'Set them here'}</button></div>`) +
       S('strap', 'Strap over the motor', p.strap ? `${f2(p.strapW)} × ${f2(p.strapT)} · gap ${f2(p.strapClear)}` : 'none', `
       ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
       ${p.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
@@ -2693,6 +2707,17 @@ const ACTIONS = {
     commit();
   },
   // Links a setting to the one it follows again, or lets it be set by hand.
+  // The solder tabs: set in this design, starting from the motor's, or the motor's own again.
+  tabsown() {
+    const p = find(state.design.pod, 'motorSeat')?.params;
+    if (!p) return;
+    if (!p.tabOwn) {
+      const t = motorTabsOf(motorOf(state.design)), [[a1, u1] = [6, 0], [a2, u2] = [-6, 0]] = t.at;
+      Object.assign(p, { tabA1: a1, tabU1: u1, tabA2: a2, tabU2: u2, tabW: t.w, tabH: t.h, tabOut: t.out || 3 });
+    }
+    p.tabOwn = !p.tabOwn;
+    commit();
+  },
   oplink(el: Acted) {
     const P = state.design.onePiece, path = el.dataset.path;
     if (!P || !linkOf(path)) return;
