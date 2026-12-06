@@ -69,7 +69,7 @@ export default [
       <li><b>Chassis</b>, <b>Pod</b> and <b>Both</b> choose which part you see.</li>
       <li><b>Measure</b> (top view): click two places to read the distance, along and across.</li>
       <li><b>Parts</b> shows the wheels, axles, motor and gears. <b>Body</b> and <b>Solid</b> show a loaded body. In 3D, <b>Inserts</b> and <b>Track</b> show the wheel inserts and the track.</li>
-      <li>In 3D, drag with the left mouse button to turn the view, the right button to move it, and the wheel to zoom. Click a part to open its settings; orange handles move it. Shift-click adds a feature to Arrange.</li>
+      <li>In 3D, drag with the left mouse button to turn the view; press the mouse wheel and drag (or drag with the right button, or Shift and the left) to move it; turn the wheel to zoom. Click a part to open its settings; orange handles move it. Shift-click adds a feature to Arrange.</li>
     </ul>
     <h4>On the right</h4>
     <p>The panel holds the tool's settings in numbered sections that fold. A folded section shows its values in one short line. The longer explanations wait in <b>How it works</b> at the end. Under the panel, <b>Chassis</b> and <b>Pod</b> list every feature of that part: click one to open it, or use the eye to switch it off.</p>

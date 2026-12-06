@@ -73,6 +73,13 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }:
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(40, 0, 6);
   controls.enableDamping = false;
+  // Left turns the view; the middle button (the wheel pressed) or the right one moves it; the wheel zooms.
+  // Shift, Ctrl or Cmd with the left button moves it too, for a trackpad.
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+  controls.screenSpacePanning = true;
+  // The wheel pressed would otherwise start the browser's scrolling, and the right button its menu.
+  renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
   controls.addEventListener('change', draw);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555560, 1.5));

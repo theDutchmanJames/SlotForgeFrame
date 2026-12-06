@@ -1512,6 +1512,37 @@ export const checks: BrowserCheck[] = [
     assert.equal((await app.feature('motorSeat'))!.params.tabOwn, false, 'the motor’s tabs again');
   }],
 
+  ['the 3D view moves with the mouse wheel pressed, or the right button, and turns with the left', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await page.click('[data-act=view][data-view="3d"]');
+    const box = (await page.locator('#gl canvas').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    // Two points of the car, as they lie on the screen.
+    const where = () => page.evaluate(() => [[0, 0, 0], [80, 0, 0]].map((p) => window.slotforgeFrame.projectPoint(p)));
+    const drag = async (button: 'left' | 'middle' | 'right', dx: number, dy: number) => {
+      await page.mouse.move(cx, cy);
+      await page.mouse.down({ button });
+      for (let i = 1; i <= 6; i++) await page.mouse.move(cx + (dx * i) / 6, cy + (dy * i) / 6);
+      await page.mouse.up({ button });
+    };
+    // Moving the view slides the whole car with the mouse: both points go the same way (the nearer one further, in
+    // perspective). Turning it sends them different ways.
+    const angle = ([ax, ay]: number[], [bx, by]: number[]) => Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
+    const slid = async (button: 'middle' | 'right') => {
+      const a = await where();
+      await drag(button, 120, 40);
+      const b = await where(), moves = a.map((p, i) => [b[i].x - p.x, b[i].y - p.y]);
+      assert.ok(moves.every(([x, y]) => x > 60 && y > 15), `${button}: the car slid with the mouse (${JSON.stringify(moves)})`);
+      assert.ok(angle(moves[0], moves[1]) < 3, `${button}: it slid rather than turned (${JSON.stringify(moves)})`);
+    };
+    await slid('middle');
+    await slid('right');
+    // Turning: the two points move differently.
+    const a = await where();
+    await drag('left', 120, 0);
+    const b = await where();
+    assert.ok(angle([b[0].x - a[0].x, b[0].y - a[0].y], [b[1].x - a[1].x, b[1].y - a[1].y]) > 10, 'the left button turns the view');
+  }],
+
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();
