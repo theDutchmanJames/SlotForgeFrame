@@ -807,3 +807,14 @@ test('ribs and walls can have a rounded root where they meet the plate', () => {
   assert.deepEqual(rooted.notes.filter((n) => !n.ok && !n.soft), plain.notes.filter((n) => !n.ok && !n.soft));
   assert.equal(cleanDesign(JSON.parse(JSON.stringify(e))).chassis.features.find((f: Feature) => f.type === 'wall')!.params.root, 2);
 });
+
+test('a body mount set beside the plate is named, and does not count against a built-in motor mount', () => {
+  for (const built of [false, true]) {
+    const d = newDesign();
+    find(d.pod, 'base')!.params.builtIn = built;
+    find(d.chassis, 'bodyMounts')!.params.posts.push({ along: 60, side: 50 });
+    const notes = engine.build(d).notes, bad = notes.filter((n) => !n.ok).map((n) => n.title);
+    assert.ok(bad.includes('Body mount 3 stands off the plate'), bad.join(' | '));
+    assert.ok(!bad.includes('The motor mount does not join the chassis'), 'the mount itself is joined');
+  }
+});

@@ -599,6 +599,11 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (on(mounts)) for (const [x, y] of lay.points) cut.push(cylZ(x, y, z0 - 1, top + 1, holeR(d.pod.imported ? d.pod.imported.holeD : mounts.params.hole, fix)));
     if (on(posts)) {
       const p = posts.params;
+      // A post with no plate under it stands on its own, beside the chassis: name it, rather than only count pieces.
+      p.posts.forEach((q, i) => {
+        if (K(disc(q.along, Math.abs(q.side), p.padD / 2).intersect(plate)).area() > 0.05) return;
+        notes.push({ ok: false, title: `Body mount ${i + 1} stands off the plate`, text: `It is ${Math.abs(q.side).toFixed(1)} mm out from the centre line${Math.abs(q.side) > 0.01 ? ', on each side' : ''}, ${q.along.toFixed(1)} mm along, where there is no plate. Move it in (Features › Body mounts), or widen the outline there.` });
+      });
       for (const [x, y] of postPts) {
         if (kickAt(x, y)) continue; // on a raised part: built upright once the plate is bent (below)
         if (p.height > 0) add.push(cylZ(x, y, z0, top + p.height, p.padD / 2));
@@ -1568,6 +1573,8 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (on(split)) { split.enabled = false; notes.push({ ok: false, title: 'Not split', text: 'A chassis with its motor mount built in is printed in one piece: switch off Shape › Split part, or use a separate pod.', soft: true }); }
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
+    // Pieces the chassis is in on its own (already reported): the mount is joined unless it adds one.
+    const before = chassis.solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
     const floating = chassis.extras.find((e) => e.name === 'body plate'), mount = pod.strap ? u3([pod.solid, pod.strap]) : pod.solid;
     if (floating && K(floating.solid.intersect(mount)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
@@ -1577,9 +1584,9 @@ export function createEngine(wasm: ManifoldToplevel) {
     tabNote(d, [solid], notes);
     drillNote(d, notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
-    notes.push(pieces > 1
+    notes.push(pieces > Math.max(1, before)
       ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
-      : { ok: true, title: 'Motor mount built in', text: 'The chassis and its motor mount are one part.' });
+      : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
     return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
   }
