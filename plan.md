@@ -261,7 +261,7 @@ Each milestone ends with tests on real shapes, including the seven example parts
 | `npm run test:ui` | 28 checks of the built app in a real browser (Edge or Chrome, headless, offline): editing, dragging, undo, export, library, import, the Anvil link, themes. Run `npm run build` first |
 | `npm run test:desktop` | Opens the desktop app and checks that it starts, builds and opens its library file |
 
-**Where the build stands (0.13.0)**
+**Where the build stands (0.14.0)**
 
 | Milestone | State |
 |---|---|
