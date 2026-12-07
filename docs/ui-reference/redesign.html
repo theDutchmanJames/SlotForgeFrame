@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: UI redesign preview</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* Design preview: a remake of Home and the editor, from a design critique (heuristics, UX laws) and a design
+   elevation pass. It keeps SlotForge Graphite (theme.css): the six theme colours, Barlow Condensed titles,
+   Roboto Mono numbers, the red accent. What changes is structure, spacing and the use of colour.
+
+   Elevation rules used throughout:
+   - spacing on a 4 px grid: 4 8 12 16 24 32
+   - four text sizes: 11 (captions), 12 (labels), 13 (body), 15 (panel titles), plus Barlow titles
+   - two radii: 6 for controls, 10 for cards and panels
+   - red means "the one main action" or "a problem"; where you are is ink on --sel; parts on the drawing are blue */
+:root { --c-part: #6fb6ff; --c-pod: #e5484d; --r1: 6px; --r2: 10px; }
+:root[data-tone='light'] { --c-part: #1f6fd6; --c-pod: #c92424; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font-ui); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.t { font: italic 700 15px/1.1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+.eb { font: 700 11px/1.3 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mut { color: var(--muted); }
+.b { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r1); background: var(--btn); font-size: 13px; white-space: nowrap; }
+.b:hover { background: var(--hover); }
+.b.pri { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.b.pri:hover { filter: brightness(1.08); }
+.b.q { background: none; color: var(--muted); }
+.b.q:hover { background: var(--quiet-hover); color: var(--ink); }
+.b.sm { height: 28px; padding: 0 8px; font-size: 12px; }
+.b svg, .ic svg { width: 16px; height: 16px; flex: none; }
+.ic { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); }
+.ic:hover { background: var(--quiet-hover); color: var(--ink); }
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--rail); }
+.seg button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); font-size: 12px; }
+.seg button.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--box); border: 1px solid var(--line); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.w { background: var(--warn); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r2); }
+
+/* the preview's own frame */
+.pv { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--inset); border-bottom: 1px dashed var(--line); font-size: 12px; }
+.pv .t { font-size: 13px; color: var(--accent-text); }
+.pv .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+section.view { display: none; }
+section.view.on { display: block; }
+
+/* ---------- Findings ---------- */
+.doc { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+.doc h1 { font: italic 700 34px/1 var(--font-title); text-transform: uppercase; margin: 0 0 8px; }
+.doc > p { max-width: 720px; color: var(--muted); margin: 0 0 24px; }
+.doc h2 { font: italic 700 20px/1 var(--font-title); text-transform: uppercase; margin: 32px 0 12px; }
+.fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.f { padding: 16px; }
+.f .hd { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.f .hd b { font-size: 13px; }
+.sev { font: 600 11px var(--font-mono); padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; }
+.sev.s3 { color: var(--accent-text); } .sev.s2 { color: var(--warn-text); } .sev.s1 { color: var(--muted); }
+.f p { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.f .why { font: 500 11px var(--font-ui); color: var(--muted); letter-spacing: .02em; }
+.f .fix { color: var(--ink); font-size: 12px; margin: 0; }
+.f .fix::before { content: 'Remake: '; font-weight: 700; }
+.f .go { margin-top: 12px; }
+table.tok { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.tok th, table.tok td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.tok th { color: var(--muted); font-weight: 600; }
+.keep { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 12px; }
+.keep ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+
+/* ---------- top bar (shared by Home and the editor) ---------- */
+.top { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.logo .mk { width: 28px; height: 28px; border-radius: 7px; background: var(--accent-fill); display: grid; place-items: center; color: var(--on-accent); }
+.logo .wm { font: italic 700 20px/1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; }
+.logo .wm b { color: var(--accent-text); }
+.tabs { display: flex; gap: 4px; }
+.tabs button { height: 32px; padding: 0 12px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+.tabs button:hover { background: var(--quiet-hover); color: var(--ink); }
+.tabs button.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.top .sp { flex: 1; }
+.vr { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+
+/* ---------- Home ---------- */
+.home { max-width: 1200px; margin: 0 auto; padding: 24px 24px 48px; display: grid; gap: 32px; }
+.news { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 16px; border-radius: var(--r2); background: var(--box); border: 1px solid var(--line); font-size: 12px; }
+.news .new { font: 700 11px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); }
+.news .end { margin-left: auto; display: flex; gap: 4px; }
+.cont { display: grid; grid-template-columns: 1.15fr 1fr; overflow: hidden; }
+.cont .pic { background: var(--canvas); border-right: 1px solid var(--line); display: grid; place-items: center; padding: 16px; min-height: 230px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+.cont .txt { padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.cont h2 { font: italic 700 30px/1 var(--font-title); text-transform: uppercase; margin: 0; }
+.cont .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.cont .acts { display: flex; gap: 8px; margin-top: auto; }
+.stats { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 24px; justify-content: start; font-size: 12px; }
+.stats b { font: 500 15px var(--font-mono); display: block; }
+.stats span { color: var(--muted); font-size: 11px; }
+.new2 { display: grid; grid-template-columns: 300px 1fr; gap: 12px; }
+.scalepick { padding: 16px; display: grid; gap: 12px; align-content: start; }
+.scales { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sc { text-align: left; padding: 12px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--box); display: grid; gap: 2px; }
+.sc:hover { background: var(--hover); }
+.sc.on { border-color: var(--ink); background: var(--sel); }
+.sc b { font: italic 700 22px/1 var(--font-title); }
+.sc span { font-size: 11px; color: var(--muted); }
+.scalepick .about { font-size: 12px; color: var(--muted); min-height: 36px; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.way { text-align: left; padding: 16px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--panel); display: grid; grid-template-columns: 40px 1fr; gap: 4px 12px; align-content: start; }
+.way:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
+.way .i { grid-row: span 3; width: 40px; height: 40px; border-radius: var(--r2); background: var(--box); display: grid; place-items: center; color: var(--muted); }
+.way .i svg { width: 20px; height: 20px; }
+.way b { font-size: 15px; }
+.way p { margin: 0; font-size: 12px; color: var(--muted); }
+.way .rec { justify-self: start; font: 700 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.way.big { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.way.big .i { background: var(--accent-fill); color: var(--on-accent); }
+.sechead { display: flex; align-items: end; gap: 12px; margin-bottom: 12px; }
+.sechead .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.search { height: 32px; width: 200px; padding: 0 12px; font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.dz { overflow: hidden; }
+.dz .p { height: 120px; background: var(--canvas); display: grid; place-items: center; border-bottom: 1px solid var(--line); }
+.dz .x { padding: 12px; display: grid; gap: 4px; }
+.dz .x b { font-size: 13px; }
+.dz .x .row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.dz .ren { color: var(--muted); font-style: italic; }
+.foot { display: flex; gap: 24px; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.foot b { color: var(--ink); font-weight: 600; }
+
+/* ---------- Editor ---------- */
+.ed { display: grid; grid-template-rows: 52px 1fr 32px; height: calc(100vh - 41px); min-height: 680px; }
+.name { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; min-width: 0; }
+.name b { font: italic 700 17px/1 var(--font-title); text-transform: uppercase; }
+.name span { font-size: 11px; color: var(--muted); }
+.check { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--box); font-size: 12px; }
+.check:hover { background: var(--hover); }
+.body { display: grid; grid-template-columns: 232px 1fr 340px; min-height: 0; }
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.mode { padding: 12px; border-bottom: 1px solid var(--line); }
+.mode .seg { width: 100%; }
+.mode .seg button { flex: 1; }
+.list { overflow-y: auto; padding: 8px; flex: 1; }
+.grp { margin-bottom: 8px; }
+.grp > .eb { padding: 8px 8px 4px; display: block; }
+.it { width: 100%; display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; padding: 0 8px; height: 32px; border: 0; border-radius: var(--r1); background: none; text-align: left; color: var(--ink); }
+.it:hover { background: var(--quiet-hover); }
+.it.on { background: var(--sel); font-weight: 600; box-shadow: inset 2px 0 0 var(--ink); }
+.it svg { width: 16px; height: 16px; color: var(--muted); }
+.it small { font: 500 11px var(--font-mono); color: var(--muted); }
+.it.sub { padding-left: 36px; grid-template-columns: 1fr auto; height: 28px; font-size: 12px; color: var(--muted); }
+.it.sub.on { color: var(--ink); }
+/* guided steps in the same column */
+.stp { width: 100%; display: grid; grid-template-columns: 24px 1fr 12px; gap: 8px; align-items: start; padding: 8px; border: 0; border-radius: var(--r1); background: none; text-align: left; }
+.stp:hover { background: var(--quiet-hover); }
+.stp .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line); font: 600 11px var(--font-mono); color: var(--muted); }
+.stp.done .n { border-color: var(--good); color: var(--good); }
+.stp.cur { background: var(--sel); }
+.stp.cur .n { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.stp b { font-size: 13px; font-weight: 600; display: block; }
+.stp small { font: 500 11px var(--font-mono); color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stp.later b { color: var(--muted); font-weight: 500; }
+.stp .m { margin-top: 7px; width: 8px; height: 8px; border-radius: 50%; }
+.stp .m.w { background: var(--warn); }
+.prog { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.prog .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.prog .bar i { display: block; height: 100%; background: var(--good); }
+.prog .row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.parts { border-top: 1px solid var(--line); padding: 8px; max-height: 38%; overflow-y: auto; }
+.parts .eb { display: flex; justify-content: space-between; padding: 4px 8px; }
+.pt { display: flex; justify-content: space-between; align-items: center; height: 28px; padding: 0 8px; border-radius: var(--r1); font-size: 12px; }
+.pt:hover { background: var(--quiet-hover); }
+.pt small { font: 500 11px var(--font-mono); color: var(--muted); }
+.cv { position: relative; background: var(--canvas); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; min-width: 0; overflow: hidden; }
+.cv svg.draw { position: absolute; inset: 0; width: 100%; height: 100%; }
+.float { position: absolute; display: flex; gap: 8px; align-items: center; }
+.float.tl { top: 12px; left: 12px; }
+.float.tr { top: 12px; right: 12px; }
+.float.bl { bottom: 12px; left: 12px; }
+.glass { background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 2px; display: inline-flex; gap: 2px; backdrop-filter: blur(6px); }
+.glass button { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.glass button.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.glass button:hover { color: var(--ink); }
+.glass svg { width: 14px; height: 14px; }
+.insp { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.insp .hd { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
+.insp .hd .row { display: flex; align-items: center; gap: 8px; }
+.insp .hd .row .ic { margin-left: auto; width: 28px; height: 28px; }
+.insp .hd h3 { font: italic 700 20px/1 var(--font-title); text-transform: uppercase; margin: 0; }
+.insp .hd p { margin: 0; font-size: 12px; color: var(--muted); }
+.insp .sc2 { overflow-y: auto; flex: 1; padding: 12px 16px 16px; display: grid; gap: 16px; align-content: start; }
+.todo { border-radius: var(--r2); padding: 12px; background: var(--box); border: 1px solid var(--line); font-size: 12px; }
+.todo ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.fs { display: grid; gap: 8px; }
+.fs > .eb { display: flex; justify-content: space-between; align-items: center; }
+.fld { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; font-size: 12px; }
+.fld input { height: 32px; padding: 0 30px 0 8px; font: 500 13px var(--font-mono); width: 100%; text-align: right; }
+.fld .u { position: relative; }
+.fld .u::after { content: attr(data-u); position: absolute; right: 8px; top: 8px; font-size: 11px; color: var(--muted); pointer-events: none; }
+.tbl { display: grid; grid-template-columns: 20px 1fr 1fr 28px; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); }
+.tbl input { height: 32px; padding: 0 8px; font: 500 13px var(--font-mono); width: 100%; }
+.tgl { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.sw { width: 32px; height: 18px; border-radius: 9px; background: var(--accent-fill); position: relative; border: 0; }
+.sw::after { content: ''; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.insp .ft { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; gap: 8px; }
+.insp .ft .b.pri { margin-left: auto; }
+.status { display: flex; align-items: center; gap: 16px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.status b { font: 500 11px var(--font-mono); color: var(--ink); margin-left: 4px; }
+.status .end { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+.status .seg button { height: 20px; font-size: 11px; padding: 0 8px; }
+.status .seg { padding: 1px; }
+/* hotspot notes over the remake */
+.note { position: absolute; z-index: 4; width: 22px; height: 22px; border-radius: 50%; background: var(--focus); color: #fff; font: 700 11px var(--font-mono); display: grid; place-items: center; border: 2px solid var(--panel); cursor: help; }
+.note .tx { display: none; position: absolute; top: 26px; left: 50%; transform: translateX(-50%); width: 240px; padding: 8px 12px; border-radius: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); font: 400 12px/1.4 var(--font-ui); text-align: left; }
+.note:hover .tx { display: block; }
+body.nonotes .note { display: none; }
+.rel { position: relative; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4v16M10 4v16M15 5l4 15"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="4" height="5" rx="1"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="14" width="4" height="5" rx="1"/><rect x="17" y="14" width="4" height="5" rx="1"/><path d="M7 7.5h10M7 16.5h10"/></symbol>
+  <symbol id="i-shape" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8l5-4h6l5 4v8l-5 4H9l-5-4z"/></symbol>
+  <symbol id="i-feat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="M14 4h6v6M4 14h6v6"/></symbol>
+  <symbol id="i-pod" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="12" rx="2"/><rect x="8" y="9" width="8" height="6" rx="1"/></symbol>
+  <symbol id="i-body" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 15c1-4 4-6 9-6s8 2 9 6M3 15h18"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></symbol>
+  <symbol id="i-wheel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6l2 2 3-3M4 13l2 2 3-3M12 7h8M12 14h8M12 20h8"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-rule" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 8v3M11 8v4M15 8v3M19 8v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+</svg>
+
+<div class="pv">
+  <span class="t">Design preview · UI remake</span>
+  <div class="seg" id="pages">
+    <button data-p="find" class="on">Findings</button>
+    <button data-p="home">Home</button>
+    <button data-p="free">Editor · Free</button>
+    <button data-p="guided">Editor · Guided</button>
+  </div>
+  <div class="end">
+    <label class="mut"><input type="checkbox" id="notes" checked> Numbered notes</label>
+    <div class="seg" id="tone"><button data-t="light">Light</button><button data-t="dark" class="on">Dark</button></div>
+  </div>
+</div>
+
+<!-- ================= FINDINGS ================= -->
+<section class="view on" id="v-find">
+<div class="doc">
+  <div class="eb">Design critique + design elevation</div>
+  <h1>Frame, remade</h1>
+  <p>Frame works, and the guided setup made the path clear. What's left is weight: Home has seven ways to start, and the editor has four rows of chrome above the drawing. The remake keeps every feature and the SlotForge Graphite look, and puts each thing in one place. The numbers below match the blue notes on the Home and editor screens.</p>
+
+  <h2>Home</h2>
+  <div class="fg">
+    <div class="card f"><div class="hd"><span class="sev s3">3</span><b>1 · Seven ways to start a design</b></div>
+      <p>Four scale tiles, a Guided setup strip, From a library chassis, From a body, the First time? card, and New in the top bar all start a design. Guided setup is a thin strip under the tiles, so the easiest way in looks like the least important.</p>
+      <div class="why">Hick's Law · Visual hierarchy · Serial position</div>
+      <p class="fix">Pick the scale once, then one of four ways in: Guided (marked "first time? start here"), Free, From a body, From the library. The First time? card goes, because Guided is now the obvious first choice.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s2">2</span><b>2 · The open design is shown twice</b></div>
+      <p>"Carry on where you stopped" and the first card under Pick a design (marked OPEN NOW) are the same design, with different buttons.</p>
+      <div class="why">Aesthetic and minimalist design (H8)</div>
+      <p class="fix">One Continue card with the design's numbers (wheelbase, width, clearance, check result). The grid below lists the other designs.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s3">3</span><b>3 · Every design is called "New chassis"</b></div>
+      <p>The four cards in Pick a design all read "New chassis". They differ only in the time and a small line of scale and motor, so the user has to open each one to find theirs.</p>
+      <div class="why">Recognition rather than recall (H6)</div>
+      <p class="fix">A new design gets a name from what it is ("1/32 Inline · Short can"), and the name can be clicked on the card to rename it. A design with no name of its own is shown in italics.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s2">2</span><b>4 · The side column competes with the work</b></div>
+      <p>Library (six counts, most of them 0), My printer, What's new and First time? are four boxes beside the designs. The zeros tell the user nothing.</p>
+      <div class="why">Signal to noise · Von Restorff effect</div>
+      <p class="fix">What's new becomes one line at the top that can be dismissed. The printer moves to a line at the foot of Home and to Settings. Library counts belong on the Library page. The designs get the full width.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s1">1</span><b>5 · The top bar's middle tab is the design's name</b></div>
+      <p>Home · New chassis · Library: the middle tab is the open design, and it reads like a command to start a new one.</p>
+      <div class="why">Consistency and standards (H4) · Labels</div>
+      <p class="fix">The tabs are Home, Editor and Library. The design's name is shown in the editor itself.</p></div>
+  </div>
+
+  <h2>Editor</h2>
+  <div class="fg">
+    <div class="card f"><div class="hd"><span class="sev s3">3</span><b>6 · Four rows of chrome above the drawing</b></div>
+      <p>The top bar, the menu row (Car, Outline, Shape, Fill, Features, Pod…), the sub-row (13 features in a line) and the view bar together take about 150 px. On a laptop that is a fifth of the height.</p>
+      <div class="why">Fitts's Law · Sovereign posture · Miller's Law (13 in a row)</div>
+      <p class="fix">One top bar. The menus become a tool list down the left, in five groups. The features open under Features in the same list, with what each one is set to beside it. The view controls float on the drawing.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s3">3</span><b>7 · Guided and Free look like two different apps</b></div>
+      <p>Guided has a step list at the left; Free has no left column, and its tools are in two rows at the top. Switching moves everything around.</p>
+      <div class="why">Consistency (H4) · Jakob's Law within the app</div>
+      <p class="fix">The left column is always there. In Guided it lists the steps; in Free it lists the tools. The drawing and the settings panel stay where they are.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s2">2</span><b>8 · Two scroll areas in one panel</b></div>
+      <p>The right panel has the settings at the top and the parts list (Chassis · 14 / Pod · 4) below. Each scrolls on its own, and neither has much room.</p>
+      <div class="why">Excise (navigational) · Proximity</div>
+      <p class="fix">The settings panel scrolls once and ends in Back and Next (or Done). The parts list moves to the foot of the left column, with the tools it belongs to.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s2">2</span><b>9 · Where you are, three times; the check result, four times</b></div>
+      <p>In Guided: step dots in the bar, the step list, and "Step 8 of 10" in the panel. The check result shows on the Final check button, the floating pill, the status bar ("All checks pass") and in Final check itself.</p>
+      <div class="why">H8 · Visibility of system status (H1) done once, well</div>
+      <p class="fix">Step progress lives in the step list (a bar and "7 of 10 done"). The check result is one chip in the top bar that opens Final check: green, amber with a count, or red with a count.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s2">2</span><b>10 · Red means three things</b></div>
+      <p>Red is the brand, the selected menu, the current step, the primary button, the pod on the drawing, and a problem. Nothing red stands out any more.</p>
+      <div class="why">Von Restorff effect · Colour as meaning</div>
+      <p class="fix">Red is kept for the one main action (Export, Next) and for problems. Where you are is shown in ink on a lighter fill with a bar at its edge. Steps that are done get a green tick.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s1">1</span><b>11 · The design's line looks like a text field</b></div>
+      <p>Under the name, "Inline · Short can (PC-130 · Slot.it V12, NSR…" sits in a box like an input and is cut short.</p>
+      <div class="why">Affordances · Truncation</div>
+      <p class="fix">The name with one plain line under it (scale · pod · motor). The full list is shown when you hover it.</p></div>
+    <div class="card f"><div class="hd"><span class="sev s1">1</span><b>12 · Units and the measuring point are hidden in the status bar</b></div>
+      <p>From front axle / rear axle and mm / in are 20 px tall controls at the bottom right.</p>
+      <div class="why">Fitts's Law · Visibility</div>
+      <p class="fix">They stay in the status bar, where people expect them, and get proper controls of the same height as the rest.</p></div>
+  </div>
+
+  <h2>Elevation: the system under it</h2>
+  <div class="card"><table class="tok">
+    <tr><th>Layer</th><th>Today</th><th>Remake</th></tr>
+    <tr><td>Spacing</td><td>Paddings of 3, 5, 7, 9, 11 and 14 px, side by side</td><td class="mono">4 · 8 · 12 · 16 · 24 · 32 only</td></tr>
+    <tr><td>Text sizes</td><td>10.5, 11, 11.5, 12, 12.5, 13, 13.5 and 15 px</td><td>11 captions · 12 labels · 13 body · 15 panel titles, plus Barlow titles</td></tr>
+    <tr><td>Corners</td><td>6, 7, 8, 9 and 10 px</td><td>6 px controls · 10 px cards and panels</td></tr>
+    <tr><td>Targets</td><td>Buttons from 20 to 32 px tall</td><td>32 px; 28 px only inside dense lists</td></tr>
+    <tr><td>Colour</td><td>Red for brand, selection, steps, pod and problems</td><td>60 % neutral surfaces · 30 % ink and muted text · 10 % accent, for the main action and problems</td></tr>
+    <tr><td>Surfaces</td><td>bg, panel, box, inset, rail, canvas, all in use on one screen</td><td>Three levels: background · panel · inset fields; the drawing on its own canvas</td></tr>
+  </table></div>
+
+  <h2>What stays</h2>
+  <div class="card keep">
+    <div><b>Kept as it is</b><ul>
+      <li>SlotForge Graphite: the six theme colours of each preset, Barlow Condensed titles, Roboto Mono for numbers. Circuit and Timing use the same look.</li>
+      <li>Every tool, feature and setting, and every value you can type in.</li>
+      <li>The guided steps, Return to…, jumping by clicking a part in the drawing.</li>
+      <li>The drawing's colours: parts in blue, the pod in red, measurements in ink.</li>
+    </ul></div>
+    <div><b>Moved, not removed</b><ul>
+      <li>Menus and features → the tool list at the left.</li>
+      <li>Parts list → the foot of the left column.</li>
+      <li>Final check button, pill and status → one check chip.</li>
+      <li>Printer → the foot of Home and Settings; library counts → the Library page.</li>
+      <li>Import STL → Body in the tool list; Open a file → Home and the File menu.</li>
+    </ul></div>
+  </div>
+</div>
+</section>
+
+<!-- ================= HOME ================= -->
+<section class="view" id="v-home">
+  <header class="top">
+    <div class="logo"><div class="mk"><svg width="16" height="16"><use href="#i-car"/></svg></div><span class="wm">Slot<b>Forge</b> Frame</span></div>
+    <div class="vr"></div>
+    <nav class="tabs rel"><button class="on"><svg width="16" height="16"><use href="#i-home"/></svg>Home</button><button data-go="free"><svg width="16" height="16"><use href="#i-pen"/></svg>Editor</button><button><svg width="16" height="16"><use href="#i-lib"/></svg>Library</button>
+      <span class="note" style="left:118px;top:-6px">5<span class="tx">The middle tab is "Editor", not the design's name, so it no longer reads like "start a new chassis".</span></span></nav>
+    <div class="sp"></div>
+    <button class="b q"><svg><use href="#i-file"/></svg>Open a file…</button>
+    <button class="ic" title="Help"><svg><use href="#i-help"/></svg></button>
+    <button class="ic" title="Settings"><svg><use href="#i-gear"/></svg></button>
+  </header>
+  <div class="home">
+    <div class="news rel"><span class="new">New in 0.14</span><span>Guided setup: a new chassis one step at a time. 1/43 is now a drawn chassis like 1/32 and 1/24.</span>
+      <div class="end"><button class="b sm q">What's new</button><button class="ic" style="width:28px;height:28px" title="Dismiss"><svg><use href="#i-x"/></svg></button></div>
+      <span class="note" style="right:-8px;top:-8px">4<span class="tx">What's new is one line you can dismiss, not a box beside the designs.</span></span></div>
+
+    <div>
+      <div class="sechead"><div><div class="eb">Continue</div></div></div>
+      <div class="card cont rel">
+        <div class="pic"><svg width="420" height="200" class="chas" data-w="420" data-h="200"></svg></div>
+        <div class="txt">
+          <div class="eb">Edited just now · not saved to a file yet</div>
+          <h2>1/32 Inline · Short can</h2>
+          <div class="meta"><span class="chip">1/32</span><span class="chip">Chassis + pod</span><span class="chip">PC-130 · Slot.it V12</span><span class="chip"><span class="dot"></span>Final check passes</span></div>
+          <div class="stats"><div><b>83.4</b><span>wheelbase mm</span></div><div><b>62.0</b><span>width mm</span></div><div><b>2.0</b><span>clearance mm</span></div><div><b>102.4</b><span>guide lead mm</span></div></div>
+          <div class="acts"><button class="b pri" data-go="free">Open in the editor</button><button class="b">Save to a file…</button><button class="b q"><svg><use href="#i-out"/></svg>Export STL</button></div>
+        </div>
+        <span class="note" style="left:-8px;top:-8px">2<span class="tx">The open design is shown once, with its numbers. It isn't repeated in the grid below.</span></span>
+      </div>
+    </div>
+
+    <div>
+      <div class="sechead"><div><div class="eb">Start a new chassis</div></div></div>
+      <div class="new2 rel">
+        <div class="card scalepick">
+          <div class="eb">1 · Scale</div>
+          <div class="scales" id="scales">
+            <button class="sc on" data-s="0"><b>1/32</b><span>Chassis + pod</span></button>
+            <button class="sc" data-s="1"><b>1/24</b><span>Chassis + pod</span></button>
+            <button class="sc" data-s="2"><b>1/43</b><span>One part</span></button>
+            <button class="sc" data-s="3"><b>1/64</b><span>HO, one part</span></button>
+          </div>
+          <div class="about" id="about">Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.</div>
+        </div>
+        <div>
+          <div class="eb" style="margin-bottom:8px">2 · How to start</div>
+          <div class="ways">
+            <button class="way big" data-go="guided"><span class="i"><svg><use href="#i-steps"/></svg></span><span class="rec">First time? Start here</span><b>Guided setup</b><p>Ten steps from the wheels to the export. Go back to any step.</p></button>
+            <button class="way" data-go="free"><span class="i"><svg><use href="#i-pen"/></svg></span><b>Free</b><p>The usual outline, with every tool open. Final check tells you what's left.</p></button>
+            <button class="way"><span class="i"><svg><use href="#i-body"/></svg></span><b>From a body</b><p>Open the body's STL and Frame draws the outline under it.</p></button>
+            <button class="way"><span class="i"><svg><use href="#i-lib"/></svg></span><b>From the library</b><p>A chassis you saved, or one shared with you, including Peter's 1:43 one piece.</p></button>
+          </div>
+        </div>
+        <span class="note" style="left:-8px;top:-8px">1<span class="tx">Choose the scale once, then one of four ways in. Guided is the first and the most visible; the First time? card is no longer needed.</span></span>
+      </div>
+    </div>
+
+    <div>
+      <div class="sechead"><div><div class="eb">Your designs</div><h2 class="t" style="font-size:22px">Pick a design</h2></div>
+        <div class="end"><div class="seg"><button class="on">All</button><button>1/24</button><button>1/32</button><button>1/43</button><button>1/64</button></div><input class="search" placeholder="Find a design"><select class="search" style="width:140px"><option>Latest first</option></select></div></div>
+      <div class="grid rel">
+        <div class="card dz"><div class="p"><svg width="200" height="96" class="chas" data-w="200" data-h="96"></svg></div><div class="x"><b>Sprint 1/32 · Monza</b><div class="row"><span>1/32 · Inline · Short can</span><span>4 h ago</span></div><div class="row"><span style="color:var(--warn-text)"><span class="dot w" style="display:inline-block;margin-right:4px"></span>2 notes</span><button class="ic" style="width:24px;height:24px"><svg><use href="#i-dots"/></svg></button></div></div></div>
+        <div class="card dz"><div class="p"><svg width="200" height="96" class="chas" data-w="200" data-h="96"></svg></div><div class="x"><b class="ren">1/32 Inline · Short can</b><div class="row"><span>1/32 · Inline · Short can</span><span>4 h ago</span></div><div class="row"><span><span class="dot" style="display:inline-block;margin-right:4px"></span>Passes</span><button class="ic" style="width:24px;height:24px"><svg><use href="#i-dots"/></svg></button></div></div></div>
+        <div class="card dz"><div class="p"><svg width="200" height="96" class="chas" data-w="200" data-h="96" data-side="1"></svg></div><div class="x"><b>Sidewinder test</b><div class="row"><span>1/32 · Sidewinder · Short can</span><span>yesterday</span></div><div class="row"><span><span class="dot" style="display:inline-block;margin-right:4px"></span>Passes</span><button class="ic" style="width:24px;height:24px"><svg><use href="#i-dots"/></svg></button></div></div></div>
+        <span class="note" style="left:-8px;top:-8px">3<span class="tx">Each design has a name. One you never named is called after what it is, in italics; click the name to rename it.</span></span>
+      </div>
+    </div>
+
+    <div class="foot"><span>Printing for <b>My printer</b> · PETG · 0.4 nozzle · holes +0.2 mm <button class="b sm q">Change</button></span><span>Library: <b>3</b> chassis · <b>49</b> wheel inserts · <b>2</b> rule sets</span></div>
+  </div>
+</section>
+
+<!-- ================= EDITOR (shared markup, filled by script) ================= -->
+<section class="view" id="v-ed">
+  <div class="ed">
+    <header class="top rel">
+      <div class="logo"><div class="mk"><svg width="16" height="16"><use href="#i-car"/></svg></div></div>
+      <button class="ic" title="Home" data-go="home"><svg><use href="#i-home"/></svg></button>
+      <div class="vr"></div>
+      <div class="name rel" title="PC-130 · Slot.it V12, NSR King, Sloting Plus"><b>1/32 Inline · Short can</b><span>1/32 · Chassis + pod · PC-130</span>
+        <span class="note" style="right:-30px;top:4px">11<span class="tx">The name, and one plain line under it. The whole motor list shows when you hover.</span></span></div>
+      <div class="sp"></div>
+      <button class="ic" title="Undo  Ctrl+Z"><svg><use href="#i-undo"/></svg></button>
+      <button class="ic" title="Redo  Ctrl+Y"><svg><use href="#i-redo"/></svg></button>
+      <div class="vr"></div>
+      <button class="b q">Save</button>
+      <button class="check rel" title="Opens Final check"><span class="dot"></span>Final check passes<span class="note" style="right:-10px;top:-10px">9<span class="tx">The check result, once. Green when it passes; amber or red with a count, and a click opens Final check.</span></span></button>
+      <button class="b pri"><svg><use href="#i-out"/></svg>Export</button>
+      <div class="vr"></div>
+      <button class="ic" title="Help  F1"><svg><use href="#i-help"/></svg></button>
+      <button class="ic" title="Settings"><svg><use href="#i-gear"/></svg></button>
+      <span class="note" style="left:50%;top:40px">6<span class="tx">One bar above the drawing, not four. Undo, Save, the check, Export, Help and Settings are all here.</span></span>
+    </header>
+    <div class="body">
+      <aside class="rail rel">
+        <div class="mode"><div class="seg" id="modeSeg"><button data-go="guided">Guided</button><button data-go="free">Free</button></div></div>
+        <div id="railBody" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+        <span class="note" style="right:-10px;top:60px">7<span class="tx">The left column is always here. Guided lists the steps, Free lists the tools; the drawing and the panel don't move when you switch.</span></span>
+      </aside>
+      <main class="cv rel">
+        <svg class="draw" id="draw"></svg>
+        <div class="float tl"><div class="glass"><button class="on">Top</button><button>3D</button></div><div class="glass"><button>Chassis</button><button>Pod</button><button class="on">Both</button></div></div>
+        <div class="float tr"><div class="glass"><button><svg><use href="#i-fit"/></svg>Fit</button><button><svg><use href="#i-rule"/></svg>Measure</button><button class="on"><svg><use href="#i-eye"/></svg>Parts</button></div></div>
+      </main>
+      <aside class="insp rel" id="insp"></aside>
+    </div>
+    <footer class="status rel">
+      <span>Wheelbase<b>83.4</b></span><span>Guide lead<b>102.4</b></span><span>Width<b>62.0</b></span><span>Clearance<b>2.0</b></span><span>PETG · 0.4 nozzle</span>
+      <div class="end"><span>Measured from</span><div class="seg"><button class="on">Front axle</button><button>Rear axle</button></div><div class="seg"><button class="on">mm</button><button>in</button></div><span class="mono">v0.14.0</span></div>
+      <span class="note" style="right:250px;top:-10px">12<span class="tx">The units and the measuring point stay at the bottom, as controls the same size as the rest.</span></span>
+    </footer>
+  </div>
+</section>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ic = (n) => `<svg><use href="#i-${n}"/></svg>`;
+
+// a simple top view of a 1/32 chassis, scaled into any box
+function chassis(w, h, side) {
+  const s = Math.min(w / 190, h / 92), ox = (w - 190 * s) / 2, oy = (h - 92 * s) / 2;
+  const P = (x, y) => `${(ox + x * s).toFixed(1)},${(oy + y * s).toFixed(1)}`;
+  const half = [[0, 36], [12, 28], [24, 28], [24, 22], [56, 22], [56, 28], [110, 28], [110, 12], [128, 12], [128, 22], [162, 22], [162, 12], [178, 12], [178, 30]];
+  const top = half.map(([x, y]) => P(x + 6, y)), bot = half.slice().reverse().map(([x, y]) => P(x + 6, 92 - y));
+  const poly = [P(6, 46), ...top, ...bot].join(' ');
+  const r = (x, y, ww, hh, c, f, rx = 3) => `<rect x="${ox + x * s}" y="${oy + y * s}" width="${ww * s}" height="${hh * s}" rx="${rx * s}" fill="${f}" stroke="${c}" stroke-width="${Math.max(1, 1.4 * s)}"/>`;
+  const part = 'var(--c-part)', pod = 'var(--c-pod)';
+  const wf = 'color-mix(in srgb, var(--c-part) 18%, transparent)';
+  let o = `<polygon points="${poly}" fill="color-mix(in srgb, var(--ink) 9%, var(--canvas))" stroke="color-mix(in srgb, var(--ink) 45%, var(--line))" stroke-width="${Math.max(1, 1.6 * s)}" stroke-linejoin="round"/>`;
+  o += r(32, 3, 24, 16, part, wf) + r(32, 73, 24, 16, part, wf) + r(136, 1, 28, 18, part, wf) + r(136, 73, 28, 18, part, wf);
+  o += `<line x1="${ox + 44 * s}" y1="${oy + 10 * s}" x2="${ox + 44 * s}" y2="${oy + 82 * s}" stroke="${part}" stroke-width="${2 * s}"/>`;
+  o += `<line x1="${ox + 150 * s}" y1="${oy + 8 * s}" x2="${ox + 150 * s}" y2="${oy + 84 * s}" stroke="${part}" stroke-width="${2 * s}"/>`;
+  o += side ? r(108, 30, 64, 32, pod, 'color-mix(in srgb, var(--c-pod) 20%, transparent)') : r(96, 28, 66, 36, pod, 'color-mix(in srgb, var(--c-pod) 20%, transparent)');
+  o += r(side ? 130 : 108, 34, 26, 24, part, 'color-mix(in srgb, var(--c-part) 14%, var(--canvas))', 2);
+  o += `<circle cx="${ox + 14 * s}" cy="${oy + 46 * s}" r="${5 * s}" fill="none" stroke="${part}" stroke-width="${1.6 * s}"/>`;
+  return o;
+}
+$$('svg.chas').forEach((el) => { el.innerHTML = chassis(+el.dataset.w, +el.dataset.h, el.dataset.side); });
+
+function drawBig() {
+  const el = $('#draw'), w = el.clientWidth, h = el.clientHeight;
+  if (!w) return;
+  const pad = 80, cw = w - pad * 2, ch = h - pad * 2;
+  el.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const s = Math.min(cw / 190, ch / 92), ox = (w - 190 * s) / 2, oy = (h - 92 * s) / 2;
+  let o = `<line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--c-part)" stroke-dasharray="8 6" opacity=".5"/>`;
+  o += `<g transform="translate(${ox},${oy}) scale(${s})">${chassis(190, 92)}</g>`;
+  const dim = (x1, x2, y, t) => `<g stroke="var(--muted)" fill="none"><line x1="${ox + x1 * s}" x2="${ox + x2 * s}" y1="${y}" y2="${y}"/><line x1="${ox + x1 * s}" x2="${ox + x1 * s}" y1="${y - 6}" y2="${y + 6}"/><line x1="${ox + x2 * s}" x2="${ox + x2 * s}" y1="${y - 6}" y2="${y + 6}"/></g><text x="${ox + (x1 + x2) / 2 * s}" y="${y - 10}" text-anchor="middle" font-family="var(--font-mono)" font-size="14" fill="var(--ink)">${t}</text>`;
+  o += dim(14, 150, oy - 32, 'guide lead 102.4') + dim(44, 150, oy + 92 * s + 40, 'wheelbase 83.4');
+  el.innerHTML = o;
+}
+
+// ---- the editor's left column and panel, for Free and Guided ----
+const GROUPS = [
+  ['Car', [['car', 'Wheels and axles', '83.4 wb'], ['car', 'Guide', 'lead 102']]],
+  ['Shape', [['shape', 'Outline', '14 pts'], ['shape', 'Fill', 'frame']]],
+  ['Parts', [['feat', 'Features', '11 on', true], ['pod', 'Pod and motor', 'inline'], ['body', 'Body', 'none']]],
+  ['Wheels', [['wheel', 'Inserts', 'BBS'], ['wheel', 'Wings', '—']]],
+  ['Output', [['print', 'Print', 'PETG']]],
+];
+const FEATS = [['Guide holder', 'CH85'], ['Pickup shoes', 'off'], ['Front axle', 'bracket'], ['Sliding front end', 'off'], ['Body mounts', '2'], ['Body plate', 'off'], ['Body support', 'off'], ['Pod mounts', '4'], ['Pod opening', 'gap 0.5'], ['Magnet / ballast', 'off'], ['Wire guide', 'on'], ['Chip mount', 'off']];
+const STEPS = [['Scale', '1/32 · chassis + pod', 'done'], ['Wheels and axles', 'wb 83.4 · Ø19.5', 'done'], ['Guide', 'lead 102.4', 'done'], ['Width and length', '140.0 × 61.0', 'done'], ['Wheel arches', 'room 1.5 / 1.5', 'done'], ['Shape', '14 points', 'done'], ['Pod and motor', 'Inline · short can', 'done w'], ['Body mounts', '2 mounts', 'cur'], ['Extras', 'optional', 'later'], ['Check and export', '', 'later']];
+const PARTS = [['Outline', '14 points'], ['Pod opening', 'gap 0.5'], ['Fill', 'frame'], ['Guide holder', 'CH85 · 3.7'], ['Front axle bracket', '3.5'], ['Body mounts', '2']];
+
+function rail(mode) {
+  if (mode === 'free') {
+    let h = '<div class="list">';
+    for (const [g, items] of GROUPS) {
+      h += `<div class="grp"><span class="eb">${g}</span>`;
+      for (const [i, n, v, open] of items) {
+        h += `<button class="it${open ? '' : ''}">${ic(i)}<span>${n}</span><small>${v}</small></button>`;
+        if (open) for (const [fn, fv] of FEATS) h += `<button class="it sub${fn === 'Body mounts' ? ' on' : ''}"><span>${fn}</span><small>${fv}</small></button>`;
+      }
+      h += '</div>';
+    }
+    h += '</div><div class="parts"><div class="eb"><span>Parts · chassis 14 · pod 4</span></div>' + PARTS.map(([n, v]) => `<div class="pt"><span>${n}</span><small>${v}</small></div>`).join('') + '</div>';
+    return h + '<span class="note" style="right:-10px;top:250px">8<span class="tx">The parts list sits at the foot of the tool list, so the panel on the right scrolls only once.</span></span>';
+  }
+  const done = STEPS.filter((s) => s[2].startsWith('done')).length;
+  let h = `<div class="prog"><div class="row"><span class="eb" style="color:var(--ink)">Steps</span><span>${done} of ${STEPS.length} done</span></div><div class="bar"><i style="width:${done / STEPS.length * 100}%"></i></div></div><div class="list">`;
+  STEPS.forEach(([n, v, st], i) => {
+    const cls = st.split(' ')[0], warn = st.includes('w');
+    h += `<button class="stp ${cls}"><span class="n">${cls === 'done' ? '✓' : i + 1}</span><span><b>${n}</b>${v ? `<small>${v}</small>` : ''}</span><span class="m${warn ? ' w' : ''}"></span></button>`;
+  });
+  return h + '</div><span class="note" style="right:-10px;top:110px">10<span class="tx">Where you are shows in ink, not red. Steps that are done get a green tick; a step with something to fix keeps its amber mark.</span></span>';
+}
+
+function insp(mode) {
+  const g = mode === 'guided';
+  return `<div class="hd"><div class="row"><span class="eb">${g ? 'Step 8 of 10' : 'Features'}</span><button class="ic" title="Help  F1">${ic('help')}</button></div><h3>Body mounts</h3><p>Where the body screws on. A spot off the centre line makes a pair.</p></div>
+  <div class="sc2">
+    ${g ? `<div class="todo"><b>What to do</b><ol><li>Put a mount under each of the body's posts.</li><li>Measure each post along the car from an axle, and out from the middle.</li></ol><p class="mut" style="margin:8px 0 0">Load the body (Body, in this step) to see its posts over the chassis.</p></div>` : ''}
+    <div class="tgl"><span>Use body mounts</span><button class="sw" aria-pressed="true"></button></div>
+    <div class="fs"><div class="eb"><span>Spots</span><span class="mut" style="letter-spacing:0;text-transform:none;font-weight:400">along · out, mm</span></div>
+      <div class="tbl"><span class="mono">1</span><input value="-9.5"><input value="0"><button class="ic" style="width:28px;height:28px">${ic('x')}</button><span class="mono">2</span><input value="100"><input value="0"><button class="ic" style="width:28px;height:28px">${ic('x')}</button></div>
+      <div style="display:flex;gap:8px"><button class="b sm">${ic('plus')}Add a mount</button><button class="b sm q">Two on the centre line</button></div></div>
+    <div class="fs"><div class="eb"><span>Posts</span></div>
+      <div class="fld"><span>Outside diameter</span><span class="u" data-u="mm"><input value="5.0"></span></div>
+      <div class="fld"><span>Hole for the screw</span><span class="u" data-u="mm"><input value="1.8"></span></div>
+      <div class="fld"><span>Height above the plate</span><span class="u" data-u="mm"><input value="6.0"></span></div></div>
+  </div>
+  <div class="ft">${g ? `<button class="b">‹ Back</button><button class="b pri">Next: Extras ›</button>` : `<button class="b q">Reset to Frame's values</button><button class="b pri">Done</button>`}</div>`;
+}
+
+function show(p) {
+  $$('#pages button').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+  const ed = p === 'free' || p === 'guided';
+  $('#v-find').classList.toggle('on', p === 'find');
+  $('#v-home').classList.toggle('on', p === 'home');
+  $('#v-ed').classList.toggle('on', ed);
+  if (ed) {
+    $('#railBody').innerHTML = rail(p);
+    $('#insp').innerHTML = insp(p);
+    $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.go === p));
+    requestAnimationFrame(drawBig);
+  }
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-p],[data-go],[data-t],.sc');
+  if (!t) return;
+  if (t.dataset.p) show(t.dataset.p);
+  else if (t.dataset.go) show(t.dataset.go);
+  else if (t.dataset.t) { document.documentElement.dataset.theme = document.documentElement.dataset.tone = t.dataset.t; $$('#tone button').forEach((b) => b.classList.toggle('on', b === t)); }
+  else if (t.classList.contains('sc')) {
+    $$('.sc').forEach((b) => b.classList.toggle('on', b === t));
+    $('#about').textContent = ['Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.', 'Larger motors, 3 mm axles and flanged bearings.', 'One part, with a mount built in for an FF-030 slimline can.', 'One part with an N20 can: pickup shoes, a guide pin and traction magnets.'][+t.dataset.s];
+  }
+});
+$('#notes').addEventListener('change', (e) => document.body.classList.toggle('nonotes', !e.target.checked));
+addEventListener('resize', drawBig);
+</script>
+</body>
+</html>
