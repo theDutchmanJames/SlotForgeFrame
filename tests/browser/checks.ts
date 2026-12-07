@@ -1588,6 +1588,79 @@ export const checks: BrowserCheck[] = [
     assert.ok(again.every((v, i) => Math.abs(v - fit[i]) < 0.5), 'Fit shows the whole drawing');
   }],
 
+  ['the guided setup: a new chassis step by step, jumps back and Return, marks, Free, and where you are kept', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    const guide = () => app.state(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.guide ?? null)));
+    const tool = () => app.state(() => window.slotforgeFrame.state.tool);
+    const mark = (i: number) => page.locator(`#guide .gs[data-i="${i}"] .m`).getAttribute('class');
+    // A design started freely has no guide; New starts one, at Wheels and axles.
+    assert.equal(await page.locator('#app.guided').count(), 0);
+    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=new][data-scale="1/32"]');
+    await app.idle();
+    assert.equal(await page.locator('#app.guided').count(), 1);
+    assert.equal((await guide()).step, 1);
+    assert.equal(await tool(), 'wheels');
+    assert.match(await page.locator('#panel .gtodo').innerText(), /wheelbase/i);
+    assert.equal(await page.locator('#menus [data-act=menu]').count(), 0, 'the step bar takes the place of the menus');
+    // Next, Next: Width and length, starting from a plain rectangle.
+    await page.click('#gfoot [data-act=gnext]');
+    await page.click('#gfoot [data-act=gnext]');
+    await app.idle();
+    assert.equal(await tool(), 'g-size');
+    assert.equal((await points(app)).length, 4, 'a plain rectangle');
+    const width = page.locator('#panel [data-guide=width]');
+    await width.fill('52');
+    await width.press('Enter');
+    await app.idle();
+    assert.equal(Math.max(...(await points(app)).map((p) => p[1])), 26);
+    // Next: the arches are cut, with 1 mm beside each tyre.
+    await page.click('#gfoot [data-act=gnext]');
+    await app.idle();
+    assert.equal(await tool(), 'g-arches');
+    assert.equal(await page.locator('#guide .gs[data-i="4"] small').innerText(), 'room 1 / 1');
+    assert.ok((await app.notes()).some((n) => n.title === 'Tyres clear the chassis'));
+    await page.click('#gfoot [data-act=gnext]');
+    assert.equal(await tool(), 'outline', 'Shape opens the outline');
+    // A tyre in the drawing takes you back to Wheels and axles; a wider rear tyre marks the arches.
+    await page.locator('#topview .gpick rect').first().click({ force: true });
+    assert.equal((await guide()).step, 1);
+    assert.match(await page.locator('#gfoot .gret').innerText(), /Return to Shape/);
+    await app.set('car.rear.tyreW', 14);
+    assert.match((await mark(4))!, /\bb\b/, 'the arches are marked: the tyre now meets the plate');
+    assert.match((await mark(1))!, /\bm\b/);
+    // Return goes straight back to Shape; the list goes to the arches, where Fit clears the mark.
+    await page.click('#gfoot .gret');
+    assert.equal((await guide()).step, 5);
+    assert.equal((await guide()).came, null);
+    await page.click('#guide .gs[data-i="4"]');
+    await page.click('#panel [data-act=garch][data-w=rear][data-v=fit]');
+    await app.idle();
+    assert.doesNotMatch((await mark(4))!, /\bb\b/);
+    // Undo takes the arch back, not you: you stay at the step you are on.
+    await page.click('[data-act=undo]');
+    await app.idle();
+    assert.equal((await guide()).step, 4);
+    await page.click('[data-act=redo]');
+    await app.idle();
+    // Free: every menu, and a tool no step has. Guided: back where you were.
+    await page.click('#menus [data-act=gmode][data-v=off]');
+    assert.equal(await page.locator('#app.guided').count(), 0);
+    assert.ok(await page.locator('#menus [data-act=menu][data-menu=inserts]').count());
+    await page.click('#menus [data-act=gmode][data-v=on]');
+    assert.equal((await guide()).step, 4);
+    assert.equal(await tool(), 'g-arches');
+    // The Final check button goes to the last step; a problem there has Go to step.
+    await page.click('[data-act=tool][data-tool=check]');
+    assert.equal((await guide()).step, 9);
+    assert.equal(await tool(), 'g-check');
+    // Where you are is kept with the design, and after a restart.
+    await page.reload();
+    await app.idle();
+    assert.equal(await page.locator('#app.guided').count(), 1);
+    assert.equal((await guide()).step, 9);
+    assert.equal((await guide()).furthest, 9);
+  }],
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const names = () => page.locator('#home .dc .dc-body b').allInnerTexts();

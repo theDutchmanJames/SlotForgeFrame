@@ -5,6 +5,7 @@
 // centre line at Y = 0, X runs from the front to the back.
 // X = 0 is the front axle ("along" is measured from it).
 
+import { cleanGuide, type GuideState } from './guide.ts';
 import { cleanEditor, captureAnchored, restoreAnchored } from './feature-tools.ts';
 // f: untrusted, read from a file.
 const editorFields=(f: any,type: FeatureType)=>{const editor=cleanEditor(f?.editor,type);return editor?{editor}:{};};
@@ -219,6 +220,8 @@ export interface Design {
   onePiece?: OnePiece;
   custom?: CustomComponents;
   body?: BodyGhost;
+  // Where you are in the guided setup (guide.ts); none: the design is edited freely.
+  guide?: GuideState;
 }
 
 // A built mesh, as the engine hands it over.
@@ -374,7 +377,7 @@ const feature = <T extends FeatureType>(type: T, params: FeatureParamsMap[T], ex
 
 // The half outline: points from the nose to the tail on the +Y side.
 // The other side is its mirror image.
-function defaultOutline(wb: number, scale: Scale): Point[] {
+export function defaultOutline(wb: number, scale: Scale): Point[] {
   const k = scale === '1/24' ? 1.3 : scale === '1/43' ? 32 / 43 : scale === '1/64' ? 0.5 : 1;
   const w = 30.5 * k;
   return [
@@ -1563,6 +1566,8 @@ export function cleanDesign(raw: any): Design {
   if (pi) d.pod.imported = pi;
   const body = cleanBody(raw.body);
   if (body) d.body = body;
+  const guide = d.onePiece ? undefined : cleanGuide(raw.guide);
+  if (guide) d.guide = guide;
   return d;
 }
 

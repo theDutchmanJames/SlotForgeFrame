@@ -75,6 +75,8 @@ try {
     features: (type) => page.evaluate((t) => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.chassis.features.filter((f: Feature) => f.type === t))), type),
     notes: () => page.evaluate(() => (window.slotforgeFrame.state.built?.notes ?? []).map((n: Check) => ({ ok: n.ok, title: n.title }))),
     async tool(menu, tool) {
+      // A new design opens in the guided setup: the menus are in Free editing.
+      if (await page.locator('#app.guided').count()) await page.click('#menus [data-act=gmode][data-v=off]');
       await page.click(`#menus [data-act=menu][data-menu="${menu}"]`);
       if (tool) await page.click(`#sub [data-act=tool][data-tool="${tool}"]`);
       await app.unfold();

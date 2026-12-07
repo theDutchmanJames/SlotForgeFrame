@@ -15,9 +15,9 @@ export default [
     title: 'Your first chassis',
     note: 'Start a design, enter your wheels, draw the outline, set up the motor and gears, check it and export it to print.',
     words: 'start begin tutorial guide quick steps how new first beginner',
-    related: ['homepage', 'wheels', 'outline', 'drivetrain'],
+    related: ['guided', 'homepage', 'wheels', 'outline', 'drivetrain'],
     body: `<ol class="help-howto">
-      <li>On <b>Home</b>, under <b>Start a new design</b>, choose <b>1/32</b>, <b>1/24</b>, <b>1/64 HO</b> or <b>1/43</b>. Each starts with matching values for that scale.</li>
+      <li>On <b>Home</b>, under <b>Start a new design</b>, choose <b>1/32</b>, <b>1/24</b>, <b>1/64 HO</b> or <b>1/43</b>. Each starts with matching values for that scale. A new chassis opens in the <b>guided setup</b>, which takes you through the steps below one at a time (see <b>The guided setup</b>); <b>Free</b> gives you every tool at once.</li>
       <li>Under <b>Car › Wheels and axles</b>, type the wheelbase, the tyre and wheel sizes front and rear, and how far each wheel sits from the centre line. These are the bought parts the chassis is built around; they show as the blue preview.</li>
       <li>Under <b>Outline › Draw</b>, drag the points in the top view to shape one side. The other side mirrors it. With a body from Anvil, use <b>Outline › From body</b> to trace it instead.</li>
       <li>Under <b>Pod › Drivetrain</b>, choose the <b>Layout</b> (inline, sidewinder or anglewinder), the <b>Motor</b> and the <b>Gear set</b>. The pod is built round them.</li>
@@ -28,6 +28,35 @@ export default [
     </ol>
     <p>Shape, the other features, inserts and wings can wait until you need them. Every step can be changed later: the parts are built again each time.</p>
     <p class="help-tip"><b>Tip:</b> Frame keeps your design as you work, so it is there on Home next time. Choose <b>Save</b> as well, to have a <b>.frame</b> file you can back up or move to another computer.</p>`,
+  },
+  {
+    id: 'guided',
+    title: 'The guided setup',
+    note: 'A new chassis one step at a time: wheels, guide, the plate’s size, arches, shape, pod, body mounts, extras, and the check. Jump to any step whenever you like.',
+    words: 'guided setup steps wizard step by step next back return skip free beginner order width length rectangle arches wheel arch',
+    related: ['first-chassis', 'wheels', 'outline', 'check'],
+    body: `<p>A new chassis opens in the guided setup. The steps come in the order the parts depend on each other, and each one shows <b>What to do</b> above its settings: the same settings as in the menus, so anything you set stays yours to change later.</p>
+    <ol class="help-howto">
+      <li><b>Scale</b>: picked on Home. A new scale starts the design again.</li>
+      <li><b>Wheels and axles</b>: wheelbase, tyres, wheels, axles and ground clearance. Measure your own.</li>
+      <li><b>Guide</b>: the guide, and how far ahead of the front axle it sits.</li>
+      <li><b>Width and length</b>: how far the plate reaches past each axle, and its width. It starts as a plain rectangle; <b>Frame’s usual outline</b> brings back the shape a free design starts with.</li>
+      <li><b>Wheel arches</b>: cut where the tyres meet the plate, fitted with 1 mm round them. Set each arch’s length and inner edge, and see the room beside each tyre.</li>
+      <li><b>Shape</b>: drag, add and take away points, or trace your body with <b>From body</b>.</li>
+      <li><b>Pod and motor</b>: layout, motor and gears, and the rest of the pod.</li>
+      <li><b>Body mounts</b>: a mount under each of the body’s posts.</li>
+      <li><b>Extras</b> (optional): fill, kick-ups, ribs, walls, weights, windows and the rest. <b>Skip</b> if you need none.</li>
+      <li><b>Check and export</b>: what Final check found, each with <b>Go to step</b>, and <b>Export</b>.</li>
+    </ol>
+    <h4>Moving around</h4>
+    <ul class="help-list">
+      <li><b>Next</b> and <b>Back</b>, under the settings, go one step. Next never stops you: a step with something to fix gets a mark, and you can fix it later.</li>
+      <li>Click a step in the list at the left, or its number in the bar at the top, to go straight to it. Click a part in the drawing (a tyre, the guide, the pod, a body mount, the plate) to go to its step.</li>
+      <li>After you jump back, <b>Return to …</b> takes you to where you were in one click. Jumping back keeps everything you set in the later steps; a change that affects one of them marks it.</li>
+      <li>In the list, a tick is a step finished with Next; a red dot is something to fix, an orange one something to look at.</li>
+    </ul>
+    <p><b>Free</b>, at the left of the bar, closes the guide and gives you every menu and tool. <b>Guided</b> opens it again where you were; on a design you started freely, it opens at Wheels and axles with every step open to you. Where you are in the guide is kept with the design. A tool that has no step (inserts, wings, print) switches to Free.</p>
+    <p class="help-tip"><b>Tip:</b> the 1/43 one piece has steps of its own, in its One piece menu.</p>`,
   },
   {
     id: 'homepage',

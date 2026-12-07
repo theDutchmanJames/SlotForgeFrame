@@ -19,6 +19,8 @@ import { createDialogs } from './dialogs.ts';
 import { packMesh, unpackMesh, cleanItem } from './library-core.ts';
 import { library } from './library.ts';
 import { createHelp, topicOfTool } from './help.ts';
+import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
+import { defaultOutline } from './model.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome } from './home.ts';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
@@ -260,6 +262,8 @@ function rebuild(delay = 60) {
     state.busy = false;
     syncViewport();
     renderView();
+    // The guide's marks follow Final check, which the build adds to.
+    if (guided()) { renderMenus(); renderGuide(); }
     renderPanel();
     renderStatus();
     keepSoon(200);
@@ -344,7 +348,7 @@ function dropUnusedMeshes() {
 }
 
 // The design less its inserts: when only an insert changed, the chassis and the pod need no new build.
-const carPart = (d: Design) => JSON.stringify({ ...d, inserts: null, wing: null });
+const carPart = (d: Design) => JSON.stringify({ ...d, inserts: null, wing: null, guide: null });
 function commit() {
   syncReferences(state.design);
   const before = carPart(JSON.parse(lastSnap));
@@ -365,7 +369,11 @@ function clampSelection() {
 }
 function restore(snap: string | null | undefined) {
   if (!snap) return;
+  // Undo changes the design, not where you are in the guide.
+  const guide = state.design.guide;
   state.design = JSON.parse(snap);
+  if (guide) state.design.guide = guide;
+  else delete state.design.guide;
   lastSnap = snap;
   state.saved = false;
   state.touched = true;
@@ -506,7 +514,10 @@ function showHome(on: boolean) {
 let bodyForNew = false; // the body file being chosen starts a new design (Home › From a body)
 async function startNew(make: () => Design) {
   if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
-  replaceDesign(make());
+  const d = make();
+  // A new chassis starts in the guided setup; Free is one click away.
+  if (!d.onePiece) d.guide = newGuide(true);
+  replaceDesign(d);
   return true;
 }
 // Another design of Your designs, by its id: opened in place of this one.
@@ -679,6 +690,7 @@ function skeleton() {
     <nav class="tools" id="menus"></nav>
     <div class="sub" id="sub"></div>
     <div class="ws">
+      <nav class="guidelist" id="guide" aria-label="Guided setup steps" hidden></nav>
       <div class="view" id="view">
         <div class="grid"></div>
         <div id="gl" hidden></div>
@@ -690,6 +702,7 @@ function skeleton() {
       </div>
       <aside class="side">
         <div class="panel" id="panel"></div>
+        <div class="gfoot" id="gfoot" hidden></div>
         <div class="parttabs" id="tabs"></div>
         <div class="stepsbox"><div class="steps" id="steps"></div></div>
       </aside>
@@ -791,10 +804,21 @@ function weight(part: 'chassis' | 'pod') {
 }
 
 function renderMenus() {
+  if (guided()) {
+    const g = state.design.guide!, marks = guideMarks(checkRows(), g.furthest), s = GUIDE_STEPS[g.step];
+    const st = (i: number) => (i === g.step ? 'cur' : g.done.includes(GUIDE_STEPS[i].id) ? 'done' : '');
+    $('#menus').innerHTML = `${modeSwitch()}<div class="gdots" role="group" aria-label="Steps">${GUIDE_STEPS.map((x, i) => `${i ? `<span class="ln ${g.done.includes(GUIDE_STEPS[i - 1].id) ? 'done' : ''}"></span>` : ''}<button class="${st(i)} ${marks[i]} ${x.opt ? 'opt' : ''}" data-act="gstep" data-i="${i}" title="${i + 1} · ${x.name}${x.opt ? ' (optional)' : ''}" aria-label="Step ${i + 1}: ${x.name}">${i + 1}</button>`).join('')}</div><span class="gnow">${g.step + 1} · ${s.name}</span>` +
+      `<div class="end"><button class="tbtn" data-act="importstl">${ico('import')}Import STL</button><span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Library</button></div>`;
+    // A step with more than one tool: its tools (Extras: the list, and the one open).
+    const tools = s.id === 'extras' ? [...new Set(['g-extras', state.tool])] : s.tools.length > 1 ? s.tools : [];
+    $('#sub').innerHTML = `<span class="gl">${s.name}</span>` + (tools.length > 1 ? tools.map((t) => `<button class="tbtn ${state.tool === t ? 'on' : ''}" data-act="tool" data-tool="${t}">${ico(guideToolIcon(t))}${guideToolName(t)}</button>`).join('') : '') +
+      `<span class="hint">${tools.length > 1 ? '' : 'Click a part in the drawing to go to its step.'}</span>`;
+    return;
+  }
   // A menu the design does not have (the chassis menus of a one-piece design, or the other way round) gives way.
   if (state.menu && !menusFor(state.design).some((m) => m[0] === state.menu)) setTool(state.design.onePiece ? 'op-main' : 'outline');
   const VLINE = new Set(['outline', 'onepiece', 'pod', 'body', 'inserts']);
-  $('#menus').innerHTML = menusFor(state.design).map(([id, name, icon]) => `${VLINE.has(id) ? '<span class="vline"></span>' : ''}<button class="tbtn ${state.menu === id ? 'on' : ''}" data-act="menu" data-menu="${id}">${ico(icon)}${name}</button>`).join('') +
+  $('#menus').innerHTML = modeSwitch() + menusFor(state.design).map(([id, name, icon]) => `${VLINE.has(id) ? '<span class="vline"></span>' : ''}<button class="tbtn ${state.menu === id ? 'on' : ''}" data-act="menu" data-menu="${id}">${ico(icon)}${name}</button>`).join('') +
     `<div class="end"><button class="tbtn" data-act="importstl">${ico('import')}Import STL</button><span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Library</button></div>`;
   const menu = MENUS.find((m) => m[0] === state.menu);
   $('#sub').innerHTML = menu
@@ -1963,6 +1987,46 @@ const PANELS: Record<string, (d: Design) => string> = {
       about(`<div class="note">Each hole is printed six times. The number above a column is the tenths of a millimetre added: column <b>0</b> is the size as typed, column <b>3</b> is 0.3 mm larger. The plate is as thick as the chassis (${f2(t)} mm).</div>`,
         '<div class="note">The fixes belong to this design’s printer settings. Save them as a printer under <b>Library › Printers</b> to use them in other designs.</div>');
   },
+  // ---- the guided setup's own steps (guide.ts)
+  'g-scale'(d) {
+    return `<div class="tiles t3">${([['1/32', 'Chassis + pod'], ['1/24', 'Chassis + pod'], ['1/64', 'HO']] as const).map(([v, t]) => `<button class="tile ${d.scale === v ? 'on' : ''}" data-act="gscale" data-scale="${v}"><b class="gsc">${v}</b>${t}</button>`).join('')}</div>
+      <div class="note">The 1/43 one piece has steps of its own: <b>New › 1/43 one piece</b>, at the top.</div>`;
+  },
+  'g-size'(d) {
+    if (d.chassis.imported) return importedChassisPanel(d);
+    const z = plateSize(d), gap = Math.min(tyreInner(d, 'front'), tyreInner(d, 'rear'));
+    return `<div class="g2">${gnum('Ahead of the front axle', 'front', z.front, leastReach(d, 'front'))}${gnum('Behind the rear axle', 'rear', z.rear, leastReach(d, 'rear'))}${gnum('Width', 'width', z.width, 2)}</div>
+      ${kv([['Length', `${len(z.front + d.car.wheelbase + z.rear)} ${lenUnit()}`], ['Between the tyres', `${len(2 * gap)} ${lenUnit()}`]])}
+      ${z.width / 2 > gap ? '<div class="note">The plate is wider than the gap between the tyres: the next step cuts the arches.</div>' : ''}
+      <div class="gbtns"><button class="btn sm ghost" data-act="gplate" data-v="rect">A plain rectangle</button><button class="btn sm ghost" data-act="gplate" data-v="usual">Frame’s usual outline</button></div>
+      <div class="note">A new size moves the plate’s ends as a piece and widens it outside the tyres, so a shape you have drawn keeps its corners and the arches stay at the axles.</div>`;
+  },
+  'g-arches'(d) {
+    if (d.chassis.imported) return importedChassisPanel(d);
+    const forward = runsForward(find(d.chassis, 'outline')!.params.points);
+    return (['front', 'rear'] as const).map((w) => {
+      const a = forward ? archAt(d, w) : null, room = tyreRoom(d, w), t = d.car[w];
+      return `<div class="gsec"><div class="gsec-t"><b>${w === 'front' ? 'Front' : 'Rear'} arches</b><span>tyre Ø${len(t.tyreD)} · inside face ${len(tyreInner(d, w))} ${lenUnit()} out</span></div>
+        ${a ? `<div class="g2">${gnum('Length', `arch.${w}.len`, a.len, 0)}${gnum('Inner edge, from the middle', `arch.${w}.inY`, a.inY, 0.5)}</div>` : `<div class="muted">No arch cut at this axle.</div>`}
+        <div class="groom ${room < 0 ? 'bad' : room < 0.5 ? 'w' : 'ok'}"><i class="dot ${room < 0 ? 'bad' : room < 0.5 ? 'w' : 'ok'}"></i>${room < 0 ? `The tyre runs ${len(-room, f2)} ${lenUnit()} into the plate` : `Room beside the tyre: ${len(room, f2)} ${lenUnit()}`}</div>
+        ${forward ? `<div class="gbtns"><button class="btn sm ${a || room >= 0 ? 'ghost' : 'primary'}" data-act="garch" data-w="${w}" data-v="fit">${a ? 'Fit to the tyre again' : 'Cut the arches'}</button>${a ? `<button class="btn sm ghost" data-act="garch" data-w="${w}" data-v="none">No arch</button>` : ''}</div>` : ''}</div>`;
+    }).join('') + (forward ? '<div class="note">An arch is cut on both sides of the car. Its length runs along the car, centred on the axle; its inner edge is how close the plate comes to the middle there.</div>'
+      : '<div class="note">This outline turns back on itself, so its arches cannot be set here. Shape them with the points: <b>Shape</b>, the next step.</div>');
+  },
+  'g-extras'() {
+    const names = Object.fromEntries(MENUS.flatMap((m) => m[3]).map(([id, n, i]) => [id, [n, i]]));
+    const groups: [string, string[]][] = [['The plate', ['fill', 'kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']]];
+    return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
+  },
+  'g-check'(d) {
+    const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft).length, open = rows.filter((r) => !r.ok);
+    const one = builtIn(d);
+    return `<div class="head"><span class="eyebrow">Final check</span><div class="verdict">${state.error ? 'Cannot be built' : bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix` : 'Ready to print'}</div></div>
+      ${state.error ? `<div class="note bad">${esc(state.error)}</div>` : ''}
+      <div class="crows">${open.map((r) => { const i = stepOfCheck(r.title); return `<div class="crow">${ico('warn', 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span>${i < GLAST ? `<button class="btn sm ghost gfix" data-act="gstep" data-i="${i}">Go to step ${i + 1}: ${GUIDE_STEPS[i].name}</button>` : ''}</div>`; }).join('') || '<div class="note">Nothing to fix or look at.</div>'}</div>
+      <div class="gbtns"><button class="btn primary" data-act="export" data-what="${one ? 'chassis' : 'both'}">${ico('export')}Export ${one ? 'the chassis' : 'the chassis and the pod'}</button></div>
+      ${sec('g-check:ok', 'What passed', String(rows.filter((r) => r.ok).length), `<div class="crows">${rows.filter((r) => r.ok).map((r) => `<div class="crow">${ico('check', 'ok')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>`, { open: false })}`;
+  },
   check(d) {
     const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()];
     const bad = rows.filter((r) => !r.ok && !r.soft).length;
@@ -2060,7 +2124,7 @@ function renderPanel() {
     : PANELS[state.tool] ?? PANELS.check;
   secN = 0;
   const ref = !partMode() && !d.onePiece && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
-  $('#panel').innerHTML = `<section>${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
+  $('#panel').innerHTML = `<section>${guided() ? guideHead() : ''}${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
   if (active) $(`#panel [data-path="${active}"]`)?.focus();
 }
 
@@ -2181,8 +2245,10 @@ function topSVG() {
     const ax = Math.max(x0, minX), bx = Math.min(x1, maxX), ay = Math.max(y0, -half), by = Math.min(y1, half);
     if (bx > ax && by > ay) out.push(`<rect class="kick" x="${ax}" y="${ay}" width="${bx - ax}" height="${by - ay}"/>`);
   }
-  if (built) out.push(`<path class="plate fill" d="${ringPath(built.chassis)}"/>`);
-  else if (!fixed) out.push(`<path class="plate fill" d="${ringPath([fullOutline(pts)])}"/>`);
+  // In the guide, the plate takes you to its step too.
+  const platePick = guided() ? 'data-pick="outline" ' : '';
+  if (built) out.push(`<path ${platePick}class="plate fill" d="${ringPath(built.chassis)}"/>`);
+  else if (!fixed) out.push(`<path ${platePick}class="plate fill" d="${ringPath([fullOutline(pts)])}"/>`);
   if (on(guide)) {
     const p = guide.params;
     const gp = guidePlate(d);
@@ -2289,6 +2355,8 @@ function topSVG() {
     for (const sh of parts.shoes ?? []) out.push(`<rect class="part" x="${sh.x - sh.length / 2}" y="${sh.y - sh.width / 2}" width="${sh.length}" height="${sh.width}" rx=".4"/>`);
     out.push('</g>');
   }
+  // In the guide, a click on a tyre takes you to Wheels and axles.
+  if (guided()) out.push(`<g class="gpick">${parts.wheels.map((w) => `<rect data-pick="wheels" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"><title>Wheels and axles</title></rect>`).join('')}</g>`);
 
   // centre line and dimensions
   out.push(`<line class="mirror" x1="${vb[0]}" y1="0" x2="${vb[0] + vb[2]}" y2="0"/>`);
@@ -2433,8 +2501,15 @@ function render() {
     state.insSel = Math.max(0, Math.min(state.insSel, n - 1));
     if (state.insBuilt?.key !== JSON.stringify([insCur(), state.design.printer.nozzle, state.design.car.axleD])) rebuildInsert(0);
   }
+  // The guide shows the tools of the step you are at; Free editing has no step pages.
+  if (guided()) { if (stepOfTool(state.tool) !== state.design.guide!.step) placeGuideTool(); }
+  else if (FREE_TOOL[state.tool]) applyTool(FREE_TOOL[state.tool]);
+  // A guided design that becomes a one piece (the library's 1:43 chassis) opens its One piece menu.
+  else if (wasGuided && state.design.onePiece) applyTool('op-main');
+  wasGuided = guided();
   renderTop();
   renderMenus();
+  renderGuide();
   renderPanel();
   renderSteps();
   renderStatus();
@@ -2460,7 +2535,19 @@ function moveEditorFeature(id: string | null | undefined,dx: number,dy: number){
 
 // ------------------------------------------------------------ actions
 
+// A tool chosen anywhere (the menus, the drawing, the 3D view, Help, Final check). In the guided setup it takes
+// you to the step that shows it; a tool no step shows closes the guide (Free editing).
 function setTool(tool: string) {
+  if (guided()) {
+    const g = state.design.guide!, i = stepOfTool(tool);
+    if (tool === 'check') tool = 'g-check';
+    if (i < 0) { g.on = false; toast('Free editing: Guided, at the left of the tool bar, takes you back to the guide.'); }
+    else if (i !== g.step) return guideGo(i, 'jump', tool);
+    else g.tools[GUIDE_STEPS[i].id] = tool;
+  }
+  applyTool(tool);
+}
+function applyTool(tool: string) {
   state.tool = tool;
   help.follow(topicOfTool(tool));
   if(tool==='inspect')state.view='3d';
@@ -2469,6 +2556,83 @@ function setTool(tool: string) {
   if (feat) state.tab = state.design.pod.features.includes(feat) ? 'pod' : 'chassis';
   else if (POD_TOOLS.has(tool)) state.tab = 'pod';
 }
+
+// ------------------------------------------------------------ the guided setup (guide.ts)
+
+const guided = () => !!state.design.guide?.on && !state.design.onePiece;
+let wasGuided = false; // the last drawing was of the guide
+const checkRows = (): Check[] => [...checks(state.design), ...(state.built?.notes ?? []), ...bodyNotes()];
+// The step's tool: the one last used there, or its first.
+function placeGuideTool() {
+  const g = state.design.guide!, s = GUIDE_STEPS[g.step];
+  applyTool(g.tools[s.id] ?? s.tools[0]);
+}
+// Free editing has no guide steps: a step's own page gives way to the usual tool for it.
+const FREE_TOOL: Record<string, string> = { 'g-scale': 'wheels', 'g-size': 'outline', 'g-arches': 'outline', 'g-extras': 'fill', 'g-check': 'check' };
+const sameOutline = (a: Point[], b: Point[]) => a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 0.02 && Math.abs(p[1] - b[i][1]) < 0.02);
+function guideGo(i: number, how: 'next' | 'back' | 'jump' | 'return', tool?: string) {
+  const d = state.design, g = d.guide!, before = g.furthest;
+  goStep(g, i, how);
+  const s = GUIDE_STEPS[g.step];
+  if (tool && s.tools.includes(tool)) g.tools[s.id] = tool;
+  placeGuideTool();
+  // The first time a new design gets here: Frame's usual outline gives way to a plain rectangle (Width and
+  // length), and the arches are cut where the tyres meet the plate (Wheel arches).
+  let changed = false;
+  const o = find(d.chassis, 'outline')!.params;
+  if (!d.chassis.imported && s.id === 'size' && before < g.step && sameOutline(o.points, defaultOutline(d.car.wheelbase, d.scale))) {
+    o.points = startRect(d);
+    changed = true;
+  }
+  if (!d.chassis.imported && s.id === 'arches' && before < g.step && runsForward(o.points))
+    for (const w of ['front', 'rear'] as const) if (!archAt(d, w) && tyreRoom(d, w) < 0) { try { fitArch(d, w); changed = true; } catch { /* left for the step's own buttons */ } }
+  state.selPoint = 0;
+  if (changed) commit();
+  else { autosave(); render(); }
+}
+// The short line under each step in the list: what it is set to now.
+function stepLine(id: string) {
+  const d = state.design, c = d.car;
+  switch (id) {
+    case 'scale': return `${d.scale} · ${builtIn(d) ? 'motor mount built in' : 'chassis + pod'}`;
+    case 'wheels': return `wb ${len(c.wheelbase)} · Ø${len(c.front.tyreD)} / Ø${len(c.rear.tyreD)}`;
+    case 'guide': { const gf = find(d.chassis, 'guide'); return on(gf) ? `lead ${len(summary(d).guideLead)} · ${guideOf(d, gf.params.guide)?.name ?? ''}` : 'no guide holder'; }
+    case 'size': { if (d.chassis.imported) return 'imported chassis'; const z = plateSize(d); return `${len(z.front + c.wheelbase + z.rear)} × ${len(z.width)}`; }
+    case 'arches': return d.chassis.imported ? 'imported chassis' : `room ${len(tyreRoom(d, 'front'), f2)} / ${len(tyreRoom(d, 'rear'), f2)}`;
+    case 'shape': return d.chassis.imported ? 'imported chassis' : `${find(d.chassis, 'outline')!.params.points.length} points`;
+    case 'pod': return d.pod.imported ? 'imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`;
+    case 'mounts': { const n = find(d.chassis, 'bodyMounts')!.params.posts.length; return `${n} mount${n === 1 ? '' : 's'}`; }
+    case 'extras': { const n = d.chassis.features.filter((f) => MULTI.includes(f.type) && on(f)).length; return n ? `${n} added` : 'none added'; }
+    default: { const bad = checkRows().filter((r) => !r.ok && !r.soft).length; return state.error ? 'cannot be built' : bad ? `${bad} to fix` : 'ready to print'; }
+  }
+}
+const guideToolName = (t: string) => (t === 'g-extras' ? 'All extras' : t === 'g-check' ? 'Final check' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[1] ?? t);
+const guideToolIcon = (t: string) => (t === 'g-extras' ? 'feature' : t === 'g-check' ? 'final' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[2] ?? 'feature');
+const modeSwitch = () => (state.design.onePiece ? '' : `<div class="seg gmode" role="group" aria-label="Guided setup or free editing"><button class="${guided() ? 'on' : ''}" data-act="gmode" data-v="on" title="The guided setup: one step at a time">${ico('final')}Guided</button><button class="${guided() ? '' : 'on'}" data-act="gmode" data-v="off" title="Every tool, in any order">Free</button></div><span class="vline"></span>`);
+// The step's "What to do", above its panel.
+function guideHead() {
+  const g = state.design.guide!, s = GUIDE_STEPS[g.step];
+  return `<div class="ghead"><span class="eyebrow">Step ${g.step + 1} of ${GUIDE_STEPS.length}${s.opt ? ' · optional' : ''}</span><div class="cond">${s.name}</div>
+    <div class="gtodo"><div class="k">What to do</div><ol>${s.todo.map((t) => `<li>${t}</li>`).join('')}</ol>${s.tip ? `<p>${s.tip}</p>` : ''}</div></div>`;
+}
+// The step list at the left, and Back / Next under the panel.
+function renderGuide() {
+  const show = guided() && !state.home;
+  $('#app').classList.toggle('guided', show);
+  $('#guide').hidden = !show;
+  $('#gfoot').hidden = !show;
+  if (!show) return;
+  const g = state.design.guide!, marks = guideMarks(checkRows(), g.furthest);
+  const st = (i: number) => (i === g.step ? 'cur' : g.done.includes(GUIDE_STEPS[i].id) ? 'done' : i <= g.furthest ? 'seen' : 'todo');
+  $('#guide').innerHTML = `<div class="gl-h"><span>Steps</span><span>${g.done.length} of ${GUIDE_STEPS.length} done</span></div>` +
+    GUIDE_STEPS.map((s, i) => `<button class="gs ${st(i)}" data-act="gstep" data-i="${i}" ${i === g.step ? 'aria-current="step"' : ''}><span class="n">${i + 1}</span><span class="t">${s.name}${s.opt ? ' <i>optional</i>' : ''}<small>${i <= g.furthest ? esc(stepLine(s.id)) : '–'}</small></span><span class="m ${marks[i] || (g.done.includes(s.id) ? 'ok' : '')}" title="${marks[i] === 'b' ? 'Something to fix' : marks[i] === 'w' ? 'Something to look at' : ''}"></span></button>`).join('');
+  const s = GUIDE_STEPS[g.step], next = GUIDE_STEPS[g.step + 1];
+  $('#gfoot').innerHTML = (g.came !== null ? `<button class="btn primary gret" data-act="gstep" data-i="${g.came}" data-how="return">Return to ${GUIDE_STEPS[g.came].name} (step ${g.came + 1}) ›</button>` : '') +
+    `<div class="grow"><button class="btn ghost" data-act="gback" ${g.step ? '' : 'disabled'}>‹ Back</button>${next ? `<button class="btn ${g.came !== null ? '' : 'primary'} gnext" data-act="gnext">${s.opt && !g.done.includes(s.id) ? 'Skip' : 'Next'}: ${next.name} ›</button>` : ''}</div>` +
+    (marks[g.step] && next ? '<small>Something here needs a look. You can still go on, and fix it later.</small>' : '');
+}
+// A size typed in a guide step: millimetres or inches, as the rest of the panels.
+const gnum = (label: string, key: string, v: number, min: number) => `<label class="fx">${label}<span class="num"><input data-guide="${key}" data-min="${min}" ${inches() ? 'data-in="1"' : ''} value="${inches() ? inch3(v) : f2(v)}" inputmode="decimal" spellcheck="false"><small>${lenUnit()}</small></span></label>`;
 
 // Help & Guides (src/help.ts): the window, and the drawer with the article for the tool in use.
 const helpHere = () => (!state.home && topicOfTool(state.tool)) || 'first-chassis';
@@ -2760,6 +2924,39 @@ const ACTIONS = {
     const menu = MENUS.find((m) => m[0] === el.dataset.menu);
     setTool(menu![3][0][0]);
     render();
+  },
+  // ---- the guided setup
+  gstep(el: Acted) { if (guided()) guideGo(+el.dataset.i, (el.dataset.how as 'return' | undefined) ?? 'jump'); },
+  gnext() { if (guided()) guideGo(state.design.guide!.step + 1, 'next'); },
+  gback() { if (guided()) guideGo(state.design.guide!.step - 1, 'back'); },
+  gmode(el: Acted) {
+    const d = state.design;
+    if (el.dataset.v === 'on') {
+      if (d.guide) d.guide.on = true;
+      else d.guide = newGuide(false);
+      placeGuideTool();
+    } else if (d.guide) d.guide.on = false;
+    autosave();
+    render();
+  },
+  async gscale(el: Acted) {
+    if (el.dataset.scale === state.design.scale) return;
+    if (!(await startNew(() => newDesign(el.dataset.scale as Scale)))) render();
+  },
+  gplate(el: Acted) {
+    const d = state.design;
+    find(d.chassis, 'outline')!.params.points = el.dataset.v === 'rect' ? startRect(d) : defaultOutline(d.car.wheelbase, d.scale);
+    state.selPoint = 0;
+    commit();
+  },
+  garch(el: Acted) {
+    const w = el.dataset.w as 'front' | 'rear';
+    try {
+      if (el.dataset.v === 'fit') fitArch(state.design, w);
+      else cutArch(state.design, w, 0, 0);
+    } catch (e) { state.design = JSON.parse(lastSnap); toast((e as Error).message, true); return render(); }
+    state.selPoint = 0;
+    commit();
   },
   tool(el: Acted) {
     if (el.dataset.id && (MULTI as readonly string[]).includes(el.dataset.tool)) state.sel[el.dataset.tool] = el.dataset.id;
@@ -3159,6 +3356,7 @@ function onChange(e: Event) {
     (state.inspection as Record<string, unknown>)[k]=v;if(k==='pair'||k==='range'){state.inspection.result=null;state.inspection.error=null;state.inspection.busy=false;state.inspection.reset++;}
     syncEditorViewport();renderPanel();return;
   }
+  if (el.dataset.guide) return guideField(el);
   if (el.id === 'name') { state.design.name = el.value.trim() || 'New chassis'; return commit(); }
   if (el.id === 'file') return openFile(el);
   const path = el.dataset.path;
@@ -3184,6 +3382,24 @@ function onChange(e: Event) {
   }
   if (path.startsWith('ui.')) return renderPanel(); // not a change to the design
   try{afterChange(path);}catch(e){state.design=JSON.parse(lastSnap);render();toast((e as Error).message,true);return;}
+  commit();
+}
+
+// A size typed in a guide step (Width and length, Wheel arches).
+function guideField(el: FieldEl) {
+  let v = parseFloat(el.value.replace(',', '.'));
+  if (!Number.isFinite(v)) return renderPanel();
+  if (el.dataset.in) v = round(v * 25.4, 3);
+  v = Math.max(+(el.dataset.min ?? 0), v);
+  const k = el.dataset.guide!, d = state.design;
+  try {
+    if (k.startsWith('arch.')) {
+      const [, w, which] = k.split('.') as [string, 'front' | 'rear', 'len' | 'inY'], a = archAt(d, w);
+      if (!a) return renderPanel();
+      cutArch(d, w, which === 'len' ? v : a.len, which === 'inY' ? v : a.inY);
+    } else setPlateSize(d, { [k]: v });
+  } catch (e) { state.design = JSON.parse(lastSnap); toast((e as Error).message, true); return render(); }
+  state.selPoint = 0;
   commit();
 }
 
