@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: guided setup preview</title>
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./anvil-style.css">
+<style>
+/* Design preview: a guided, step-by-step setup for a new chassis. Everything is live: change a value, jump back
+   to an earlier step, and the later steps keep what you set and get a warning mark where the change affects them. */
+:root { --c-part: #6fb6ff; --c-bad: #ff6b5e; --c-pod: #c9a0ff; }
+:root[data-tone='light'] { --c-part: #1f6fd6; --c-bad: #d23a2c; --c-pod: #7a4fc4; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 var(--font-ui); }
+button { font: inherit; }
+.brand-name { font: italic 700 27px/1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; }
+.brand-name b { color: var(--accent-text); }
+header.pb { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; color: var(--muted); padding: 4px 10px; font: 500 12px var(--font-ui); cursor: pointer; }
+.seg button.on { background: var(--sel, var(--hover)); color: var(--ink); }
+.new { font: 700 9px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; padding: 1px 5px; border-radius: 6px; background: var(--accent); color: var(--on-accent); margin-left: 4px; }
+
+/* the step bar */
+.bar { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--panel-soft); min-height: 30px; }
+.bar .lab { font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
+.dots { display: flex; align-items: center; gap: 0; }
+.dots .ln { width: 22px; height: 2px; background: var(--line); }
+.dots .ln.done { background: var(--accent); }
+.dots button { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--canvas); color: var(--muted); font: 600 11px var(--font-mono); cursor: pointer; padding: 0; }
+.dots button.done { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--canvas)); color: var(--ink); }
+.dots button.cur { border-color: var(--accent); background: var(--accent); color: var(--on-accent); transform: scale(1.15); }
+.dots button.w::after, .dots button.b::after { content: ''; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); border: 1.5px solid var(--panel-soft); }
+.dots button.b::after { background: var(--c-bad); }
+.dots button.opt { border-style: dashed; }
+.dots button:hover .tip { display: block; }
+.tip { display: none; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; font: 500 11.5px var(--font-ui); color: var(--ink); z-index: 5; pointer-events: none; }
+.bar .now { font: italic 700 15px var(--font-title); text-transform: uppercase; }
+.bar .free { color: var(--muted); }
+.tbtn { border: 1px solid transparent; background: none; color: var(--muted); padding: 4px 10px; border-radius: 8px; cursor: pointer; font: 500 12.5px var(--font-ui); }
+.tbtn.on { color: var(--ink); background: var(--hover); border-color: var(--line); }
+
+.work { display: grid; grid-template-columns: 236px 1fr 350px; height: calc(100vh - 92px); min-height: 640px; }
+/* the step list */
+.steps { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 10px 8px; }
+.steps .h { font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 2px 8px 8px; display: flex; justify-content: space-between; }
+.sp { display: grid; grid-template-columns: 24px 1fr 16px; gap: 8px; align-items: start; padding: 7px 8px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; }
+.sp:hover { background: var(--hover); }
+.sp.cur { background: var(--sel, var(--hover)); border-color: var(--accent); }
+.sp .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line); font: 600 11px var(--font-mono); color: var(--muted); }
+.sp.done .n { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 25%, var(--canvas)); }
+.sp.cur .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sp .t { font-weight: 600; font-size: 12.5px; }
+.sp .t small { display: block; font: 500 11px var(--font-mono); color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp .t .o { font: 500 10.5px var(--font-ui); color: var(--muted); }
+.sp.todo .t { color: var(--muted); }
+.sp .m { margin-top: 4px; width: 9px; height: 9px; border-radius: 50%; }
+.sp .m.w { background: var(--warn); } .sp .m.b { background: var(--c-bad); }
+.sp .m.ok { width: 10px; height: 6px; border-radius: 0; border-left: 2px solid var(--good); border-bottom: 2px solid var(--good); transform: rotate(-45deg); background: none; margin-top: 5px; }
+
+/* the view */
+.view { position: relative; background: var(--canvas); overflow: hidden; display: flex; flex-direction: column; }
+.view .grid { position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+.view .vb { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 14px 0; flex-wrap: wrap; }
+.view .hint { color: var(--muted); font-size: 12px; }
+.view svg { position: relative; flex: 1; width: 100%; min-height: 0; }
+.chips { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chips span { display: inline-flex; gap: 5px; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); display: inline-block; }
+.dot.w { background: var(--warn); } .dot.b { background: var(--c-bad); }
+
+/* the right-hand panel */
+.side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.side .body { flex: 1; overflow-y: auto; padding: 12px 14px 20px; }
+.side h3 { margin: 0 0 2px; font: italic 700 19px var(--font-title); text-transform: uppercase; }
+.eb { font: 600 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
+.todo-box { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 9px; padding: 8px 10px; margin: 8px 0 10px; background: var(--canvas); }
+.todo-box .k { font: 600 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 3px; }
+.todo-box ol, .todo-box ul { margin: 2px 0 0; padding-left: 18px; }
+.todo-box li { margin: 2px 0; }
+.tipline { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.sec { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; padding: 8px 10px; background: var(--panel-soft, var(--panel)); }
+.sec > .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.sec > .t small { color: var(--muted); font: 500 11px var(--font-mono); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 6px 0; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+label.f input, label.f select { background: var(--box, var(--canvas)); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; font: 500 12.5px var(--font-mono); width: 100%; box-sizing: border-box; }
+label.f select { font: 12px var(--font-ui); }
+.chk { display: flex; gap: 7px; align-items: center; margin: 6px 0; font-size: 12.5px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.tile { border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); color: var(--muted); padding: 8px 4px; text-align: center; font-size: 12px; cursor: pointer; }
+.tile b { display: block; color: var(--ink); font: italic 700 16px var(--font-title); }
+.tile.on { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.note { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-left: 3px solid var(--c-part); border-radius: 8px; padding: 7px 9px; margin: 8px 0; background: var(--canvas); }
+.note.w { border-left-color: var(--warn); } .note.b { border-left-color: var(--c-bad); }
+.note b { color: var(--ink); }
+.note .go { margin-top: 5px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; margin: 6px 0; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.btn { border: 1px solid var(--line); background: var(--canvas); color: var(--ink); border-radius: 9px; padding: 6px 11px; cursor: pointer; font: 500 12.5px var(--font-ui); }
+.btn:hover { background: var(--hover); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.foot { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; background: var(--panel-soft, var(--panel)); }
+.foot .row { display: flex; gap: 8px; align-items: center; }
+.foot .row .pri { margin-left: auto; }
+.foot .ret { width: 100%; }
+.foot small { color: var(--muted); font-size: 11.5px; }
+.crow { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.crow:last-child { border-bottom: 0; }
+
+/* drawing */
+.chassis { fill: color-mix(in srgb, var(--ink) 13%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 70%, var(--canvas)); stroke-width: .35; stroke-linejoin: round; }
+.arch { fill: var(--canvas); stroke: color-mix(in srgb, var(--ink) 70%, var(--canvas)); stroke-width: .25; stroke-dasharray: 1 .6; }
+.tyre { fill: color-mix(in srgb, var(--c-part) 14%, transparent); stroke: var(--c-part); stroke-width: .3; }
+.tyre.hit { stroke: var(--c-bad); fill: color-mix(in srgb, var(--c-bad) 22%, transparent); }
+.axle { stroke: var(--c-part); stroke-width: .5; opacity: .7; }
+.slot { stroke: var(--muted); stroke-width: .3; stroke-dasharray: 2 1.2; opacity: .6; }
+.guide { fill: var(--c-part); opacity: .85; }
+.pod { fill: color-mix(in srgb, var(--c-pod) 16%, transparent); stroke: var(--c-pod); stroke-width: .3; }
+.motor { fill: color-mix(in srgb, var(--c-pod) 28%, transparent); stroke: var(--c-pod); stroke-width: .25; stroke-dasharray: .8 .5; }
+.mount { fill: var(--canvas); stroke: var(--warn); stroke-width: .5; }
+.mount.bad { stroke: var(--c-bad); }
+.rib { stroke: color-mix(in srgb, var(--ink) 55%, var(--canvas)); stroke-width: .9; opacity: .55; stroke-linecap: round; }
+.pocket { fill: none; stroke: color-mix(in srgb, var(--ink) 60%, var(--canvas)); stroke-width: .3; stroke-dasharray: .8 .5; }
+.dim { stroke: var(--muted); stroke-width: .15; fill: none; }
+.dimt { fill: var(--muted); font: 500 2.4px var(--font-mono); text-anchor: middle; }
+.lbl { fill: var(--muted); font: 600 2px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; }
+.hl { filter: drop-shadow(0 0 1.4px var(--ink)); }
+.dimmed { opacity: .35; }
+[data-goto] { cursor: pointer; }
+.edge { stroke: transparent; stroke-width: 2.4; cursor: copy; }
+.edge:hover { stroke: color-mix(in srgb, var(--ink) 30%, transparent); }
+.handle { fill: var(--canvas); stroke: var(--ink); stroke-width: .45; cursor: grab; }
+.handle:hover { fill: var(--accent); }
+
+.explain { max-width: 1200px; margin: 0 auto; padding: 18px 20px 40px; color: var(--muted); font-size: 13px; }
+.explain h2 { color: var(--ink); font: italic 700 20px var(--font-title); text-transform: uppercase; margin: 14px 0 8px; }
+.explain li { margin: 3px 0; }
+.explain b { color: var(--ink); }
+@media (max-width: 1150px) { .work { grid-template-columns: 1fr; height: auto; } .view { height: 560px; } .steps { max-height: 300px; } }
+</style>
+</head>
+<body>
+<header class="pb">
+  <span class="brand-name"><b>F</b>rame</span>
+  <div><div style="font:600 10.5px var(--font-ui);letter-spacing:.12em;color:var(--muted)" id="kind">1/32 · CHASSIS + POD</div><div style="font:italic 700 18px var(--font-title);text-transform:uppercase">New chassis</div></div>
+  <div class="end">
+    <span class="seg" id="modeSeg"><button data-mode="guided" class="on">Guided<span class="new">New</span></button><button data-mode="free">Free</button></span>
+    <span class="seg"><button data-tone-set="light">Light</button><button data-tone-set="dark" class="on">Dark</button></span>
+  </div>
+</header>
+<div class="bar" id="bar"></div>
+
+<div class="work">
+  <nav class="steps" id="steps"></nav>
+  <div class="view">
+    <div class="grid"></div>
+    <div class="vb"><span class="hint" id="hint"></span><div class="chips" id="chips"></div></div>
+    <svg id="top"></svg>
+  </div>
+  <aside class="side"><div class="body" id="panel"></div><div class="foot" id="foot"></div></aside>
+</div>
+
+<div class="explain">
+  <h2>The idea</h2>
+  <ul>
+    <li>A new chassis can be set up <b>one step at a time</b>, in the order the parts depend on each other: the wheels first, because the chassis is built around them, then the track and guide, the plate's size, the arches, the shape, the pod, the body mounts, extras, and the check. Each step's panel says <b>what to do</b> and what to measure, with the fields for that step only.</li>
+    <li><b>Guided, not locked.</b> Next never blocks you. A step with a problem gets a mark, and you can carry on anyway. <b>Free</b>, top right, closes the guide and gives you the tools as they are now; the design is the same either way, and <i>Open the guide</i> brings you back to where you were.</li>
+    <li>Every value stays yours to change later: the guide is a route through the same settings, not a separate set of them.</li>
+  </ul>
+
+  <h2>Going back, without clicking Back twelve times</h2>
+  <ul>
+    <li><b>The step list on the left</b>: every step, with a short line of its values, and a tick or a mark. Click any step to go straight to it.</li>
+    <li><b>The step bar along the top</b>: a dot per step, hover for its name, click to jump.</li>
+    <li><b>Click the part in the drawing</b>: a tyre takes you to Wheels and axles, the guide to Track and guide, an arch to Wheel arches, the pod to Pod and motor, a body mount to Body mounts.</li>
+    <li><b>Jumping back keeps your later steps.</b> Try it: go on to Shape, move a few points, then jump back to Wheels and make the rear tyres wider. Your shape stays (it stretches with the plate), and Wheel arches gets a mark: <i>the rear arches no longer clear the tyres</i>.</li>
+    <li>After a jump back, the panel offers <b>Return to <i>the step you came from</i></b>, so you don't walk through the steps in between; Next still goes on one step if you'd rather.</li>
+    <li><b>Check and export</b> lists every problem with a <b>Go to step</b> button.</li>
+  </ul>
+
+  <h2>What to decide</h2>
+  <ul>
+    <li>Should a new design start <b>Guided</b>, with Free one click away (as here), or should Home ask each time?</li>
+    <li>While guided, the step list takes the place of the tool tabs (as here). Or should the tabs stay visible too?</li>
+    <li><b>Extras</b> (ribs, weight pockets, walls, panels, windows…) as one optional step, or a step per extra?</li>
+    <li>The 1/43 one piece and the rear wing would get guides of their own later; this preview is the chassis and pod.</li>
+    <li>An imported chassis or pod skips the steps it replaces (Width and length, Arches, Shape; or Pod and motor).</li>
+  </ul>
+
+  <h2>Work, in order</h2>
+  <ol>
+    <li>The step list, step bar and Guided / Free switch, using the panels that exist now, cut down to each step's fields, with the step's text on top.</li>
+    <li>Which step each Final check row belongs to, for the marks and the Go to step buttons.</li>
+    <li>Clicking a part in the top view and 3D view to jump to its step.</li>
+    <li>Saving where you are in the guide with the design; Help › First steps pointing at the guide.</li>
+    <li>Tests: every step reachable from every other, values kept when jumping, marks appear and clear as values change.</li>
+  </ol>
+</div>
+
+<script>
+// ---------------------------------------------------------------- the design (millimetres, 1/32)
+const MOTORS = { short: { name: 'Short can (FC-130)', L: 20, W: 15 }, long: { name: 'Long can (FK-180)', L: 27, W: 15.4 }, slim: { name: 'Slimline (FF-050)', L: 23, W: 12 } };
+const S = {
+  scale: '1/32', wb: 78, axleD: 3,
+  ft: { d: 19.5, w: 8 }, rt: { d: 20.5, w: 10 },
+  ftrack: 58, rtrack: 62, guide: 15,
+  frontOver: 24, rearOver: 10, wid: 50,
+  arch: null, // set the first time Wheel arches is opened: { f: { len, inY }, r: { len, inY } }
+  half: null, // the outline's upper half, rear centre to front centre: [[x, y], ...]
+  pod: 'sw', motor: 'short',
+  mounts: [{ x: 98, y: 0, pair: false }, { x: 30, y: 18, pair: true }],
+  ribs: false, pockets: false,
+};
+const G = { step: 0, furthest: 0, came: null, done: new Set(), mode: 'guided' };
+const r1 = (v) => (Math.round(v * 10) / 10).toString();
+
+const STEPS = [
+  { id: 'scale', name: 'Scale', line: () => `${S.scale} · chassis + pod` },
+  { id: 'wheels', name: 'Wheels and axles', line: () => `wb ${r1(S.wb)} · Ø${r1(S.ft.d)} / Ø${r1(S.rt.d)}` },
+  { id: 'track', name: 'Track and guide', line: () => `track ${r1(S.ftrack)} / ${r1(S.rtrack)} · guide ${r1(S.guide)}` },
+  { id: 'size', name: 'Width and length', line: () => `${r1(length())} × ${r1(S.wid)}` },
+  { id: 'arches', name: 'Wheel arches', line: () => (S.arch ? `${r1(S.arch.f.len)} / ${r1(S.arch.r.len)} long` : 'not set yet') },
+  { id: 'shape', name: 'Shape', line: () => `${S.half ? S.half.length * 2 - 2 : 4} points` },
+  { id: 'pod', name: 'Pod and motor', line: () => `${{ inline: 'Inline', sw: 'Sidewinder', aw: 'Anglewinder' }[S.pod]} · ${MOTORS[S.motor].name.split(' (')[0]}` },
+  { id: 'mounts', name: 'Body mounts', line: () => `${S.mounts.length} mount${S.mounts.length === 1 ? '' : 's'}` },
+  { id: 'extras', name: 'Extras', opt: true, line: () => [S.ribs && 'ribs', S.pockets && 'weights'].filter(Boolean).join(' · ') || 'none' },
+  { id: 'check', name: 'Check and export', line: () => { const n = issues().length; return n ? `${n} to look at` : 'all clear'; } },
+];
+const IX = Object.fromEntries(STEPS.map((s, i) => [s.id, i]));
+
+// ---------------------------------------------------------------- geometry
+const length = () => S.rearOver + S.wb + S.frontOver;
+const box = () => ({ x0: -S.rearOver, x1: S.wb + S.frontOver, h: S.wid / 2 });
+const rect = () => { const b = box(); return [[b.x0, 0], [b.x0, b.h], [b.x1, b.h], [b.x1, 0]]; };
+let lastBox = box();
+// The plate's size changed: the shape stretches with it, so points you moved stay where they are on the plate.
+function refit() {
+  const nb = box(), ob = lastBox;
+  if (S.half) S.half = S.half.map(([x, y]) => [nb.x0 + ((x - ob.x0) / (ob.x1 - ob.x0)) * (nb.x1 - nb.x0), (y / ob.h) * nb.h]);
+  lastBox = nb;
+}
+const halfPts = () => S.half ?? rect();
+const outline = () => { const h = halfPts(); return [...h, ...h.slice(1, -1).reverse().map(([x, y]) => [x, -y])]; };
+function inside([px, py], poly = outline()) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+const innerFace = (end) => (end === 'f' ? S.ftrack / 2 - S.ft.w : S.rtrack / 2 - S.rt.w);
+const archFit = () => ({ f: { len: S.ft.d + 1.6, inY: innerFace('f') - 0.8 }, r: { len: S.rt.d + 1.6, inY: innerFace('r') - 0.8 } });
+function podBox() {
+  const m = MOTORS[S.motor];
+  if (S.pod === 'inline') return { x0: -7, x1: 9 + m.L, h: Math.max(m.W / 2 + 3, 12) };
+  if (S.pod === 'aw') return { x0: -7, x1: 22, h: 16 };
+  return { x0: -7, x1: 20, h: Math.max(m.L / 2 + 4, 15) };
+}
+
+// ---------------------------------------------------------------- what Final check would say, by step
+function issues() {
+  const out = [], b = box(), reached = (id) => IX[id] <= G.furthest;
+  if (reached('size')) {
+    if (S.frontOver < S.guide + 4) out.push({ step: 'size', k: 'b', t: `The plate ends before the guide holder: it reaches ${r1(S.frontOver)} past the front axle, the guide sits at ${r1(S.guide)}` });
+    if (S.wid / 2 > Math.max(S.ftrack, S.rtrack) / 2) out.push({ step: 'size', k: 'w', t: 'The plate is wider than the car over its tyres' });
+  }
+  if (reached('arches') && S.arch) for (const [e, name, t] of [['f', 'front', S.ft], ['r', 'rear', S.rt]]) {
+    const need = Math.max(0, b.h - innerFace(e));
+    if (need <= 0) continue;
+    if (S.arch[e].len < t.d + 0.6) out.push({ step: 'arches', k: 'b', t: `The ${name} arches are shorter than the tyres (${r1(S.arch[e].len)} for Ø${r1(t.d)})` });
+    if (S.arch[e].inY > innerFace(e) - 0.3) out.push({ step: 'arches', k: 'b', t: `The ${name} arches no longer clear the tyres: they stop ${r1(S.arch[e].inY)} from the middle, the tyres start at ${r1(innerFace(e))}` });
+  }
+  if (reached('pod')) {
+    const p = podBox();
+    if (b.h < p.h + 2) out.push({ step: 'pod', k: 'b', t: 'The plate is too narrow to close round the pod' });
+    else if (![[p.x0, p.h], [p.x1, p.h]].every((q) => inside([q[0], q[1] + 1.5]))) out.push({ step: 'pod', k: 'b', t: 'The pod pokes out of the outline: the chassis must close round it' });
+  }
+  if (reached('mounts')) S.mounts.forEach((m, i) => { if (!inside([m.x, m.y])) out.push({ step: 'mounts', k: 'b', t: `Body mount ${i + 1} stands off the plate` }); });
+  return out;
+}
+const markOf = (id) => { const l = issues().filter((x) => x.step === id); return l.some((x) => x.k === 'b') ? 'b' : l.length ? 'w' : ''; };
+
+// ---------------------------------------------------------------- moving between steps
+function go(i, how) {
+  if (i === G.step) return;
+  if (how === 'next') G.done.add(STEPS[G.step].id);
+  // A jump back from further on remembers where you were, so you can return there in one click.
+  if (how === 'jump' && i < G.step) G.came = G.came != null ? Math.max(G.came, G.step) : G.step;
+  if (G.came != null && i >= G.came) G.came = null;
+  G.step = i;
+  G.furthest = Math.max(G.furthest, i);
+  if (STEPS[i].id === 'arches' && !S.arch) S.arch = archFit();
+  if (STEPS[i].id === 'shape' && !S.half) S.half = rect();
+  render();
+}
+
+// ---------------------------------------------------------------- drawing
+let drag = null;
+function svgTop() {
+  const b = box(), id = STEPS[G.step].id, p = podBox(), hl = (k) => (id === k ? ' hl' : '');
+  const maxY = Math.max(S.ftrack, S.rtrack) / 2 + 9;
+  const x0 = Math.min(b.x0, -S.rt.d / 2) - 12, x1 = Math.max(b.x1, S.wb + S.guide + 6, S.wb + S.ft.d / 2) + 12;
+  let g = `<svg id="top" xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-maxY} ${x1 - x0} ${2 * maxY}" preserveAspectRatio="xMidYMid meet">`;
+  g += `<line class="slot" x1="${x0}" y1="0" x2="${x1}" y2="0"/>`;
+  if (G.furthest >= IX.size) {
+    // The plate, its arches and extras.
+    const pts = outline().map((q) => q.join(',')).join(' ');
+    g += `<defs><clipPath id="plate"><polygon points="${pts}"/></clipPath></defs>`;
+    g += `<polygon class="chassis${hl('size')}${hl('shape')}" points="${pts}" data-goto="${G.furthest >= IX.shape ? 'shape' : 'size'}"/>`;
+    if (S.arch && G.furthest >= IX.arches) for (const [e, ax] of [['f', S.wb], ['r', 0]]) for (const s of [1, -1]) {
+      const a = S.arch[e], y = s > 0 ? a.inY : -b.h - 2;
+      g += `<rect clip-path="url(#plate)" class="arch${hl('arches')}" x="${ax - a.len / 2}" y="${y}" width="${a.len}" height="${b.h + 2 - a.inY}" rx="1" data-goto="arches"/>`;
+    }
+    if (S.ribs) for (const y of [-b.h * 0.5, b.h * 0.5]) g += `<line class="rib${hl('extras')}" x1="${p.x1 + 4}" y1="${y}" x2="${S.wb - S.ft.d / 2 - 3}" y2="${y}" data-goto="extras"/>`;
+    if (S.pockets) g += `<rect class="pocket${hl('extras')}" x="${p.x1 + 6}" y="-6" width="${Math.max(6, S.wb - p.x1 - 22)}" height="12" rx="1.5" data-goto="extras"/>`;
+  } else {
+    g += `<text class="lbl" x="${S.wb / 2}" y="-3" text-anchor="middle">the plate comes at step 4</text>`;
+  }
+  if (G.furthest >= IX.pod) {
+    g += `<rect class="pod${hl('pod')}" x="${p.x0}" y="${-p.h}" width="${p.x1 - p.x0}" height="${2 * p.h}" rx="1.5" data-goto="pod"/>`;
+    const m = MOTORS[S.motor];
+    if (S.pod === 'inline') g += `<rect class="motor" x="8" y="${-m.W / 2}" width="${m.L}" height="${m.W}" rx="2" data-goto="pod"/>`;
+    else if (S.pod === 'sw') g += `<rect class="motor" x="${11 - m.W / 2}" y="${-m.L / 2 - 2}" width="${m.W}" height="${m.L}" rx="2" data-goto="pod"/>`;
+    else g += `<rect class="motor" x="${12 - m.W / 2}" y="${-m.L / 2 - 1}" width="${m.W}" height="${m.L}" rx="2" transform="rotate(-18 12 -1)" data-goto="pod"/>`;
+  }
+  // The bought parts: axles, tyres, guide.
+  const ins = (e) => G.furthest >= IX.size && b.h > innerFace(e) && !(S.arch && G.furthest >= IX.arches && S.arch[e].inY <= innerFace(e) - 0.3 && S.arch[e].len >= (e === 'f' ? S.ft.d : S.rt.d) + 0.6);
+  for (const [e, ax, t, tr] of [['f', S.wb, S.ft, S.ftrack], ['r', 0, S.rt, S.rtrack]]) {
+    g += `<line class="axle" x1="${ax}" y1="${-tr / 2}" x2="${ax}" y2="${tr / 2}"/>`;
+    for (const s of [1, -1]) g += `<rect class="tyre${hl('wheels')}${ins(e) ? ' hit' : ''}" x="${ax - t.d / 2}" y="${s > 0 ? tr / 2 - t.w : -tr / 2}" width="${t.d}" height="${t.w}" rx="1.5" data-goto="wheels"/>`;
+  }
+  g += `<rect class="guide${hl('track')}" x="${S.wb + S.guide - 1}" y="-4.5" width="2" height="9" rx=".6" data-goto="track"/><circle class="guide" cx="${S.wb + S.guide}" cy="0" r="1.6" data-goto="track"/>`;
+  if (G.furthest >= IX.mounts) S.mounts.forEach((m, i) => {
+    const bad = !inside([m.x, m.y]);
+    for (const y of m.pair && m.y ? [m.y, -m.y] : [m.y]) g += `<circle class="mount${bad ? ' bad' : ''}${hl('mounts')}" cx="${m.x}" cy="${y}" r="2.2" data-goto="mounts"/><text class="dimt" x="${m.x}" y="${y + 0.85}" pointer-events="none">${i + 1}</text>`;
+  });
+  // Dimensions for the step in hand.
+  if (id === 'wheels' || id === 'scale') { const y = -maxY + 4; g += `<line class="dim" x1="0" y1="${y}" x2="${S.wb}" y2="${y}"/><text class="dimt" x="${S.wb / 2}" y="${y - 0.8}">wheelbase ${r1(S.wb)}</text>`; }
+  if (id === 'track') { const x = S.wb + S.guide; g += `<line class="dim" x1="${S.wb}" y1="${-7}" x2="${x}" y2="${-7}"/><text class="dimt" x="${S.wb + S.guide / 2}" y="-7.8">${r1(S.guide)}</text>`; }
+  if (id === 'size') {
+    const y = maxY - 2.5;
+    g += `<line class="dim" x1="${b.x0}" y1="${y}" x2="${b.x1}" y2="${y}"/><text class="dimt" x="${(b.x0 + b.x1) / 2}" y="${y - 0.8}">length ${r1(length())}</text>`;
+    g += `<line class="dim" x1="${b.x1 + 4}" y1="${-b.h}" x2="${b.x1 + 4}" y2="${b.h}"/><text class="dimt" x="${b.x1 + 7.5}" y="0.8">${r1(S.wid)}</text>`;
+  }
+  // Shape: drag points, click a line to add one, double-click a point to take it away.
+  if (id === 'shape') {
+    const h = halfPts();
+    for (const s of [1, -1]) for (let i = 0; i + 1 < h.length; i++) g += `<line class="edge" x1="${h[i][0]}" y1="${s * h[i][1]}" x2="${h[i + 1][0]}" y2="${s * h[i + 1][1]}" data-edge="${i}"/>`;
+    for (const s of [1, -1]) h.forEach(([x, y], i) => { if (s < 0 && y === 0) return; g += `<circle class="handle" cx="${x}" cy="${s * y}" r="1.3" data-pt="${i}" data-s="${s}"/>`; });
+  }
+  g += `<text class="lbl" x="${x1 - 2}" y="${-maxY + 3}" text-anchor="end">front ›</text>`;
+  return g + '</svg>';
+}
+
+// ---------------------------------------------------------------- the panel text and fields of each step
+const num = (label, k, v, step = 0.1) => `<label class="f">${label}<input type="number" step="${step}" data-k="${k}" value="${r1(v)}"></label>`;
+const todo = (items, tip) => `<div class="todo-box"><div class="k">What to do</div><ol>${items.map((x) => `<li>${x}</li>`).join('')}</ol>${tip ? `<p class="tipline">${tip}</p>` : ''}</div>`;
+const notes = (id) => issues().filter((x) => x.step === id).map((x) => `<div class="note ${x.k}">${x.t}.</div>`).join('');
+const PANEL = {
+  scale: () => todo(['Pick the scale of the car.', 'The rest of the steps start from that scale’s usual sizes; you’ll measure your own parts next.'], 'The 1/43 one piece and the rear wing have guides of their own.') +
+    `<div class="tiles">${['1/32', '1/24', '1/64'].map((s) => `<div class="tile ${S.scale === s ? 'on' : ''}" data-scale="${s}"><b>${s}</b>${s === '1/64' ? 'HO' : 'chassis + pod'}</div>`).join('')}</div>`,
+  wheels: () => todo(['Measure the <b>wheelbase</b>: rear axle centre to front axle centre. Your body’s arches tell you where the axles go.', 'Measure the <b>tyres</b> you will run, front and rear: across (Ø) and how wide.', 'Set the <b>axle</b> size.'], 'Calipers across the tyre’s tread, not the sidewall bulge.') +
+    `<div class="sec"><div class="t">Car <small>wb ${r1(S.wb)}</small></div><div class="g2">${num('Wheelbase', 'wb', S.wb, 0.5)}${num('Axle Ø', 'axleD', S.axleD, 0.01)}</div></div>
+     <div class="sec"><div class="t">Front tyres</div><div class="g2">${num('Tyre Ø', 'ft.d', S.ft.d)}${num('Tyre width', 'ft.w', S.ft.w)}</div></div>
+     <div class="sec"><div class="t">Rear tyres</div><div class="g2">${num('Tyre Ø', 'rt.d', S.rt.d)}${num('Tyre width', 'rt.w', S.rt.w)}</div></div>` + notes('wheels'),
+  track: () => todo(['Measure the <b>track</b>: the width over the outsides of the tyres, front and rear.', 'Set where the <b>guide</b> pivots: how far ahead of the front axle.'], 'The body’s width at the arches is a good upper limit for the track.') +
+    `<div class="sec"><div class="t">Track</div><div class="g2">${num('Front, over the tyres', 'ftrack', S.ftrack, 0.5)}${num('Rear, over the tyres', 'rtrack', S.rtrack, 0.5)}</div></div>
+     <div class="sec"><div class="t">Guide</div><div class="g2">${num('Ahead of the front axle', 'guide', S.guide, 0.5)}</div></div>` + notes('track'),
+  size: () => todo(['Set the plate’s <b>width</b>.', 'Set how far it reaches <b>past each axle</b>. You get a plain rectangle: the next steps cut the arches and shape it.'], 'In front, it has to reach past the guide holder.') +
+    `<div class="sec"><div class="t">Plate <small>${r1(length())} × ${r1(S.wid)}</small></div><div class="g2">${num('Width', 'wid', S.wid, 0.5)}<span></span>${num('Past the front axle', 'frontOver', S.frontOver, 0.5)}${num('Past the rear axle', 'rearOver', S.rearOver, 0.5)}</div>
+     <div class="kv"><span>Length</span><span>${r1(length())} (wheelbase + both ends)</span></div></div>` + notes('size') +
+    (box().h > Math.min(innerFace('f'), innerFace('r')) ? '<div class="note">The plate is wider than the gap between the tyres: the next step cuts the arches.</div>' : ''),
+  arches: () => todo(['Check each arch is <b>longer than its tyre</b>, with room to spare.', 'Check it reaches <b>in past the tyre’s inside face</b>.'], 'They start fitted to the tyres you measured, with 0.8 mm round them.') +
+    ['f', 'r'].map((e) => `<div class="sec"><div class="t">${e === 'f' ? 'Front' : 'Rear'} arches <small>tyre Ø${r1(e === 'f' ? S.ft.d : S.rt.d)} · inside at ${r1(innerFace(e))}</small></div><div class="g2">${num('Length', `arch.${e}.len`, S.arch[e].len)}${num('Inner edge, from the middle', `arch.${e}.inY`, S.arch[e].inY)}</div></div>`).join('') +
+    `<button class="btn sm" data-act="fitarch">Fit to the tyres again</button>` + notes('arches'),
+  shape: () => todo(['<b>Drag</b> a point to move it.', '<b>Click a line</b> to add a point there.', '<b>Double-click</b> a point to take it away.'], 'Both sides move together. Or go to From body to trace your body’s outline instead.') +
+    `<div class="sec"><div class="t">Outline <small>${halfPts().length * 2 - 2} points</small></div><div class="kv"><span>Size</span><span>${r1(length())} × ${r1(S.wid)}</span></div><button class="btn sm" data-act="rect">Back to the rectangle</button></div>` + notes('shape'),
+  pod: () => todo(['Pick how the motor drives the rear axle.', 'Pick the motor.'], 'The chassis always closes round the pod; this step says if it doesn’t.') +
+    `<div class="tiles">${[['inline', 'Inline'], ['sw', 'Sidewinder'], ['aw', 'Anglewinder']].map(([k, t]) => `<div class="tile ${S.pod === k ? 'on' : ''}" data-pod="${k}">${t}</div>`).join('')}</div>
+     <div class="sec"><label class="f">Motor<select data-k="motor">${Object.entries(MOTORS).map(([k, m]) => `<option value="${k}" ${k === S.motor ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
+     <p class="tipline">Its seat, solder tabs, gears and screws are in the usual Pod tools when you want them.</p></div>` + notes('pod'),
+  mounts: () => todo(['Place a mount under each of the body’s posts.', 'A <b>pair</b> puts one each side.'], 'Measure the posts from the rear axle, and from the middle of the car.') +
+    S.mounts.map((m, i) => `<div class="sec"><div class="t">Mount ${i + 1} <small>${m.pair && m.y ? 'pair' : 'single'}</small></div><div class="g2">${num('From the rear axle', `m.${i}.x`, m.x, 0.5)}${num('Out from the middle', `m.${i}.y`, m.y, 0.5)}</div><label class="chk"><input type="checkbox" data-k="m.${i}.pair" ${m.pair ? 'checked' : ''}>A pair, one each side</label></div>`).join('') +
+    `<button class="btn sm" data-act="addmount" ${S.mounts.length >= 4 ? 'disabled' : ''}>Add a mount</button> ${S.mounts.length > 1 ? '<button class="btn sm" data-act="delmount">Take the last away</button>' : ''}` + notes('mounts'),
+  extras: () => todo(['Add anything else the chassis needs, or skip this step.'], 'Walls, panels, windows and the rest are in the usual tools.') +
+    `<div class="sec"><label class="chk"><input type="checkbox" data-k="ribs" ${S.ribs ? 'checked' : ''}>Ribs along the plate</label><label class="chk"><input type="checkbox" data-k="pockets" ${S.pockets ? 'checked' : ''}>A pocket for lead weights</label></div>`,
+  check: () => {
+    const l = issues();
+    const rows = STEPS.slice(1, -1).map((s) => { const own = l.filter((x) => x.step === s.id); return own.length ? own.map((x) => `<div class="crow"><i class="dot ${x.k}"></i><span>${x.t}</span><button class="btn sm" data-gostep="${IX[s.id]}">Go to step ${IX[s.id] + 1}</button></div>`).join('') : `<div class="crow"><i class="dot"></i><span>${s.name}${s.opt && !G.done.has(s.id) ? ' (skipped)' : ''}</span><span></span></div>`; }).join('');
+    return todo(['Look through what Final check found.', 'Fix what needs it: <b>Go to step</b> takes you there.', 'Export the chassis and pod.']) + `<div class="sec">${rows}</div><button class="btn pri" ${l.some((x) => x.k === 'b') ? 'disabled' : ''}>Export the chassis and pod</button>`;
+  },
+};
+
+// ---------------------------------------------------------------- render
+function render() {
+  const guided = G.mode === 'guided', s = STEPS[G.step];
+  for (const b of document.querySelectorAll('#modeSeg button')) b.classList.toggle('on', b.dataset.mode === G.mode);
+  document.getElementById('kind').textContent = `${S.scale} · CHASSIS + POD`;
+  const state = (i) => (i === G.step ? 'cur' : G.done.has(STEPS[i].id) ? 'done' : i <= G.furthest ? 'seen' : 'todo');
+
+  document.getElementById('bar').innerHTML = guided
+    ? `<span class="lab">Guided setup</span><div class="dots">${STEPS.map((x, i) => `${i ? `<span class="ln ${G.done.has(STEPS[i - 1].id) ? 'done' : ''}"></span>` : ''}<button class="${state(i)} ${markOf(x.id)} ${x.opt ? 'opt' : ''}" data-gostep="${i}">${i + 1}<span class="tip">${i + 1} · ${x.name}${x.opt ? ' (optional)' : ''}</span></button>`).join('')}</div><span class="now">${G.step + 1} · ${s.name}</span>`
+    : `<span class="lab free">Free</span>${['Car', 'Outline', 'Shape', 'Fill', 'Features', 'Pod', 'Body', 'Inserts', 'Wings', 'Print'].map((t, i) => `<button class="tbtn ${i === 0 ? 'on' : ''}">${t}</button>`).join('')}`;
+
+  document.getElementById('steps').innerHTML = `<div class="h"><span>Steps</span><span>${G.done.size} of ${STEPS.length} done</span></div>` +
+    STEPS.map((x, i) => { const m = i <= G.furthest ? markOf(x.id) : ''; return `<div class="sp ${state(i)}" data-gostep="${i}"><span class="n">${i + 1}</span><span class="t">${x.name}${x.opt ? ' <span class="o">optional</span>' : ''}<small>${i <= G.furthest ? x.line() : '—'}</small></span><span class="m ${m || (G.done.has(x.id) ? 'ok' : '')}"></span></div>`; }).join('');
+
+  document.getElementById('top').outerHTML = svgTop();
+  document.getElementById('hint').textContent = s.id === 'shape' ? 'Drag points · click a line to add one · double-click to remove' : 'Click a part to go to its step';
+  const l = issues();
+  document.getElementById('chips').innerHTML = l.length ? [['b', 'must fix'], ['w', 'to look at']].map(([k, t]) => { const n = l.filter((x) => x.k === k).length; return n ? `<span><i class="dot ${k}"></i>${n} ${t}</span>` : ''; }).join('') : '<span><i class="dot"></i>No problems so far</span>';
+
+  document.getElementById('panel').innerHTML = guided
+    ? `<div class="eb">Step ${G.step + 1} of ${STEPS.length}${s.opt ? ' · optional' : ''}</div><h3>${s.name}</h3>${PANEL[s.id]()}`
+    : `<div class="eb">Car</div><h3>Wheels and axles</h3><p class="tipline">Free editing: every tool, in any order, as Frame works now. The guide keeps your place.</p><button class="btn" data-mode="guided" style="margin-top:10px">Open the guide at step ${G.step + 1}: ${s.name}</button>`;
+
+  const next = STEPS[G.step + 1];
+  document.getElementById('foot').innerHTML = !guided ? '' :
+    (G.came != null ? `<button class="btn pri ret" data-gostep="${G.came}" data-how="return">Return to ${STEPS[G.came].name} (step ${G.came + 1}) ›</button>` : '') +
+    `<div class="row"><button class="btn" data-act="back" ${G.step ? '' : 'disabled'}>‹ Back</button>${next ? `<button class="btn ${G.came != null ? '' : 'pri'}" data-act="next">${s.opt && !G.done.has(s.id) ? 'Skip' : 'Next'}: ${next.name} ›</button>` : ''}</div>` +
+    (markOf(s.id) && next ? '<small>Something here needs a look: you can still go on, and fix it later.</small>' : '');
+}
+
+// ---------------------------------------------------------------- events
+const set = (path, v) => { const k = path.split('.'); let o = k[0] === 'm' ? S.mounts : S; const ks = k[0] === 'm' ? k.slice(1) : k; for (const x of ks.slice(0, -1)) o = o[x]; o[ks.at(-1)] = v; };
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest('[data-k]'); if (!el) return;
+  const k = el.dataset.k;
+  set(k, el.type === 'checkbox' ? el.checked : k === 'motor' ? el.value : Math.max(k.endsWith('.y') ? 0 : -999, Number(el.value) || 0));
+  refit(); render();
+});
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-gostep],[data-act],[data-goto],[data-scale],[data-pod],[data-mode],[data-tone-set]');
+  if (!t || drag?.moved) return;
+  if (t.dataset.toneSet) { document.documentElement.dataset.tone = document.documentElement.dataset.theme = t.dataset.toneSet; for (const x of document.querySelectorAll('[data-tone-set]')) x.classList.toggle('on', x === t); return; }
+  if (t.dataset.mode) { G.mode = t.dataset.mode; return render(); }
+  if (t.dataset.gostep) return go(Number(t.dataset.gostep), t.dataset.how ?? 'jump');
+  if (t.dataset.goto && G.mode === 'guided' && t.dataset.goto !== STEPS[G.step].id) return go(IX[t.dataset.goto], 'jump');
+  if (t.dataset.scale) { S.scale = t.dataset.scale; return render(); }
+  if (t.dataset.pod) { S.pod = t.dataset.pod; return render(); }
+  const a = t.dataset.act;
+  if (a === 'next') return go(G.step + 1, 'next');
+  if (a === 'back') return go(G.step - 1, 'back');
+  if (a === 'fitarch') S.arch = archFit();
+  if (a === 'rect') S.half = rect();
+  if (a === 'addmount') S.mounts.push({ x: S.wb / 2, y: 0, pair: false });
+  if (a === 'delmount') S.mounts.pop();
+  render();
+});
+// Shape: dragging points, adding and removing them.
+const svgPt = (ev) => { const svg = document.getElementById('top'), p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
+document.addEventListener('pointerdown', (ev) => {
+  const h = ev.target.closest('[data-pt]');
+  if (h) { drag = { i: Number(h.dataset.pt), s: Number(h.dataset.s), moved: false }; ev.preventDefault(); return; }
+  const e = ev.target.closest('[data-edge]');
+  if (e) {
+    const i = Number(e.dataset.edge), [x, y] = svgPt(ev);
+    S.half.splice(i + 1, 0, [x, Math.abs(y)]);
+    drag = { i: i + 1, s: Math.sign(y) || 1, moved: true };
+    render(); ev.preventDefault();
+  }
+});
+window.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const [x, y] = svgPt(ev), h = S.half, end = drag.i === 0 || drag.i === h.length - 1;
+  h[drag.i] = [x, end ? 0 : Math.max(0, y * drag.s)];
+  drag.moved = true; render();
+});
+window.addEventListener('pointerup', () => { setTimeout(() => (drag = null)); });
+document.addEventListener('dblclick', (ev) => {
+  const h = ev.target.closest('[data-pt]'); if (!h) return;
+  const i = Number(h.dataset.pt);
+  if (i > 0 && i < S.half.length - 1 && S.half.length > 3) { S.half.splice(i, 1); render(); }
+});
+render();
+</script>
+</body>
+</html>
