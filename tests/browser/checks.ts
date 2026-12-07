@@ -22,7 +22,7 @@ export const checks: BrowserCheck[] = [
     assert.equal(await page.locator('.brand').getAttribute('aria-label'), 'SlotForge Frame');
     assert.equal(await page.locator('#menus [data-act=menu]').count(), 10);
     assert.ok((await page.locator('#topview path.plate').count()) >= 1, 'the top view shows the plate');
-    assert.match(await page.locator('#status').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
     // The 3D view draws something. A picture of one flat colour packs down to almost nothing;
     // a drawn scene does not. Hiding the parts must change the picture.
@@ -201,7 +201,7 @@ export const checks: BrowserCheck[] = [
     let d = await app.design();
     assert.equal(d.scale, '1/64');
     assert.match(await page.locator('#status').innerText(), /^1\/64/);
-    assert.match(await page.locator('#status').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
     // A track with its rails further out: the shoes and a magnet follow with one click each.
     await app.tool('car', 'wheels');
     await app.set('track.rail', 5);
@@ -308,7 +308,8 @@ export const checks: BrowserCheck[] = [
     const saved = await app.design();
     const [file] = await app.downloads(() => page.click('[data-act=save]'));
     assert.equal(file.name, 'Round trip.frame');
-    assert.match(await page.locator('#top .state').innerText(), /Saved/);
+    assert.equal(await page.locator('#top [data-act=save]').getAttribute('title'), 'Saved to a file');
+    assert.equal(await page.locator('#top [data-act=save] .unsaved').count(), 0, 'no "not saved" dot on Save');
     // A restart brings the same design back (it is kept between sessions).
     await page.reload();
     await app.idle();
@@ -493,7 +494,7 @@ export const checks: BrowserCheck[] = [
     // Push it far back: the chassis now sticks out, and the Final check says so.
     await app.set('body.shift', 60);
     assert.match(await page.locator('#panel').innerText(), /The chassis sticks out of the body/);
-    assert.match(await page.locator('#status').innerText(), /note/);
+    assert.match(await page.locator('#chk').innerText(), /note/);
     assert.match(await page.locator('#panel').innerText(), /The body runs into the chassis/, 'pushed that far, the body\'s walls cut through the chassis');
     // Hide it, remove it.
     await page.click('[data-act=show][data-show=body]');
@@ -501,7 +502,7 @@ export const checks: BrowserCheck[] = [
     await page.click('#panel [data-act=bodyremove]');
     await app.idle();
     assert.equal((await app.design()).body, undefined);
-    assert.match(await page.locator('#status').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
   }],
 
   ['a body is traced into the chassis outline, and Undo brings the old one back', async (app) => {
@@ -1672,9 +1673,14 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal(await page.locator('#home').isVisible(), true, 'Frame opens on Home');
     assert.equal(await page.locator('#menus').isVisible(), false);
-    assert.equal(await page.locator('#home .carry h1').innerText(), 'NEW CHASSIS');
+    // A design not yet named is called after what it is.
+    assert.match(await page.locator('#home .carry h1').innerText(), /^1\/\d\d [A-Z]+ · /);
+    assert.equal(await page.locator('#home .carry h1.auto').count(), 1);
     assert.deepEqual(await names(), [], 'an untouched new design is not kept');
-    // A 1/24 design from its tile, changed, is kept.
+    // A 1/24 design, Free, changed, is kept. The scale is picked once, for every way to start.
+    await page.click('#home [data-act=homepick][data-scale="1/24"]');
+    assert.equal(await page.locator('#home .sc.on').getAttribute('data-scale'), '1/24');
+    assert.equal(await page.locator('#home [data-act=homeguided]').getAttribute('data-scale'), '1/24');
     await page.click('#home [data-act=homenew][data-scale="1/24"]');
     await app.idle();
     assert.equal(await page.locator('#home').isVisible(), false);
@@ -1684,27 +1690,29 @@ export const checks: BrowserCheck[] = [
     await page.fill('#name', 'Nissan GTP');
     await page.press('#name', 'Enter');
     await page.click('#top [data-act=home]');
-    await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 1);
-    assert.deepEqual(await names(), ['Nissan GTP']);
-    assert.equal(await page.locator('#home .dc .st').innerText(), 'Only kept here');
-    assert.equal(await page.locator('#home .dc.open .badge').innerText(), 'OPEN NOW');
+    // The open design is Continue, once: not a card in the list as well.
+    await page.waitForFunction(() => document.querySelector('#home .carry h1')?.textContent === 'Nissan GTP');
+    assert.deepEqual(await names(), []);
     // 1/43 is a drawn chassis like the others (Peter's one piece is under New, at the top), with its mount built in.
     assert.equal(await page.locator('#home [data-act=homenew][data-onepiece]').count(), 0);
-    await page.click('#top [data-act=home]');
+    await page.click('#home [data-act=homepick][data-scale="1/43"]');
     await page.click('#home [data-act=homenew][data-scale="1/43"]');
     await app.idle();
     assert.deepEqual(await app.state(() => { const d = window.slotforgeFrame.state.design; return [d.scale, !!d.onePiece, d.pod.features.find((f: { type: string }) => f.type === 'base').params.builtIn]; }), ['1/43', false, true]);
     assert.ok(await page.locator('#menus [data-act=menu][data-menu=outline]').count(), 'drawn, with the chassis menus');
     await page.click('#top [data-act=home]');
     await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 1);
+    assert.deepEqual(await names(), ['Nissan GTP']);
+    assert.equal(await page.locator('#home .dc .st').innerText(), 'Only kept here');
     // Starting another does not ask: the first stays in the list.
+    await page.click('#home [data-act=homepick][data-scale="1/64"]');
     await page.click('#home [data-act=homenew][data-scale="1/64"]');
     await app.idle();
     await page.fill('#name', 'AFX Camaro');
     await page.press('#name', 'Enter');
     await page.click('#top [data-act=home]');
-    await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 2);
-    assert.deepEqual((await names()).sort(), ['AFX Camaro', 'Nissan GTP']);
+    await page.waitForFunction(() => document.querySelector('#home .carry h1')?.textContent === 'AFX Camaro');
+    assert.deepEqual(await names(), ['Nissan GTP'], 'the untouched 1/43 was not kept; AFX Camaro is Continue');
     assert.equal(app.dialogs.length, 0);
     // Filtered by scale, then opened.
     await page.click('#home [data-act=homescale][data-v="1/24"]');

@@ -1,7 +1,7 @@
 // Home: what its cards say, how Your designs are found and ordered, and the pictures.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { when, standing, shownDesigns, thumbOf, thumbSVG, SAMPLES, renderHome } from '../src/home.ts';
+import { when, standing, shownDesigns, thumbOf, thumbSVG, SAMPLES, renderHome, cardName } from '../src/home.ts';
 
 test('when a design was changed, in words', () => {
   const now = new Date(2026, 10, 30, 15, 0).getTime();
@@ -51,11 +51,22 @@ test('the picture holds the plate, the pod and four wheels, and none without a b
   for (const k of ['1/32', '1/24', '1/64 HO', '1/43']) assert.ok(SAMPLES[k]?.plate, k);
 });
 
-test('Home names are written safely, and the open design cannot be removed from the list', () => {
+test('Home: names are written safely, the open design is shown once, and a design not yet named is called after what it is', () => {
   const open = { id: 'o', name: '<b>Mine</b>', scale: '1/32', updated: Date.now(), info: { kind: 'Chassis + pod', detail: 'Inline', everSaved: false }, thumb: null };
-  const html = renderHome({ open, list: [open], filter: { scale: 'all', query: '', sort: 'latest' }, menu: 'o', version: '1', library: { rows: [] }, printer: { name: 'P', line: '' } });
+  const other = { id: 'x', name: 'New chassis', scale: '1/24', updated: Date.now() - 1000, info: { kind: 'Chassis + pod', detail: 'Sidewinder · Long can' }, thumb: null };
+  const view = { open, list: [open, other], filter: { scale: 'all', query: '', sort: 'latest' }, menu: 'x', version: '0.15.0', library: { rows: [] }, printer: { name: 'P', line: '' } };
+  const html = renderHome(view);
   assert.ok(!html.includes('<b>Mine</b>'));
   assert.ok(html.includes('&lt;b&gt;Mine&lt;/b&gt;'));
-  assert.ok(html.includes('data-act="homerename"'));
-  assert.ok(!html.includes('data-act="homeremove"'));
+  assert.equal(html.match(/class="dc"/g)?.length, 1, 'the open design is Continue, not a card as well');
+  assert.ok(!html.includes('data-id="o"'));
+  assert.match(html, /<b class="auto">1\/24 Sidewinder · Long can<\/b>/);
+  assert.equal(cardName(other), '1/24 Sidewinder · Long can');
+  assert.ok(html.includes('data-act="homerename"') && html.includes('data-act="homeremove"'));
+  // The scale is picked once, and every way to start uses it.
+  const picked = renderHome({ ...view, pick: '1/43' });
+  for (const act of ['homeguided', 'homenew', 'homebodynew', 'homelibnew']) assert.ok(picked.includes(`data-act="${act}" data-scale="1/43"`), act);
+  assert.match(picked, /class="sc on"[^>]*data-scale="1\/43"/);
+  assert.match(html, /New in 0\.15/);
+  assert.ok(!renderHome({ ...view, newsSeen: true }).includes('class="hnews"'), 'the news, once put away, stays away');
 });

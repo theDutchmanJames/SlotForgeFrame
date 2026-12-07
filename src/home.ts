@@ -19,7 +19,10 @@ interface ThumbCar { car: { wheelbase: number; front: { inOut: number; tyreW: nu
 type ThumbBuilt = { top?: { chassis?: number[][][]; pod?: number[][][] } } | null | undefined;
 /** Everything Home shows. */
 export interface HomeView {
-  open: DesignCard & { info: DesignInfo };
+  open: DesignCard & { info: DesignInfo; stats?: [string, string][] };
+  /** The scale picked for a new design, and whether this version's news has been put away. */
+  pick?: string;
+  newsSeen?: boolean;
   list: DesignCard[];
   library: { rows: (string | number)[][] };
   printer: { name: string; line: string };
@@ -31,13 +34,16 @@ export interface HomeView {
 const LOCAL = 'slotforge-frame.designs';
 export const START_ON = 'slotforge-frame.startOn';
 export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/releases';
+export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  '<b>Home</b>: carry on, start a new design, or pick one of yours',
-  '<b>1/64 HO</b> chassis with pickup shoes and a guide pin',
-  'Ten more wheel inserts: BBS, OZ, HRE, Enkei…',
-  'The guide on a sprung tongue',
+  'A new look: the tools down the left, one bar above the drawing',
+  '<b>Guided setup</b>: a new chassis one step at a time',
+  '<b>1/43</b> is a drawn chassis like 1/32 and 1/24',
 ];
+// A design keeps "New chassis" until it is named; until then it is called after what it is.
+export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
+const isNamed = (d: { name: string }) => !!d.name && d.name !== 'New chassis';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]!);
 const ico = (id: string) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
@@ -173,87 +179,84 @@ export function shownDesigns<T extends DesignCard>(list: T[], { scale = 'all', q
   return out;
 }
 
-const NEW: [string, string, string, Record<string, string>][] = [
-  ['1/32', 'Chassis and pod', 'Slot.it, NSR and Scaleauto pods; or the motor built in', { scale: '1/32' }],
-  ['1/24', 'Chassis and pod', 'Larger motors, 3 mm axles, flanged bearings', { scale: '1/24' }],
-  ['1/64 HO', 'One part, N20 can', 'Pickup shoes, guide pin, traction magnets', { scale: '1/64' }],
-  ['1/43', 'One part, slimline can', 'FF-030 motor in a mount built into the chassis', { scale: '1/43' }],
+// The scales a new design can start at, with what each one is.
+export const NEW_SCALES: [scale: string, title: string, kind: string, about: string][] = [
+  ['1/32', '1/32', 'Chassis + pod', 'Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.'],
+  ['1/24', '1/24', 'Chassis + pod', 'Larger motors, 3 mm axles and flanged bearings.'],
+  ['1/43', '1/43', 'One part', 'One part, with a mount built in for an FF-030 slimline can.'],
+  ['1/64', '1/64 HO', 'One part', 'One part with an N20 can: pickup shoes, a guide pin and traction magnets.'],
 ];
 
-// h: { open, list, library, printer, filter: { scale, query, sort }, menu, version, samples }
 export function renderHome(h: HomeView) {
-  // The carry-on card shows where the design stands in full (build, final check, saved), not as one word.
+  // Continue: the open design, once, with where it stands in full (build, final check, saved) and its numbers.
   const o = h.open;
   const carry = `<article class="carry">
     <div class="carry-pic">${thumbSVG(o.thumb)}</div>
     <div class="carry-body">
-      <span class="eyebrow">Carry on where you stopped</span>
-      <h1>${esc(o.name)}</h1>
-      <div class="chips"><span>${esc(o.scale)}</span><span>${esc(o.info.kind)}</span>${o.info.detail ? `<span>${esc(o.info.detail)}</span>` : ''}<span>Edited ${esc(when(o.updated))}</span></div>
-      <div class="chips">${o.info.error ? `<span class="bad">${ico('warn')}Cannot be built yet</span>` : o.info.bad ? `<span class="un">${ico('warn')}Final check: ${o.info.bad} note${o.info.bad === 1 ? '' : 's'}</span>` : o.info.busy ? '<span>Building…</span>' : `<span class="ok">${ico('check')}Final check passes</span>`}${!o.info.saved ? `<span class="un">${ico('warn')}${o.info.everSaved ? 'Changed since you saved it to a file' : 'Not saved to a file yet'}</span>` : `<span class="ok">${ico('check')}Saved to a file</span>`}</div>
+      <span class="eyebrow">Edited ${esc(when(o.updated))}</span>
+      <h1 class="${isNamed(o) ? '' : 'auto'}">${esc(cardName(o))}</h1>
+      <div class="chips"><span>${esc(o.scale)}</span><span>${esc(o.info.kind)}</span>${o.info.detail ? `<span>${esc(o.info.detail)}</span>` : ''}${o.info.error ? `<span class="bad">${ico('warn')}Cannot be built yet</span>` : o.info.bad ? `<span class="un">${ico('warn')}Final check: ${o.info.bad} note${o.info.bad === 1 ? '' : 's'}</span>` : o.info.busy ? '<span>Building…</span>' : `<span class="ok">${ico('check')}Final check passes</span>`}${!o.info.saved ? `<span class="un">${ico('warn')}${o.info.everSaved ? 'Changed since you saved it to a file' : 'Not saved to a file yet'}</span>` : `<span class="ok">${ico('check')}Saved to a file</span>`}</div>
+      ${o.stats?.length ? `<div class="stats">${o.stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
       <div class="row">
-        <button class="btn primary" data-act="carryon">${ico('outline')}Carry on</button>
+        <button class="btn primary" data-act="carryon">${ico('outline')}Open in the editor</button>
         <button class="btn ghost" data-act="save">${ico('save')}Save to a file…</button>
-        <button class="btn ghost" data-act="homeexport">${ico('export')}Export STL</button>
+        <button class="btn quiet" data-act="homeexport">${ico('export')}Export STL</button>
       </div>
     </div>
   </article>`;
-  const news = NEW.map(([b, t, s, data]) => `<button class="newt" data-act="homenew" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span class="newt-pic">${thumbSVG(SAMPLES[b])}</span><b>${b}</b><span>${t}</span><small>${s}</small></button>`).join('');
-  const f = h.filter, shown = shownDesigns(h.list, f);
+  // Start: the scale once, then one of four ways in.
+  const pick = NEW_SCALES.some(([k]) => k === h.pick) ? h.pick! : '1/32', about = NEW_SCALES.find(([k]) => k === pick)![3];
+  const start = `<div class="start">
+    <div class="scalepick">
+      <span class="eyebrow">1 · Scale</span>
+      <div class="scales" role="radiogroup" aria-label="Scale for a new design">${NEW_SCALES.map(([k, t, kind]) => `<button class="sc ${k === pick ? 'on' : ''}" role="radio" aria-checked="${k === pick}" data-act="homepick" data-scale="${k}"><b>${t}</b><span>${kind}</span></button>`).join('')}</div>
+      <p class="about">${esc(about)}</p>
+    </div>
+    <div class="waysbox">
+      <span class="eyebrow">2 · How to start</span>
+      <div class="ways">
+        <button class="way big" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span><span class="rec">First time? Start here</span><b>Guided setup</b><small>Ten steps from the wheels to the export. You can go back to any step.</small></button>
+        <button class="way" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Free</b><small>Frame's usual outline, with every tool open. Final check tells you what's left.</small></button>
+        <button class="way" data-act="homebodynew" data-scale="${pick}"><span class="i">${ico('body')}</span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>
+        <button class="way" data-act="homelibnew" data-scale="${pick}"><span class="i">${ico('library')}</span><b>From the library</b><small>A chassis you saved, or one shared with you.</small></button>
+      </div>
+    </div>
+  </div>`;
+  // Your designs: the others (the open one is Continue, above).
+  const f = h.filter, others = h.list.filter((d) => d.id !== o.id), shown = shownDesigns(others, f);
   const cards = shown.map((d) => {
-    const [k, t] = standing(d.info), isOpen = d.id === o.id;
-    return `<article class="dc ${isOpen ? 'open' : ''}">
-      <button class="dc-pic" data-act="homeopen" data-id="${esc(d.id)}" title="Open ${esc(d.name)}">${thumbSVG(d.thumb)}${isOpen ? '<span class="badge">Open now</span>' : ''}</button>
-      <div class="dc-body"><span class="eyebrow">${esc(d.scale)}${d.info?.detail ? ' · ' + esc(d.info.detail) : ''}</span><b>${esc(d.name)}</b>
+    const [k, t] = standing(d.info), name = cardName(d);
+    return `<article class="dc">
+      <button class="dc-pic" data-act="homeopen" data-id="${esc(d.id)}" title="Open ${esc(name)}">${thumbSVG(d.thumb)}</button>
+      <div class="dc-body"><span class="eyebrow">${esc(d.scale)}${d.info?.detail && isNamed(d) ? ' · ' + esc(d.info.detail) : ''}</span><b class="${isNamed(d) ? '' : 'auto'}">${esc(name)}</b>
       <div class="dc-meta"><span>${esc(when(d.updated))}</span><span class="st ${k}">${t}</span></div></div>
-      <div class="dc-foot"><button class="btn sm" data-act="homeopen" data-id="${esc(d.id)}">${isOpen ? 'Carry on' : 'Open'}</button><span class="sp"></span>
-      <span class="pop"><button class="btn icon sm ghost" data-act="homemenu" data-id="${esc(d.id)}" title="More" aria-label="More for ${esc(d.name)}">${ico('dots')}</button>${h.menu === d.id ? `<div class="popmenu up">
+      <div class="dc-foot"><button class="btn sm" data-act="homeopen" data-id="${esc(d.id)}">Open</button><span class="sp"></span>
+      <span class="pop"><button class="btn icon sm quiet" data-act="homemenu" data-id="${esc(d.id)}" title="More" aria-label="More for ${esc(name)}">${ico('dots')}</button>${h.menu === d.id ? `<div class="popmenu up">
         <button data-act="homesave" data-id="${esc(d.id)}">${ico('save')}Save to a file…</button>
         <button data-act="homecopy" data-id="${esc(d.id)}">${ico('plus')}Duplicate</button>
         <button data-act="homerename" data-id="${esc(d.id)}">${ico('pen')}Rename</button>
-        ${isOpen ? '' : `<button data-act="homeremove" data-id="${esc(d.id)}">${ico('trash')}Remove from the list</button>`}</div>` : ''}</span></div>
+        <button data-act="homeremove" data-id="${esc(d.id)}">${ico('trash')}Remove from the list</button></div>` : ''}</span></div>
     </article>`;
   }).join('');
-  const lib = h.library, p = h.printer;
+  const lib = h.library.rows.filter(([, v]) => /[1-9]/.test(String(v))), p = h.printer;
   return `<div class="home">
-    <section class="home-main" aria-label="Designs">
-      ${carry}
-      <div class="eyebrow gap">Start a new design</div>
-      <div class="news">${news}</div>
-      <div class="news2">
-        <div class="htile guided">${ico('final')}<div><b>Guided setup</b><span>A new chassis one step at a time, from the wheels to the export. You can go back to any step.</span></div><div class="seg" role="group" aria-label="Guided setup: scale">${['1/32', '1/24', '1/43', '1/64'].map((s) => `<button data-act="homeguided" data-scale="${s}">${s}</button>`).join('')}</div></div>
-        <div class="htile">${ico('library')}<div><b>From a library chassis</b><span>A chassis you saved, or one shared with you.</span></div><button class="btn sm" data-act="homelibnew">Choose…</button></div>
-        <div class="htile">${ico('body')}<div><b>From a body</b><span>Open the body's STL; Frame draws the outline under it.</span></div><button class="btn sm" data-act="homebodynew">Open a body STL…</button></div>
-      </div>
-      <div class="hhead gap">
+    ${h.newsSeen ? '' : `<div class="hnews"><span class="new">New${h.version ? ` in ${esc(h.version.replace(/^(\d+\.\d+)\..*$/, '$1'))}` : ''}</span><span class="what">${WHATS_NEW.join(' · ')}</span>
+      <a class="btn sm quiet" href="${RELEASES}" target="_blank" rel="noopener">Release notes</a><button class="btn icon sm quiet" data-act="homenews" title="Put this away" aria-label="Put the news away">${ico('x')}</button></div>`}
+    <section aria-label="Continue"><span class="eyebrow">Continue</span>${carry}</section>
+    <section aria-label="Start a new chassis"><span class="eyebrow">Start a new chassis</span>${start}</section>
+    <section aria-label="Your designs">
+      <div class="hhead">
         <div><span class="eyebrow">Your designs</span><h2>Pick a design</h2></div>
         <span class="sp"></span>
         <div class="seg" role="group" aria-label="Scale">${['all', ...SCALES].map((s) => `<button class="${f.scale === s ? 'on' : ''}" data-act="homescale" data-v="${s}">${s === 'all' ? 'All' : s}</button>`).join('')}</div>
         <label class="search">${ico('search')}<input id="homeq" value="${esc(f.query)}" placeholder="Find a design" spellcheck="false" aria-label="Find a design"></label>
         <select class="hsel" id="homesort" aria-label="Order">${Object.entries(SORTS).map(([v, t]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       </div>
-      ${shown.length ? `<div class="dcards">${cards}</div>` : `<p class="hempty">${h.list.length ? 'No design matches.' : 'Designs you work on appear here.'}</p>`}
+      ${shown.length ? `<div class="dcards">${cards}</div>` : `<p class="hempty">${others.length ? 'No design matches.' : 'Your other designs appear here as you work on them.'}</p>`}
     </section>
-    <aside class="home-side" aria-label="Library, printer and news">
-      <section class="hcard">
-        <h3 class="eyebrow">Library</h3>
-        <div class="kv">${lib.rows.map(([k, v, extra]) => `<span>${k}</span><b>${v}${extra ? ` <small>${extra}</small>` : ''}</b>`).join('')}</div>
-        <button class="btn ghost sm wide" data-act="library" data-kind="chassis">${ico('library')}Open the Library</button>
-      </section>
-      <section class="hcard">
-        <h3 class="eyebrow">Printer for this design</h3>
-        <div class="printer">${ico('print')}<div><b>${esc(p.name)}</b><span>${esc(p.line)}</span><button class="btn ghost sm" data-act="homeprinter">Change</button></div></div>
-      </section>
-      <section class="hcard">
-        <h3 class="eyebrow">What's new</h3>
-        <ul class="news-list">${WHATS_NEW.map((x) => `<li>${x}</li>`).join('')}</ul>
-        <a class="btn ghost sm" href="${RELEASES}" target="_blank" rel="noopener">All release notes</a>
-      </section>
-      <section class="hcard tip">
-        <h3 class="eyebrow">First time?</h3>
-        <p>Start a <b>1/32</b> chassis: it opens with a Slot.it inline pod and a plain outline. Change the outline to fit your body, then <b>Final check</b> tells you when it's ready to print.</p>
-        <div class="row"><button class="btn sm" data-act="homenew" data-scale="1/32">Start a 1/32 chassis</button><button class="btn ghost sm" data-act="helpguide">Read the guide</button></div>
-      </section>
-    </aside>
+    <footer class="hfoot">
+      <span>${ico('print')}Printing for <b>${esc(p.name)}</b> · ${esc(p.line)} <button class="btn sm quiet" data-act="homeprinter">Change</button></span>
+      <span>${ico('library')}${lib.length ? `Library: ${lib.map(([k, v]) => `<b>${esc(v)}</b> ${esc(String(k).toLowerCase())}`).join(' · ')}` : 'The library is empty'} <button class="btn sm quiet" data-act="library" data-kind="chassis">Open the Library</button></span>
+    </footer>
   </div>`;
 }

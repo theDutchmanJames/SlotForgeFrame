@@ -97,7 +97,7 @@ function snippet(t: HelpTopic, q: string): string {
 
 // The start page's steps: title, line, and the article each one opens.
 const FIRST_STEPS: [string, string, string][] = [
-  ['Start a design', 'On Home, pick 1/32, 1/24, 1/43 or 1/64 HO, or Guided setup to go step by step.', 'homepage'],
+  ['Start a design', 'On Home, pick the scale, then Guided setup to go step by step, or Free.', 'homepage'],
   ['Set up your car', 'Car › Wheels and axles: wheelbase, tyres and track.', 'wheels'],
   ['Shape the outline', 'Outline › Draw it, or From body to trace your Anvil body.', 'outline'],
   ['Choose the pod and motor', 'Pod › Drivetrain: inline, sidewinder or anglewinder.', 'drivetrain'],

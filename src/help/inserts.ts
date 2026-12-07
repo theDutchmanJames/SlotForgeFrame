@@ -8,7 +8,7 @@ export default [
     note: 'Design a printed insert that presses into the pocket in the face of an aluminium wheel: from a pattern, a ready-made design, or layers of your own.',
     words: 'wheel insert inserts rim face hubcap spokes holes ring bolts nut nuts lug nuts centre lock knock-off spinner pattern jivko torq thrust bbs minilite fuchs halibrand cragar mesh turbine dish cone dome concave moon disc cup skirt spider stem raised centre edge wall deep dish layers svg pocket',
     related: ['insertFront', 'insertRing', 'wheels', 'printer'],
-    body: `<p>The Inserts menu has a workspace of its own: the insert's face in the view, its section beside it, its layers in the list on the right, and the insert alone in 3D. <b>One segment</b> shows the wedge a layer repeats in; <b>On the car</b> shows the inserts in the car's wheels. The sections fold, in working order.</p>
+    body: `<p>The Inserts menu has a workspace of its own: the insert's face in the view, its section beside it, its layers in the list at the bottom left, and the insert alone in 3D. <b>One segment</b> shows the wedge a layer repeats in; <b>On the car</b> shows the inserts in the car's wheels. The sections fold, in working order.</p>
     <h4>1. Design</h4>
     <p>A gallery in three folders: <b>Patterns</b> (Frame's own, from 5-spoke to classic wheels), <b>Jivko Design</b> (ten ready-made inserts by Jivko) and <b>My library</b> (inserts you saved). A pattern replaces the layers; the wheel and the size stay. A Jivko design has no layers: set its <b>Diameter</b>, <b>Depth</b> and <b>Axle hole</b>. The diameter scales it across only, so the face keeps its height.</p>
     <h4>2. Wheel</h4>
@@ -40,7 +40,7 @@ export default [
       <li><b>Same insert front and rear</b>: ticked, the front wheels use the rear insert, and changes here change both.</li>
       <li>Untick it to give the front its own. If the front has no design of its own yet, it starts as a copy of the rear, so you can change only what differs, such as a smaller wheel or pocket.</li>
     </ul>
-    <p>The tab above the list on the right switches between the front and the rear insert. With different inserts, <b>Export the set of 4</b> still writes all four on one plate: two of each.</p>
+    <p>The tab above the list at the bottom left switches between the front and the rear insert. With different inserts, <b>Export the set of 4</b> still writes all four on one plate: two of each.</p>
     <p class="help-tip"><b>Tip:</b> front wheels are often narrower or smaller than the rear. Measure their pockets on their own, and pick a size for each from the calibration ring.</p>`,
   },
   {

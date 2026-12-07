@@ -21,7 +21,7 @@ import { library } from './library.ts';
 import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
-import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome } from './home.ts';
+import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
@@ -131,6 +131,7 @@ interface AppState {
   homeFilter: { scale: string; query: string; sort: string };
   homeMenu: string | null;
   homeRename: string | null;
+  homePick: string;
   focusNext?: string | null;
   framed?: string | null;
   exported?: boolean;
@@ -183,6 +184,7 @@ const state: AppState = {
   homeFilter: { scale: 'all', query: '', sort: 'latest' },
   homeMenu: null,
   homeRename: null,
+  homePick: '1/32',
 };
 const history = createHistory<string>();
 let lastSnap = JSON.stringify(state.design);
@@ -413,11 +415,13 @@ function designInfo() {
   const d = state.design, bad = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()].filter((r) => !r.ok && !r.soft).length;
   return {
     kind: d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
-    detail: d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`,
+    detail: detailOf(d),
     bad: state.error ? 0 : bad, error: !!state.error, busy: !!state.busy && !state.built,
     saved: state.saved && state.everSaved, everSaved: state.everSaved,
   };
 }
+// What a design is, in a few words: its layout and motor (the cards on Home, and the name of a design not yet named).
+const detailOf = (d: Design) => (d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`);
 const openEntry = () => ({ id: state.designId, name: state.design.name, scale: state.design.scale, updated: state.changedAt, info: designInfo(), thumb: designThumb(state.design, state.built, (w: 'front' | 'rear') => wheelDOf(state.design, w)) });
 
 // The open design is kept in Your designs a moment after each change, and when it has been built again
@@ -480,13 +484,14 @@ function renderHomePage() {
   const p = state.design.printer;
   const q = document.activeElement?.id === 'homeq' ? (document.activeElement as HTMLInputElement).selectionStart : null;
   box.innerHTML = renderHome({
-    open, list, filter: state.homeFilter, menu: state.homeMenu, version: VERSION, library: state.homeLib,
+    open: { ...open, stats: homeStats() }, list, filter: state.homeFilter, menu: state.homeMenu, version: VERSION, library: state.homeLib,
+    pick: state.homePick, newsSeen: newsSeen(),
     printer: { name: p.name || 'My printer', line: `${MATERIALS[p.material].name} · ${f2(p.nozzle)} nozzle · holes +${f2(p.holeFix)} mm` },
   });
   if (state.homeRename) {
     const card = box.querySelector(`.dc [data-act=homeopen][data-id="${CSS.escape(state.homeRename)}"]`)?.closest('.dc')?.querySelector('.dc-body b');
     if (card) {
-      card.outerHTML = `<input class="name" id="homename" data-id="${esc(state.homeRename)}" value="${esc(card.textContent)}" aria-label="Design name" spellcheck="false">`;
+      card.outerHTML = `<input class="name" id="homename" data-id="${esc(state.homeRename)}" value="${card.classList.contains('auto') ? '' : esc(card.textContent)}" placeholder="${esc(card.textContent)}" aria-label="Design name" spellcheck="false">`;
       const inp = $<HTMLInputElement>('#homename');
       inp.focus();
       inp.select();
@@ -511,7 +516,15 @@ function showHome(on: boolean) {
     dispatchEvent(new Event('resize'));
   }
 }
-let bodyForNew = false; // the body file being chosen starts a new design (Home › From a body)
+let bodyForNew: Scale | false = false; // the body file being chosen starts a new design at this scale (Home › From a body)
+// The open design's numbers, on Home's Continue card.
+function homeStats(): [string, string][] {
+  const d = state.design;
+  if (d.onePiece) return [];
+  const s = summary(d), u = lenUnit();
+  return [[`wheelbase ${u}`, len(s.wheelbase)], [`width ${u}`, len(s.width)], [`clearance ${u}`, len(s.clearance, f2)], [`guide lead ${u}`, len(s.guideLead)]];
+}
+const newsSeen = () => { try { return localStorage.getItem(NEWS_SEEN) === VERSION; } catch { return false; } };
 // guided: the new design opens in the guided setup (Home › Guided setup).
 async function startNew(make: () => Design, guided = false) {
   if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
@@ -687,10 +700,12 @@ function skeleton() {
   $('#app').innerHTML = `
     <header class="pb" id="top"></header>
     <div id="home" hidden></div>
-    <nav class="tools" id="menus"></nav>
-    <div class="sub" id="sub"></div>
     <div class="ws">
-      <nav class="guidelist" id="guide" aria-label="Guided setup steps" hidden></nav>
+      <aside class="rail" id="rail">
+        <nav class="tools" id="menus" aria-label="Tools"></nav>
+        <nav class="guidelist" id="guide" aria-label="Guided setup steps" hidden></nav>
+        <div class="partsbox"><div class="parttabs" id="tabs"></div><div class="steps" id="steps"></div></div>
+      </aside>
       <div class="view" id="view">
         <div class="grid"></div>
         <div id="gl" hidden></div>
@@ -703,8 +718,6 @@ function skeleton() {
       <aside class="side">
         <div class="panel" id="panel"></div>
         <div class="gfoot" id="gfoot" hidden></div>
-        <div class="parttabs" id="tabs"></div>
-        <div class="stepsbox"><div class="steps" id="steps"></div></div>
       </aside>
     </div>
     <footer class="status" id="status"></footer>`;
@@ -755,7 +768,7 @@ function renderTop() {
     <span class="vline"></span>
     <nav class="modes" aria-label="Where you are">
       <button class="mode on" data-act="home" aria-current="page">${ico('home')}<span>Home</span></button>
-      <button class="mode" data-act="carryon" title="Back to ${esc(d.name)}">${ico('outline')}<span>${esc(d.name)}</span></button>
+      <button class="mode" data-act="carryon" title="Back to ${esc(shownName(d))}">${ico('pen')}<span>Editor</span></button>
       <button class="mode" data-act="library" data-kind="chassis">${ico('library')}<span>Library</span></button>
     </nav>
     <div class="end">
@@ -767,65 +780,89 @@ function renderTop() {
     </div>`;
     return;
   }
+  const kind = d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod';
+  const line = d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's design" : "Peter's design"}` : d.pod.imported ? 'Imported pod: ' + d.pod.imported.name : layoutName(d) + ' · ' + motorOf(d).name;
+  const full = `${d.scale} · ${kind} · ${line}${d.chassis.imported ? ' · imported chassis: ' + d.chassis.imported.name : ''}`;
   $('#top').innerHTML = `
     ${brand}
     <span class="vline"></span>
     <button class="btn icon ghost homebtn" data-act="home" title="Home: your designs, and new ones">${ico('home')}</button>
-    <div class="who">
-      <span class="eyebrow">${esc(d.scale)} · ${d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Chassis, motor mount built in' : 'Chassis + pod'}</span>
-      <input class="name" id="name" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
-      <span class="note">${d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's design" : "Peter's design"}` : d.pod.imported ? 'Imported pod: ' + esc(d.pod.imported.name) : esc(layoutName(d)) + ' · ' + esc(motorOf(d).name)}${d.chassis.imported ? ' · imported chassis: ' + esc(d.chassis.imported.name) : ''}</span>
+    <div class="who" title="${esc(full)}">
+      <input class="name" id="name" value="${named(d) ? esc(d.name) : ''}" placeholder="${esc(autoName(d))}" aria-label="Design name" spellcheck="false">
+      <span class="note">${esc(full)}</span>
     </div>
     <div class="end">
-      <span class="state ${state.saved ? '' : 'busy'}">${state.saved ? ico('check') + 'Saved' : 'Not saved to a file'}</span>
-      <span class="pop"><button class="btn ghost" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
-      <button class="btn ghost" data-act="open">${ico('open')}Open</button>
-      <button class="btn ghost" data-act="save">${ico('save')}Save</button>
+      <span class="pop"><button class="btn quiet" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
+      <button class="btn quiet" data-act="open">${ico('open')}Open</button>
+      <button class="btn quiet" data-act="save" title="${state.saved ? 'Saved to a file' : 'Not saved to a file'}">${ico('save')}Save${state.saved ? '' : '<i class="unsaved" aria-label="not saved to a file"></i>'}</button>
       <span class="vline"></span>
-      <button class="btn icon" data-act="undo" title="Undo (Ctrl+Z)" ${history.canUndo ? '' : 'disabled'}>${ico('undo')}</button>
-      <button class="btn icon" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
+      <button class="btn icon quiet" data-act="undo" title="Undo (Ctrl+Z)" ${history.canUndo ? '' : 'disabled'}>${ico('undo')}</button>
+      <button class="btn icon quiet" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
       <span class="vline"></span>
-      <button class="btn" data-act="tool" data-tool="check">${ico('final')}Final check</button>
-      <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides (F1: help for this tool)"><span class="help-q">?</span>Help</button>
-      <button class="btn icon ghost" data-act="settings" title="Settings">${ico('settings')}</button>
-      ${toneSwitch}
+      <button class="chkchip ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}" id="chk" data-act="tool" data-tool="check" title="Final check: what to look at before you print"></button>
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
         <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
         ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
         <button data-act="export" data-what="both">${ico('export')}Both, as two files</button>`}
         <button data-act="exportinserts">${ico('insert')}Wheel inserts, set of 4</button>
         <button data-act="exportwing">${ico('wing')}Rear wing</button></div>` : ''}</span>
+      <span class="vline"></span>
+      ${toneSwitch}
+      <button class="btn icon quiet help-btn" data-act="help" title="Help &amp; Guides (F1: help for this tool)"><span class="help-q">?</span></button>
+      <button class="btn icon quiet" data-act="settings" title="Settings">${ico('settings')}</button>
     </div>`;
+  renderCheckChip();
 }
+// The check result, once: in the top bar. A click opens Final check.
+function renderCheckChip() {
+  const el = document.getElementById('chk');
+  if (!el) return;
+  const bad = checkRows().filter((r) => !r.ok && !r.soft).length;
+  const [k, t] = state.error ? ['bad', 'Cannot be built'] : state.busy ? ['no', 'Building…'] : bad ? ['w', `${bad} note${bad > 1 ? 's' : ''}`] : ['ok', 'All checks pass'];
+  el.className = `chkchip ${k} ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}`;
+  el.innerHTML = `<i class="dot ${k}"></i><span>${t}</span>`;
+}
+// A design keeps "New chassis" until you name it; until then it is called after what it is.
+const named = (d: Design) => !!d.name && d.name !== 'New chassis';
+const autoName = (d: Design) => `${d.scale} ${detailOf(d)}`;
+const shownName = (d: Design) => (named(d) ? d.name : autoName(d));
 const layoutName = (d: Design) => ({ inline: 'Inline', sidewinder: 'Sidewinder', anglewinder: 'Anglewinder' })[d.drivetrain.layout];
 function weight(part: 'chassis' | 'pod') {
   const v = state.built?.[part]?.volume;
   return v ? `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g` : '';
 }
 
+// The menus, in groups down the left; the open menu's tools under it. The guided setup lists its steps there
+// instead (renderGuide), with the step's tools under the step you are at.
+const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece']], ['Extras', ['body', 'inserts', 'wings']], ['Output', ['print']]];
+const FILE_TOOLS = () => `<button class="tbtn" data-act="importstl">${ico('import')}<span>Import STL</span></button><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}<span>Library</span></button>`;
+// What a tool is set to, beside its name: the feature's own short line.
+function toolLine(tool: string) {
+  const f = featureOf(tool);
+  if (!f || state.design.onePiece) return '';
+  return on(f) ? describe(f, state.design) : 'off';
+}
+const toolButton = ([id, name, icon]: string[], line = '') => `<button class="tbtn tool ${state.tool === id ? 'on' : ''}" data-act="tool" data-tool="${id}" ${state.tool === id ? 'aria-current="true"' : ''}>${ico(icon)}<span>${name}</span>${line ? `<small title="${esc(line)}">${esc(line)}</small>` : ''}</button>`;
 function renderMenus() {
   if (guided()) {
-    const g = state.design.guide!, marks = guideMarks(checkRows(), g.furthest), s = GUIDE_STEPS[g.step];
-    const st = (i: number) => (i === g.step ? 'cur' : g.done.includes(GUIDE_STEPS[i].id) ? 'done' : '');
-    $('#menus').innerHTML = `${modeSwitch()}<div class="gdots" role="group" aria-label="Steps">${GUIDE_STEPS.map((x, i) => `${i ? `<span class="ln ${g.done.includes(GUIDE_STEPS[i - 1].id) ? 'done' : ''}"></span>` : ''}<button class="${st(i)} ${marks[i]} ${x.opt ? 'opt' : ''}" data-act="gstep" data-i="${i}" title="${i + 1} · ${x.name}${x.opt ? ' (optional)' : ''}" aria-label="Step ${i + 1}: ${x.name}">${i + 1}</button>`).join('')}</div><span class="gnow">${g.step + 1} · ${s.name}</span>` +
-      `<div class="end"><button class="tbtn" data-act="importstl">${ico('import')}Import STL</button><span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Library</button></div>`;
-    // A step with more than one tool: its tools (Extras: the list, and the one open).
-    const tools = s.id === 'extras' ? [...new Set(['g-extras', state.tool])] : s.tools.length > 1 ? s.tools : [];
-    $('#sub').innerHTML = `<span class="gl">${s.name}</span>` + (tools.length > 1 ? tools.map((t) => `<button class="tbtn ${state.tool === t ? 'on' : ''}" data-act="tool" data-tool="${t}">${ico(guideToolIcon(t))}${guideToolName(t)}</button>`).join('') : '') +
-      `<span class="hint">${tools.length > 1 ? '' : 'Click a part in the drawing to go to its step.'}</span>`;
+    $('#menus').innerHTML = modeSwitch() + `<div class="rfiles">${FILE_TOOLS()}</div>`;
     return;
   }
   // A menu the design does not have (the chassis menus of a one-piece design, or the other way round) gives way.
   if (state.menu && !menusFor(state.design).some((m) => m[0] === state.menu)) setTool(state.design.onePiece ? 'op-main' : 'outline');
-  const VLINE = new Set(['outline', 'onepiece', 'pod', 'body', 'inserts']);
-  $('#menus').innerHTML = modeSwitch() + menusFor(state.design).map(([id, name, icon]) => `${VLINE.has(id) ? '<span class="vline"></span>' : ''}<button class="tbtn ${state.menu === id ? 'on' : ''}" data-act="menu" data-menu="${id}">${ico(icon)}${name}</button>`).join('') +
-    `<div class="end"><button class="tbtn" data-act="importstl">${ico('import')}Import STL</button><span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Library</button></div>`;
-  const menu = MENUS.find((m) => m[0] === state.menu);
-  $('#sub').innerHTML = menu
-    ? `<span class="gl">${menu[1]}</span>` + menu[3].map(([id, name, icon]) => `<button class="tbtn ${state.tool === id ? 'on' : ''}" data-act="tool" data-tool="${id}">${ico(icon)}${name}</button>`).join('') +
-      (menu[0] === 'pod' ? `<span class="vline"></span><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}Use a library pod</button>` : '') +
-      (menu[0] === 'outline' || menu[0] === 'onepiece' ? `<span class="vline"></span><button class="tbtn" data-act="library" data-kind="chassis">${ico('library')}Use a library chassis</button>` : '')
-    : `<span class="gl">Final check</span><span class="hint">What to look at before you print.</span>`;
+  const have = menusFor(state.design);
+  const groups = MENU_GROUPS.map(([g, ids]) => {
+    const ms = have.filter((m) => ids.includes(m[0]));
+    if (!ms.length) return '';
+    return `<div class="rgrp"><span class="gl">${g}</span>${ms.map(([id, name, icon, tools]) => {
+      const open = state.menu === id;
+      const extra = id === 'pod' ? `<button class="tbtn tool" data-act="library" data-kind="pod">${ico('library')}<span>Use a library pod</span></button>`
+        : id === 'outline' || id === 'onepiece' ? `<button class="tbtn tool" data-act="library" data-kind="chassis">${ico('library')}<span>Use a library chassis</span></button>` : '';
+      return `<button class="tbtn menu ${open ? 'on' : ''}" data-act="menu" data-menu="${id}" aria-expanded="${open}">${ico(icon)}<span>${name}</span><i class="chev"></i></button>` +
+        (open ? `<div class="sub" id="sub">${tools.map((t) => toolButton(t, toolLine(t[0]))).join('')}${extra}</div>` : '');
+    }).join('')}</div>`;
+  }).join('');
+  $('#menus').innerHTML = modeSwitch() + `<div class="rlist">${groups}<div class="rgrp"><span class="gl">Files</span>${FILE_TOOLS()}</div></div>`;
 }
 
 // ------------------------------------------------------------ panels
@@ -2125,6 +2162,13 @@ function renderPanel() {
   secN = 0;
   const ref = !partMode() && !d.onePiece && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
   $('#panel').innerHTML = `<section>${guided() ? guideHead() : ''}${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
+  // In the guided setup the step's name is the panel's title: the tool's own heading gives way when it says the same.
+  if (guided()) {
+    const h = $('#panel .ghead ~ .head') as HTMLElement | null, step = GUIDE_STEPS[state.design.guide!.step].name.toLowerCase();
+    h?.querySelector('.eyebrow')?.setAttribute('hidden', '');
+    const c = h?.querySelector<HTMLElement>('.cond');
+    if (c && c.textContent!.trim().toLowerCase() === step) c.hidden = true;
+  }
   if (active) $(`#panel [data-path="${active}"]`)?.focus();
 }
 
@@ -2180,24 +2224,20 @@ function renderSteps() {
 
 function renderStatus() {
   const d = state.design, s = summary(d);
-  const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()], bad = rows.filter((r) => !r.ok && !r.soft).length;
   $('#status').innerHTML = `
     <span class="sb"><b>${d.scale}</b></span>
     <span class="sb">Wheelbase <b class="mono">${len(s.wheelbase)}</b></span>
     <span class="sb">Guide lead <b class="mono">${len(s.guideLead)}</b></span>
     <span class="sb">Width <b class="mono">${len(s.width)}</b></span>
     <span class="sb">Clearance <b class="mono">${len(s.clearance, f2)}</b></span>
-    <span class="sb"><i class="dot ${state.error ? 'bad' : bad ? 'w' : 'ok'}"></i>${state.error ? 'Cannot be built' : state.busy ? 'Building…' : bad ? `${bad} note${bad > 1 ? 's' : ''}` : 'All checks pass'}</span>
     <span class="sb">${MATERIALS[d.printer.material].name} · ${f2(d.printer.nozzle)} nozzle</span>
     <span class="sb end units" role="group" aria-label="Measure along the car from" title="Where positions along the car are measured from"><small class="zl">From</small><button class="${rearZero() ? '' : 'on'}" data-act="zero" data-v="front">Front axle</button><button class="${rearZero() ? 'on' : ''}" data-act="zero" data-v="rear">Rear axle</button></span><span class="sb units" role="group" aria-label="Units"><button class="${inches() ? '' : 'on'}" data-act="units" data-v="mm">mm</button><button class="${inches() ? 'on' : ''}" data-act="units" data-v="in">in</button></span>
     <span class="sb end">v${VERSION}</span>
     <span class="sf-footer-brand"><img class="wm-dark" src="${markDark}" alt="SlotForge"><img class="wm-light" src="${markLight}" alt="SlotForge"></span>`;
-  const notes: Check[] = state.built?.notes ?? [];
-  if (insMode()) $('#lights').innerHTML = insertLights();
-  else if (wingMode()) $('#lights').innerHTML = wingLights();
-  else $('#lights').innerHTML = state.error
-    ? `<span><i class="dot bad"></i>Cannot be built</span>`
-    : notes.slice(-2).map((n) => `<span><i class="dot ${n.ok ? 'ok' : 'bad'}"></i>${esc(n.title)}</span>`).join('') + `<span><i class="dot ${bad ? 'w' : 'ok'}"></i>${bad ? `${bad} note${bad > 1 ? 's' : ''}` : 'Ready'}</span>`;
+  // The chassis's check result is the chip in the top bar; an insert or a wing has lights of its own.
+  $('#lights').innerHTML = insMode() ? insertLights() : wingMode() ? wingLights() : '';
+  $('#lights').hidden = !insMode() && !wingMode();
+  renderCheckChip();
   const err = $('#err');
   err.hidden = !state.error;
   err.textContent = state.error ?? '';
@@ -2541,7 +2581,7 @@ function setTool(tool: string) {
   if (guided()) {
     const g = state.design.guide!, i = stepOfTool(tool);
     if (tool === 'check') tool = 'g-check';
-    if (i < 0) { g.on = false; toast('Free editing: Guided, at the left of the tool bar, takes you back to the guide.'); }
+    if (i < 0) { g.on = false; toast('Free editing: Guided, at the top left, takes you back to the guide.'); }
     else if (i !== g.step) return guideGo(i, 'jump', tool);
     else g.tools[GUIDE_STEPS[i].id] = tool;
   }
@@ -2608,7 +2648,7 @@ function stepLine(id: string) {
 }
 const guideToolName = (t: string) => (t === 'g-extras' ? 'All extras' : t === 'g-check' ? 'Final check' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[1] ?? t);
 const guideToolIcon = (t: string) => (t === 'g-extras' ? 'feature' : t === 'g-check' ? 'final' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[2] ?? 'feature');
-const modeSwitch = () => (state.design.onePiece ? '' : `<div class="seg gmode" role="group" aria-label="Guided setup or free editing"><button class="${guided() ? 'on' : ''}" data-act="gmode" data-v="on" title="The guided setup: one step at a time">${ico('final')}Guided</button><button class="${guided() ? '' : 'on'}" data-act="gmode" data-v="off" title="Every tool, in any order">Free</button></div><span class="vline"></span>`);
+const modeSwitch = () => (state.design.onePiece ? '' : `<div class="rmode"><div class="seg gmode" role="group" aria-label="Guided setup or free editing"><button class="${guided() ? 'on' : ''}" data-act="gmode" data-v="on" title="The guided setup: one step at a time">${ico('final')}Guided</button><button class="${guided() ? '' : 'on'}" data-act="gmode" data-v="off" title="Every tool, in any order">${ico('pen')}Free</button></div></div>`);
 // The step's "What to do", above its panel.
 function guideHead() {
   const g = state.design.guide!, s = GUIDE_STEPS[g.step];
@@ -2624,9 +2664,13 @@ function renderGuide() {
   if (!show) return;
   const g = state.design.guide!, marks = guideMarks(checkRows(), g.furthest);
   const st = (i: number) => (i === g.step ? 'cur' : g.done.includes(GUIDE_STEPS[i].id) ? 'done' : i <= g.furthest ? 'seen' : 'todo');
-  $('#guide').innerHTML = `<div class="gl-h"><span>Steps</span><span>${g.done.length} of ${GUIDE_STEPS.length} done</span></div>` +
-    GUIDE_STEPS.map((s, i) => `<button class="gs ${st(i)}" data-act="gstep" data-i="${i}" ${i === g.step ? 'aria-current="step"' : ''}><span class="n">${i + 1}</span><span class="t">${s.name}${s.opt ? ' <i>optional</i>' : ''}<small>${i <= g.furthest ? esc(stepLine(s.id)) : '–'}</small></span><span class="m ${marks[i] || (g.done.includes(s.id) ? 'ok' : '')}" title="${marks[i] === 'b' ? 'Something to fix' : marks[i] === 'w' ? 'Something to look at' : ''}"></span></button>`).join('');
   const s = GUIDE_STEPS[g.step], next = GUIDE_STEPS[g.step + 1];
+  // A step with more than one tool shows them under it (Extras: the list, and the one open).
+  const tools = s.id === 'extras' ? [...new Set(['g-extras', state.tool])] : s.tools;
+  const sub = tools.length > 1 ? `<div class="sub gsub" id="sub">${tools.map((t) => toolButton([t, guideToolName(t), guideToolIcon(t)])).join('')}</div>` : '';
+  $('#guide').innerHTML = `<div class="gl-h"><span>Steps</span><span>${g.done.length} of ${GUIDE_STEPS.length} done</span></div><div class="gbar"><i style="width:${Math.round((g.done.length / GUIDE_STEPS.length) * 100)}%"></i></div>` +
+    GUIDE_STEPS.map((x, i) => `<button class="gs ${st(i)} ${x.opt ? 'opt' : ''}" data-act="gstep" data-i="${i}" ${i === g.step ? 'aria-current="step"' : ''}><span class="n">${g.done.includes(x.id) && i !== g.step ? ico('check') : i + 1}</span><span class="t">${x.name}${x.opt ? ' <i>optional</i>' : ''}<small>${i <= g.furthest ? esc(stepLine(x.id)) : '–'}</small></span><span class="m ${marks[i]}" title="${marks[i] === 'b' ? 'Something to fix' : marks[i] === 'w' ? 'Something to look at' : ''}"></span></button>${i === g.step ? sub : ''}`).join('') +
+    '<p class="ghint">Click a part in the drawing to go to its step.</p>';
   $('#gfoot').innerHTML = (g.came !== null ? `<button class="btn primary gret" data-act="gstep" data-i="${g.came}" data-how="return">Return to ${GUIDE_STEPS[g.came].name} (step ${g.came + 1}) ›</button>` : '') +
     `<div class="grow"><button class="btn ghost" data-act="gback" ${g.step ? '' : 'disabled'}>‹ Back</button>${next ? `<button class="btn ${g.came !== null ? '' : 'primary'} gnext" data-act="gnext">${s.opt && !g.done.includes(s.id) ? 'Skip' : 'Next'}: ${next.name} ›</button>` : ''}</div>` +
     (marks[g.step] && next ? '<small>Something here needs a look. You can still go on, and fix it later.</small>' : '');
@@ -3015,12 +3059,14 @@ const ACTIONS = {
     refreshHome();
   },
   homescale(el: Acted) { state.homeFilter.scale = el.dataset.v; renderHomePage(); },
-  async homelibnew() {
-    if (!(await startNew(() => newDesign(state.design.onePiece ? '1/32' : state.design.scale)))) return;
+  async homelibnew(el: Acted) {
+    if (!(await startNew(() => newDesign((el.dataset.scale as Scale) || '1/32')))) return;
     showHome(false);
     dialogs!.openLibrary('chassis');
   },
-  homebodynew() { bodyForNew = true; $('#bodyfile').click(); },
+  homebodynew(el: Acted) { bodyForNew = (el.dataset.scale as Scale) || '1/32'; $('#bodyfile').click(); },
+  homepick(el: Acted) { state.homePick = el.dataset.scale; renderHomePage(); },
+  homenews() { try { localStorage.setItem(NEWS_SEEN, VERSION); } catch { /* shown again next time */ } renderHomePage(); },
   homeprinter() { showHome(false); setTool('printer'); render(); },
   homeexport() { showHome(false); state.pop = 'export'; renderTop(); },
   async tracebody() {
@@ -3570,7 +3616,7 @@ function wire() {
       const mesh = readSTL(new Uint8Array(await file.arrayBuffer()));
       // Home › From a body: a new 1/32 design, with the body on it and the From body tool open.
       if (fresh) {
-        if (!(await startNew(() => newDesign('1/32')))) return;
+        if (!(await startNew(() => newDesign(fresh)))) return;
         showHome(false);
         setTool('trace');
       }

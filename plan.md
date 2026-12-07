@@ -14,7 +14,8 @@ A desktop app in the SlotForge App Collection for designing 3D-printable slot ca
 - The **motor pod** holds the motor and the rear axle.
 - Every feature's shape and position is the user's to set. Presets are starting values only.
 - It works together with Anvil so body mounting posts line up on both sides.
-- Home's **Guided setup** card starts a new chassis in a guided setup (`src/guide.ts`): ten steps in the order the parts depend on each other (scale, wheels and axles, guide, width and length, wheel arches, shape, pod and motor, body mounts, extras, check and export), each with what to do above the usual panel. Any step can be reached at any time; Free gives every tool at once. Design preview: `docs/ui-reference/guided-setup.html`.
+- Home's **Guided setup** starts a new chassis in a guided setup (`src/guide.ts`): ten steps in the order the parts depend on each other (scale, wheels and axles, guide, width and length, wheel arches, shape, pod and motor, body mounts, extras, check and export), each with what to do above the usual panel. Any step can be reached at any time; Free gives every tool at once. Design preview: `docs/ui-reference/guided-setup.html`.
+- The UI remake (design preview: `docs/ui-reference/redesign.html`, from a design critique and an elevation pass): one top bar with the check result as a chip that opens Final check; the menus in groups down a left column with the open menu's tools (and what each is set to) under it, the guided setup's steps in the same column, and the parts list at its foot; one settings panel on the right. Home has the news as one line, Continue once with the design's numbers, one Start section (scale, then Guided, Free, From a body or From the library), the other designs by name (a design not yet named is called after what it is), and the printer and library at the foot. Where you are shows in ink; red is for the main action and for problems.
 
 ### Who it is for
 

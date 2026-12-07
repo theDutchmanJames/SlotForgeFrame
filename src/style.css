@@ -17,7 +17,7 @@ button { font: inherit; color: inherit; }
 .mono { font-family: var(--font-mono); }
 .vline { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--line); }
 
-#app { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
+#app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
 
 /* ---------- buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 7px; background: var(--btn); cursor: pointer; white-space: nowrap; font-size: 13px; }
@@ -37,7 +37,7 @@ button { font: inherit; color: inherit; }
 .seg button:disabled { opacity: .35; cursor: default; }
 
 /* ---------- top bar */
-.pb { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.pb { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 /* SlotForge family brand: app icon beside the wordmark, with the slogan
    underneath it set to the wordmark's width (as in Foundry, Circuit and Telemetry). */
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
@@ -52,9 +52,9 @@ button { font: inherit; color: inherit; }
 .sf-footer-brand { display: flex; align-items: center; flex: 0 0 120px; width: 120px; padding: 0 11px; box-sizing: content-box; }
 .sf-footer-brand img { display: block; width: 120px; height: auto; }
 .who { display: flex; flex-direction: column; min-width: 0; }
-.who input.name { font: italic 700 24px/1.05 var(--font-title); text-transform: uppercase; letter-spacing: .01em; background: none; border: 0; border-bottom: 1px dashed var(--line); color: var(--ink); padding: 0 0 1px; width: 22ch; min-width: 8ch; outline: none; }
+.who input.name { font: italic 700 20px/1.05 var(--font-title); text-transform: uppercase; letter-spacing: .01em; background: none; border: 0; border-bottom: 1px solid transparent; border-radius: 0; color: var(--ink); padding: 0 0 1px; width: 22ch; min-width: 8ch; outline: none; }
 .who input.name:focus { border-bottom-color: var(--accent); }
-.who .note { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .note { padding: 0; border: 0; border-radius: 0; background: none; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 /* The Light / Dark switch (theme.css) uses plain buttons, as in Foundry. */
 .tone-switch button { border: 0; background: transparent; font-family: inherit; white-space: nowrap; cursor: pointer; }
@@ -63,26 +63,60 @@ button { font: inherit; color: inherit; }
 @media (max-width: 1440px) { .pb .end .state { font-size: 0; gap: 0; margin-right: 0; } .pb .who input.name { width: 15ch; } }
 @media (max-width: 1240px) { .pb .tone-switch button span { display: none; } }
 @media (max-width: 1120px) { .pb .brand-copy { display: none; } }
-@media (max-width: 1220px) { nav.tools { flex-wrap: wrap; row-gap: 4px; } }
 .state { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ok); margin-right: 6px; white-space: nowrap; }
 .state.busy { color: var(--muted); }
 
-/* ---------- menus */
-.tools { display: flex; align-items: center; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 50%, var(--panel)); }
-.grp { display: flex; align-items: center; gap: 2px; }
-.gl { font: 600 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 0 6px 0 2px; }
-.tbtn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--ink2); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+/* ---------- the left column: the menus (or the guide's steps), then the parts */
+.rail { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-direction: column; min-height: 0; }
+.rail .tools:has(.rlist) { flex: 1; }
+.rmode { padding: 12px; border-bottom: 1px solid var(--line); }
+.rmode .seg { display: flex; flex-wrap: nowrap; }
+.rmode .seg button { flex: 1; justify-content: center; }
+.rlist { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; }
+.rgrp { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; }
+.gl { font: 700 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding: 4px 8px; }
+.tbtn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink2); font-size: 13px; white-space: nowrap; cursor: pointer; }
+.rail .tbtn { display: flex; width: 100%; text-align: left; }
+.rail .tbtn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail .tbtn .ico { color: var(--muted); }
+.rail .tbtn.menu.on { background: none; box-shadow: none; }
+.rail .tbtn.menu .chev { transform: rotate(-45deg); margin: 0 4px 0 0; }
+.rail .tbtn.menu.on .chev { transform: rotate(45deg); margin-bottom: 3px; }
 .tbtn:hover:not(:disabled) { background: var(--quiet-hover); }
-.tbtn.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--ink); }
-.tbtn.on .ico { color: var(--accent-text); }
+.tbtn.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.tbtn.on .ico { color: var(--ink); }
 .tbtn:disabled { opacity: .38; cursor: default; }
 .chev { width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); margin: 0 0 3px 2px; }
-.sub { display: flex; align-items: center; gap: 2px; padding: 5px 12px; min-height: 41px; border-bottom: 1px solid var(--line); background: var(--bg); }
-.sub .gl { color: var(--accent-text); margin-right: 8px; }
-.sub .hint { color: var(--faint); font-size: 12.5px; }
+.sub { display: flex; flex-direction: column; gap: 1px; margin: 0 0 4px 16px; padding-left: 8px; border-left: 1px solid var(--line); }
+.sub .tbtn { height: 28px; font-size: 12px; }
+.sub .tbtn .ico { width: 14px; height: 14px; }
+.sub .tbtn small { flex: 0 4 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; font: 500 11px var(--font-mono); color: var(--faint); }
+.sub .tbtn.on { box-shadow: inset 2px 0 0 var(--ink); }
+.rfiles { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.rfiles .tbtn { flex: 1; justify-content: center; font-size: 12px; }
+.rfiles .tbtn > span { flex: none !important; }
+.partsbox { display: flex; flex-direction: column; min-height: 0; max-height: 34%; border-top: 1px solid var(--line); background: var(--rail); }
+.partsbox:has(.steps:empty) { display: none; }
+.partsbox .steps { padding: 4px 8px 8px; }
+
+/* ---------- the check result, in the top bar */
+.chkchip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--box); color: var(--ink); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.chkchip:hover { background: var(--hover); }
+.chkchip.on { border-color: var(--ink); }
+.chkchip.w { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.chkchip.bad { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--accent-text); }
+.chkchip .dot { width: 8px; height: 8px; }
+.btn.quiet { background: none; color: var(--ink2); }
+.btn.quiet:hover:not(:disabled) { background: var(--quiet-hover); color: var(--ink); }
+.btn .unsaved { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: -2px; align-self: flex-start; margin-top: 8px; }
+.who input.name { field-sizing: content; width: auto !important; min-width: 12ch; max-width: 36ch; }
+.who input.name:hover { border-bottom-color: var(--line); }
+.who input.name:focus { border-bottom-color: var(--ink); }
+.who input.name::placeholder { color: var(--ink); opacity: .75; }
 
 /* ---------- workspace */
-.ws { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+.ws { display: grid; grid-template-columns: 244px minmax(0, 1fr) 320px; min-height: 0; }
 .view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas); }
 .view canvas { display: block; outline: none; }
 .view.tool canvas { cursor: crosshair; }
@@ -91,7 +125,7 @@ button { font: inherit; color: inherit; }
 .strip { position: absolute; left: 12px; top: 56px; display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .strip button { width: 32px; height: 32px; border: 0; border-radius: 7px; display: grid; place-items: center; color: var(--ink2); background: none; cursor: pointer; }
 .strip button:hover:not(:disabled) { background: var(--quiet-hover); }
-.strip button.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent-text); }
+.strip button.on { background: var(--sel); color: var(--ink); }
 .strip button:disabled { opacity: .35; cursor: default; }
 .strip i { height: 1px; margin: 3px 4px; background: var(--line); }
 .busy-pill { right: 14px; top: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 12.5px; color: var(--muted); }
@@ -108,8 +142,8 @@ svg.lasso polyline { fill: color-mix(in srgb, var(--accent) 12%, transparent); s
 .view.drag::after { content: ''; position: absolute; inset: 8px; border: 2px dashed var(--accent); border-radius: 14px; pointer-events: none; }
 
 /* ---------- side panel */
-.side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--rail); }
-.panel { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.panel { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .panel .head .muted { font-size: 12px; margin-top: 2px; }
 .f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--ink2); font-weight: 600; }
 .row { display: flex; align-items: center; gap: 8px; font-weight: 400; flex-wrap: wrap; }
@@ -129,7 +163,6 @@ input[type=range] { accent-color: var(--accent-fill); flex: 1; min-width: 0; }
 .axes button:disabled { opacity: .3; cursor: default; }
 .hr { height: 1px; background: var(--line); }
 
-.stepsbox { border-top: 1px solid var(--line); padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 6px; max-height: 45%; min-height: 120px; }
 .stepsbox .top { display: flex; align-items: center; padding: 0 4px; }
 .stepsbox .top span:last-child { margin-left: auto; font-size: 12px; color: var(--faint); }
 .steps { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
@@ -138,7 +171,7 @@ input[type=range] { accent-color: var(--accent-fill); flex: 1; min-width: 0; }
 .sp .n { font: 500 11px var(--font-mono); color: var(--faint); }
 .sp .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp .t small { display: block; color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-.sp.on { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.sp.on { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--ink); }
 .sp.on small { font-weight: 400; }
 .sp.off .t { color: var(--faint); text-decoration: line-through; }
 .sp.error .t small { color: var(--accent-text); }
@@ -320,7 +353,7 @@ select.num { font: 500 12.5px var(--font-ui); color: var(--ink); }
 .stepsbox { max-height: 34%; }
 .parttabs { display: flex; gap: 2px; padding: 8px 10px 0; }
 .parttabs button { flex: 1; height: 28px; border: 0; border-radius: 7px 7px 0 0; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; border-bottom: 2px solid transparent; }
-.parttabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.parttabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
 
 /* library window (Workshop Window) */
 .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); display: grid; place-items: center; z-index: 30; }
