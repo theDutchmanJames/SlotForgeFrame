@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, find, cleanDesign, encodeProject, decodeProject, defaultOutline } from '../src/model.ts';
+import { newDesign, find, cleanDesign, encodeProject, decodeProject, usualOutline, checks, builtIn } from '../src/model.ts';
 import {
   GUIDE_STEPS, IX, LAST, newGuide, cleanGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize,
   startRect, tyreRoom, tyreInner, readArch, setArch, archAt, fitArch, cutArch, runsForward, yAt,
@@ -97,7 +97,7 @@ test('where you are is kept with the design, and a file can only say sensible th
 });
 
 test('the plate starts as a rectangle wider than the gap between the tyres, and its size can be set', () => {
-  for (const scale of ['1/32', '1/24', '1/64'] as Scale[]) {
+  for (const scale of ['1/32', '1/24', '1/43', '1/64'] as Scale[]) {
     const d = newDesign(scale), was = plateSize(d);
     find(d.chassis, 'outline')!.params.points = startRect(d);
     const z = plateSize(d);
@@ -155,9 +155,12 @@ test('arches: read from the outline, cut, re-cut and taken away again', () => {
 });
 
 test('a guided start builds: rectangle, arches fitted, and the tyres clear the chassis', async () => {
-  for (const scale of ['1/32', '1/24', '1/64'] as Scale[]) {
+  for (const scale of ['1/32', '1/24', '1/43', '1/64'] as Scale[]) {
     const d = newDesign(scale);
-    assert.deepEqual(outline(d), defaultOutline(d.car.wheelbase, scale), 'the usual outline is recognised, to swap for the rectangle');
+    d.car.wheelbase += 4;
+    assert.deepEqual(usualOutline(d), usualOutline(newDesign(scale)).map(([x, y]) => [x > newDesign(scale).car.wheelbase / 2 ? x + 4 : x, y]), 'the usual outline follows the wheelbase');
+    d.car.wheelbase -= 4;
+    assert.deepEqual(outline(d), usualOutline(d), 'the usual outline is recognised, to swap for the rectangle');
     find(d.chassis, 'outline')!.params.points = startRect(d);
     fitArch(d, 'front');
     fitArch(d, 'rear');
@@ -166,4 +169,15 @@ test('a guided start builds: rectangle, arches fitted, and the tyres clear the c
     assert.ok(!bad.includes('A tyre touches the chassis'), `${scale}: ${bad.join(', ')}`);
     assert.ok(built.notes.some((n: { title: string }) => n.title === 'Tyres clear the chassis'), scale);
   }
+});
+
+test('a drawn 1/43 chassis: one part with the motor mount built in, its arches fitted, and nothing to fix', () => {
+  const d = newDesign('1/43');
+  assert.equal(d.onePiece, undefined, 'not Peter’s one piece');
+  assert.ok(builtIn(d));
+  assert.ok(tyreRoom(d, 'front') >= 1 && tyreRoom(d, 'rear') >= 1);
+  const built = engine.build(d);
+  const bad = [...checks(d), ...built.notes].filter((n) => !n.ok && !n.soft).map((n) => n.title);
+  assert.deepEqual(bad, []);
+  assert.ok(built.chassis && !built.pod?.positions?.length, 'one part');
 });

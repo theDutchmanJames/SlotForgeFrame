@@ -177,7 +177,7 @@ const NEW: [string, string, string, Record<string, string>][] = [
   ['1/32', 'Chassis and pod', 'Slot.it, NSR and Scaleauto pods; or the motor built in', { scale: '1/32' }],
   ['1/24', 'Chassis and pod', 'Larger motors, 3 mm axles, flanged bearings', { scale: '1/24' }],
   ['1/64 HO', 'One part, N20 can', 'Pickup shoes, guide pin, traction magnets', { scale: '1/64' }],
-  ['1/43', 'One piece', "Peter's 1:43 chassis to change", { onepiece: '1' }],
+  ['1/43', 'One part, slimline can', 'FF-030 motor in a mount built into the chassis', { scale: '1/43' }],
 ];
 
 // h: { open, list, library, printer, filter: { scale, query, sort }, menu, version, samples }
@@ -221,7 +221,7 @@ export function renderHome(h: HomeView) {
       <div class="eyebrow gap">Start a new design</div>
       <div class="news">${news}</div>
       <div class="news2">
-        <div class="htile guided">${ico('final')}<div><b>Guided setup</b><span>A new chassis one step at a time, from the wheels to the export. You can go back to any step.</span></div><div class="seg" role="group" aria-label="Guided setup: scale">${['1/32', '1/24', '1/64'].map((s) => `<button data-act="homeguided" data-scale="${s}">${s}</button>`).join('')}</div></div>
+        <div class="htile guided">${ico('final')}<div><b>Guided setup</b><span>A new chassis one step at a time, from the wheels to the export. You can go back to any step.</span></div><div class="seg" role="group" aria-label="Guided setup: scale">${['1/32', '1/24', '1/43', '1/64'].map((s) => `<button data-act="homeguided" data-scale="${s}">${s}</button>`).join('')}</div></div>
         <div class="htile">${ico('library')}<div><b>From a library chassis</b><span>A chassis you saved, or one shared with you.</span></div><button class="btn sm" data-act="homelibnew">Choose…</button></div>
         <div class="htile">${ico('body')}<div><b>From a body</b><span>Open the body's STL; Frame draws the outline under it.</span></div><button class="btn sm" data-act="homebodynew">Open a body STL…</button></div>
       </div>

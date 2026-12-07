@@ -20,7 +20,7 @@ import { packMesh, unpackMesh, cleanItem } from './library-core.ts';
 import { library } from './library.ts';
 import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
-import { defaultOutline } from './model.ts';
+import { usualOutline } from './model.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome } from './home.ts';
 import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
@@ -1989,8 +1989,8 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   // ---- the guided setup's own steps (guide.ts)
   'g-scale'(d) {
-    return `<div class="tiles t3">${([['1/32', 'Chassis + pod'], ['1/24', 'Chassis + pod'], ['1/64', 'HO']] as const).map(([v, t]) => `<button class="tile ${d.scale === v ? 'on' : ''}" data-act="gscale" data-scale="${v}"><b class="gsc">${v}</b>${t}</button>`).join('')}</div>
-      <div class="note">The 1/43 one piece has steps of its own: <b>New › 1/43 one piece</b>, at the top.</div>`;
+    return `<div class="tiles">${([['1/32', 'Chassis + pod'], ['1/24', 'Chassis + pod'], ['1/43', 'One part'], ['1/64', 'HO']] as const).map(([v, t]) => `<button class="tile ${d.scale === v ? 'on' : ''}" data-act="gscale" data-scale="${v}"><b class="gsc">${v}</b>${t}</button>`).join('')}</div>
+      <div class="note">Peter’s 1:43 one piece has pages of its own: <b>New › 1/43 one piece</b>, at the top.</div>`;
   },
   'g-size'(d) {
     if (d.chassis.imported) return importedChassisPanel(d);
@@ -2580,7 +2580,7 @@ function guideGo(i: number, how: 'next' | 'back' | 'jump' | 'return', tool?: str
   // length), and the arches are cut where the tyres meet the plate (Wheel arches).
   let changed = false;
   const o = find(d.chassis, 'outline')!.params;
-  if (!d.chassis.imported && s.id === 'size' && before < g.step && sameOutline(o.points, defaultOutline(d.car.wheelbase, d.scale))) {
+  if (!d.chassis.imported && s.id === 'size' && before < g.step && sameOutline(o.points, usualOutline(d))) {
     o.points = startRect(d);
     changed = true;
   }
@@ -2948,7 +2948,7 @@ const ACTIONS = {
   },
   gplate(el: Acted) {
     const d = state.design;
-    find(d.chassis, 'outline')!.params.points = el.dataset.v === 'rect' ? startRect(d) : defaultOutline(d.car.wheelbase, d.scale);
+    find(d.chassis, 'outline')!.params.points = el.dataset.v === 'rect' ? startRect(d) : usualOutline(d);
     state.selPoint = 0;
     commit();
   },

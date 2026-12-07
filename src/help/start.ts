@@ -35,7 +35,7 @@ export default [
     note: 'A new chassis one step at a time: wheels, guide, the plate’s size, arches, shape, pod, body mounts, extras, and the check. Jump to any step whenever you like.',
     words: 'guided setup steps wizard step by step next back return skip free beginner order width length rectangle arches wheel arch',
     related: ['first-chassis', 'wheels', 'outline', 'check'],
-    body: `<p>On Home, <b>Guided setup</b> starts a new chassis in the guide: choose <b>1/32</b>, <b>1/24</b> or <b>1/64</b> on its card. The steps come in the order the parts depend on each other, and each one shows <b>What to do</b> above its settings: the same settings as in the menus, so anything you set stays yours to change later.</p>
+    body: `<p>On Home, <b>Guided setup</b> starts a new chassis in the guide: choose <b>1/32</b>, <b>1/24</b>, <b>1/43</b> or <b>1/64</b> on its card. The steps come in the order the parts depend on each other, and each one shows <b>What to do</b> above its settings: the same settings as in the menus, so anything you set stays yours to change later.</p>
     <ol class="help-howto">
       <li><b>Scale</b>: picked on Home. A new scale starts the design again.</li>
       <li><b>Wheels and axles</b>: wheelbase, tyres, wheels, axles and ground clearance. Measure your own.</li>
@@ -56,7 +56,7 @@ export default [
       <li>In the list, a tick is a step finished with Next; a red dot is something to fix, an orange one something to look at.</li>
     </ul>
     <p><b>Free</b>, at the left of the bar, closes the guide and gives you every menu and tool. <b>Guided</b> opens it again where you were; on a design you started freely, it opens at Wheels and axles with every step open to you. Where you are in the guide is kept with the design. A tool that has no step (inserts, wings, print) switches to Free.</p>
-    <p class="help-tip"><b>Tip:</b> the 1/43 one piece has steps of its own, in its One piece menu.</p>`,
+    <p class="help-tip"><b>Tip:</b> Peter’s 1:43 one piece (<b>New › 1/43 one piece</b>) has pages of its own, in its One piece menu.</p>`,
   },
   {
     id: 'homepage',
@@ -68,8 +68,8 @@ export default [
     <p>The large card shows the design you had open, with its picture, scale and motor, whether Final check passes and whether it has changes not saved to a file. <b>Carry on</b> goes back to it. <b>Save to a file…</b> and <b>Export STL</b> are there too.</p>
     <h4>Start a new design</h4>
     <ul class="help-list">
-      <li><b>1/32</b> and <b>1/24</b> start a chassis and pod. <b>1/64 HO</b> starts a one-part HO chassis round an N20 can. <b>1/43</b> starts from Peter's 1:43 one-piece chassis.</li>
-      <li><b>Guided setup</b> starts a 1/32, 1/24 or 1/64 chassis in the guided setup: one step at a time, from the wheels to the export.</li>
+      <li><b>1/32</b> and <b>1/24</b> start a chassis and pod. <b>1/64 HO</b> starts a one-part HO chassis round an N20 can. <b>1/43</b> starts a one-part chassis with the motor mount built in, for an FF-030 slimline. Peter's 1:43 one-piece chassis is under <b>New › 1/43 one piece</b> in the top bar, and in the Library.</li>
+      <li><b>Guided setup</b> starts a 1/32, 1/24, 1/43 or 1/64 chassis in the guided setup: one step at a time, from the wheels to the export.</li>
       <li><b>From a library chassis</b> starts a design and opens the Library at its chassis, to choose one.</li>
       <li><b>From a body</b> asks for a body's STL, starts a 1/32 design with the body on it and opens <b>Outline › From body</b>.</li>
     </ul>

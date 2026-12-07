@@ -1688,6 +1688,15 @@ export const checks: BrowserCheck[] = [
     assert.deepEqual(await names(), ['Nissan GTP']);
     assert.equal(await page.locator('#home .dc .st').innerText(), 'Only kept here');
     assert.equal(await page.locator('#home .dc.open .badge').innerText(), 'OPEN NOW');
+    // 1/43 is a drawn chassis like the others (Peter's one piece is under New, at the top), with its mount built in.
+    assert.equal(await page.locator('#home [data-act=homenew][data-onepiece]').count(), 0);
+    await page.click('#top [data-act=home]');
+    await page.click('#home [data-act=homenew][data-scale="1/43"]');
+    await app.idle();
+    assert.deepEqual(await app.state(() => { const d = window.slotforgeFrame.state.design; return [d.scale, !!d.onePiece, d.pod.features.find((f: { type: string }) => f.type === 'base').params.builtIn]; }), ['1/43', false, true]);
+    assert.ok(await page.locator('#menus [data-act=menu][data-menu=outline]').count(), 'drawn, with the chassis menus');
+    await page.click('#top [data-act=home]');
+    await page.waitForFunction(() => document.querySelectorAll('#home .dc').length === 1);
     // Starting another does not ask: the first stays in the list.
     await page.click('#home [data-act=homenew][data-scale="1/64"]');
     await app.idle();

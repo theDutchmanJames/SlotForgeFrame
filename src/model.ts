@@ -5,7 +5,7 @@
 // centre line at Y = 0, X runs from the front to the back.
 // X = 0 is the front axle ("along" is measured from it).
 
-import { cleanGuide, type GuideState } from './guide.ts';
+import { cleanGuide, fitArch, tyreRoom, type GuideState } from './guide.ts';
 import { cleanEditor, captureAnchored, restoreAnchored } from './feature-tools.ts';
 // f: untrusted, read from a file.
 const editorFields=(f: any,type: FeatureType)=>{const editor=cleanEditor(f?.editor,type);return editor?{editor}:{};};
@@ -344,6 +344,12 @@ export const shapesOf = <T extends FeatureType>(d: Design, type: T) => d.chassis
 // A 1/64 (HO) chassis starts as the printed HO chassis are made (HWP Slot Cars, Dannys3dHO): one part with the motor
 // built in, a guide pin in the nose, pickup shoes on the rails and two traction magnets over them. Every value
 // stays a setting.
+// A drawn 1/43 chassis: one part, the motor mount built in (a separate pod leaves no room at this size), and its
+// arches fitted to the 1/43 tyres. (Peter's one piece, newOnePieceDesign, is a design of its own.)
+function defaults43(d: Design) {
+  find(d.pod, 'base')!.params.builtIn = true;
+  for (const w of ['front', 'rear'] as const) if (tyreRoom(d, w) < 1) fitArch(d, w);
+}
 function hoDefaults(d: Design) {
   const P = <T extends FeatureType>(part: 'chassis' | 'pod', type: T) => find(d[part], type)!.params, wb = d.car.wheelbase;
   // A 0.25 nozzle: at this size a 0.4 one leaves walls of two or three lines.
@@ -556,6 +562,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
   // At 1:24 the front axle starts in flanged 3 × 6 bearings, as on BRM, Plafit and Scaleauto chassis.
   if (big) { const fa = find(design.chassis, 'frontAxle')!.params; Object.assign(fa, { mount: 'bearing', bearing: 'mf63' }); useFrontBearing(fa, BEARINGS.mf63); }
   if (tiny) hoDefaults(design);
+  if (small) defaults43(design);
   return design;
 }
 
@@ -823,6 +830,13 @@ export function moveRear(d: Design, from: number, to: number) {
     for (const k of ['x0', 'x1', 'along']) if (typeof p[k] === 'number' && p[k] > mid) p[k] = round(p[k] + shift);
   }
   restoreAnchored(d, anchored, to);
+}
+
+// The outline a new design of this scale starts with, at this design's wheelbase (as Frame's usual outline).
+export function usualOutline(d: Design): Point[] {
+  const f = newDesign(d.scale);
+  moveRear(f, f.car.wheelbase, d.car.wheelbase);
+  return find(f.chassis, 'outline')!.params.points;
 }
 
 // Heights above the chassis underside (the pod's underside is flush with it).
