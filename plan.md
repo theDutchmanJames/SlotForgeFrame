@@ -14,7 +14,7 @@ A desktop app in the SlotForge App Collection for designing 3D-printable slot ca
 - The **motor pod** holds the motor and the rear axle.
 - Every feature's shape and position is the user's to set. Presets are starting values only.
 - It works together with Anvil so body mounting posts line up on both sides.
-- A new chassis opens in a **guided setup** (`src/guide.ts`): ten steps in the order the parts depend on each other (scale, wheels and axles, guide, width and length, wheel arches, shape, pod and motor, body mounts, extras, check and export), each with what to do above the usual panel. Any step can be reached at any time; Free gives every tool at once. Design preview: `docs/ui-reference/guided-setup.html`.
+- Home's **Guided setup** card starts a new chassis in a guided setup (`src/guide.ts`): ten steps in the order the parts depend on each other (scale, wheels and axles, guide, width and length, wheel arches, shape, pod and motor, body mounts, extras, check and export), each with what to do above the usual panel. Any step can be reached at any time; Free gives every tool at once. Design preview: `docs/ui-reference/guided-setup.html`.
 
 ### Who it is for
 

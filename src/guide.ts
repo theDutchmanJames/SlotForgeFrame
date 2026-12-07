@@ -57,7 +57,7 @@ export const LAST = GUIDE_STEPS.length - 1;
 // jump back, and the tool last used on each step.
 export interface GuideState { on: boolean; step: number; furthest: number; done: string[]; came: number | null; tools: Record<string, string> }
 
-// A new design starts at Wheels (the scale was picked to start it). An existing design opened in the guide can
+// A new design (Home › Guided setup) starts at Wheels: the scale was picked to start it. An existing design opened in the guide can
 // go anywhere: everything is set already.
 export const newGuide = (fresh: boolean): GuideState => (fresh
   ? { on: true, step: IX.wheels, furthest: IX.wheels, done: ['scale'], came: null, tools: {} }

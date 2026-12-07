@@ -512,11 +512,11 @@ function showHome(on: boolean) {
   }
 }
 let bodyForNew = false; // the body file being chosen starts a new design (Home › From a body)
-async function startNew(make: () => Design) {
+// guided: the new design opens in the guided setup (Home › Guided setup).
+async function startNew(make: () => Design, guided = false) {
   if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
   const d = make();
-  // A new chassis starts in the guided setup; Free is one click away.
-  if (!d.onePiece) d.guide = newGuide(true);
+  if (guided && !d.onePiece) d.guide = newGuide(true);
   replaceDesign(d);
   return true;
 }
@@ -2941,7 +2941,10 @@ const ACTIONS = {
   },
   async gscale(el: Acted) {
     if (el.dataset.scale === state.design.scale) return;
-    if (!(await startNew(() => newDesign(el.dataset.scale as Scale)))) render();
+    if (!(await startNew(() => newDesign(el.dataset.scale as Scale), true))) render();
+  },
+  async homeguided(el: Acted) {
+    if (await startNew(() => newDesign(el.dataset.scale as Scale), true)) showHome(false);
   },
   gplate(el: Acted) {
     const d = state.design;

@@ -103,3 +103,8 @@
 .st-choice span { display: flex; flex-direction: column; }
 .st-choice small { color: var(--muted); }
 .dc-body input.name { font: 600 15px var(--font-ui); color: var(--ink); background: var(--inset); border: 1px solid var(--focus); border-radius: 6px; padding: 2px 6px; }
+
+/* Home › Guided setup: across the row, above the other two ways to start. */
+.htile.guided { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.htile.guided .seg button { font-weight: 600; }
+.htile.guided div.seg { flex: none; flex-direction: row; display: inline-flex; flex-wrap: nowrap; }

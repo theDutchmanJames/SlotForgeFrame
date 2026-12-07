@@ -17,7 +17,7 @@ export default [
     words: 'start begin tutorial guide quick steps how new first beginner',
     related: ['guided', 'homepage', 'wheels', 'outline', 'drivetrain'],
     body: `<ol class="help-howto">
-      <li>On <b>Home</b>, under <b>Start a new design</b>, choose <b>1/32</b>, <b>1/24</b>, <b>1/64 HO</b> or <b>1/43</b>. Each starts with matching values for that scale. A new chassis opens in the <b>guided setup</b>, which takes you through the steps below one at a time (see <b>The guided setup</b>); <b>Free</b> gives you every tool at once.</li>
+      <li>On <b>Home</b>, under <b>Start a new design</b>, choose <b>1/32</b>, <b>1/24</b>, <b>1/64 HO</b> or <b>1/43</b>. Each starts with matching values for that scale. Or choose <b>Guided setup</b> and a scale, to be taken through the steps below one at a time (see <b>The guided setup</b>).</li>
       <li>Under <b>Car › Wheels and axles</b>, type the wheelbase, the tyre and wheel sizes front and rear, and how far each wheel sits from the centre line. These are the bought parts the chassis is built around; they show as the blue preview.</li>
       <li>Under <b>Outline › Draw</b>, drag the points in the top view to shape one side. The other side mirrors it. With a body from Anvil, use <b>Outline › From body</b> to trace it instead.</li>
       <li>Under <b>Pod › Drivetrain</b>, choose the <b>Layout</b> (inline, sidewinder or anglewinder), the <b>Motor</b> and the <b>Gear set</b>. The pod is built round them.</li>
@@ -35,7 +35,7 @@ export default [
     note: 'A new chassis one step at a time: wheels, guide, the plate’s size, arches, shape, pod, body mounts, extras, and the check. Jump to any step whenever you like.',
     words: 'guided setup steps wizard step by step next back return skip free beginner order width length rectangle arches wheel arch',
     related: ['first-chassis', 'wheels', 'outline', 'check'],
-    body: `<p>A new chassis opens in the guided setup. The steps come in the order the parts depend on each other, and each one shows <b>What to do</b> above its settings: the same settings as in the menus, so anything you set stays yours to change later.</p>
+    body: `<p>On Home, <b>Guided setup</b> starts a new chassis in the guide: choose <b>1/32</b>, <b>1/24</b> or <b>1/64</b> on its card. The steps come in the order the parts depend on each other, and each one shows <b>What to do</b> above its settings: the same settings as in the menus, so anything you set stays yours to change later.</p>
     <ol class="help-howto">
       <li><b>Scale</b>: picked on Home. A new scale starts the design again.</li>
       <li><b>Wheels and axles</b>: wheelbase, tyres, wheels, axles and ground clearance. Measure your own.</li>
@@ -69,6 +69,7 @@ export default [
     <h4>Start a new design</h4>
     <ul class="help-list">
       <li><b>1/32</b> and <b>1/24</b> start a chassis and pod. <b>1/64 HO</b> starts a one-part HO chassis round an N20 can. <b>1/43</b> starts from Peter's 1:43 one-piece chassis.</li>
+      <li><b>Guided setup</b> starts a 1/32, 1/24 or 1/64 chassis in the guided setup: one step at a time, from the wheels to the export.</li>
       <li><b>From a library chassis</b> starts a design and opens the Library at its chassis, to choose one.</li>
       <li><b>From a body</b> asks for a body's STL, starts a 1/32 design with the body on it and opens <b>Outline › From body</b>.</li>
     </ul>

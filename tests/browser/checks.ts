@@ -1593,10 +1593,13 @@ export const checks: BrowserCheck[] = [
     const guide = () => app.state(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.guide ?? null)));
     const tool = () => app.state(() => window.slotforgeFrame.state.tool);
     const mark = (i: number) => page.locator(`#guide .gs[data-i="${i}"] .m`).getAttribute('class');
-    // A design started freely has no guide; New starts one, at Wheels and axles.
-    assert.equal(await page.locator('#app.guided').count(), 0);
+    // A design started freely has no guide, New included; Home › Guided setup starts one, at Wheels and axles.
     await page.click('[data-act=pop][data-pop=new]');
     await page.click('[data-act=new][data-scale="1/32"]');
+    await app.idle();
+    assert.equal(await page.locator('#app.guided').count(), 0);
+    await page.click('[data-act=home]');
+    await page.click('#home [data-act=homeguided][data-scale="1/32"]');
     await app.idle();
     assert.equal(await page.locator('#app.guided').count(), 1);
     assert.equal((await guide()).step, 1);

@@ -221,6 +221,7 @@ export function renderHome(h: HomeView) {
       <div class="eyebrow gap">Start a new design</div>
       <div class="news">${news}</div>
       <div class="news2">
+        <div class="htile guided">${ico('final')}<div><b>Guided setup</b><span>A new chassis one step at a time, from the wheels to the export. You can go back to any step.</span></div><div class="seg" role="group" aria-label="Guided setup: scale">${['1/32', '1/24', '1/64'].map((s) => `<button data-act="homeguided" data-scale="${s}">${s}</button>`).join('')}</div></div>
         <div class="htile">${ico('library')}<div><b>From a library chassis</b><span>A chassis you saved, or one shared with you.</span></div><button class="btn sm" data-act="homelibnew">Choose…</button></div>
         <div class="htile">${ico('body')}<div><b>From a body</b><span>Open the body's STL; Frame draws the outline under it.</span></div><button class="btn sm" data-act="homebodynew">Open a body STL…</button></div>
       </div>
