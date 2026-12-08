@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: a Blank start on Home</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* Design preview: Home's "Start a new chassis" with a fifth way in, Blank, and the cards reworded so it is
+   clear that only "From a body" needs a body. Home's own styles (src/home.css) are copied in below, so the
+   cards look as they will in the app; what is new is marked with a numbered note. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font-ui); }
+button { font: inherit; color: inherit; }
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eyebrow { font: 700 11px/1.3 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 32px; }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.top h1 { margin: 0; font: italic 700 26px/1 var(--font-title); text-transform: uppercase; }
+.top p { margin: 0; color: var(--muted); max-width: 70ch; }
+.tone { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tone button { border: 0; background: transparent; color: var(--muted); padding: 0 12px; height: 30px; font-weight: 600; font-size: 12px; cursor: pointer; }
+.tone button.on { background: var(--sel); color: var(--ink); }
+
+/* ---- Home's start section, as in src/home.css ---- */
+.home .eyebrow { display: block; margin-bottom: 8px; }
+.start { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
+.scalepick { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+.scalepick .eyebrow, .waysbox .eyebrow { margin: 0; }
+.scales { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sc { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--box); color: var(--ink); text-align: left; cursor: pointer; }
+.sc:hover { background: var(--hover); }
+.sc.on { border-color: var(--ink); background: var(--sel); }
+.sc b { font: italic 700 22px/1 var(--font-title); }
+.sc span { font-size: 11px; color: var(--muted); }
+.scalepick .about { margin: 0; font-size: 12px; color: var(--muted); min-height: 36px; }
+.waysbox { display: flex; flex-direction: column; gap: 8px; }
+.way { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-rows: min-content; gap: 4px 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; font: inherit; position: relative; }
+.way:hover, .way:focus-visible { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
+.way .i { grid-row: span 3; width: 40px; height: 40px; border-radius: 10px; background: var(--box); display: grid; place-items: center; color: var(--muted); }
+.way .i .ico { width: 20px; height: 20px; }
+.way b { font-size: 15px; }
+.way small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.way .rec { font: 700 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.way.big { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.way.big .i { background: var(--accent-fill); color: var(--on-accent); }
+
+/* ---- New: the ways in two groups, three from nothing and two from something you have ---- */
+.ways2 { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.wgroup { display: flex; flex-direction: column; gap: 8px; }
+.wgroup .sub { font-size: 12px; color: var(--muted); }
+.wgroup .sub b { color: var(--ink); font-weight: 600; }
+.row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.way.new { border-style: dashed; }
+
+/* ---- Notes ---- */
+.n { position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; background: #f5b84b; color: #1a1300; font: 700 11px/20px var(--font-ui); text-align: center; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.note { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 4px 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.note .n { position: static; }
+.note > div > b { display: block; font-size: 13px; margin-bottom: 2px; }
+.note p b { color: var(--ink); font-weight: 600; }
+.note p { margin: 0; color: var(--muted); font-size: 12px; }
+.note p + p { margin-top: 6px; }
+
+/* ---- What each start gives ---- */
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+.card h3 { margin: 0; font: italic 700 18px/1 var(--font-title); text-transform: uppercase; }
+.card svg.top { width: 100%; height: auto; background: var(--box); border-radius: 6px; }
+.card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+.card li b { color: var(--ink); font-weight: 600; }
+.plate { fill: color-mix(in srgb, var(--muted) 22%, transparent); stroke: var(--muted); stroke-width: 1.2; }
+.cutl { fill: var(--box); stroke: var(--muted); stroke-width: 0.8; }
+.tyre { fill: none; stroke: var(--c-part, #6fb6ff); stroke-width: 1.2; }
+.axl { stroke: var(--c-part, #6fb6ff); stroke-width: 1; stroke-dasharray: 3 3; }
+.podr { fill: color-mix(in srgb, #e5484d 18%, transparent); stroke: #e5484d; stroke-width: 1; }
+.kick { fill: color-mix(in srgb, #f5b84b 22%, transparent); stroke: #f5b84b; stroke-width: 1; }
+.gd { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.lbl { font: 600 9px var(--font-ui); fill: var(--muted); }
+.anvil { border-top: 1px solid var(--line); padding-top: 32px; display: flex; flex-direction: column; gap: 16px; }
+.anvil h2.sec { margin: 0; font: italic 700 26px/1 var(--font-title); text-transform: uppercase; }
+.frame-app { border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.carry { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); position: relative; }
+.carry .pic { height: 120px; border-radius: 8px; background: var(--box); display: grid; place-items: center; color: var(--muted); }
+.carry .pic svg { width: 150px; height: 70px; }
+.carry h3 { margin: 2px 0 8px; font: italic 700 24px/1 var(--font-title); text-transform: uppercase; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chips span { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 12px; }
+.stats b { display: block; font: 500 15px var(--font-mono); }
+.stats span { color: var(--muted); font-size: 11px; }
+.btnrow { display: flex; gap: 8px; }
+.bt { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); font-size: 12px; font-weight: 600; }
+.bt.pri { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
+.drop { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; position: relative; }
+.bodies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bcard { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.bcard .pic { height: 80px; background: var(--box); display: grid; place-items: center; color: var(--muted); }
+.bcard .pic svg { width: 110px; height: 50px; }
+.bcard div.t { padding: 10px 12px; }
+.bcard b { display: block; font-size: 13px; }
+.bcard small { color: var(--muted); font-size: 11px; }
+.hfoot { display: flex; gap: 24px; flex-wrap: wrap; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; position: relative; }
+.hfoot b { color: var(--ink); font-weight: 600; }
+.car { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-final" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></symbol>
+  <symbol id="i-body" viewBox="0 0 24 24"><path d="M3 16v-3l3-1 3-4h7l4 4 1 1v3z"/><circle cx="8" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5v14M8 5v14M12 5l5 14M19 5v14"/></symbol>
+  <!-- New: a plain plate between two axles. -->
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/></symbol>
+  <symbol id="i-blank" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1"/><path d="M3 7h3M18 7h3M3 17h3M18 17h3"/></symbol>
+</svg>
+
+<div class="wrap home">
+  <div class="top">
+    <h1>Home · Start a new chassis</h1>
+    <div class="tone"><button class="on" data-tone="dark">Dark</button><button data-tone="light">Light</button></div>
+    <p>A fifth way in, <b>Blank</b>, for a universal or test chassis, and the cards reworded so it is clear that only <b>From a body</b> needs a body. Pick a scale to see the cards follow it.</p>
+  </div>
+
+  <div class="start">
+    <div class="scalepick">
+      <span class="eyebrow">1 · Scale</span>
+      <div class="scales" role="radiogroup" aria-label="Scale for a new design">
+        <button class="sc on" data-scale="1/32"><b>1/32</b><span>Chassis + pod</span></button>
+        <button class="sc" data-scale="1/24"><b>1/24</b><span>Chassis + pod</span></button>
+        <button class="sc" data-scale="1/43"><b>1/43</b><span>One part</span></button>
+        <button class="sc" data-scale="1/64"><b>1/64 HO</b><span>One part</span></button>
+      </div>
+      <p class="about" id="about">Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.</p>
+    </div>
+    <div class="waysbox">
+      <span class="eyebrow">2 · How to start</span>
+      <div class="ways2">
+        <div class="wgroup">
+          <span class="sub"><b>From scratch</b> · no body needed</span>
+          <div class="row3">
+            <button class="way big"><span class="n">1</span><span class="i"><svg class="ico"><use href="#i-final"/></svg></span><span class="rec">First time? Start here</span><b>Guided setup</b><small>Ten steps from a plain plate: the wheels, the guide, the size, the arches, the shape and the pod. Go back to any step.</small></button>
+            <button class="way"><span class="n">2</span><span class="i"><svg class="ico"><use href="#i-pen"/></svg></span><b>Free</b><small id="freetext">A ready-made 1/32 chassis, shaped and filled, with every tool open. Change anything; Final check tells you what's left.</small></button>
+            <button class="way new"><span class="n">3</span><span class="i"><svg class="ico"><use href="#i-blank"/></svg></span><b>Blank</b><small id="blanktext">A plain plate between the wheels, with only the axles, the guide and the pod. For a universal or test chassis.</small></button>
+          </div>
+        </div>
+        <div class="wgroup">
+          <span class="sub"><b>From what you have</b></span>
+          <div class="row2">
+            <button class="way"><span class="n">4</span><span class="i"><svg class="ico"><use href="#i-body"/></svg></span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>
+            <button class="way"><span class="i"><svg class="ico"><use href="#i-library"/></svg></span><b>From the library</b><small>A chassis you saved, or one shared with you.</small></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><span class="n">1</span><div><b>Guided setup: says it starts from a plain plate</b><p>It always did: step 4 starts from a rectangle. The new line names what the steps cover, so nobody reads it as needing a body.</p></div></div>
+    <div class="note"><span class="n">2</span><div><b>Free: "a ready-made chassis" instead of "Frame's usual outline"</b><p>"Usual outline" means nothing to someone new. It now says what you get: a chassis already shaped and filled for the scale picked, with nothing locked.</p></div></div>
+    <div class="note"><span class="n">3</span><div><b>Blank: new</b><p>The plain start for a universal or test chassis: a rectangle that fits between the tyres, a solid plate, and only what every car needs. It opens in Free, with every tool, so you add what you want. Details under "What each one starts with" below.</p></div></div>
+    <div class="note"><span class="n">4</span><div><b>The ways in two groups</b><p><b>From scratch</b> (Guided, Free, Blank) and <b>From what you have</b> (a body, the library). The heading "no body needed" answers the question before it is asked. Guided keeps the red mark as the first-time start.</p></div></div>
+  </div>
+
+  <div>
+    <span class="eyebrow">What each one starts with · <span id="scalename">1/32</span></span>
+    <div class="compare">
+      <div class="card">
+        <h3>Free</h3>
+        <svg class="top" viewBox="0 0 320 160" aria-label="Free: a shaped chassis">
+          <line class="axl" x1="90" y1="8" x2="90" y2="142"/><line class="axl" x1="230" y1="8" x2="230" y2="142"/>
+          <path class="plate" d="M30 60 Q34 44 60 42 L70 42 L70 30 L110 30 L110 42 L210 40 L210 26 L250 26 L250 40 L290 44 L292 106 L250 110 L250 124 L210 124 L210 110 L110 108 L110 120 L70 120 L70 108 L60 108 Q34 106 30 90 Z"/>
+          <path class="cutl" d="M120 50 L200 50 L200 100 L120 100 Z M76 56 L104 56 L104 94 L76 94 Z"/>
+          <rect class="kick" x="262" y="44" width="30" height="62"/><text class="lbl" x="264" y="40">kick-up</text>
+          <rect class="podr" x="182" y="55" width="66" height="40"/>
+          <circle class="gd" cx="42" cy="75" r="5"/>
+          <rect class="tyre" x="74" y="10" width="32" height="18"/><rect class="tyre" x="74" y="122" width="32" height="18"/>
+          <rect class="tyre" x="212" y="6" width="36" height="20"/><rect class="tyre" x="212" y="124" width="36" height="20"/>
+        </svg>
+        <ul>
+          <li><b>Outline</b>: shaped, with wheel arches and a nose</li>
+          <li><b>Fill</b>: a frame (beams and openings)</li>
+          <li><b>Kick-up</b> at the rear, <b>profile</b>, <b>body mounts</b> (2 spots)</li>
+          <li>Axles, guide holder and <span class="podword">pod with its mounts</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Blank <span class="eyebrow" style="font-style:normal">new</span></h3>
+        <svg class="top" viewBox="0 0 320 160" aria-label="Blank: a plain plate between the wheels">
+          <line class="axl" x1="90" y1="8" x2="90" y2="142"/><line class="axl" x1="230" y1="8" x2="230" y2="142"/>
+          <rect class="plate" x="66" y="32" width="190" height="86"/>
+          <rect class="podr" x="182" y="55" width="66" height="40"/>
+          <circle class="gd" cx="76" cy="75" r="5"/>
+          <rect class="tyre" x="74" y="10" width="32" height="18"/><rect class="tyre" x="74" y="122" width="32" height="18"/>
+          <rect class="tyre" x="212" y="6" width="36" height="20"/><rect class="tyre" x="212" y="124" width="36" height="20"/>
+          <text class="lbl" x="160" y="156" text-anchor="middle">fits between the tyres, 1 mm clear</text>
+        </svg>
+        <ul>
+          <li><b>Outline</b>: a rectangle from just past the front tyres to just past the rear tyres, as wide as fits between them with 1 mm to spare, so no arches are needed</li>
+          <li><b>Fill</b>: closed (a solid plate)</li>
+          <li><b>Off</b>: kick-up, profile, body mounts, and every shaping feature; all of them are under the menus to add</li>
+          <li><b>On</b>: front axle bracket, guide holder and <span class="podword">pod with its mounts</span></li>
+          <li>Opens in <b>Free</b> with the <b>Outline</b> tool, and Final check passes from the start</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <section class="anvil">
+    <div class="top">
+      <h2 class="sec">Anvil's Home, to match</h2>
+      <p>Anvil always starts from something: a car model (STL) or a saved project, so it gets no Blank. What it takes from Frame is the layout: one column, <b>Continue</b> first, the ways to start as the same cards, then your bodies, and the details at the foot. Mock-up below, in Anvil's words.</p>
+    </div>
+    <div class="frame-app">
+      <div>
+        <span class="eyebrow">Continue</span>
+        <div class="carry"><span class="n">5</span>
+          <div class="pic"><svg viewBox="0 0 150 70"><path class="car" d="M8 50 L10 38 L34 32 L52 18 L98 16 L120 30 L142 36 L144 50 Z"/><circle class="car" cx="36" cy="50" r="9"/><circle class="car" cx="116" cy="50" r="9"/></svg></div>
+          <div>
+            <span class="eyebrow">Changed yesterday · from datsun-240z.stl</span>
+            <h3>Datsun 240Z</h3>
+            <div class="chips"><span>1/43</span><span>On 1/43 Inline</span><span>6 steps</span><span>Shell 0.8 mm</span></div>
+            <div class="stats"><div><b>99.9</b><span>length mm</span></div><div><b>42.1</b><span>width mm</span></div><div><b>49.2</b><span>wheelbase mm</span></div><div><b>2</b><span>posts</span></div></div>
+            <div class="btnrow"><span class="bt pri">Open in the workshop</span><span class="bt">Save project…</span><span class="bt">Export STL</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <span class="eyebrow">Start a new body</span>
+        <div class="row2" style="margin-bottom:8px">
+          <button class="way big"><span class="n">6</span><span class="i"><svg class="ico"><use href="#i-body"/></svg></span><span class="rec">First time? Your first body walks you through it</span><b>From a car model</b><small>An STL of the whole car. Anvil checks it, then you turn it the right way and scale it.</small></button>
+          <button class="way"><span class="i"><svg class="ico"><use href="#i-library"/></svg></span><b>From a project file</b><small>An .anvil file saved with Save project: the model and every step.</small></button>
+        </div>
+        <div class="drop"><span class="n">7</span><svg class="ico"><use href="#i-drop"/></svg>Or drop an STL or an .anvil file anywhere on this window.</div>
+      </div>
+      <div>
+        <span class="eyebrow">Kept on this device · your bodies</span>
+        <div class="bodies">
+          <div class="bcard"><div class="pic"><svg viewBox="0 0 150 70"><path class="car" d="M8 50 L10 38 L34 32 L52 18 L98 16 L120 30 L142 36 L144 50 Z"/><circle class="car" cx="36" cy="50" r="9"/><circle class="car" cx="116" cy="50" r="9"/></svg></div><div class="t"><b>Porsche 962</b><small>1/32 · 9 steps · changed 3 days ago</small></div></div>
+          <div class="bcard"><div class="pic"><svg viewBox="0 0 150 70"><path class="car" d="M8 50 L10 38 L34 32 L52 18 L98 16 L120 30 L142 36 L144 50 Z"/><circle class="car" cx="36" cy="50" r="9"/><circle class="car" cx="116" cy="50" r="9"/></svg></div><div class="t"><b>Mini Cooper</b><small>1/32 · 4 steps · changed last week</small></div></div>
+          <div class="bcard"><div class="pic"><svg viewBox="0 0 150 70"><path class="car" d="M8 50 L10 38 L34 32 L52 18 L98 16 L120 30 L142 36 L144 50 Z"/><circle class="car" cx="36" cy="50" r="9"/><circle class="car" cx="116" cy="50" r="9"/></svg></div><div class="t"><b>Ford GT40</b><small>1/24 · 2 steps · changed 12 days ago</small></div></div>
+        </div>
+      </div>
+      <div class="hfoot"><span class="n">8</span><span><b>This device</b> · 4 bodies · 21 MB of 6.4 GB used</span><span>Bodies stay on this computer; <b>Save project</b> (Ctrl+S) writes a file to move one.</span><span><b>Your first body</b> · the guide</span></div>
+    </div>
+    <div class="notes">
+      <div class="note"><span class="n">5</span><div><b>Continue, first and large</b><p>Today the last body sits in the side column, beside the list it also appears in. As in Frame, it moves to the top with its picture, chassis, size and the main buttons, and the list below leaves it out.</p></div></div>
+      <div class="note"><span class="n">6</span><div><b>The ways to start as Frame's cards</b><p>The same card as Frame's (icon box, bold name, one line). <b>From a car model</b> is the red first-time card and carries the "Your first body" pointer, so the First time? box in the side column goes.</p></div></div>
+      <div class="note"><span class="n">7</span><div><b>Dropping a file: a hint, not a card</b><p>"Or drop it here" was a card with no button. It is a way of doing the other two, so it becomes one dashed line under them.</p></div></div>
+      <div class="note"><span class="n">8</span><div><b>This device, at the foot</b><p>As Frame's printer and library line: the storage and the guide, out of the way.</p><p>Built in Anvil by the Anvil session, which owns that code and has work in progress there.</p></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+// The scale pick changes the words, as it will in the app.
+const words = {
+  '1/32': { pod: 'pod with its mounts', about: 'Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.' },
+  '1/24': { pod: 'pod with its mounts', about: 'Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.' },
+  '1/43': { pod: 'motor mount built in', about: 'One part, with the motor mount built in for an FF-030.' },
+  '1/64': { pod: 'motor mount built in', about: 'One part for HO, with the motor mount built in.' },
+};
+for (const b of document.querySelectorAll('.sc')) b.onclick = () => {
+  for (const o of document.querySelectorAll('.sc')) o.classList.toggle('on', o === b);
+  const s = b.dataset.scale, w = words[s];
+  document.getElementById('about').textContent = w.about;
+  document.getElementById('scalename').textContent = s === '1/64' ? '1/64 HO' : s;
+  document.getElementById('freetext').textContent = `A ready-made ${s === '1/64' ? '1/64 HO' : s} chassis, shaped and filled, with every tool open. Change anything; Final check tells you what's left.`;
+  document.getElementById('blanktext').textContent = `A plain plate between the wheels, with only the axles, the guide and the ${w.pod.startsWith('pod') ? 'pod' : 'motor mount'}. For a universal or test chassis.`;
+  for (const el of document.querySelectorAll('.podword')) el.textContent = w.pod;
+};
+for (const b of document.querySelectorAll('.tone button')) b.onclick = () => {
+  for (const o of document.querySelectorAll('.tone button')) o.classList.toggle('on', o === b);
+  document.documentElement.dataset.tone = document.documentElement.dataset.theme = b.dataset.tone;
+};
+</script>
+</body>
+</html>
