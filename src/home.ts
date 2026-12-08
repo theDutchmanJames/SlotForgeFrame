@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'A new look: the tools down the left, one bar above the drawing',
-  '<b>Guided setup</b>: a new chassis one step at a time',
-  '<b>1/43</b> is a drawn chassis like 1/32 and 1/24',
+  '<b>Blank</b>: a plain plate for a universal or test chassis',
+  '<b>Anvil</b> rebuilds the chassis when you move a post, and <b>Mounts from Anvil</b> brings them back',
+  '<b>Export › For SlotForge Anvil</b>',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
