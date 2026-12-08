@@ -7,7 +7,7 @@ import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
 import { base64ToBytes } from '../src/library-core.ts';
-import { anvilChassis, encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
+import { anvilChassis, encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
 import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject, VERSION } from '../src/model.ts';
 import { syncReferences } from '../src/feature-tools.ts';
 import type { BodyGhost, BodyUp, Design } from '../src/model.ts';
@@ -311,4 +311,55 @@ test('the wheel arches of a body are found, and the axles are fitted to them', (
   assert.equal(findArches(placeBody(shell([[31, 22]]), d.body!, 83.4)), null);
   assert.equal(findArches(placeBody(shell([[31, 22], [70, 5]]), d.body!, 83.4)), null);
   assert.equal(archNote(d, null), null);
+});
+
+test('a file from Anvil brings back the posts, the guide and the wheelbase, as Frame would set them', () => {
+  const d = newDesign(), built = engine.build(d);
+  const file = JSON.parse(encodeAnvilChassis(d, built).text);
+  // Straight back, unchanged: nothing to bring in.
+  assert.deepEqual(anvilChanges(d, readAnvilChassis(JSON.stringify(file))), []);
+  // In Anvil: the wheelbase 2 mm longer (the rear post with it), the guide 3 mm further ahead, a post moved and a pair added.
+  const c = file.chassis;
+  c.wheelbase = 85.4; c.guideAhead = 22;
+  c.posts[0].along = -8; c.posts[1].along += 2; c.posts.push({ along: 50, side: 12, top: c.posts[0].top });
+  const read = readAnvilChassis(JSON.stringify(file));
+  assert.equal(read.guideAhead, 22);
+  assert.deepEqual(read.from, { name: d.name, scale: '1/32' });
+  const changes = anvilChanges(d, read);
+  assert.deepEqual(changes.map((x) => x.key), ['wheelbase', 'posts', 'guide']);
+  assert.deepEqual([changes[0].was, changes[0].now], ['83.4 mm', '85.4 mm']);
+  assert.equal(changes[1].now, '3 spots');
+  assert.deepEqual([changes[2].was, changes[2].now], ['19 mm', '22 mm']);
+  // Nothing changes until it is applied; then only what was picked.
+  const rearX = Math.max(...find(d.chassis, 'outline')!.params.points.map((p) => p[0]));
+  const only = structuredClone(d);
+  applyAnvilChanges(only, read, ['guide']);
+  assert.equal(only.car.wheelbase, 83.4);
+  assert.equal(find(only.chassis, 'guide')!.params.along, -22);
+  assert.equal(find(only.chassis, 'bodyMounts')!.params.posts.length, 2);
+  applyAnvilChanges(d, read);
+  assert.equal(d.car.wheelbase, 85.4);
+  assert.equal(Math.max(...find(d.chassis, 'outline')!.params.points.map((p) => p[0])), rearX + 2, 'the rear of the plate moved with the rear axle');
+  assert.equal(find(d.chassis, 'kickup')!.params.fold, 83.4 + 12.1 + 2);
+  assert.deepEqual(find(d.chassis, 'bodyMounts')!.params.posts, [{ along: -8, side: 0 }, { along: 102, side: 0 }, { along: 50, side: 12 }]);
+  assert.equal(find(d.chassis, 'guide')!.params.along, -22);
+  // Now it matches the file: nothing left to bring in, and it builds with no new problems.
+  assert.deepEqual(anvilChanges(d, read), []);
+  assert.ok(engine.build(d).chassis);
+  // A wheelbase past Frame's limits is held to them, and says so.
+  const far = readAnvilChassis(JSON.stringify({ ...file, chassis: { ...c, wheelbase: 400 } }));
+  assert.match(anvilChanges(d, far)[0].now, /^300 mm \(Anvil's 400 mm is past Frame's limit\)/);
+});
+
+test('a guide moved onto the posts on a sprung tongue takes them back behind it', () => {
+  const d = newDesign(), g = find(d.chassis, 'guide')!;
+  g.params.holds = 'tongue';
+  const file = JSON.parse(encodeAnvilChassis(d, engine.build(d)).text);
+  // In Anvil the guide moves back, so its tongue now reaches the front post (9.5 mm ahead of the axle).
+  file.chassis.guideAhead = 14;
+  const notes = applyAnvilChanges(d, readAnvilChassis(JSON.stringify(file)), ['guide']);
+  assert.equal(g.params.along, -14);
+  const p = g.params, root = p.along + p.tongueL;
+  assert.ok(find(d.chassis, 'bodyMounts')!.params.posts[0].along > root, 'the post is behind the tongue');
+  assert.ok(notes.some((n) => /moved back behind it/.test(n)));
 });

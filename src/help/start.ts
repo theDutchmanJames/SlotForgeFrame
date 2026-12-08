@@ -101,7 +101,7 @@ export default [
     words: 'window layout menu toolbar view top 3d panel sections how it works parts list steps status bar mouse orbit rotate pan zoom camera chassis pod both measure track body solid inserts',
     related: ['first-chassis', 'units', 'check', 'arrange'],
     body: `<h4>Along the top</h4>
-    <p>The top bar holds the <b>Home</b> button, the design's name (click to change it) with one line on what it is, <b>New</b>, <b>Open</b>, <b>Save</b>, <b>Undo</b>, <b>Redo</b>, the check result, <b>Export</b>, Light and Dark, <b>Help</b> and <b>Settings</b>. The check result says <b>All checks pass</b> or how many notes there are; click it to open <b>Final check</b>. An orange dot on <b>Save</b> means changes not saved to a file. <b>? Help F1</b> on a panel's title, or the F1 key, opens the article for that tool beside the design.</p>
+    <p>The top bar holds the <b>Home</b> button, the design's name (click to change it) with one line on what it is, <b>New</b>, <b>Open</b>, <b>Save</b>, <b>Undo</b>, <b>Redo</b>, the check result, <b>Import</b>, <b>Export</b>, Light and Dark, <b>Help</b> and <b>Settings</b>. The check result says <b>All checks pass</b> or how many notes there are; click it to open <b>Final check</b>. An orange dot on <b>Save</b> means changes not saved to a file. <b>? Help F1</b> on a panel's title, or the F1 key, opens the article for that tool beside the design.</p>
     <h4>Down the left</h4>
     <p><b>Guided</b> and <b>Free</b> at the top switch between the guided setup and free editing. In Free, the menus follow, in groups and roughly in the order you build a car: <b>Car</b>; <b>Outline</b>, <b>Shape</b>, <b>Fill</b> and <b>Features</b>; <b>Pod</b>; <b>Body</b>, <b>Inserts</b> and <b>Wings</b>; <b>Print</b>; and <b>Import STL</b> and <b>Library</b> under <b>Files</b>. A one-piece design has a <b>One piece</b> menu in place of the chassis and pod menus. Click a menu to open its tools under it; each tool shows what it is set to. In the guided setup, the steps take the menus' place.</p>
     <p>At the foot, <b>Chassis</b> and <b>Pod</b> list every feature of that part: click one to open it, or use the eye to switch it off.</p>
@@ -147,7 +147,8 @@ export default [
     body: `<h4>Save and open</h4>
     <ul class="help-list">
       <li><b>Save</b> (Ctrl+S) writes a <b>.frame</b> file with the whole design, imported parts included. Once you change something, an orange dot on <b>Save</b> says the design is not saved to a file.</li>
-      <li><b>Open</b> opens a .frame file. The design you had open stays in Your designs on Home.</li>
+      <li><b>Open</b> opens a .frame file. The design you had open stays in Your designs on Home. Dropping a .frame file on the window does the same.</li>
+      <li><b>Import</b> has <b>From SlotForge Anvil</b> (what you moved in Anvil: see <b>Body and Anvil</b>), <b>STL as a chassis or pod</b> and <b>Body STL</b>. Opening or dropping an .anvilchassis file does the same as From SlotForge Anvil.</li>
     </ul>
     <p>Frame also keeps every design you work on by itself. The .frame file is for backups, for moving a design to another computer and for sharing it.</p>
     <h4>Export</h4>

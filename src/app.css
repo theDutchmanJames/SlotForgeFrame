@@ -185,3 +185,18 @@
 .crow .gfix { grid-column: 2 / -1; justify-self: start; margin-top: 3px; }
 .view svg.draw .gpick rect { fill: transparent; }
 .view svg.draw .gpick rect:hover { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* Changes from Anvil: what the file would change, with a tick for each. */
+.win.anvilin { width: min(620px, 94vw); height: auto; max-height: 88vh; }
+.win.anvilin .ainbody { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.win.anvilin .ainbody .hint { margin: 0; }
+.ainrows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.ainrow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 16px auto; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.ainrow + .ainrow { border-top: 1px solid var(--line); }
+.ainrow:hover { background: var(--hover); }
+.ainrow b { font-weight: 600; }
+.ainrow .was { color: var(--muted); font: 12px var(--font-mono); text-decoration: line-through; }
+.ainrow .arr { color: var(--muted); text-align: center; }
+.ainrow .now { font: 600 12px var(--font-mono); }
+.win.anvilin footer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.win.anvilin footer .sp2 { flex: 1; }

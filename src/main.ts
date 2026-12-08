@@ -22,13 +22,14 @@ import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
-import { encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
+import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
   newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
+import type { AnvilChange, AnvilFile } from './anvil.ts';
 import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
 import type { ThemeKey } from './app-theme.ts';
@@ -106,6 +107,8 @@ interface AppState {
   wingBuilt: PartBuilt | null;
   wingPt: number | null;
   pop: string | null;
+  // Changes from Anvil, shown before they are brought in.
+  anvilIn: { fileName: string; file: AnvilFile; changes: AnvilChange[]; picked: Set<AnvilChange['key']> } | null;
   built: Reply | null;
   clash?: Reply | null;
   busy: boolean;
@@ -159,6 +162,7 @@ const state: AppState = {
   wingBuilt: null, // the rear wing as built: { key, data } or { key, error }
   wingPt: null, // the chosen point of your own endplate
   pop: null,
+  anvilIn: null,
   built: null,
   busy: false,
   error: null,
@@ -802,6 +806,10 @@ function renderTop() {
       <button class="btn icon quiet" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
       <span class="vline"></span>
       <button class="chkchip ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}" id="chk" data-act="tool" data-tool="check" title="Final check: what to look at before you print"></button>
+      <span class="pop"><button class="btn quiet" data-act="pop" data-pop="import">${ico('open')}Import</button>${state.pop === 'import' ? `<div class="popmenu">
+        <button data-act="fromanvil">${ico('export')}From SlotForge Anvil<small>.anvilchassis · the posts, guide and wheelbase you moved there</small></button>
+        <button data-act="importstl">${ico('outline')}STL as a chassis or pod<small>into the library, to use in this design</small></button>
+        <button data-act="bodyload">${ico('body')}Body STL<small>shown over the chassis, to check the fit</small></button></div>` : ''}</span>
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
         <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
         ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
@@ -1966,8 +1974,8 @@ const PANELS: Record<string, (d: Design) => string> = {
         ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', tops.length ? (Math.max(...tops) - Math.min(...tops) > 0.05 ? `${f2(Math.min(...tops))} to ${f2(Math.max(...tops))}` : f2(tops[0])) : '—'], ['Where the body sits', b ? 'sent along' : 'no body loaded']])}
         <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
         <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. The chassis and pod land under the body as they sit here${b ? ', with the body where it is here' : ''}, and Anvil offers <b>Use the chassis's spots</b> under Posts.</div>
-        <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Mounts from Anvil</button></div>
-        <div class="hint"><b>Mounts from Anvil</b> reads a chassis file shared from Anvil (<b>Keep these spots with the chassis</b>, then <b>Share as a file</b>) and moves the body mounts onto its posts.</div>`, { open: !b }) +
+        <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Changes from Anvil</button></div>
+        <div class="hint"><b>Changes from Anvil</b> (also <b>Import › From SlotForge Anvil</b>) reads a chassis file shared from Anvil and brings in the posts, guide and wheelbase you moved there.</div>`, { open: !b }) +
       S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
         ${b ? `${kv([['Body', esc(b.name)]])}
           <div class="g2">${num('Move along the car', 'body.shift')}${num('Underside above the track', 'body.lift', 'mm', { min: 0 })}</div>
@@ -3123,8 +3131,20 @@ const ACTIONS = {
     download(text, fileBase() + '.anvilchassis', 'application/json');
     toast(`Exported for Anvil, with ${posts} body-mount spot${posts === 1 ? '' : 's'}${placed ? ' and where the body sits' : ''}.` + (warnings.length ? ' ' + warnings[0] : ''), warnings.length > 0);
   },
-  fromanvil() { $('#anvilfile').click(); },
-  bodyload() { $('#bodyfile').click(); },
+  fromanvil() { state.pop = null; renderTop(); $('#anvilfile').click(); },
+  anvilpick(el: Acted) { const a = state.anvilIn; if (!a) return; const k = el.dataset.k as AnvilChange['key']; a.picked.has(k) ? a.picked.delete(k) : a.picked.add(k); drawAnvilIn(); },
+  anvilclose() { state.anvilIn = null; drawAnvilIn(); },
+  anvilapply() {
+    const a = state.anvilIn;
+    if (!a || !a.picked.size) return;
+    const notes = applyAnvilChanges(state.design, a.file, [...a.picked]);
+    const said = a.changes.filter((c) => a.picked.has(c.key)).map((c) => c.title.toLowerCase());
+    state.anvilIn = null;
+    drawAnvilIn();
+    commit();
+    toast(`Brought in from Anvil: ${said.join(', ')}. Undo puts it back.` + (notes.length ? ' ' + notes.join(' ') : ''), notes.length > 0);
+  },
+  bodyload() { state.pop = null; renderTop(); $('#bodyfile').click(); },
   bodyturn() { state.design.body!.turn = ((state.design.body!.turn || 0) + 180) % 360; commit(); },
   fitarches() {
     const d = state.design, arches = bodyPlaced().arches;
@@ -3138,7 +3158,7 @@ const ACTIONS = {
   },
   bodyquarter() { state.design.body!.turn = ((state.design.body!.turn || 0) + 90) % 360; commit(); },
   bodyremove() { delete state.design.body; commit(); },
-  importstl() { dialogs!.importSTL(); },
+  importstl() { state.pop = null; renderTop(); dialogs!.importSTL(); },
   // An imported chassis becomes a drawn one: its shape from above is traced into the outline.
   async editimport() {
     const design = state.design, imp = design.chassis.imported, mesh = imp && state.meshes[imp.mesh];
@@ -3407,6 +3427,7 @@ function afterChange(path: string) {
 type FieldEl = HTMLInputElement & { dataset: Record<string, string | undefined> };
 function onChange(e: Event) {
   const el = e.target as FieldEl;
+  if (el.dataset.act === 'anvilpick') return ACTIONS.anvilpick(el as unknown as Acted);
   if(el.dataset.arrange){const k=el.dataset.arrange,v=k==='name'?el.value:Number(el.value);if(k!=='name'&&(!Number.isFinite(v)||el.value.trim()===''))return renderPanel();(state.arrange as Record<string, string | number>)[k]=v;return;}
   if(el.dataset.editorCheck){const ids=new Set(state.editorSelection);el.checked?ids.add(el.dataset.editorCheck):ids.delete(el.dataset.editorCheck!);state.editorSelection=[...ids];renderPanel();return;}
   if(el.dataset.editorRef||el.dataset.editorOffset||el.dataset.editorName){
@@ -3466,10 +3487,45 @@ function guideField(el: FieldEl) {
   commit();
 }
 
+// A chassis file from Anvil: what it would change, shown before anything changes.
+async function takeAnvilFile(file: File) {
+  try {
+    const read = readAnvilChassis(await file.text());
+    if (read.from?.scale && read.from.scale !== state.design.scale) throw Error(`This file is from a ${read.from.scale} chassis, and the open design is ${state.design.scale}. Open the design it came from first.`);
+    const changes = anvilChanges(state.design, read);
+    if (!changes.length) return toast(`Nothing to bring in: ${file.name} has the same posts, guide and wheelbase as this design.`);
+    if (state.home) showHome(false);
+    state.anvilIn = { fileName: file.name, file: read, changes, picked: new Set(changes.map((c) => c.key)) };
+    drawAnvilIn();
+  } catch (e) {
+    toast(`That file could not be used: ${(e as Error).message}`, true);
+  }
+}
+function drawAnvilIn() {
+  let host = document.getElementById('anvilin');
+  if (!host) { host = Object.assign(document.createElement('div'), { id: 'anvilin' }); host.style.display = 'contents'; $('#app').append(host); }
+  const a = state.anvilIn;
+  if (!a) { host.innerHTML = ''; return; }
+  const other = a.file.from && a.file.from.name && a.file.from.name !== state.design.name;
+  host.innerHTML = `<div class="scrim"><div class="win anvilin" role="dialog" aria-label="Changes from Anvil">
+    <header><div><span class="eyebrow">From SlotForge Anvil · ${esc(a.fileName)}</span><h2 class="sf-title">Bring in Anvil's changes</h2></div><span style="margin-left:auto"></span><button class="btn icon" data-act="anvilclose" title="Close">${ico('x')}</button></header>
+    <div class="ainbody">
+      ${other ? `<div class="note warn">This file was made from <b>${esc(a.file.from!.name)}</b>, and the open design is <b>${esc(state.design.name)}</b>. Bring it in only if it is the same chassis.</div>` : ''}
+      <p class="hint">Only what you moved in Anvil comes in. Everything else in this design stays as it is.</p>
+      <div class="ainrows">${a.changes.map((c) => `<label class="ainrow"><input type="checkbox" data-act="anvilpick" data-k="${c.key}" ${a.picked.has(c.key) ? 'checked' : ''}><b>${esc(c.title)}</b><span class="was">${esc(c.was)}</span><span class="arr">→</span><span class="now">${esc(c.now)}</span></label>`).join('')}</div>
+      ${a.changes.some((c) => c.key === 'wheelbase') ? '<div class="note">A new wheelbase moves the rear of the chassis with the rear axle, as it does when you set it here.</div>' : ''}
+    </div>
+    <footer><span class="sp2"></span><button class="btn ghost" data-act="anvilclose">Cancel</button><button class="btn primary" data-act="anvilapply" ${a.picked.size ? '' : 'disabled'}>Bring in</button></footer>
+  </div></div>`;
+}
 async function openFile(input: HTMLInputElement) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  if (/\.anvilchassis$/i.test(file.name)) return takeAnvilFile(file);
+  return openProjectFile(file);
+}
+async function openProjectFile(file: File) {
   if (!(await letGo('Open another design? Changes that are not saved to a file will be lost.'))) return;
   try {
     const { design, lost } = await readProject(await file.text());
@@ -3644,21 +3700,23 @@ function wire() {
       toast(`That body could not be read: ${(e as Error).message}`, true);
     }
   });
-  // Mounts from Anvil: a chassis file shared from Anvil moves the body mounts onto its posts.
+  // Changes from Anvil: a chassis file shared from Anvil, checked before anything changes.
   const anvilFile = Object.assign(document.createElement('input'), { type: 'file', id: 'anvilfile', accept: '.anvilchassis,.json', hidden: true });
   document.body.append(anvilFile);
-  anvilFile.addEventListener('change', async () => {
+  anvilFile.addEventListener('change', () => {
     const file = anvilFile.files?.[0];
     anvilFile.value = '';
+    if (file) void takeAnvilFile(file);
+  });
+  // Files dropped on the window: a chassis file from Anvil, or a Frame project.
+  window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    try {
-      const read = readAnvilChassis(await file.text());
-      const { count, was, notes } = applyAnvilSpots(state.design, read.posts, read.wheelbase);
-      commit();
-      toast(`Moved the body mounts onto Anvil's ${count} post spot${count === 1 ? '' : 's'}${count !== was ? ` (there were ${was})` : ''}. Undo puts them back.` + (notes.length ? ' ' + notes.join(' ') : ''), notes.length > 0);
-    } catch (e) {
-      toast(`That file could not be used: ${(e as Error).message}`, true);
-    }
+    e.preventDefault();
+    if (/\.anvilchassis$/i.test(file.name)) void takeAnvilFile(file);
+    else if (/\.(frame|json)$/i.test(file.name)) void openProjectFile(file);
+    else toast('Drop a Frame project (.frame) or a chassis file from Anvil (.anvilchassis) here. STL files go through Import.', true);
   });
   app.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return; // the other buttons move the view

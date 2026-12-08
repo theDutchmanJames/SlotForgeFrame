@@ -17,8 +17,13 @@ export default [
       <li>The file also carries this design (without the body), so when you move a post or the guide in Anvil, Anvil rebuilds the chassis with Frame's own builder: the mounts, the plate round them and the fill follow. A design with an imported chassis or pod goes as a model only, and Frame says so.</li>
       <li><b>Edit the body mounts</b> opens <b>Features › Body mounts</b>.</li>
     </ul>
-    <h4>Mounts from Anvil</h4>
-    <p>In Anvil, moving a post moves its mount. Use <b>Keep these spots with the chassis</b>, then <b>Share as a file</b>, and load that file here with <b>Mounts from Anvil</b>: the body mounts move onto Anvil's posts, one for each post or pair, in Anvil's order. If Anvil has more or fewer posts, the list is replaced. The mounts have one height: it is set from the lowest post, since mounts on a raised part stand higher by themselves. Frame says so when the heights differ, and when Anvil's wheelbase is not this chassis's. <b>Undo</b> puts the mounts back.</p>
+    <h4>Changes from Anvil</h4>
+    <p>In Anvil you can move the posts, the guide and the wheelbase, and Anvil rebuilds the chassis round them. To bring that back: in Anvil, <b>Share as a file</b>; here, <b>Import › From SlotForge Anvil</b> in the top bar (or <b>Changes from Anvil</b> in this panel, <b>Open</b>, or drop the file on the window).</p>
+    <ul class="help-list">
+      <li>A window lists what Anvil changed, before anything changes: the <b>wheelbase</b>, the <b>body mounts</b> and the <b>guide ahead of the front axle</b>, each from what it is now to what it is in Anvil, with a tick to leave one out. <b>Bring in</b> applies the ticked ones; everything else in the design stays as it is.</li>
+      <li>A new wheelbase moves the rear of the chassis with the rear axle, as when you set it here. The body mounts move onto Anvil's posts, one for each post or pair, in Anvil's order; if Anvil has more or fewer, the list is replaced. Their one height comes from the lowest post, since mounts on a raised part stand higher by themselves. A guide on a sprung tongue takes any posts on the tongue back behind it.</li>
+      <li>Frame says so when the file came from another design, and refuses one from another scale. <b>Undo</b> puts it all back in one step.</li>
+    </ul>
     <h4>2 From Anvil</h4>
     <ul class="help-list">
       <li><b>Load a body STL</b> loads the body exported from Anvil. It shows as a ghost over the chassis; <b>Body</b> and <b>Solid</b> above the view show or hide it.</li>

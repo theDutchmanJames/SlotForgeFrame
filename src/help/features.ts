@@ -145,7 +145,7 @@ export default [
       <li><b>Screw hole</b>.</li>
       <li><b>Head recess</b> and <b>Recess depth</b>: a recess for the screw head under the chassis.</li>
     </ul>
-    <p>These spots go to SlotForge Anvil with <b>Export for Anvil</b> (<b>Body › Body and Anvil</b>), and Anvil builds the body's posts on them, each down to its own mount. <b>Mounts from Anvil</b>, in the same place, moves these spots onto posts you moved in Anvil.</p>
+    <p>These spots go to SlotForge Anvil with <b>Export for Anvil</b> (<b>Body › Body and Anvil</b>), and Anvil builds the body's posts on them, each down to its own mount. <b>Import › From SlotForge Anvil</b> brings back posts you moved in Anvil.</p>
     <h4>At 1/64</h4>
     <p>HO bodies such as AFX and Mega G clip on rather than screw down. A new 1/64 design starts with its body mounts switched off, and with two <b>Body support</b> tabs each side for the body's clips. Tick <b>Use body mounts</b> if your body screws on.</p>
     <h4>Final check</h4>

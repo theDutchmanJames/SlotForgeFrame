@@ -6,7 +6,8 @@
 //
 // Anvil → Chassis: the body, exported from Anvil as an STL, shown here as a ghost.
 
-import { find, on, summary, rideClearance, VERSION } from './model.ts';
+import { find, on, summary, rideClearance, VERSION, moveRear, postsOffTongue } from './model.ts';
+import { moveRearAxle } from './onepiece.ts';
 import { encodeSTL } from './geometry/stl.ts';
 import { bytesToBase64 } from './library-core.ts';
 import { orient, boundsOf as sizeOf, UPS } from './geometry/stl-read.ts';
@@ -128,10 +129,12 @@ export function encodeAnvilChassis(design: Design, built: Built, placed?: { posi
 // ------------------------------------------------------------ Anvil's posts back onto the mounts
 
 export interface AnvilSpot { along: number; side: number; top?: number }
+/** A chassis file from Anvil, as Frame reads it. */
+export interface AnvilFile { name: string; wheelbase: number; guideAhead: number | null; posts: AnvilSpot[]; from: { name: string; scale: string } | null }
 
 // A chassis file shared from Anvil (untrusted: from disk). Checked as Anvil checks it; the spots it
 // cannot read are left out.
-export function readAnvilChassis(text: string) {
+export function readAnvilChassis(text: string): AnvilFile {
   let f: any;
   try { f = JSON.parse(text); } catch { throw Error('This is not an Anvil chassis file.'); }
   if (f?.format !== ANVIL_CHASSIS_FORMAT || typeof f.chassis !== 'object' || !f.chassis) throw Error('This is not an Anvil chassis file.');
@@ -141,7 +144,72 @@ export function readAnvilChassis(text: string) {
   const posts: AnvilSpot[] = (Array.isArray(c.posts) ? c.posts : [])
     .filter((p: any) => Number.isFinite(p?.along) && Number.isFinite(p?.side) && (p.top == null || Number.isFinite(p.top)))
     .map((p: any) => ({ along: p.along, side: Math.abs(p.side), ...(p.top != null ? { top: p.top } : {}) }));
-  return { name: typeof c.name === 'string' ? c.name.slice(0, 80) : '', wheelbase: c.wheelbase as number, posts };
+  const fd = c.frame?.design;
+  return {
+    name: typeof c.name === 'string' ? c.name.slice(0, 80) : '',
+    wheelbase: c.wheelbase as number,
+    guideAhead: Number.isFinite(c.guideAhead) ? c.guideAhead : null,
+    posts,
+    from: fd && typeof fd === 'object' ? { name: String(fd.name ?? '').slice(0, 80), scale: String(fd.scale ?? '') } : null,
+  };
+}
+
+// ------------------------------------------------------------ Anvil's changes back into the design
+
+/** One thing Anvil changed: the wheelbase, the guide, or the body-mount spots. */
+export interface AnvilChange { key: 'wheelbase' | 'guide' | 'posts'; title: string; was: string; now: string }
+const mm = (v: number) => `${round(v, 2)} mm`;
+const spots = (n: number) => `${n} spot${n === 1 ? '' : 's'}`;
+
+// The wheelbase, set as Frame sets it: the rear of the chassis (and a one-piece chassis's gear well and plate) moves with the rear axle.
+function setWheelbase(d: Design, next: number) {
+  const was = d.car.wheelbase;
+  if (Math.abs(next - was) < 1e-6) return;
+  d.car.wheelbase = next;
+  moveRear(d, was, next);
+  if (d.onePiece) { d.onePiece.rear.wheelbase = next; moveRearAxle(d.onePiece, next, was); }
+}
+const wheelbaseOf = (f: AnvilFile) => round(Math.min(300, Math.max(20, f.wheelbase)), 2);
+
+// What bringing the file in would change in this design, in the order it is applied. Empty: nothing to bring in.
+export function anvilChanges(design: Design, f: AnvilFile): AnvilChange[] {
+  const out: AnvilChange[] = [], d = structuredClone(design);
+  const wb = wheelbaseOf(f);
+  if (Math.abs(wb - d.car.wheelbase) > 0.005) {
+    out.push({ key: 'wheelbase', title: 'Wheelbase', was: mm(d.car.wheelbase), now: mm(wb) + (wb !== round(f.wheelbase, 2) ? ` (Anvil's ${mm(f.wheelbase)} is past Frame's limit)` : '') });
+    setWheelbase(d, wb); // the posts below are compared with the rear where it will be
+  }
+  const mounts = find(d.chassis, 'bodyMounts');
+  if (mounts && f.posts.length) {
+    const now = mounts.params.posts, outline = find(d.chassis, 'outline');
+    const tops = f.posts.map((q) => q.top).filter((t): t is number => t != null);
+    const height = tops.length ? round(Math.max(0, Math.min(...tops) - d.car.clearance - (outline ? outline.params.thickness : 0))) : mounts.params.height;
+    const same = on(mounts) && now.length === f.posts.length && now.every((q, i) => Math.abs(q.along - f.posts[i].along) < 0.005 && Math.abs(Math.abs(q.side) - f.posts[i].side) < 0.005);
+    if (!same || Math.abs(height - mounts.params.height) > 0.05) {
+      const moved = now.length === f.posts.length ? now.filter((q, i) => Math.abs(q.along - f.posts[i].along) >= 0.005 || Math.abs(Math.abs(q.side) - f.posts[i].side) >= 0.005).length : 0;
+      const what = !on(mounts) ? 'turned on' : now.length !== f.posts.length ? `${spots(f.posts.length)}` : moved ? `${moved} of ${spots(now.length)} moved` : 'same spots';
+      out.push({ key: 'posts', title: 'Body mounts', was: on(mounts) ? `${spots(now.length)}, ${mm(mounts.params.height)} high` : 'off', now: `${what}${Math.abs(height - mounts.params.height) > 0.05 ? `, ${mm(height)} high` : ''}` });
+    }
+  }
+  const guide = find(d.chassis, 'guide');
+  if (f.guideAhead != null && on(guide) && Math.abs(-guide.params.along - f.guideAhead) > 0.005)
+    out.push({ key: 'guide', title: 'Guide ahead of the front axle', was: mm(-guide.params.along), now: mm(f.guideAhead) });
+  return out;
+}
+
+// Brings in the changes picked (all by default), as Anvil made them: the wheelbase first (the rear follows),
+// then the body mounts, then the guide (posts on a sprung tongue move back behind it). Returns what to say.
+export function applyAnvilChanges(design: Design, f: AnvilFile, keys: Iterable<AnvilChange['key']> = ['wheelbase', 'posts', 'guide']) {
+  const want = new Set(keys), notes: string[] = [];
+  if (want.has('wheelbase')) setWheelbase(design, wheelbaseOf(f));
+  if (want.has('posts') && f.posts.length) notes.push(...applyAnvilSpots(design, f.posts, design.car.wheelbase).notes);
+  const guide = find(design.chassis, 'guide');
+  if (want.has('guide') && f.guideAhead != null && on(guide)) {
+    guide.params.along = round(-f.guideAhead, 3);
+    const off = postsOffTongue(design);
+    if (off) notes.push(`${off} body mount${off === 1 ? '' : 's'} on the guide's tongue moved back behind it.`);
+  }
+  return notes;
 }
 
 // Moves the body mounts onto Anvil's posts: one mount per spot, in Anvil's order (a pair is one spot).
