@@ -18,7 +18,7 @@ export default [
       <li><b>Edit the body mounts</b> opens <b>Features › Body mounts</b>.</li>
     </ul>
     <h4>Changes from Anvil</h4>
-    <p>In Anvil you can move the posts, the guide and the wheelbase, and Anvil rebuilds the chassis round them. To bring that back: in Anvil, <b>Share as a file</b>; here, <b>Import › From SlotForge Anvil</b> in the top bar (or <b>Changes from Anvil</b> in this panel, <b>Open</b>, or drop the file on the window).</p>
+    <p>In Anvil you can move the posts, the guide and the wheelbase, and Anvil rebuilds the chassis round them. To bring that back: in Anvil, <b>Share as a file</b>; here, <b>File › Changes from SlotForge Anvil</b> in the top bar (or <b>Changes from Anvil</b> in this panel, <b>Open</b>, or drop the file on the window).</p>
     <ul class="help-list">
       <li>A window lists what Anvil changed, before anything changes: the <b>wheelbase</b>, the <b>body mounts</b> and the <b>guide ahead of the front axle</b>, each from what it is now to what it is in Anvil, with a tick to leave one out. <b>Bring in</b> applies the ticked ones; everything else in the design stays as it is.</li>
       <li>A new wheelbase moves the rear of the chassis with the rear axle, as when you set it here. The body mounts move onto Anvil's posts, one for each post or pair, in Anvil's order; if Anvil has more or fewer, the list is replaced. Their one height comes from the lowest post, since mounts on a raised part stand higher by themselves. A guide on a sprung tongue takes any posts on the tongue back behind it.</li>

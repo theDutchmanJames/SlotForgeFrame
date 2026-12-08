@@ -60,7 +60,7 @@ interface Row {
   data: PartData | ComponentValues;
 }
 // The Library window.
-interface LibraryDlg { type: 'library'; kind: string; sel: string | null; items: Row[]; filter: string }
+interface LibraryDlg { type: 'library'; kind: string; sel: string | null; items: Row[]; filter: string; menu?: 'add' | 'share' | null }
 // A screw point of an imported pod; `on` when it is used, `hand` when added by hand.
 interface Mount { x: number; y: number; d: number; on: boolean; hand?: boolean }
 // The Import STL window.
@@ -180,7 +180,8 @@ export function createDialogs(ctx: DialogsContext) {
       rows.push(['Layout', d.drivetrain!.layout], ['Motor', motorOf(fake).name], ['Gears', `${gearOf(fake).gearT} / ${gearOf(fake).pinionT}`], ['Offset', f2(d.drivetrain!.offset)]);
     } else rows.push(['Wheelbase', f2(d.car!.wheelbase)], ['Features', d.features!.length], ['Shaping', d.features!.filter((f) => !['outline', 'podOpening', 'fill', 'guide', 'frontAxle', 'podMounts', 'bodyMounts', 'kickup', 'profile', 'kickfront', 'split', 'frontEnd', 'bodyPlate'].includes(f.type)).map((f) => FEATURE_NAMES[f.type]).join(', ') || 'none']);
     if (!item.builtin) rows.push(['Changed', when(item.updated!)]);
-    return rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('');
+    // Label over value; a long value (words, not a figure) takes the whole width.
+    return rows.map(([k, v]) => `<div class="${String(v).length > 16 ? 'w2' : ''}"><span>${k}</span><b class="${/^[-\d.Ø ×,°%]+$/.test(String(v)) ? 'fig' : ''}">${esc(v)}</b></div>`).join('');
   }
 
   // The right-hand column for a component: its values, to read (built in) or to edit (your own).
@@ -215,13 +216,25 @@ export function createDialogs(ctx: DialogsContext) {
       : comp ? componentDetail(cur) + ((dlg as LibraryDlg).kind === 'car' && cur.data.scale !== design.scale ? `<div class="note warn">This car is ${esc(cur.data.scale)}; the design is ${esc(design.scale)}. Only the wheelbase is taken over.</div>` : (dlg as LibraryDlg).kind === 'car' ? '<div class="note">Using this car sets the wheelbase, and the tyres and the track where they are known. Length, width and weight are there to compare with.</div>' : '')
       : `<div><span class="eyebrow">${KIND_NAME[cur.kind]}${cur.builtin ? ' · built in' : ''}</span>
             ${cur.builtin ? `<div class="cond">${esc(cur.name)}</div>` : `<input class="name" data-d="rename" value="${esc(cur.name)}" aria-label="Name" spellcheck="false" style="font: italic 700 20px/1.1 var(--font-title); text-transform: uppercase; width: 100%; background: none; border: 0; border-bottom: 1px dashed var(--line); color: var(--ink); padding: 2px 0">`}</div>
-          <div class="kv">${details(cur)}</div>
+          <div class="facts">${details(cur)}</div>
           ${cur.kind === 'wing' ? '<div class="note">Using this wing replaces the design\'s rear wing. The chassis, the pod and the inserts stay.</div>' : cur.kind === 'insert' && cur.builtin ? `<div class="note">Designed by Jivko, and included with the designer's permission. Using it replaces the ${ctx.insertKey()} insert; your wheel, the diameter and the axle hole stay, and you set the depth in Inserts. Built-in entries cannot be changed: <b>This design's ${ctx.insertKey()} insert</b> keeps your version in the library.</div>` : cur.kind === 'insert' ? `<div class="note">Using this insert replaces the one you are editing in Inserts (the ${ctx.insertKey()} insert). The chassis and the pod stay.</div>` : cur.kind === 'chassis' && cur.data.onePiece ? `<div class="note">${cur.builtin ? "Designed by Peter (SlotForum), included with the designer's permission. " : ''}A one-piece 1/43 chassis: the motor sits in the chassis, so there is no pod. Using it makes the design 1/43 and replaces the chassis and the car's sizes; the inserts, the wing and the printer stay.</div>` : cur.kind === 'chassis' ? `<div class="note">Using this chassis replaces the current chassis and the car's sizes. The pod stays.</div>` : `<div class="note">Using this pod replaces the current pod${cur.data.imported ? '' : ' and drivetrain'}. The chassis follows it.</div>`}
           ${!cur.builtin && cur.scale !== design.scale ? `<div class="note warn">This part is ${esc(cur.scale)}; the design is ${esc(design.scale)}.</div>` : ''}`;
     const own = cur && !cur.builtin;
     host.innerHTML = `<div class="scrim" data-d="scrim"><div class="win" role="dialog" aria-label="Library">
       <header><div><span class="eyebrow">Parts library · ${library.where() === 'file' ? 'kept in a file on this computer' : 'kept in this browser'}</span><h2 class="sf-title">Library</h2></div>
-        <span style="margin-left:auto"></span><button class="btn icon" data-d="close" title="Close">${ico('x')}</button></header>
+        <span style="margin-left:auto"></span>
+        <span class="pop"><button class="btn ghost" data-d="menu" data-m="add">${ico('plus')}Add<svg class="ico cv"><use href="#i-chev"/></svg></button>${(dlg as LibraryDlg).menu === 'add' ? `<div class="popmenu">
+          ${design.onePiece ? '' : `<button data-d="save" data-kind="pod">${ico('pod')}This design's pod</button>`}
+          <button data-d="save" data-kind="chassis">${ico('outline')}This design's chassis</button>
+          <button data-d="save" data-kind="wing">${ico('wing')}This design's rear wing</button>
+          <button data-d="save" data-kind="insert">${ico('insert')}This design's ${ctx.insertKey()} insert</button>
+          <span class="psep"></span>
+          <button data-d="stl">${ico('import')}Import an STL<small>a chassis or a pod</small></button></div>` : ''}</span>
+        <span class="pop"><button class="btn quiet" data-d="menu" data-m="share">${ico('send')}Share<svg class="ico cv"><use href="#i-chev"/></svg></button>${(dlg as LibraryDlg).menu === 'share' ? `<div class="popmenu">
+          <button data-d="importfile">${ico('open')}Open a library file</button>
+          <button data-d="exportall" ${(dlg as LibraryDlg).items.length ? '' : 'disabled'}>${ico('export')}Export the whole library</button></div>` : ''}</span>
+        <span class="vline"></span>
+        <button class="btn icon" data-d="close" title="Close">${ico('x')}</button></header>
       <div class="body">
         <div class="cats">
           <span class="eyebrow" style="padding:4px 9px">Made and imported</span>
@@ -230,15 +243,6 @@ export function createDialogs(ctx: DialogsContext) {
           ${COMPONENT_KINDS.filter((c) => COMPONENTS[c].group === 'Components').map((c) => cat(c, COMPONENTS[c].many)).join('')}
           <span class="eyebrow" style="padding:10px 9px 4px">Setup</span>
           ${COMPONENT_KINDS.filter((c) => COMPONENTS[c].group === 'Setup').map((c) => cat(c, COMPONENTS[c].many)).join('')}
-          <span class="eyebrow" style="padding:10px 9px 4px">Add</span>
-          ${design.onePiece ? '' : `<button data-d="save" data-kind="pod">${ico('plus')}<span style="flex:1;margin-left:6px">This design's pod</span></button>`}
-          <button data-d="save" data-kind="chassis">${ico('plus')}<span style="flex:1;margin-left:6px">This design's chassis</span></button>
-          <button data-d="save" data-kind="wing">${ico('plus')}<span style="flex:1;margin-left:6px">This design's rear wing</span></button>
-          <button data-d="save" data-kind="insert">${ico('plus')}<span style="flex:1;margin-left:6px">This design's ${ctx.insertKey()} insert</span></button>
-          <button data-d="stl">${ico('import')}<span style="flex:1;margin-left:6px">Import an STL</span></button>
-          <span class="eyebrow" style="padding:10px 9px 4px">Share</span>
-          <button data-d="importfile">${ico('open')}<span style="flex:1;margin-left:6px">Open a library file</span></button>
-          <button data-d="exportall" ${(dlg as LibraryDlg).items.length ? '' : 'disabled'}>${ico('export')}<span style="flex:1;margin-left:6px">Export the whole library</span></button>
         </div>
         <div class="list">
           <div class="row"><div class="seg">${filters.map(([v, t]) => `<button class="${(dlg as LibraryDlg).filter === v ? 'on' : ''}" data-d="filter" data-filter="${v}">${t}</button>`).join('')}</div>
@@ -383,6 +387,7 @@ export function createDialogs(ctx: DialogsContext) {
 
   const LIB: Handlers = {
     close,
+    menu(el) { const d = dlg as LibraryDlg, m = el.dataset.m as 'add' | 'share'; d.menu = d.menu === m ? null : m; drawLibrary(); },
     scrim(el, e) { if (e.target === el) close(); },
     kind(el) { (dlg as LibraryDlg).kind = el.dataset.kind!; (dlg as LibraryDlg).sel = null; (dlg as LibraryDlg).filter = 'all'; refresh(); },
     filter(el) { (dlg as LibraryDlg).filter = el.dataset.filter!; refresh(); },
@@ -564,7 +569,11 @@ export function createDialogs(ctx: DialogsContext) {
 
   host.addEventListener('click', (e) => {
     const el = (e.target as Element).closest('[data-d]') as HTMLElement | null;
-    if (!el || !dlg || el.matches('input, select')) return;
+    if (!el || !dlg || el.matches('input, select')) {
+      if (dlg?.type === 'library' && dlg.menu) { dlg.menu = null; drawLibrary(); }
+      return;
+    }
+    if (dlg.type === 'library' && el.dataset.d !== 'menu' && dlg.menu) dlg.menu = null;
     Promise.resolve((dlg.type === 'library' ? LIB : IMP)[el.dataset.d!]?.(el, e)).catch(fail);
   });
   host.addEventListener('change', (e) => {

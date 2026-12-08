@@ -8,7 +8,7 @@ export default [
     note: "The sizes most one-piece chassis need, on one page. Untouched, they build Peter's 1:43 chassis exactly.",
     words: "one piece one-piece 1/43 1:43 peter peter's chassis motor built in compact scx carrera go wheelbase length width side pans link linked follows back to peter's ff-030 ff-050 sh-030 fc-130",
     related: ['op-plate', 'op-motor', 'op-rear', 'wheels'],
-    body: `<p>A one-piece chassis has the motor in the chassis itself, with no separate pod. New › 1/43 one piece, in the top bar, starts from Peter's 1:43 Chassis (Home's 1/43 starts a drawn chassis instead). The <b>One piece</b> menu then takes the place of the chassis and pod menus: this page, and a page for each part.</p>
+    body: `<p>A one-piece chassis has the motor in the chassis itself, with no separate pod. File › 1/43 one piece, in the top bar, starts from Peter's 1:43 Chassis (Home's 1/43 starts a drawn chassis instead). The <b>One piece</b> menu then takes the place of the chassis and pod menus: this page, and a page for each part.</p>
     <p>At the top a note says how many settings differ from Peter's. <b>Back to Peter's</b> puts them all back.</p>
     <ul class="help-list">
       <li><b>Motor</b>: every motor in the library. Picking one sizes the cradle to it (see Motor).</li>

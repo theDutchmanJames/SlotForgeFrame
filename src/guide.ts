@@ -9,11 +9,13 @@ import type { Check, Design, Point } from './model.ts';
 export interface GuideStep {
   id: string;
   name: string;
-  // The tools the step shows: the first one on arriving, the others from the bar above the drawing.
+  // The tools the step shows: the first one on arriving, the others listed under the step at the left.
   tools: string[];
   opt?: boolean;
   todo: string[];
   tip?: string;
+  // Buttons under the tip: [action, icon, label].
+  acts?: [string, string, string][];
 }
 
 // What the step called Extras offers, as tools of the usual menus.
@@ -36,17 +38,17 @@ export const GUIDE_STEPS: GuideStep[] = [
     todo: ['Cut an arch at each axle, so the tyres clear the plate.', 'Check the room beside each tyre.'],
     tip: 'Fit to the tyres leaves 1 mm round them.' },
   { id: 'shape', name: 'Shape', tools: ['outline', 'trace'],
-    todo: ['<b>Drag</b> the points in the drawing to shape the plate.', '<b>Add</b> a point where you need a corner, and take away the ones you don’t.', 'Or trace the outline from your body: <b>From body</b>, above the drawing.'],
+    todo: ['<b>Drag</b> the points in the drawing to shape the plate.', '<b>Add</b> a point where you need a corner, and take away the ones you don’t.', 'Or trace the outline from your body: <b>From body</b>, under this step at the left.'],
     tip: 'You draw one half: the other side follows.' },
   { id: 'pod', name: 'Pod and motor', tools: ['drivetrain', 'motorSeat', 'base', 'uprights', 'lugs'],
-    todo: ['Pick how the motor drives the rear axle: <b>inline</b>, <b>sidewinder</b> or <b>anglewinder</b>.', 'Pick the <b>motor</b> and the <b>gears</b>.', 'The rest of the pod is above the drawing: <b>Motor seat</b>, <b>Base plate</b>, <b>Axle uprights</b>, <b>Mount lugs</b>.'],
+    todo: ['Pick how the motor drives the rear axle: <b>inline</b>, <b>sidewinder</b> or <b>anglewinder</b>.', 'Pick the <b>motor</b> and the <b>gears</b>.', 'The rest of the pod is under this step at the left: <b>Motor seat</b>, <b>Base plate</b>, <b>Axle uprights</b>, <b>Mount lugs</b>.'],
     tip: 'The chassis always closes round the pod: Final check says if it doesn’t.' },
   { id: 'mounts', name: 'Body mounts', tools: ['bodyMounts', 'body'],
     todo: ['Put a mount under each of the body’s posts.', 'Measure each post along the car from an axle, and out from the middle.'],
-    tip: 'Load your body (Body, above the drawing) to see its posts over the chassis.' },
+    tip: 'Load your body to see its posts over the chassis, or bring back posts you moved in Anvil.', acts: [['bodyload', 'body', 'Load a body STL'], ['fromanvil', 'send', 'Changes from Anvil']] },
   { id: 'extras', name: 'Extras', opt: true, tools: ['g-extras', ...EXTRA_TOOLS],
     todo: ['Add what else the chassis needs, or skip this step.'],
-    tip: 'Each one opens here. Back to the list: Extras, above the drawing.' },
+    tip: 'Each one opens here. Back to the list: <b>All extras</b>, under this step at the left.' },
   { id: 'check', name: 'Check and export', tools: ['g-check', 'rules'],
     todo: ['Look through what Final check found.', 'Fix what needs it: <b>Go to step</b> takes you there.', 'Export the chassis and the pod.'] },
 ];

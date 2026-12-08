@@ -16,7 +16,7 @@ test('when a design was changed, in words', () => {
 
 test('a card says where the design stands', () => {
   assert.deepEqual(standing({ error: true }), ['bad', 'Cannot be built']);
-  assert.deepEqual(standing({ bad: 2 }), ['bad', 'Final check: 2 notes']);
+  assert.deepEqual(standing({ bad: 2 }), ['bad', '2 problems to fix']);
   assert.deepEqual(standing({ everSaved: false }), ['kept', 'Only kept here']);
   assert.deepEqual(standing({ everSaved: true, saved: false }), ['un', 'Changed since saved']);
   assert.deepEqual(standing({ everSaved: true, saved: true }), ['ok', 'Saved to a file']);
@@ -70,6 +70,10 @@ test('Home: names are written safely, the open design is shown once, and a desig
   assert.match(html, /From scratch<\/b> · no body needed[\s\S]*homeguided[\s\S]*homenew[\s\S]*homeblank[\s\S]*From what you have[\s\S]*homebodynew[\s\S]*homelibnew/);
   assert.match(picked, /only the axles, the guide and the motor mount/);
   assert.match(html, /A ready-made 1\/32 chassis/);
+  // One red on Home: with other designs, Guided is marked quietly and Continue is the main action.
+  assert.ok(!html.includes('class="way big"') && html.includes('First chassis?'));
+  const alone = renderHome({ ...view, list: [open] });
+  assert.ok(alone.includes('class="way big"') && alone.includes('First time? Start here'), 'the first-time card while there is nothing else');
   assert.match(picked, /class="sc on"[^>]*data-scale="1\/43"/);
   assert.match(html, /New in 0\.17/);
   assert.ok(!renderHome({ ...view, newsSeen: true }).includes('class="hnews"'), 'the news, once put away, stays away');

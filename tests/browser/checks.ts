@@ -22,7 +22,7 @@ export const checks: BrowserCheck[] = [
     assert.equal(await page.locator('.brand').getAttribute('aria-label'), 'SlotForge Frame');
     assert.equal(await page.locator('#menus [data-act=menu]').count(), 10);
     assert.ok((await page.locator('#topview path.plate').count()) >= 1, 'the top view shows the plate');
-    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /Ready to print/);
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
     // The 3D view draws something. A picture of one flat colour packs down to almost nothing;
     // a drawn scene does not. Hiding the parts must change the picture.
@@ -180,7 +180,7 @@ export const checks: BrowserCheck[] = [
     await app.set('car.wheelbase', 80);
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), false);
     // New does not ask: the changed design is kept in Your designs (Home).
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/24"]');
     await app.idle();
     assert.equal(app.dialogs.length, 0);
@@ -195,13 +195,13 @@ export const checks: BrowserCheck[] = [
   ['a 1/64 (HO) chassis starts with shoes on the rails, and the shoes and magnets go back onto them', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     app.answer(true);
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/64"]');
     await app.idle();
     let d = await app.design();
     assert.equal(d.scale, '1/64');
     assert.match(await page.locator('#status').innerText(), /^1\/64/);
-    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /Ready to print/);
     // A track with its rails further out: the shoes and a magnet follow with one click each.
     await app.tool('car', 'wheels');
     await app.set('track.rail', 5);
@@ -292,6 +292,7 @@ export const checks: BrowserCheck[] = [
     await page.locator('#topview [data-pick=bodyMounts]').first().click();
     assert.equal(await app.state(() => window.slotforgeFrame.state.tool), 'bodyMounts');
     // The feature list: switch to the pod's tab and open one of its features.
+    await page.click('#menus [data-act=railtab][data-v=parts]');
     await page.click('#tabs [data-tab=pod]');
     await page.locator('#steps [data-tool=uprights]').click();
     assert.match(await page.locator('#panel .cond').first().innerText(), /axle uprights/i);
@@ -333,7 +334,8 @@ export const checks: BrowserCheck[] = [
     await app.tool('pod', 'drivetrain');
     await page.click('#panel [data-act=tile][data-v=anglewinder]');
     await app.idle();
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
+    await page.click('#dialog [data-d=menu][data-m=add]');
     await page.click('#dialog [data-d=save][data-kind=pod]');
     await page.waitForSelector('#dialog .card2');
     assert.equal(await page.locator('#dialog .card2').count(), 1);
@@ -352,7 +354,7 @@ export const checks: BrowserCheck[] = [
     await page.click('#dialog [data-d=close]');
     await app.fresh();
     assert.equal((await app.design()).drivetrain.layout, 'inline');
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     assert.equal(await page.locator('#dialog .card2').count(), 0, 'a fresh library is empty');
     await page.setInputFiles(LIB_FILE, await app.tempFile(share.name, share.bytes));
     await page.waitForSelector('#dialog .card2');
@@ -364,7 +366,7 @@ export const checks: BrowserCheck[] = [
     assert.equal((await app.design()).drivetrain.layout, 'anglewinder');
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
     // A file that is not a library is refused.
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.setInputFiles(LIB_FILE, await app.tempFile('bad.framelib', Buffer.from('nonsense')));
     await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /not a SlotForge Frame library file/.test(t.textContent)));
     // Delete asks first.
@@ -377,7 +379,8 @@ export const checks: BrowserCheck[] = [
     const { page } = app, assert: App['assert'] = app.assert;
     // Take the app's own pod as the STL to import.
     const [pod] = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=pod]'); });
-    await page.click('#menus [data-act=importstl]');
+    await page.click('[data-act=pop][data-pop=file]');
+    await page.click('.popmenu [data-act=importstl]');
     await page.setInputFiles(STL_FILE, await app.tempFile('bought pod.stl', pod.bytes));
     await page.waitForSelector('#dialog [data-d=adduse]:not([disabled])');
     assert.equal(await page.locator('#dialog [data-d=mount]:checked').count(), 4, 'four screw points found and ticked');
@@ -399,7 +402,7 @@ export const checks: BrowserCheck[] = [
     // Its panel replaces the pod tools, and it is in the library.
     await app.tool('pod', 'drivetrain');
     assert.match(await page.locator('#panel .cond').first().innerText(), /imported pod/i);
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     assert.match(await page.locator('#dialog .card2').innerText(), /bought pod/);
     await page.click('#dialog [data-d=close]');
     // It survives a restart, model and all.
@@ -412,7 +415,8 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await app.design()).pod.imported, undefined);
     // A file that is no model is refused.
-    await page.click('#menus [data-act=importstl]');
+    await page.click('[data-act=pop][data-pop=file]');
+    await page.click('.popmenu [data-act=importstl]');
     await page.setInputFiles(STL_FILE, await app.tempFile('letter.stl', Buffer.from('Dear chassis, this is a letter and not a model at all.')));
     await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /not an STL/.test(t.textContent)));
   }],
@@ -428,7 +432,8 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     const drawn = (await app.feature('outline'))!.params.points;
     const [file] = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=chassis]'); });
-    await page.click('#menus [data-act=importstl]');
+    await page.click('[data-act=pop][data-pop=file]');
+    await page.click('.popmenu [data-act=importstl]');
     await page.setInputFiles(STL_FILE, await app.tempFile('bought chassis.stl', file.bytes));
     await page.waitForSelector('#dialog [data-d=adduse]:not([disabled])');
     await page.click('#dialog [data-d=set][data-key=kind][data-v=chassis]');
@@ -494,15 +499,16 @@ export const checks: BrowserCheck[] = [
     // Push it far back: the chassis now sticks out, and the Final check says so.
     await app.set('body.shift', 60);
     assert.match(await page.locator('#panel').innerText(), /The chassis sticks out of the body/);
-    assert.match(await page.locator('#chk').innerText(), /note/);
+    assert.match(await page.locator('#chk').innerText(), /problem/);
     assert.match(await page.locator('#panel').innerText(), /The body runs into the chassis/, 'pushed that far, the body\'s walls cut through the chassis');
     // Hide it, remove it.
+    await page.click('#viewbar [data-act=pop][data-pop=show]');
     await page.click('[data-act=show][data-show=body]');
     assert.equal(await page.locator('#topview .bodyghost').count(), 0);
     await page.click('#panel [data-act=bodyremove]');
     await app.idle();
     assert.equal((await app.design()).body, undefined);
-    assert.match(await page.locator('#chk').innerText(), /All checks pass/);
+    assert.match(await page.locator('#chk').innerText(), /Ready to print/);
   }],
 
   ['a body is traced into the chassis outline, and Undo brings the old one back', async (app) => {
@@ -613,6 +619,7 @@ export const checks: BrowserCheck[] = [
     // In 3D the body can be shown solid: it then hides what lies under it.
     assert.equal(await page.locator('[data-act=show][data-show=solid]').count(), 0, 'no Solid switch in the top view');
     await page.click('[data-act=view][data-view="3d"]');
+    await page.click('#viewbar [data-act=pop][data-pop=show]');
     await page.waitForTimeout(500);
     const ghost = await page.locator('#gl canvas').screenshot();
     await page.click('[data-act=show][data-show=solid]');
@@ -664,7 +671,6 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await app.design()).units, 'in');
     assert.equal(await app.field('car.wheelbase').inputValue(), '3.283', '83.4 mm is 3.283 in');
-    assert.match(await page.locator('#status').innerText(), /WHEELBASE\s*3\.283/i);
     assert.match((await page.locator('#topview').textContent())!, /wheelbase 3\.283 in/);
     // Typed in inches, kept in millimetres.
     await app.set('car.wheelbase', 3);
@@ -764,12 +770,13 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await app.design()).custom!.motor![id].length, 30);
     // Share the motor on its own, and the pod that uses it.
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
     await page.locator('#dialog .plist .prow', { hasText: 'Club long can' }).click();
     const [motorFile] = await app.downloads(() => page.click('#dialog [data-d=export]'));
     assert.equal(motorFile.name, 'Club long can.framelib');
     assert.equal(JSON.parse(motorFile.bytes.toString()).items[0].kind, 'motor');
+    await page.click('#dialog [data-d=menu][data-m=add]');
     await page.click('#dialog [data-d=save][data-kind=pod]');
     await page.waitForSelector('#dialog .card2');
     const [podFile] = await app.downloads(() => page.click('#dialog [data-d=export]'));
@@ -777,14 +784,14 @@ export const checks: BrowserCheck[] = [
     // Someone else: the pod arrives with its motor, without the motor being in their library.
     await page.click('#dialog [data-d=close]');
     await app.fresh();
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.setInputFiles('input[type=file][accept=".framelib,.json"]', await app.tempFile(podFile.name, podFile.bytes));
     await page.waitForSelector('#dialog .card2');
     await page.click('#dialog [data-d=use]');
     await app.idle();
     const e = await app.design();
     assert.equal(e.custom!.motor![e.drivetrain.motor].name, 'Club long can');
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
     assert.equal(await rows(), 10, 'their motor list is still only the built-in ones');
@@ -797,7 +804,7 @@ export const checks: BrowserCheck[] = [
   ['a rule set, a printer and a car preset from the library change the design', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const use = async (kind: string, text: string) => {
-      await page.click('#menus [data-act=library]');
+      await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
       await page.click(`#dialog [data-d=kind][data-kind=${kind}]`);
       await page.locator('#dialog .plist .prow', { hasText: text }).first().click();
       await page.click('#dialog [data-d=use]');
@@ -828,7 +835,7 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     // In a design of its own scale, a car brings the tyres and the track its maker publishes.
     app.answer(true);
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/24"]');
     await app.idle();
     await use('car', 'BRM Porsche 917K');
@@ -837,7 +844,7 @@ export const checks: BrowserCheck[] = [
     await use('car', 'Carrera D124 Ford Capri');
     assert.deepEqual([(await app.design()).car.front.inOut, (await app.design()).car.rear.inOut], [37.75, 40.5], 'half the track each side');
     app.answer(true);
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/32"]');
     await app.idle();
     await use('rules', 'BSCRA 1/32 F1');
@@ -1081,7 +1088,7 @@ export const checks: BrowserCheck[] = [
     const { page } = app, assert: App['assert'] = app.assert;
     const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state; return s.built && !s.busy && s.design.onePiece; }, null, { timeout: 30000 });
     const notes = () => app.state(() => window.slotforgeFrame.state.built.notes.map((n: Check) => n.title));
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('.popmenu [data-act=newonepiece]');
     await built();
     assert.equal(await app.state(() => window.slotforgeFrame.state.design.scale), '1/43');
@@ -1135,10 +1142,10 @@ export const checks: BrowserCheck[] = [
     assert.ok(stl.name.endsWith(' chassis.stl'), stl.name);
     assert.ok(stl.bytes.length > 50000);
     // From a 1/32 design, the library's built-in chassis makes it one piece again.
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('.popmenu [data-act=new][data-scale="1/32"]');
     await app.idle();
-    await page.click('#menus [data-act=library]');
+    await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=chassis]');
     await page.click('#dialog .card2:has-text("1:43 Chassis")');
     await page.click('#dialog [data-d=use]');
@@ -1150,7 +1157,7 @@ export const checks: BrowserCheck[] = [
   ['built-in motor mount: one part with the front axle in bearings, and back to a separate pod', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const settled = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state; return s.built && !s.busy; }, null, { timeout: 30000 });
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('.popmenu [data-act=new][data-scale="1/24"]');
     await app.idle();
     await app.tool('pod', 'base');
@@ -1237,6 +1244,7 @@ export const checks: BrowserCheck[] = [
     await page.waitForFunction((k) => { const c = window.slotforgeFrame.state.carIns; return c?.meshes?.rear && c.key !== k; }, before, { timeout: 30000 });
     // In the car's own 3D view there is a switch for them.
     await app.tool('car', 'wheels');
+    await page.click('#viewbar [data-act=pop][data-pop=show]');
     assert.equal(await page.locator('#viewbar [data-act=show][data-show=inserts].on').count(), 1);
     await page.click('#viewbar [data-act=show][data-show=inserts]');
     assert.equal(await app.state(() => window.slotforgeFrame.state.show.inserts), false);
@@ -1255,7 +1263,7 @@ export const checks: BrowserCheck[] = [
       assert.ok(share && Number.isFinite(Number(share[1])), `${where}: a balance`);
       assert.ok(!/NaN|undefined|Infinity/.test(text), `${where}: no broken numbers`);
     };
-    const design = async (make: string) => { await page.click('[data-act=pop][data-pop=new]'); await page.click(make); await settled(); };
+    const design = async (make: string) => { await page.click('[data-act=pop][data-pop=file]'); await page.click(make); await settled(); };
     await design('.popmenu [data-act=new][data-scale="1/32"]');
     await app.tool('print', 'printer');
     await balanceShown('separate pod, Print > Printer');
@@ -1595,7 +1603,7 @@ export const checks: BrowserCheck[] = [
     const tool = () => app.state(() => window.slotforgeFrame.state.tool);
     const mark = (i: number) => page.locator(`#guide .gs[data-i="${i}"] .m`).getAttribute('class');
     // A design started freely has no guide, New included; Home › Guided setup starts one, at Wheels and axles.
-    await page.click('[data-act=pop][data-pop=new]');
+    await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/32"]');
     await app.idle();
     assert.equal(await page.locator('#app.guided').count(), 0);

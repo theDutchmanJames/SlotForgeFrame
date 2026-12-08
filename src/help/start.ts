@@ -23,7 +23,7 @@ export default [
       <li>Under <b>Pod › Drivetrain</b>, choose the <b>Layout</b> (inline, sidewinder or anglewinder), the <b>Motor</b> and the <b>Gear set</b>. The pod is built round them.</li>
       <li>Under <b>Fill</b>, choose a closed plate, a rail frame or a lattice. Under <b>Features</b>, place the guide holder, the front axle, the body mounts and whatever else the car needs.</li>
       <li>Under <b>Print › Printer</b>, choose your material and nozzle. Print the <b>Calibration coupon</b> once and set the hole fixes.</li>
-      <li>Click the check result in the top bar (<b>All checks pass</b>, or how many notes there are) to open <b>Final check</b>, and fix what it points out.</li>
+      <li>Click the check result in the top bar (<b>Ready to print</b>, or how many problems there are) to open <b>Final check</b>, and look at what it lists first.</li>
       <li>Choose <b>Export</b> and pick <b>Chassis STL</b>, <b>Pod STL</b> or <b>Both, as two files</b>.</li>
     </ol>
     <p>Shape, the other features, inserts and wings can wait until you need them. Every step can be changed later: the parts are built again each time.</p>
@@ -53,10 +53,10 @@ export default [
       <li><b>Next</b> and <b>Back</b>, under the settings, go one step. Next never stops you: a step with something to fix gets a mark, and you can fix it later.</li>
       <li>Click a step in the list at the left to go straight to it. A step with more than one tool lists them under it. Click a part in the drawing (a tyre, the guide, the pod, a body mount, the plate) to go to its step.</li>
       <li>After you jump back, <b>Return to …</b> takes you to where you were in one click. Jumping back keeps everything you set in the later steps; a change that affects one of them marks it.</li>
-      <li>In the list, a tick is a step finished with Next; a red dot is something to fix, an orange one something to look at.</li>
+      <li>In the list, a tick is a step you have been through with nothing left in it; a <b>!</b> is a step with something to fix or look at (a red dot to fix, an orange one to look at). Above the list, the bar has a segment per step in the same colours, and says how many are done, to look at and to go.</li>
     </ul>
     <p><b>Free</b>, at the top of the left column, closes the guide and gives you every menu and tool. <b>Guided</b> opens it again where you were; on a design you started freely, it opens at Wheels and axles with every step open to you. Where you are in the guide is kept with the design. A tool that has no step (inserts, wings, print) switches to Free.</p>
-    <p class="help-tip"><b>Tip:</b> Peter’s 1:43 one piece (<b>New › 1/43 one piece</b>) has pages of its own, in its One piece menu.</p>`,
+    <p class="help-tip"><b>Tip:</b> Peter’s 1:43 one piece (<b>File › 1/43 one piece</b>) has pages of its own, in its One piece menu.</p>`,
   },
   {
     id: 'homepage',
@@ -66,12 +66,12 @@ export default [
     related: ['first-chassis', 'files', 'library', 'settings'],
     body: `<p>A line at the top says what is new in this version; <b>✕</b> puts it away until the next one.</p>
     <h4>Continue</h4>
-    <p>The large card shows the design you had open, with its picture, scale and motor, its wheelbase, width, clearance and guide lead, whether Final check passes and whether it has changes not saved to a file. <b>Open in the editor</b> goes back to it. <b>Save to a file…</b> and <b>Export STL</b> are there too.</p>
+    <p>The large card shows the design you had open, with its picture, scale and motor, its wheelbase, width, clearance and guide lead, where Final check stands, and (in the line above the name) whether it has changes not saved to a file. <b>Open in the editor</b> goes back to it. <b>Save to a file…</b> and <b>Export STL</b> are there too.</p>
     <h4>Start a new chassis</h4>
     <p>First pick the scale. <b>1/32</b> and <b>1/24</b> start a chassis and pod. <b>1/43</b> starts a one-part chassis with the motor mount built in, for an FF-030 slimline. <b>1/64 HO</b> starts a one-part HO chassis round an N20 can. Then choose how to start:</p>
     <p><b>From scratch</b>, with no body needed:</p>
     <ul class="help-list">
-      <li><b>Guided setup</b>: one step at a time from a plain plate, from the wheels to the export. The one to choose for a first chassis.</li>
+      <li><b>Guided setup</b>: one step at a time from a plain plate, from the wheels to the export. The one to choose for a first chassis: it is marked while you have no other designs.</li>
       <li><b>Free</b>: a ready-made chassis for the scale, already shaped and filled, with every menu and tool open.</li>
       <li><b>Blank</b>: a plain rectangular plate that fits between the tyres, solid, with only the axles, the guide holder and the pod (or the built-in motor mount). Body mounts, the kick-up and every shaping feature are off, ready to add from the menus. For a universal or test chassis. It opens in Free with the <b>Outline</b> tool.</li>
     </ul>
@@ -80,7 +80,7 @@ export default [
       <li><b>From a body</b> asks for a body's STL, starts a design with the body on it and opens <b>Outline › From body</b>.</li>
       <li><b>From the library</b> starts a design and opens the Library at its chassis, to choose one.</li>
     </ul>
-    <p>Peter's 1:43 one-piece chassis is under <b>New › 1/43 one piece</b> in the editor's top bar, and in the Library. The design you had open stays in Your designs.</p>
+    <p>Peter's 1:43 one-piece chassis is under <b>File › 1/43 one piece</b> in the editor's top bar, and in the Library. The design you had open stays in Your designs.</p>
     <h4>Your designs</h4>
     <ul class="help-list">
       <li><b>All</b>, <b>1/24</b>, <b>1/32</b>, <b>1/43</b>, <b>1/64</b> show one scale only.</li>
@@ -101,22 +101,22 @@ export default [
     words: 'window layout menu toolbar view top 3d panel sections how it works parts list steps status bar mouse orbit rotate pan zoom camera chassis pod both measure track body solid inserts',
     related: ['first-chassis', 'units', 'check', 'arrange'],
     body: `<h4>Along the top</h4>
-    <p>The top bar holds the <b>Home</b> button, the design's name (click to change it) with one line on what it is, <b>New</b>, <b>Open</b>, <b>Save</b>, <b>Undo</b>, <b>Redo</b>, the check result, <b>Import</b>, <b>Export</b>, Light and Dark, <b>Help</b> and <b>Settings</b>. The check result says <b>All checks pass</b> or how many notes there are; click it to open <b>Final check</b>. An orange dot on <b>Save</b> means changes not saved to a file. <b>? Help F1</b> on a panel's title, or the F1 key, opens the article for that tool beside the design.</p>
+    <p>The top bar holds the <b>Home</b> button, the design's name (click to change it) with one line on what it is, <b>File</b>, <b>Save</b>, <b>Undo</b>, <b>Redo</b>, the check result, <b>Export</b>, Light and Dark, <b>Help</b> and <b>Settings</b>. <b>File</b> holds a new chassis at each scale, <b>Open…</b> (Ctrl+O), the imports (changes from SlotForge Anvil, an STL as a chassis or pod, a body STL) and the <b>Library</b>. The check result says <b>Ready to print</b> (with how many values are still to test-fit) or how many problems there are; click it to open <b>Final check</b>. An orange dot on <b>Save</b> means changes not saved to a file. <b>? Help F1</b> on a panel's title, or the F1 key, opens the article for that tool beside the design.</p>
     <h4>Down the left</h4>
-    <p><b>Guided</b> and <b>Free</b> at the top switch between the guided setup and free editing. In Free, the menus follow, in groups and roughly in the order you build a car: <b>Car</b>; <b>Outline</b>, <b>Shape</b>, <b>Fill</b> and <b>Features</b>; <b>Pod</b>; <b>Body</b>, <b>Inserts</b> and <b>Wings</b>; <b>Print</b>; and <b>Import STL</b> and <b>Library</b> under <b>Files</b>. A one-piece design has a <b>One piece</b> menu in place of the chassis and pod menus. Click a menu to open its tools under it; each tool shows what it is set to. In the guided setup, the steps take the menus' place.</p>
-    <p>At the foot, <b>Chassis</b> and <b>Pod</b> list every feature of that part: click one to open it, or use the eye to switch it off.</p>
+    <p><b>Guided</b> and <b>Free</b> at the top switch between the guided setup and free editing. In Free, the menus follow, in groups and roughly in the order you build a car: <b>Car</b>; <b>Outline</b>, <b>Shape</b>, <b>Fill</b> and <b>Features</b>; <b>Pod</b>; <b>Body</b>, <b>Inserts</b> and <b>Wings</b>; and <b>Print</b>. A one-piece design has a <b>One piece</b> menu in place of the chassis and pod menus. Click a menu to open its tools under it; each tool shows what it is set to. In the guided setup, the steps take the menus' place.</p>
+    <p>Two tabs under Guided and Free: <b>Tools</b> (the menus) and <b>Parts</b>, which lists every feature of the chassis or the pod (<b>Chassis</b> and <b>Pod</b> above the list): click one to open it, or use the eye to switch it off. The tab shows how many each has. For an insert, the second tab holds its layers.</p>
     <h4>The view</h4>
     <ul class="help-list">
       <li><b>Top</b> shows the car from above: drag the points and handles, or click a part to open its settings. <b>3D</b> shows the built parts.</li>
       <li><b>Chassis</b>, <b>Pod</b> and <b>Both</b> choose which part you see.</li>
-      <li><b>Measure</b> (top view): click two places to read the distance, along and across.</li>
-      <li><b>Parts</b> shows the wheels, axles, motor and gears. <b>Body</b> and <b>Solid</b> show a loaded body. In 3D, <b>Inserts</b> and <b>Track</b> show the wheel inserts and the track.</li>
+      <li><b>Show</b> chooses what is drawn besides the chassis and pod: <b>Parts</b> (the wheels, axles, motor and gears), the <b>Body</b> and, in 3D, a <b>Solid body</b>, the <b>Wheel inserts</b> and the <b>Track</b>. The number beside Show is how many are on.</li>
+      <li><b>Fit</b> and <b>Measure</b> are always at the right; they work in the top view. Measure: click two places to read the distance, along and across.</li>
       <li>In 3D, drag with the left mouse button to turn the view; press the mouse wheel and drag (or drag with the right button, or Shift and the left) to move it; turn the wheel to zoom. The top view works the same way: the wheel zooms in where the pointer is, dragging with the wheel pressed (or the right button) moves it, and <b>Fit</b> shows the whole drawing again. Click a part to open its settings; orange handles move it. Shift-click adds a feature to Arrange.</li>
     </ul>
     <h4>On the right</h4>
-    <p>The panel holds the tool's settings in numbered sections that fold. A folded section shows its values in one short line. The longer explanations wait in <b>How it works</b> at the end.</p>
+    <p>The panel holds the tool's settings in sections that fold. A folded section shows its values under its name. The longer explanations wait in <b>How it works</b> at the end.</p>
     <h4>At the bottom</h4>
-    <p>The status bar shows the scale, wheelbase, guide lead, width, clearance, the material and nozzle, the <b>From</b> switch and <b>mm</b> or <b>in</b>.</p>`,
+    <p>The status bar shows the scale and what it builds (chassis and pod, or one part), the printer with its material and nozzle, <b>Measure from</b> (front or rear axle) and <b>Units</b> (mm or in). The car's sizes are in the drawing and the panels.</p>`,
   },
   {
     id: 'check',
@@ -125,7 +125,12 @@ export default [
     note: 'One list of what matters before you print: clearances, fit, gear mesh, parts that would not print, and your rules.',
     words: 'final check verify ready print warnings notes problems errors validate rules unconfirmed test fit clearance mesh',
     related: ['rules', 'printer', 'coupon', 'inspect'],
-    body: `<p>Open it with the check result in the top bar. The heading says <b>Ready to print</b>, how many things there are to fix, or <b>Cannot be built</b> with the reason. Under it, every check is a row with a tick or a warning. The weight of the chassis and the pod in your material is at the bottom.</p>
+    body: `<p>Open it with the check result in the top bar. At the top, the verdict: <b>Ready to print</b>, how many problems there are to fix, or <b>Cannot be built</b> with the reason, with how many checks pass, how many values are to test-fit and how many problems there are.</p>
+    <ul class="help-list">
+      <li><b>Look at first</b> lists the problems, then what is to test-fit, each with what to do and a button to where it is set.</li>
+      <li><b>Passes</b> lists every check that passes, one line each, with its figure or limit.</li>
+      <li>At the end: the weight of the chassis and the pod in your material, and <b>Export</b>.</li>
+    </ul>
     <h4>What it looks at</h4>
     <ul class="help-list">
       <li><b>Rules</b> the width, length, height with the body on, guide lead, ground clearance and number of traction magnets, against <b>Car › Rules</b>.</li>
@@ -136,7 +141,7 @@ export default [
     </ul>
     <p>Each tool can add its own rows. The tools' own Help articles say which.</p>
     <p>Some rows are reminders rather than faults: values to test-fit, axle holes printed small to drill, a finer nozzle for 1/64, and neodymium magnets at 1/64. They never stop a design being ready to print.</p>
-    <p class="help-tip"><b>Tip:</b> the check result in the top bar shows how many notes there are while you work, so you do not have to open Final check to see that something changed.</p>`,
+    <p class="help-tip"><b>Tip:</b> the check result in the top bar says the same as the verdict while you work, so you do not have to open Final check to see that something changed.</p>`,
   },
   {
     id: 'files',
@@ -147,8 +152,8 @@ export default [
     body: `<h4>Save and open</h4>
     <ul class="help-list">
       <li><b>Save</b> (Ctrl+S) writes a <b>.frame</b> file with the whole design, imported parts included. Once you change something, an orange dot on <b>Save</b> says the design is not saved to a file.</li>
-      <li><b>Open</b> opens a .frame file. The design you had open stays in Your designs on Home. Dropping a .frame file on the window does the same.</li>
-      <li><b>Import</b> has <b>From SlotForge Anvil</b> (what you moved in Anvil: see <b>Body and Anvil</b>), <b>STL as a chassis or pod</b> and <b>Body STL</b>. Opening or dropping an .anvilchassis file does the same as From SlotForge Anvil.</li>
+      <li><b>File › Open…</b> (Ctrl+O) opens a .frame file. The design you had open stays in Your designs on Home. Dropping a .frame file on the window does the same.</li>
+      <li>Under <b>File</b>, the imports: <b>Changes from SlotForge Anvil</b> (what you moved in Anvil: see <b>Body and Anvil</b>), <b>STL as a chassis or pod</b> and <b>Body STL</b>. Opening or dropping an .anvilchassis file does the same as Changes from SlotForge Anvil.</li>
     </ul>
     <p>Frame also keeps every design you work on by itself. The .frame file is for backups, for moving a design to another computer and for sharing it.</p>
     <h4>Export</h4>
@@ -172,12 +177,12 @@ export default [
     body: `<h4>Undo and redo</h4>
     <p><b>Undo</b> (Ctrl+Z) takes back the last change, and <b>Redo</b> (Ctrl+Y or Ctrl+Shift+Z) makes it again. The buttons are in the top bar. While you type in a field, the keys work on the text instead.</p>
     <h4>Millimetres or inches</h4>
-    <p>The <b>mm</b> and <b>in</b> switch at the right of the status bar sets how lengths are shown and typed. Frame keeps every size in millimetres, so switching changes nothing in the design. Angles and counts stay as they are.</p>
+    <p>The <b>Units</b> switch (<b>mm</b> or <b>in</b>) at the right of the status bar sets how lengths are shown and typed. Frame keeps every size in millimetres, so switching changes nothing in the design. Angles and counts stay as they are.</p>
     <h4>Measuring from an axle</h4>
-    <p>The <b>From</b> switch in the status bar sets where positions along the car count from: <b>Front axle</b> or <b>Rear axle</b>.</p>
+    <p>The <b>Measure from</b> switch in the status bar sets where positions along the car count from: <b>Front axle</b> or <b>Rear axle</b>.</p>
     <ul class="help-list">
       <li>With <b>Front axle</b>, positions count back from the front axle.</li>
-      <li>With <b>Rear axle</b>, every position along the car in the panels, the lists and the readouts counts forward from the rear axle. Behind it is negative. A red 0 marks the rear axle in the top view.</li>
+      <li>With <b>Rear axle</b>, every position along the car in the panels, the lists and the readouts counts forward from the rear axle. Behind it is negative. A bold 0 marks the rear axle in the top view.</li>
     </ul>
     <p>Both switches are saved with the design. The design itself does not change: only how its positions are shown.</p>
     <p class="help-tip"><b>Tip:</b> measure from the rear axle when you work on the pod and the rear of the car, as many chassis drawings do. A feature can also keep its place from an axle when the wheelbase changes: see its <b>Position reference</b> section.</p>`,
@@ -188,7 +193,7 @@ export default [
     note: 'Your chassis, pods, wheel inserts and rear wings, with motors, gear sets, bearings, guides, printers, rule sets and car presets, to use in any design and share.',
     words: 'library parts components motors gears bearings guides printers rule sets car presets share framelib import export stl built in yours',
     related: ['homepage', 'files', 'drivetrain', 'rules'],
-    body: `<p>Open it with <b>Library</b> under <b>Files</b>, at the foot of the menus on the left, or from the buttons in many panels, which open it at the right kind.</p>
+    body: `<p>Open it with <b>File › Library</b> in the top bar, or from the buttons in many panels, which open it at the right kind. The list on the left holds the kinds of entry; <b>Add</b> and <b>Share</b> at the top hold what you can do.</p>
     <h4>What it holds</h4>
     <ul class="help-list">
       <li><b>Made and imported</b> pods, chassis, wheel inserts and rear wings. Peter's 1:43 Chassis and the ready-made wheel inserts are built in.</li>
@@ -199,11 +204,11 @@ export default [
     <h4>Using and adding</h4>
     <ul class="help-list">
       <li><b>Use in this design</b> puts the chosen entry to work. A chassis replaces the chassis and the car's sizes; a pod replaces the pod and drivetrain; a car preset sets the wheelbase and, where known, the tyres and track.</li>
-      <li><b>This design's pod</b>, <b>chassis</b>, <b>rear wing</b> or <b>insert</b> adds that part of the open design.</li>
-      <li><b>Import an STL</b> adds a pod or chassis you bought or downloaded. Frame measures it and finds its screw holes.</li>
+      <li><b>Add › This design's pod</b>, <b>chassis</b>, <b>rear wing</b> or <b>insert</b> adds that part of the open design.</li>
+      <li><b>Add › Import an STL</b> adds a pod or chassis you bought or downloaded. Frame measures it and finds its screw holes.</li>
     </ul>
     <h4>Sharing</h4>
-    <p><b>Export this part</b> or <b>Export the whole library</b> writes a <b>.framelib</b> file. <b>Open a library file</b> adds the parts from one. <b>Delete</b> removes one of your own entries; it cannot be undone.</p>`,
+    <p><b>Export this part</b> or <b>Share › Export the whole library</b> writes a <b>.framelib</b> file. <b>Share › Open a library file</b> adds the parts from one. <b>Delete</b> removes one of your own entries; it cannot be undone.</p>`,
   },
   {
     id: 'settings',

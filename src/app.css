@@ -5,17 +5,17 @@
 .view svg.draw [data-pick] { cursor: pointer; }
 /* Lines and labels drawn over the parts must not take the clicks meant for them. */
 .view svg.draw :is(.mirror, .dim, .dimt, .lbl, .fold, .kick, .splitline, .bodyghost) { pointer-events: none; }
-.hd { fill: var(--panel); stroke: var(--accent); stroke-width: .5; cursor: grab; }
-.hd:hover, .hd.on { fill: var(--accent); }
+.hd { fill: var(--panel); stroke: var(--c-sel); stroke-width: .5; cursor: grab; }
+.hd:hover, .hd.on { fill: var(--c-sel); }
 .hd.rail { cursor: ew-resize; }
 .shp { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
 .shp.area { fill: color-mix(in srgb, var(--ink) 12%, transparent); stroke-width: .4; stroke-dasharray: 1.6 1.1; }
 .shp.solid { fill: var(--ink); stroke: none; }
 .shp.ghost { opacity: 0; }
-.shp.cur { stroke: var(--accent); opacity: 1; }
-.shp.solid.cur { fill: var(--accent); }
+.shp.cur { stroke: var(--c-sel); opacity: 1; }
+.shp.solid.cur { fill: var(--c-sel); }
 .shp.ghost.cur { opacity: .55; }
-.plist .prow.cur { box-shadow: inset 3px 0 0 var(--accent); background: var(--sel); }
+.plist .prow.cur { box-shadow: inset 3px 0 0 var(--c-sel); background: var(--sel); }
 .plist .prow > span { flex: 1; min-width: 0; }
 .panel .seg { align-self: flex-start; }
 .tools .end { margin-left: auto; display: flex; gap: 4px; align-items: center; }
@@ -35,8 +35,8 @@
 #dialog .detail .cond { font-size: 20px; }
 #dialog .detail > *, #dialog .list > * { flex: none; }
 .splitline { stroke: var(--focus); stroke-width: .5; stroke-dasharray: 3 1.5 .8 1.5; }
-.selmark { fill: none; stroke: var(--accent); stroke-width: .7; pointer-events: none; }
-.live { fill: none; stroke: var(--accent); stroke-width: .6; stroke-dasharray: 1.6 1.2; pointer-events: none; }
+.selmark { fill: none; stroke: var(--c-sel); stroke-width: .7; pointer-events: none; }
+.live { fill: none; stroke: var(--c-sel); stroke-width: .6; stroke-dasharray: 1.6 1.2; pointer-events: none; }
 .podwin { fill: var(--canvas); stroke: var(--c-pod); stroke-width: .5; }
 .plate.fill { stroke-width: .5; fill-rule: evenodd; }
 .pod.shape { fill-rule: evenodd; stroke-width: .6; }
@@ -57,10 +57,10 @@
 .sb.units button.on { color: var(--ink); border-color: var(--line); background: var(--btn, transparent); }
 .lst .li.one { grid-template-columns: 18px 1fr 26px; }
 .lst .li.pt, .lst .hdr.pt { grid-template-columns: 18px 1fr 1fr 26px 26px; }
-.lst .li .iconbtn.on { color: var(--accent-text, var(--accent)); border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.lst .li .iconbtn.on { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); }
 .lst .li .n { font: 500 11px var(--font-mono); color: var(--faint); text-align: right; }
 .lst .li .num { width: 100%; }
-.lst .li.sel .num { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.lst .li.sel .num { border-color: var(--c-sel); }
 .lst .hdr { display: grid; grid-template-columns: 18px 1fr 1fr 26px; gap: 5px; font-size: 11px; color: var(--muted); }
 .iconbtn { width: 26px; height: 26px; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; color: var(--muted); cursor: pointer; }
 .iconbtn:hover { background: var(--hover); color: var(--ink); }
@@ -71,7 +71,7 @@
 .who .note b { color: var(--ink2); font-weight: 600; }
 .errbar { left: 60px; right: 16px; top: 54px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-size: 12.5px; }
 .sp .t { cursor: pointer; }
-.sp.cur { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.sp.cur { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
 .sp.cur small { font-weight: 400; }
 
 /* Wheel inserts: the face, the section through the wheel, and the panel's pattern tiles. */
@@ -83,10 +83,10 @@
 .ins-tyre { fill: color-mix(in srgb, var(--ink) 12%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 25%, var(--canvas)); stroke-width: .06; }
 .ins-pocket { fill: color-mix(in srgb, var(--ink) 8%, var(--canvas)); }
 .ins-part { fill: var(--c-plate); stroke: var(--accent); stroke-width: .06; }
-.ins-selline { fill: none; stroke: var(--accent); stroke-width: .045; opacity: .85; fill-rule: evenodd; pointer-events: none; }
+.ins-selline { fill: none; stroke: var(--c-sel); stroke-width: .045; opacity: .85; fill-rule: evenodd; pointer-events: none; }
 .ins-dim { stroke: var(--muted); stroke-width: .05; fill: none; }
 .ins-dimt { fill: var(--muted); font-family: var(--font-mono); font-weight: 500; text-anchor: middle; }
-.ins-wedge { fill: none; stroke: var(--accent); stroke-width: .07; stroke-dasharray: .3 .22; pointer-events: none; }
+.ins-wedge { fill: none; stroke: var(--c-sel); stroke-width: .07; stroke-dasharray: .3 .22; pointer-events: none; }
 .ins-dimout { fill: var(--canvas); opacity: .72; pointer-events: none; }
 .ins-pen { fill: none; stroke: var(--focus); stroke-width: .06; stroke-dasharray: .25 .18; pointer-events: none; }
 #topview .hd[data-drag=ipt] { stroke-width: .05; }
@@ -95,8 +95,8 @@
 .ins-sec { font-size: 11.5px; line-height: 1.45; }
 .ins-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .ins-pre { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); color: var(--muted); font: 500 10.5px var(--font-ui); cursor: pointer; }
-.ins-pre.on { border-color: var(--accent); color: var(--ink); }
-.ins-pre:hover { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); color: var(--ink); }
+.ins-pre.on { border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); color: var(--ink); background: var(--sel); }
+.ins-pre:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); color: var(--ink); }
 .ins-pre svg { width: 100%; max-width: 46px; aspect-ratio: 1; }
 .ins-add { display: flex; flex-wrap: wrap; gap: 5px; }
 .ins-add > .muted { align-self: center; margin-right: 2px; font-size: 12px; }
@@ -122,13 +122,13 @@
 .wg-presets .ins-pre .wg-body { display: none; }
 
 /* One-piece chassis: the part chosen in the panel, marked on the drawing. */
-.op-sel { fill: color-mix(in srgb, var(--accent) 28%, transparent); stroke: var(--accent); stroke-width: .35; pointer-events: none; }
+.op-sel { fill: color-mix(in srgb, var(--c-sel) 28%, transparent); stroke: var(--c-sel); stroke-width: .35; pointer-events: none; }
 
 /* One-piece chassis: a setting that follows another, and the folded More settings. */
 .fx .lt { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .linkbtn { flex: none; width: auto; display: inline-flex; vertical-align: middle; margin-left: 4px; padding: 1px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
 .linkbtn .ico { width: 13px; height: 13px; }
-.linkbtn.on { color: var(--accent-text); border-color: var(--line); }
+.linkbtn.on { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 45%, var(--line)); }
 .fx input:disabled { opacity: .55; cursor: not-allowed; }
 
 /* The guided setup (guide.ts): the step list at the left, the step bar in place of the menus, the step's
@@ -138,8 +138,13 @@
 .guidelist[hidden] { display: none; }
 .guidelist .gl-h { display: flex; justify-content: space-between; padding: 4px 8px; font: 700 10.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
 .guidelist .gl-h span:last-child { letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--muted); font-size: 11px; }
-.gbar { height: 4px; margin: 4px 8px 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.gbar i { display: block; height: 100%; background: var(--ok); }
+/* One segment per step: green done, amber to look at, ink where you are, grey still to go. */
+.gbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 4px 8px 8px; }
+.gbar i { display: block; height: 4px; border-radius: 2px; background: var(--line); }
+.gbar i.done { background: var(--ok); }
+.gbar i.look { background: var(--warn); }
+.gbar i.cur { background: var(--ink); }
+.gs.look .n { border-color: transparent; background: color-mix(in srgb, var(--warn) 25%, transparent); color: var(--warn-text); font-weight: 700; }
 .ghint { margin: 8px; color: var(--faint); font-size: 11px; }
 .gsub { margin: 0 0 4px 30px; }
 .gs { display: grid; grid-template-columns: 22px minmax(0, 1fr) 10px; gap: 8px; align-items: start; padding: 7px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--ink2); text-align: left; font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -184,7 +189,7 @@
 .tile .gsc { font: italic 700 17px var(--font-title); color: var(--ink); }
 .crow .gfix { grid-column: 2 / -1; justify-self: start; margin-top: 3px; }
 .view svg.draw .gpick rect { fill: transparent; }
-.view svg.draw .gpick rect:hover { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.view svg.draw .gpick rect:hover { fill: color-mix(in srgb, var(--c-sel) 14%, transparent); }
 
 /* Changes from Anvil: what the file would change, with a tick for each. */
 .win.anvilin { width: min(620px, 94vw); height: auto; max-height: 88vh; }
@@ -200,3 +205,52 @@
 .ainrow .now { font: 600 12px var(--font-mono); }
 .win.anvilin footer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .win.anvilin footer .sp2 { flex: 1; }
+
+/* The File menu: New, Open, Import and the Library, in groups. */
+.popmenu.filemenu { left: 0; right: auto; min-width: 330px; }
+.popmenu .plbl { padding: 6px 10px 2px; font: 700 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.popmenu .psep { height: 1px; margin: 4px 6px; background: var(--line); }
+.popmenu kbd { margin-left: 8px; font: 11px var(--font-mono); color: var(--muted); }
+.popmenu button small + kbd { margin-left: 10px; }
+.chkchip small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: -4px; }
+.ico.cv { width: 12px; height: 12px; margin-left: -2px; color: var(--muted); }
+
+/* The view's Show menu: what is drawn besides the chassis and pod. */
+.showbtn .ct { margin-left: 2px; font: 500 11px var(--font-mono); color: var(--muted); }
+.popmenu.showmenu { min-width: 280px; }
+.popmenu .tog .tick { visibility: hidden; color: var(--c-sel); }
+.popmenu .tog.on .tick { visibility: visible; }
+.popmenu button:disabled { opacity: .45; cursor: default; }
+.popmenu button:disabled:hover { background: none; }
+#viewbar .seg button:disabled { opacity: .4; cursor: default; }
+
+/* Final check: the verdict with its counts, what to look at first, the passes compact, the export last. */
+.fcsum { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--box); }
+.fcsum.ok { border-color: color-mix(in srgb, var(--good) 40%, var(--line)); background: color-mix(in srgb, var(--good) 8%, var(--box)); }
+.fcsum.w { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, var(--box)); }
+.fcsum.bad { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--box)); }
+.fccts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.fccts span { display: inline-flex; align-items: center; gap: 6px; }
+.fccts .badct { color: var(--accent-text); font-weight: 600; }
+.eyebrow.fcl { display: block; margin: 4px 0 -2px; }
+.crow.look.soft { background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
+.crow.look.bad { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.ico.bd { color: var(--accent); }
+.fcpass { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.fcp { display: grid; grid-template-columns: 14px minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; }
+.fcp + .fcp { border-top: 1px solid var(--line); }
+.fcp .ico { width: 14px; height: 14px; }
+.fcp span { white-space: nowrap; }
+.fcp small { color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcexp .btn { flex: 1; justify-content: center; }
+
+/* The Library: Add and Share in the header; the details label over value, figures in mono. */
+#dialog .win header .pop { position: relative; }
+#dialog .win header .popmenu { right: 0; min-width: 240px; }
+#dialog .win header .vline { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+#dialog .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+#dialog .facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#dialog .facts > div.w2 { grid-column: 1 / -1; }
+#dialog .facts span { font-size: 11px; color: var(--muted); }
+#dialog .facts b { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+#dialog .facts b.fig { font: 500 13px var(--font-mono); }

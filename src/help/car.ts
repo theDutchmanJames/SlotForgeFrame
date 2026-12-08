@@ -46,7 +46,7 @@ export default [
       <li><b>Longest guide lead</b> from the rear axle to the guide.</li>
       <li><b>Least clearance</b> the lowest the underside may ride, at the axles and anywhere something hangs below the plate.</li>
     </ul>
-    <p>Each limit becomes a row in Final check, with the design's value and the limit. The status bar shows the width, guide lead and clearance as you work.</p>
+    <p>Each limit becomes a row in Final check, with the design's value and the limit. The drawing shows the guide lead as you work, and the check result in the top bar says when a limit is passed.</p>
     <p>At 1/64, Final check also holds the design to HOPRA's shortest wheelbase (31.75 mm), and notes neodymium magnets, which HOPRA allows only in its Neo-Mod and Unlimited classes.</p>
     <p class="help-tip"><b>Tip:</b> make a rule set of your own for your club in the Library (<b>New rule set</b> under Rule sets), so every new design can use it.</p>`,
   },

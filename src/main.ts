@@ -107,6 +107,8 @@ interface AppState {
   wingBuilt: PartBuilt | null;
   wingPt: number | null;
   pop: string | null;
+  // The left column shows the tools or the parts list.
+  railTab: 'tools' | 'parts';
   // Changes from Anvil, shown before they are brought in.
   anvilIn: { fileName: string; file: AnvilFile; changes: AnvilChange[]; picked: Set<AnvilChange['key']> } | null;
   built: Reply | null;
@@ -162,6 +164,7 @@ const state: AppState = {
   wingBuilt: null, // the rear wing as built: { key, data } or { key, error }
   wingPt: null, // the chosen point of your own endplate
   pop: null,
+  railTab: 'tools',
   anvilIn: null,
   built: null,
   busy: false,
@@ -661,7 +664,8 @@ function sec(key: string, title: string, sum: string | null | undefined, body: s
 // A section of the open panel: numbered in order, open or folded as you left it on this page (the first one
 // starts open unless o.open says otherwise).
 let secN = 0;
-const S = (id: string, title: string, sum: string | null | undefined, body: string, o: SecOptions = {}) => { secN += 1; return sec(`${state.tool}:${id}`, title, sum, body, { n: secN, open: secN === 1, ...o }); };
+// Sections are not steps, so they carry no number; the first one starts open.
+const S = (id: string, title: string, sum: string | null | undefined, body: string, o: SecOptions = {}) => { secN += 1; return sec(`${state.tool}:${id}`, title, sum, body, { open: secN === 1, ...o, n: null }); };
 // The panel's longer explanations, in a folded section at the end.
 const about = (...notes: (string | false | null | undefined)[]) => { const b = notes.filter(Boolean).join(''); return b ? sec(`${state.tool}:about`, 'How it works', '', b, { open: false }) : ''; };
 const kv = (rows: unknown[][]) => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
@@ -778,7 +782,7 @@ function renderTop() {
       <button class="mode" data-act="library" data-kind="chassis">${ico('library')}<span>Library</span></button>
     </nav>
     <div class="end">
-      <button class="btn ghost" data-act="open">${ico('open')}Open a file…</button>
+      <button class="btn ghost" data-act="open" title="Open a .frame file, or an .anvilchassis from Anvil (Ctrl+O)">${ico('open')}Open…</button>
       <span class="vline"></span>
       ${toneSwitch}
       <button class="btn ghost help-btn" data-act="help" title="Help &amp; Guides"><span class="help-q">?</span>Help</button>
@@ -798,18 +802,23 @@ function renderTop() {
       <span class="note">${esc(full)}</span>
     </div>
     <div class="end">
-      <span class="pop"><button class="btn quiet" data-act="pop" data-pop="new">${ico('file')}New</button>${state.pop === 'new' ? `<div class="popmenu"><button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece: Peter's 1:43 Chassis</button></div>` : ''}</span>
-      <button class="btn quiet" data-act="open">${ico('open')}Open</button>
+      <span class="pop"><button class="btn quiet" data-act="pop" data-pop="file" title="New, Open, Import and the Library">${ico('file')}File${ico('chev', 'cv')}</button>${state.pop === 'file' ? `<div class="popmenu filemenu">
+        <span class="plbl">New chassis</span>
+        <button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece<small>Peter's 1:43 Chassis</small></button>
+        <span class="psep"></span>
+        <button data-act="open">${ico('open')}Open…<small>a .frame file, or an .anvilchassis from Anvil</small><kbd>Ctrl O</kbd></button>
+        <span class="psep"></span><span class="plbl">Import</span>
+        <button data-act="fromanvil">${ico('send')}Changes from SlotForge Anvil<small>the posts, guide and wheelbase you moved there</small></button>
+        <button data-act="importstl">${ico('outline')}STL as a chassis or pod<small>into the library, to use in this design</small></button>
+        <button data-act="bodyload">${ico('body')}Body STL<small>shown over the chassis, to check the fit</small></button>
+        <span class="psep"></span>
+        <button data-act="library" data-kind="pod">${ico('library')}Library<small>parts, components, printers and rule sets</small></button></div>` : ''}</span>
       <button class="btn quiet" data-act="save" title="${state.saved ? 'Saved to a file' : 'Not saved to a file'}">${ico('save')}Save${state.saved ? '' : '<i class="unsaved" aria-label="not saved to a file"></i>'}</button>
       <span class="vline"></span>
       <button class="btn icon quiet" data-act="undo" title="Undo (Ctrl+Z)" ${history.canUndo ? '' : 'disabled'}>${ico('undo')}</button>
       <button class="btn icon quiet" data-act="redo" title="Redo (Ctrl+Y)" ${history.canRedo ? '' : 'disabled'}>${ico('redo')}</button>
       <span class="vline"></span>
       <button class="chkchip ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}" id="chk" data-act="tool" data-tool="check" title="Final check: what to look at before you print"></button>
-      <span class="pop"><button class="btn quiet" data-act="pop" data-pop="import">${ico('open')}Import</button>${state.pop === 'import' ? `<div class="popmenu">
-        <button data-act="fromanvil">${ico('export')}From SlotForge Anvil<small>.anvilchassis · the posts, guide and wheelbase you moved there</small></button>
-        <button data-act="importstl">${ico('outline')}STL as a chassis or pod<small>into the library, to use in this design</small></button>
-        <button data-act="bodyload">${ico('body')}Body STL<small>shown over the chassis, to check the fit</small></button></div>` : ''}</span>
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
         <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
         ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
@@ -828,8 +837,9 @@ function renderTop() {
 function renderCheckChip() {
   const el = document.getElementById('chk');
   if (!el) return;
-  const bad = checkRows().filter((r) => !r.ok && !r.soft).length;
-  const [k, t] = state.error ? ['bad', 'Cannot be built'] : state.busy ? ['no', 'Building…'] : bad ? ['w', `${bad} note${bad > 1 ? 's' : ''}`] : ['ok', 'All checks pass'];
+  // The same words as Final check: problems first; otherwise ready, with what is still to test-fit.
+  const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft).length, soft = rows.filter((r) => !r.ok && r.soft).length;
+  const [k, t] = state.error ? ['bad', 'Cannot be built'] : state.busy ? ['no', 'Building…'] : bad ? ['bad', `${bad} problem${bad > 1 ? 's' : ''}`] : soft ? ['w', `Ready to print<small>· ${soft} to test-fit</small>`] : ['ok', 'Ready to print'];
   el.className = `chkchip ${k} ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}`;
   el.innerHTML = `<i class="dot ${k}"></i><span>${t}</span>`;
 }
@@ -846,7 +856,6 @@ function weight(part: 'chassis' | 'pod') {
 // The menus, in groups down the left; the open menu's tools under it. The guided setup lists its steps there
 // instead (renderGuide), with the step's tools under the step you are at.
 const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece']], ['Extras', ['body', 'inserts', 'wings']], ['Output', ['print']]];
-const FILE_TOOLS = () => `<button class="tbtn" data-act="importstl">${ico('import')}<span>Import STL</span></button><button class="tbtn" data-act="library" data-kind="pod">${ico('library')}<span>Library</span></button>`;
 // What a tool is set to, beside its name: the feature's own short line.
 function toolLine(tool: string) {
   const f = featureOf(tool);
@@ -854,9 +863,22 @@ function toolLine(tool: string) {
   return on(f) ? describe(f, state.design) : 'off';
 }
 const toolButton = ([id, name, icon]: string[], line = '') => `<button class="tbtn tool ${state.tool === id ? 'on' : ''}" data-act="tool" data-tool="${id}" ${state.tool === id ? 'aria-current="true"' : ''}>${ico(icon)}<span>${name}</span>${line ? `<small title="${esc(line)}">${esc(line)}</small>` : ''}</button>`;
+// The left column's two tabs: the tools, and the parts list (an insert's layers, a wing's parts), each with the full height.
+function railTabs() {
+  const d = state.design, what = insMode() ? 'Layers' : 'Parts';
+  const count = insMode() || wingMode() || d.onePiece ? '' : `<span class="ct">${d.chassis.features.length} · ${d.pod.features.length}</span>`;
+  return `<div class="railtabs" role="tablist" aria-label="Tools or parts"><button role="tab" aria-selected="${state.railTab !== 'parts'}" class="${state.railTab !== 'parts' ? 'on' : ''}" data-act="railtab" data-v="tools">Tools</button><button role="tab" aria-selected="${state.railTab === 'parts'}" class="${state.railTab === 'parts' ? 'on' : ''}" data-act="railtab" data-v="parts">${what}${count}</button></div>`;
+}
+// The menus that open: those of the top bar, and the view's Show menu (drawn with the view's bar).
+function redrawPops(was: string | null) {
+  renderTop();
+  if (was === 'show' || state.pop === 'show') renderView();
+}
+function closePop() { const was = state.pop; state.pop = null; redrawPops(was); }
 function renderMenus() {
+  $('#rail').classList.toggle('parts', !guided() && state.railTab === 'parts');
   if (guided()) {
-    $('#menus').innerHTML = modeSwitch() + `<div class="rfiles">${FILE_TOOLS()}</div>`;
+    $('#menus').innerHTML = modeSwitch();
     return;
   }
   // A menu the design does not have (the chassis menus of a one-piece design, or the other way round) gives way.
@@ -873,7 +895,7 @@ function renderMenus() {
         (open ? `<div class="sub" id="sub">${tools.map((t) => toolButton(t, toolLine(t[0]))).join('')}${extra}</div>` : '');
     }).join('')}</div>`;
   }).join('');
-  $('#menus').innerHTML = modeSwitch() + `<div class="rlist">${groups}<div class="rgrp"><span class="gl">Files</span>${FILE_TOOLS()}</div></div>`;
+  $('#menus').innerHTML = modeSwitch() + railTabs() + `<div class="rlist">${groups}</div>`;
 }
 
 // ------------------------------------------------------------ panels
@@ -969,7 +991,7 @@ function applyCam(svg: Element) {
   const [x, y, w, h] = topCam.fit, W = w / topCam.k, H = h / topCam.k;
   svg.setAttribute('viewBox', [x + w / 2 + topCam.dx - W / 2, y + h / 2 + topCam.dy - H / 2, W, H].join(' '));
 }
-const fitButton = () => `<div class="seg"><button data-act="fitview" title="Show the whole drawing again (the wheel zooms; drag with the wheel pressed, or the right button, to move it)">${ico('select')}Fit</button></div>`;
+const fitButton = (): string => `<div class="seg"><button data-act="fitview" title="Show the whole drawing again (the wheel zooms; drag with the wheel pressed, or the right button, to move it)">${ico('select')}Fit</button></div>`;
 
 function insertSVG() {
   const ins = insCur(), b = ins.base, R = b.od / 2, L = ins.layers[state.insSel], v = state.insView;
@@ -1970,12 +1992,12 @@ const PANELS: Record<string, (d: Design) => string> = {
     const b = d.body, mounts = find(d.chassis, 'bodyMounts'), tops = postTops(d, state.built);
     const fit = bodyNotes(), arches = bodyPlaced().arches, want = arches && archFit(d, arches);
     return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') +
-      S('to', 'To Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}`, `
+      S('to', 'Send to Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}${tops.length ? ` · posts end ${f2(Math.max(...tops))} above the track` : ''}`, `
         ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', tops.length ? (Math.max(...tops) - Math.min(...tops) > 0.05 ? `${f2(Math.min(...tops))} to ${f2(Math.max(...tops))}` : f2(tops[0])) : '—'], ['Where the body sits', b ? 'sent along' : 'no body loaded']])}
         <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
         <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. The chassis and pod land under the body as they sit here${b ? ', with the body where it is here' : ''}, and Anvil offers <b>Use the chassis's spots</b> under Posts.</div>
         <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Changes from Anvil</button></div>
-        <div class="hint"><b>Changes from Anvil</b> (also <b>Import › From SlotForge Anvil</b>) reads a chassis file shared from Anvil and brings in the posts, guide and wheelbase you moved there.</div>`, { open: !b }) +
+        <div class="hint"><b>Changes from Anvil</b> (also <b>File › Changes from SlotForge Anvil</b>) reads a chassis file shared from Anvil and brings in the posts, guide and wheelbase you moved there.</div>`, { open: !b && !guided() }) +
       S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
         ${b ? `${kv([['Body', esc(b.name)]])}
           <div class="g2">${num('Move along the car', 'body.shift')}${num('Underside above the track', 'body.lift', 'mm', { min: 0 })}</div>
@@ -2039,7 +2061,7 @@ const PANELS: Record<string, (d: Design) => string> = {
   // ---- the guided setup's own steps (guide.ts)
   'g-scale'(d) {
     return `<div class="tiles">${([['1/32', 'Chassis + pod'], ['1/24', 'Chassis + pod'], ['1/43', 'One part'], ['1/64', 'HO']] as const).map(([v, t]) => `<button class="tile ${d.scale === v ? 'on' : ''}" data-act="gscale" data-scale="${v}"><b class="gsc">${v}</b>${t}</button>`).join('')}</div>
-      <div class="note">Peter’s 1:43 one piece has pages of its own: <b>New › 1/43 one piece</b>, at the top.</div>`;
+      <div class="note">Peter’s 1:43 one piece has pages of its own: <b>File › 1/43 one piece</b>, at the top.</div>`;
   },
   'g-size'(d) {
     if (d.chassis.imported) return importedChassisPanel(d);
@@ -2067,24 +2089,35 @@ const PANELS: Record<string, (d: Design) => string> = {
     const groups: [string, string[]][] = [['The plate', ['fill', 'kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']]];
     return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
   },
-  'g-check'(d) {
-    const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft).length, open = rows.filter((r) => !r.ok);
-    const one = builtIn(d);
-    return `<div class="head"><span class="eyebrow">Final check</span><div class="verdict">${state.error ? 'Cannot be built' : bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix` : 'Ready to print'}</div></div>
-      ${state.error ? `<div class="note bad">${esc(state.error)}</div>` : ''}
-      <div class="crows">${open.map((r) => { const i = stepOfCheck(r.title); return `<div class="crow">${ico('warn', 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span>${i < GLAST ? `<button class="btn sm ghost gfix" data-act="gstep" data-i="${i}">Go to step ${i + 1}: ${GUIDE_STEPS[i].name}</button>` : ''}</div>`; }).join('') || '<div class="note">Nothing to fix or look at.</div>'}</div>
-      <div class="gbtns"><button class="btn primary" data-act="export" data-what="${one ? 'chassis' : 'both'}">${ico('export')}Export ${one ? 'the chassis' : 'the chassis and the pod'}</button></div>
-      ${sec('g-check:ok', 'What passed', String(rows.filter((r) => r.ok).length), `<div class="crows">${rows.filter((r) => r.ok).map((r) => `<div class="crow">${ico('check', 'ok')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>`, { open: false })}`;
-  },
-  check(d) {
-    const rows = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()];
-    const bad = rows.filter((r) => !r.ok && !r.soft).length;
-    return `<div class="head"><span class="eyebrow">Final check</span><div class="verdict">${state.error ? 'Cannot be built' : bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix` : 'Ready to print'}</div></div>
-      ${state.error ? `<div class="note bad">${esc(state.error)}</div>` : ''}
-      <div class="crows">${rows.map((r) => `<div class="crow">${ico(r.ok ? 'check' : 'warn', r.ok ? 'ok' : 'wa')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>
-      <div class="kinds"><div class="kind"><b>Chassis</b>${weight('chassis') || '–'} in ${MATERIALS[d.printer.material].name}</div><div class="kind"><b>Pod</b>${weight('pod') || '–'} in ${MATERIALS[d.printer.material].name}</div></div>`;
-  },
+  'g-check'(d) { return checkPanel(d, true); },
+  check(d) { return checkPanel(d, false); },
 };
+
+// Final check, in Free and as the guide's last step: the verdict first, with counts; then what to look at
+// (problems, then what to test-fit), each with a button to where it is fixed; the passes as a compact list;
+// and the export at the end.
+function checkPanel(d: Design, inGuide: boolean) {
+  const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft), soft = rows.filter((r) => !r.ok && r.soft), ok = rows.filter((r) => r.ok);
+  const one = builtIn(d) || !!d.onePiece;
+  const verdict = state.error ? 'Cannot be built' : bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''} to fix` : 'Ready to print';
+  const go = (r: Check) => {
+    const i = stepOfCheck(r.title);
+    if (i >= GLAST) return '';
+    if (inGuide) return `<button class="btn sm ghost gfix" data-act="gstep" data-i="${i}">Go to step ${i + 1}: ${GUIDE_STEPS[i].name}</button>`;
+    const t = FREE_TOOL[GUIDE_STEPS[i].tools[0]] ?? GUIDE_STEPS[i].tools[0];
+    return `<button class="btn sm ghost gfix" data-act="tool" data-tool="${t}">Go to ${esc(guideToolName(t))}</button>`;
+  };
+  const look = (r: Check) => `<div class="crow look ${r.soft ? 'soft' : 'bad'}">${ico('warn', r.soft ? 'wa' : 'bd')}<b>${esc(r.title)}</b><span>${esc(r.text)}</span>${go(r)}</div>`;
+  return `<div class="head"><span class="eyebrow">Final check</span><div class="cond">Before you print</div>${helpPill()}</div>
+    <div class="fcsum ${state.error || bad.length ? 'bad' : soft.length ? 'w' : 'ok'}"><div class="verdict">${verdict}</div>
+      <div class="fccts"><span><i class="dot ok"></i>${ok.length} pass</span>${soft.length ? `<span><i class="dot w"></i>${soft.length} to test-fit</span>` : ''}<span class="${bad.length ? 'badct' : 'muted'}">${bad.length ? '<i class="dot bad"></i>' : ''}${bad.length} problem${bad.length === 1 ? '' : 's'}</span></div></div>
+    ${state.error ? `<div class="note bad">${esc(state.error)}</div>` : ''}
+    ${bad.length || soft.length ? `<span class="eyebrow fcl">Look at first</span><div class="crows">${[...bad, ...soft].map(look).join('')}</div>` : ''}
+    <span class="eyebrow fcl">Passes · ${ok.length}</span>
+    <div class="fcpass">${ok.map((r) => `<div class="fcp" title="${esc(r.text)}">${ico('check', 'ok')}<span>${esc(r.title)}</span><small>${esc(r.text)}</small></div>`).join('')}</div>
+    ${inGuide ? '' : `<div class="kinds"><div class="kind"><b>Chassis</b>${weight('chassis') || '–'} in ${MATERIALS[d.printer.material].name}</div>${one ? '' : `<div class="kind"><b>Pod</b>${weight('pod') || '–'} in ${MATERIALS[d.printer.material].name}</div>`}</div>`}
+    <div class="gbtns fcexp"><button class="btn primary" data-act="export" data-what="${one ? 'chassis' : 'both'}">${ico('export')}Export ${one ? 'the chassis' : 'the chassis and the pod'}</button></div>`;
+}
 
 // The panel of a kick-up: the rear one or the front one.
 function kickPanel(d: Design, type: 'kickup' | 'kickfront') {
@@ -2235,15 +2268,14 @@ function renderSteps() {
 }
 
 function renderStatus() {
-  const d = state.design, s = summary(d);
+  const d = state.design;
+  // The car's sizes are in the drawing and the panel; the status bar holds what the design is, the printer,
+  // and the two settings for how lengths are shown, each with its label.
+  const kind = d.onePiece || builtIn(d) ? 'one part' : 'chassis + pod';
   $('#status').innerHTML = `
-    <span class="sb"><b>${d.scale}</b></span>
-    <span class="sb">Wheelbase <b class="mono">${len(s.wheelbase)}</b></span>
-    <span class="sb">Guide lead <b class="mono">${len(s.guideLead)}</b></span>
-    <span class="sb">Width <b class="mono">${len(s.width)}</b></span>
-    <span class="sb">Clearance <b class="mono">${len(s.clearance, f2)}</b></span>
-    <span class="sb">${MATERIALS[d.printer.material].name} · ${f2(d.printer.nozzle)} nozzle</span>
-    <span class="sb end units" role="group" aria-label="Measure along the car from" title="Where positions along the car are measured from"><small class="zl">From</small><button class="${rearZero() ? '' : 'on'}" data-act="zero" data-v="front">Front axle</button><button class="${rearZero() ? 'on' : ''}" data-act="zero" data-v="rear">Rear axle</button></span><span class="sb units" role="group" aria-label="Units"><button class="${inches() ? '' : 'on'}" data-act="units" data-v="mm">mm</button><button class="${inches() ? 'on' : ''}" data-act="units" data-v="in">in</button></span>
+    <span class="sb"><b>${d.scale}</b> · ${kind}</span>
+    <span class="sb">Printing for <b>${esc(d.printer.name || 'your printer')}</b> · ${MATERIALS[d.printer.material].name} · ${f2(d.printer.nozzle)} nozzle</span>
+    <span class="sb end units" role="group" aria-label="Measure along the car from" title="Where positions along the car are measured from"><small class="zl">Measure from</small><button class="${rearZero() ? '' : 'on'}" data-act="zero" data-v="front">Front axle</button><button class="${rearZero() ? 'on' : ''}" data-act="zero" data-v="rear">Rear axle</button></span><span class="sb units" role="group" aria-label="Units"><small class="zl">Units</small><button class="${inches() ? '' : 'on'}" data-act="units" data-v="mm">mm</button><button class="${inches() ? 'on' : ''}" data-act="units" data-v="in">in</button></span>
     <span class="sb end">v${VERSION}</span>
     <span class="sf-footer-brand"><img class="wm-dark" src="${markDark}" alt="SlotForge"><img class="wm-light" src="${markLight}" alt="SlotForge"></span>`;
   // The chassis's check result is the chip in the top bar; an insert or a wing has lights of its own.
@@ -2497,9 +2529,20 @@ function renderView() {
     <span class="gap"></span>
     ${state.busy ? '<span class="pill">Building…</span>' : ''}
     ${top && state.measure.on ? `<span class="pill" id="measured">${measuredText()}</span>` : ''}
-    ${top ? fitButton() : ''}
-    ${top ? `<div class="seg"><button class="${state.measure.on ? 'on' : ''}" data-act="measure" title="Measure a distance in the top view: click two places">${ico('ruler')}Measure</button></div>` : ''}
-    <div class="seg"><button class="${state.show.parts ? 'on' : ''}" data-act="show" data-show="parts">${ico('eye')}Parts</button>${state.design.body ? `<button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.view === '3d' && state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}` : ''}${top ? '' : `<button class="${state.show.inserts ? 'on' : ''}" data-act="show" data-show="inserts" title="The wheel inserts in the wheels">Inserts</button><button class="${state.show.track ? 'on' : ''}" data-act="show" data-show="track">Track</button>`}</div>`;
+    ${showMenu(top)}
+    <div class="seg"><button data-act="fitview" ${top ? '' : 'disabled'} title="${top ? 'Show the whole drawing again (the wheel zooms; drag with the wheel pressed, or the right button, to move it)' : 'In the top view: in 3D, drag to turn and the wheel to zoom'}">${ico('select')}Fit</button><button class="${top && state.measure.on ? 'on' : ''}" data-act="measure" ${top ? '' : 'disabled'} title="${top ? 'Measure a distance in the top view: click two places' : 'Measuring works in the top view'}">${ico('ruler')}Measure</button></div>`;
+}
+// What the view shows besides the chassis and pod, in one menu: the same place in the top view and in 3D.
+// What only 3D can show is there in both, greyed in the top view.
+function showMenu(top: boolean) {
+  const item = (k: keyof AppState['show'], label: string, note: string, can = true) => `<button class="tog ${state.show[k] ? 'on' : ''}" data-act="show" data-show="${k}" aria-pressed="${!!state.show[k]}" ${can ? '' : 'disabled'}>${ico('check', 'tick')}${label}<small>${note}</small></button>`;
+  const d = state.design, n = [state.show.parts, d.body && state.show.body, !top && state.show.inserts, !top && state.show.track].filter(Boolean).length;
+  return `<span class="pop"><button class="btn quiet sm showbtn" data-act="pop" data-pop="show">${ico('eye')}Show<small class="ct">${n}</small>${ico('chev', 'cv')}</button>${state.pop === 'show' ? `<div class="popmenu showmenu">
+    ${item('parts', 'Parts', 'wheels, axles, motor and guide')}
+    ${d.body ? item('body', 'Body', 'the body over the chassis') : ''}
+    ${d.body && !top && state.show.body ? item('solid', 'Solid body', 'not see-through') : ''}
+    ${item('inserts', 'Wheel inserts', top ? 'in 3D' : 'in the wheels', !top)}
+    ${item('track', 'Track', top ? 'in 3D' : 'the slot and the rails', !top)}</div>` : ''}</span>`;
 }
 // What the measuring tool has, in words.
 function measuredText() {
@@ -2665,7 +2708,7 @@ const modeSwitch = () => (state.design.onePiece ? '' : `<div class="rmode"><div 
 function guideHead() {
   const g = state.design.guide!, s = GUIDE_STEPS[g.step];
   return `<div class="ghead"><span class="eyebrow">Step ${g.step + 1} of ${GUIDE_STEPS.length}${s.opt ? ' · optional' : ''}</span><div class="cond">${s.name}</div>
-    <div class="gtodo"><div class="k">What to do</div><ol>${s.todo.map((t) => `<li>${t}</li>`).join('')}</ol>${s.tip ? `<p>${s.tip}</p>` : ''}</div></div>`;
+    <div class="gtodo"><div class="k">What to do</div><ol>${s.todo.map((t) => `<li>${t}</li>`).join('')}</ol>${s.tip ? `<p>${s.tip}</p>` : ''}${s.acts ? `<div class="gbtns">${s.acts.map(([act, i, t]) => `<button class="btn sm ghost" data-act="${act}">${ico(i)}${t}</button>`).join('')}</div>` : ''}</div></div>`;
 }
 // The step list at the left, and Back / Next under the panel.
 function renderGuide() {
@@ -2675,13 +2718,17 @@ function renderGuide() {
   $('#gfoot').hidden = !show;
   if (!show) return;
   const g = state.design.guide!, marks = guideMarks(checkRows(), g.furthest);
-  const st = (i: number) => (i === g.step ? 'cur' : g.done.includes(GUIDE_STEPS[i].id) ? 'done' : i <= g.furthest ? 'seen' : 'todo');
+  // A step is done once you have been there and nothing in it needs a look; one with a mark is to look at.
+  // (Next counts too: a step you went past.)
+  const st = (i: number) => (i === g.step ? 'cur' : marks[i] ? 'look' : g.done.includes(GUIDE_STEPS[i].id) || i <= g.furthest ? 'done' : 'todo');
+  const states = GUIDE_STEPS.map((_, i) => st(i)), nDone = states.filter((x) => x === 'done').length, nLook = states.filter((x) => x === 'look').length;
+  const nLeft = GUIDE_STEPS.length - nDone - nLook - 1;
   const s = GUIDE_STEPS[g.step], next = GUIDE_STEPS[g.step + 1];
   // A step with more than one tool shows them under it (Extras: the list, and the one open).
   const tools = s.id === 'extras' ? [...new Set(['g-extras', state.tool])] : s.tools;
   const sub = tools.length > 1 ? `<div class="sub gsub" id="sub">${tools.map((t) => toolButton([t, guideToolName(t), guideToolIcon(t)])).join('')}</div>` : '';
-  $('#guide').innerHTML = `<div class="gl-h"><span>Steps</span><span>${g.done.length} of ${GUIDE_STEPS.length} done</span></div><div class="gbar"><i style="width:${Math.round((g.done.length / GUIDE_STEPS.length) * 100)}%"></i></div>` +
-    GUIDE_STEPS.map((x, i) => `<button class="gs ${st(i)} ${x.opt ? 'opt' : ''}" data-act="gstep" data-i="${i}" ${i === g.step ? 'aria-current="step"' : ''}><span class="n">${g.done.includes(x.id) && i !== g.step ? ico('check') : i + 1}</span><span class="t">${x.name}${x.opt ? ' <i>optional</i>' : ''}<small>${i <= g.furthest ? esc(stepLine(x.id)) : '–'}</small></span><span class="m ${marks[i]}" title="${marks[i] === 'b' ? 'Something to fix' : marks[i] === 'w' ? 'Something to look at' : ''}"></span></button>${i === g.step ? sub : ''}`).join('') +
+  $('#guide').innerHTML = `<div class="gl-h"><span>Step ${g.step + 1} of ${GUIDE_STEPS.length}</span><span>${[`${nDone} done`, nLook ? `${nLook} to look at` : '', nLeft > 0 ? `${nLeft} to go` : ''].filter(Boolean).join(' · ')}</span></div><div class="gbar">${states.map((x) => `<i class="${x}"></i>`).join('')}</div>` +
+    GUIDE_STEPS.map((x, i) => `<button class="gs ${states[i]} ${x.opt ? 'opt' : ''}" data-act="gstep" data-i="${i}" ${i === g.step ? 'aria-current="step"' : ''}><span class="n">${states[i] === 'done' ? ico('check') : states[i] === 'look' ? '!' : i + 1}</span><span class="t">${x.name}${x.opt ? ' <i>optional</i>' : ''}<small>${i <= g.furthest ? esc(stepLine(x.id)) : '–'}</small></span><span class="m ${marks[i]}" title="${marks[i] === 'b' ? 'Something to fix' : marks[i] === 'w' ? 'Something to look at' : ''}"></span></button>${i === g.step ? sub : ''}`).join('') +
     '<p class="ghint">Click a part in the drawing to go to its step.</p>';
   $('#gfoot').innerHTML = (g.came !== null ? `<button class="btn primary gret" data-act="gstep" data-i="${g.came}" data-how="return">Return to ${GUIDE_STEPS[g.came].name} (step ${g.came + 1}) ›</button>` : '') +
     `<div class="grow"><button class="btn ghost" data-act="gback" ${g.step ? '' : 'disabled'}>‹ Back</button>${next ? `<button class="btn ${g.came !== null ? '' : 'primary'} gnext" data-act="gnext">${s.opt && !g.done.includes(s.id) ? 'Skip' : 'Next'}: ${next.name} ›</button>` : ''}</div>` +
@@ -3131,6 +3178,7 @@ const ACTIONS = {
     download(text, fileBase() + '.anvilchassis', 'application/json');
     toast(`Exported for Anvil, with ${posts} body-mount spot${posts === 1 ? '' : 's'}${placed ? ' and where the body sits' : ''}.` + (warnings.length ? ' ' + warnings[0] : ''), warnings.length > 0);
   },
+  railtab(el: Acted) { state.railTab = el.dataset.v === 'parts' ? 'parts' : 'tools'; renderMenus(); },
   fromanvil() { state.pop = null; renderTop(); $('#anvilfile').click(); },
   anvilpick(el: Acted) { const a = state.anvilIn; if (!a) return; const k = el.dataset.k as AnvilChange['key']; a.picked.has(k) ? a.picked.delete(k) : a.picked.add(k); drawAnvilIn(); },
   anvilclose() { state.anvilIn = null; drawAnvilIn(); },
@@ -3218,7 +3266,7 @@ const ACTIONS = {
     render();
     syncViewport();
   },
-  pop(el: Acted) { state.pop = state.pop === el.dataset.pop ? null : el.dataset.pop; renderTop(); },
+  pop(el: Acted) { const was = state.pop; state.pop = state.pop === el.dataset.pop ? null : el.dataset.pop; redrawPops(was); },
   tone(el: Acted) {
     state.theme = { ...state.theme, theme: el.dataset.tone as ThemeKey };
     applyThemeState(state.theme);
@@ -3624,11 +3672,12 @@ function wire() {
     if (!el) {
       const pick = (e.target as Element).closest<Acted>('[data-pick]');
       if (pick) { if (pick.dataset.id) state.sel[pick.dataset.pick] = pick.dataset.id; setTool(pick.dataset.pick); render(); }
-      if (state.pop) { state.pop = null; renderTop(); }
+      if (state.pop) closePop();
       return;
     }
     if (el.matches('input[type=checkbox]')) return; // handled on change
-    if (el.dataset.act !== 'pop' && state.pop && !el.closest('.popmenu')) { state.pop = null; renderTop(); }
+    // A choice in a menu closes it (the view's Show menu stays open, to switch several things).
+    if (el.dataset.act !== 'pop' && state.pop && (!el.closest('.popmenu') || !el.closest('.showmenu'))) closePop();
     (ACTIONS as Record<string, (el: Acted) => unknown>)[el.dataset.act]?.(el);
   });
   // Home: finding, ordering and renaming designs.
@@ -3770,6 +3819,7 @@ function wire() {
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); ACTIONS.undo(); }
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); ACTIONS.redo(); }
     else if (k === 's') { e.preventDefault(); ACTIONS.save(); }
+    else if (k === 'o') { e.preventDefault(); ACTIONS.open(); }
   });
 }
 

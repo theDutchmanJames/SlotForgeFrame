@@ -161,7 +161,7 @@ export const when = (ms: number | null | undefined, now = Date.now()) => {
 // What a card says about where the design stands.
 export function standing(info: DesignInfo = {}): [string, string] {
   if (info.error) return ['bad', 'Cannot be built'];
-  if (info.bad) return ['bad', `Final check: ${info.bad} note${info.bad === 1 ? '' : 's'}`];
+  if (info.bad) return ['bad', `${info.bad} problem${info.bad === 1 ? '' : 's'} to fix`];
   if (!info.everSaved) return ['kept', 'Only kept here'];
   if (!info.saved) return ['un', 'Changed since saved'];
   return ['ok', 'Saved to a file'];
@@ -192,9 +192,9 @@ export function renderHome(h: HomeView) {
   const carry = `<article class="carry">
     <div class="carry-pic">${thumbSVG(o.thumb)}</div>
     <div class="carry-body">
-      <span class="eyebrow">Edited ${esc(when(o.updated))}</span>
+      <span class="eyebrow">Edited ${esc(when(o.updated))}${o.info.saved ? '' : o.info.everSaved ? ' · changed since saved' : ' · not saved to a file'}</span>
       <h1 class="${isNamed(o) ? '' : 'auto'}">${esc(cardName(o))}</h1>
-      <div class="chips"><span>${esc(o.scale)}</span><span>${esc(o.info.kind)}</span>${o.info.detail ? `<span>${esc(o.info.detail)}</span>` : ''}${o.info.error ? `<span class="bad">${ico('warn')}Cannot be built yet</span>` : o.info.bad ? `<span class="un">${ico('warn')}Final check: ${o.info.bad} note${o.info.bad === 1 ? '' : 's'}</span>` : o.info.busy ? '<span>Building…</span>' : `<span class="ok">${ico('check')}Final check passes</span>`}${!o.info.saved ? `<span class="un">${ico('warn')}${o.info.everSaved ? 'Changed since you saved it to a file' : 'Not saved to a file yet'}</span>` : `<span class="ok">${ico('check')}Saved to a file</span>`}</div>
+      <div class="chips"><span>${esc(o.scale)} · ${esc(o.info.kind)}</span>${o.info.detail && isNamed(o) ? `<span>${esc(o.info.detail)}</span>` : ''}${o.info.error ? `<span class="bad">${ico('warn')}Cannot be built yet</span>` : o.info.bad ? `<span class="un">${ico('warn')}${o.info.bad} problem${o.info.bad === 1 ? '' : 's'} to fix</span>` : o.info.busy ? '<span>Building…</span>' : `<span class="ok">${ico('check')}Ready to print</span>`}${o.info.saved ? `<span class="ok">${ico('check')}Saved to a file</span>` : ''}</div>
       ${o.stats?.length ? `<div class="stats">${o.stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
       <div class="row">
         <button class="btn primary" data-act="carryon">${ico('outline')}Open in the editor</button>
@@ -206,6 +206,8 @@ export function renderHome(h: HomeView) {
   // Start: the scale once, then one of five ways in: three from scratch (no body needed), two from what you have.
   const pick = NEW_SCALES.some(([k]) => k === h.pick) ? h.pick! : '1/32', about = NEW_SCALES.find(([k]) => k === pick)![3];
   const shown1 = NEW_SCALES.find(([k]) => k === pick)![1], oneParter = pick === '1/43' || pick === '1/64';
+  // Guided is the red first-time card only while there is nothing else; then Continue is Home's one red.
+  const first = h.list.length <= 1;
   const start = `<div class="start">
     <div class="scalepick">
       <span class="eyebrow">1 · Scale</span>
@@ -217,7 +219,7 @@ export function renderHome(h: HomeView) {
       <div class="ways">
         <div class="wgroup"><span class="wsub"><b>From scratch</b> · no body needed</span>
           <div class="wrow three">
-            <button class="way big" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span><span class="rec">First time? Start here</span><b>Guided setup</b><small>Ten steps from a plain plate: the wheels, the guide, the size, the arches, the shape and the ${oneParter ? 'motor' : 'pod'}. Go back to any step.</small></button>
+            <button class="way ${first ? 'big' : ''}" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span>${first ? '<span class="rec">First time? Start here</span>' : '<span class="tag">First chassis?</span>'}<b>Guided setup</b><small>Ten steps from a plain plate: the wheels, the guide, the size, the arches, the shape and the ${oneParter ? 'motor' : 'pod'}. Go back to any step.</small></button>
             <button class="way" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Free</b><small>A ready-made ${shown1} chassis, shaped and filled, with every tool open. Change anything; Final check tells you what's left.</small></button>
             <button class="way" data-act="homeblank" data-scale="${pick}"><span class="i">${ico('blank')}</span><b>Blank</b><small>A plain plate between the wheels, with only the axles, the guide and the ${oneParter ? 'motor mount' : 'pod'}. For a universal or test chassis.</small></button>
           </div>

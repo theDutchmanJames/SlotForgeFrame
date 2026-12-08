@@ -5,7 +5,7 @@
 .panel .head { position: relative; }
 .panel .head .help-pill { position: absolute; top: 0; right: 0; }
 .help-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: 500 12px var(--font-ui); cursor: pointer; }
-.help-pill:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-pill:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-pill .q { width: 17px; height: 17px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); font: 700 11px var(--font-ui); display: grid; place-items: center; }
 .help-pill kbd, .help-dfoot kbd, .help-key { font: 600 10px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; background: color-mix(in srgb, var(--bg) 50%, var(--panel)); }
 .panel .head:has(.help-pill) .cond, .panel .head:has(.help-pill) > .eyebrow { padding-right: 82px; }
@@ -26,7 +26,7 @@ dialog.update-dialog.help-dialog { width: min(1080px, 94vw); max-width: none; he
 .help-reader { padding: 24px 28px 40px; overflow-y: auto; min-width: 0; }
 .help-topic { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 7px; padding: 7px 10px; background: transparent; color: var(--muted); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
 .help-topic:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.help-topic[aria-current=page] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.help-topic[aria-current=page] { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
 .help-start { margin-bottom: 6px; color: var(--ink); font-weight: 600; }
 .help-herek { margin-left: auto; font: 600 9.5px var(--font-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--good); }
 .help-group { margin: 2px 0; }
@@ -63,14 +63,14 @@ dialog.update-dialog.help-dialog { width: min(1080px, 94vw); max-width: none; he
 .help-article > .help-k { margin: 20px 0 8px; }
 .help-related { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
 .help-chip { border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; background: transparent; color: var(--ink); font: 500 12.5px var(--font-ui); cursor: pointer; }
-.help-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-chip:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-nextprev { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
 .help-step { display: grid; gap: 3px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px var(--font-ui); text-align: left; cursor: pointer; }
 .help-step.next { text-align: right; }
 .help-step small { font: 700 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.help-step:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-step:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-hit { display: grid; gap: 3px; width: 100%; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
-.help-hit:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-hit:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-hit small { color: var(--muted); font-size: 11.5px; }
 .help-hit span { color: var(--muted); font-size: 12.5px; }
 
@@ -81,7 +81,7 @@ dialog.update-dialog.help-dialog { width: min(1080px, 94vw); max-width: none; he
 .help-progress span { display: block; height: 100%; background: var(--good); }
 .help-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .help-steps button { width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 2px 12px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); text-align: left; font: 13px var(--font-ui); cursor: pointer; }
-.help-steps button:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-steps button:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-steps i { grid-row: span 2; font: 700 10.5px var(--font-ui); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .help-steps small { color: var(--muted); font-size: 12px; }
 .help-steps li.done i { color: var(--good); }
@@ -89,7 +89,7 @@ dialog.update-dialog.help-dialog { width: min(1080px, 94vw); max-width: none; he
 .help-steps li.next i { color: var(--accent-text); }
 .help-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
 .help-tile { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); text-align: left; font: 13px var(--font-ui); cursor: pointer; }
-.help-tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.help-tile:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
 .help-tile em { font: 600 11px var(--font-mono); font-style: normal; color: var(--muted); }
 .help-tile small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
 
