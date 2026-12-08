@@ -262,7 +262,7 @@ Each milestone ends with tests on real shapes, including the seven example parts
 | `npm run test:ui` | 28 checks of the built app in a real browser (Edge or Chrome, headless, offline): editing, dragging, undo, export, library, import, the Anvil link, themes. Run `npm run build` first |
 | `npm run test:desktop` | Opens the desktop app and checks that it starts, builds and opens its library file |
 
-**Where the build stands (0.16.0)**
+**Where the build stands (0.17.0)**
 
 | Milestone | State |
 |---|---|
@@ -275,7 +275,7 @@ Each milestone ends with tests on real shapes, including the seven example parts
 | M5 Preview and checks | Partly: parts preview in both views; checks for clearance, width, guide lead, tyre contact, pod fit, loose pieces. Not built: pod-tilt collision, body clearance, printability checks |
 | M6 Import | Done for pods and chassis: STL read, stand-up and turn, screw holes found, pod opening from the pod's shape, imported chassis as a fixed base. Not built: axle and motor line detection, tracing an import into an editable chassis |
 | M7 Library and printers | Mostly done: the library file (SQLite on disk); chassis and pods; components (motors, gear sets, bearings, guides) and setup (printers, rule sets, car presets) with built-in entries and your own, each marked confirmed or unconfirmed; share files (.framelib) in and out. A design carries a copy of the own components it uses. The calibration coupon (Print menu) tests every hole size of the design and sets two fixes: one for upright holes, one for sideways holes. Not built: wheels, tyres, axles and screws as components |
-| M8 Anvil link | Done: Export for Anvil (also under Export in the top bar) writes .anvilchassis in Anvil's axle frame, with each mount's top, where the body sits, and the design itself, so Anvil rebuilds the chassis with Frame's builder when a post, the guide or the wheelbase moves; **Mounts from Anvil** brings moved posts back. The body STL from Anvil shows as a ghost with a fit check. Not built: reading an .anvil project directly, imported parts in Anvil's rebuild. Also built: **Outline › From body**, which traces the body's underside (sides and bumpers, at a gap) into the outline and draws it in at the wheels |
+| M8 Anvil link | Done: Export for Anvil (also under Export in the top bar) writes .anvilchassis in Anvil's axle frame, with each mount's top, where the body sits, and the design itself, so Anvil rebuilds the chassis with Frame's builder when a post, the guide or the wheelbase moves; **Import › From SlotForge Anvil** brings back the posts, guide and wheelbase moved there, after a check of what changes. The body STL from Anvil shows as a ghost with a fit check. Not built: reading an .anvil project directly, imported parts in Anvil's rebuild. Also built: **Outline › From body**, which traces the body's underside (sides and bumpers, at a gap) into the outline and draws it in at the wheels |
 | M9 Release | Prepared, not published: licence, third-party notices, README with pictures, developer notes, app icons, the update check, packaging for Windows (installer, portable, zip; built and start-up tested here) and the workflow for macOS and Linux. Still open: the GitHub repository (the app looks for releases at the `homepage` in package.json, which does not exist yet), the first commit and release, the website entry. Not built: 3MF export |
 
 ## 10. Risks
