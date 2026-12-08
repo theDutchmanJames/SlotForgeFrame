@@ -8,7 +8,8 @@ import { createEngine } from '../src/geometry/engine.ts';
 import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
 import { base64ToBytes } from '../src/library-core.ts';
 import { anvilChassis, encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
-import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject } from '../src/model.ts';
+import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject, VERSION } from '../src/model.ts';
+import { syncReferences } from '../src/feature-tools.ts';
 import type { BodyGhost, BodyUp, Design } from '../src/model.ts';
 
 const wasm = await Module();
@@ -86,6 +87,27 @@ test('with a body here, the file says where it sits', () => {
   assert.deepEqual(file.placement, placement);
   // Without the placed body the placement is left out, never sent half-made.
   assert.equal(JSON.parse(encodeAnvilChassis(d, built).text).placement, undefined);
+});
+
+test('the file carries the design, so Anvil can rebuild the chassis with this builder', () => {
+  const d = newDesign();
+  d.body = { mesh: 'b', name: 'box', shift: 0, lift: 3, onPlate: false, turn: 0, up: '+z' } as BodyGhost;
+  const built = engine.build(d), file = JSON.parse(encodeAnvilChassis(d, built).text), frame = file.chassis.frame;
+  assert.equal(frame.version, VERSION);
+  assert.equal(frame.design.body, undefined, 'the body is left out');
+  assert.ok(d.body, 'and stays in the design here');
+  // What Anvil does: clean the design, move the mounts onto its posts, sync, build.
+  const again = cleanDesign(frame.design);
+  assert.deepEqual(engine.build(again).chassis!.positions.length, built.chassis!.positions.length, 'the same chassis');
+  applyAnvilSpots(again, [{ along: -8, side: 0 }, { along: 60, side: 12 }], again.car.wheelbase);
+  syncReferences(again);
+  const moved = engine.build(again);
+  assert.equal(anvilChassis(again, moved).chassis.posts.length, 2);
+  assert.ok(postTops(again, moved).every((t) => Math.abs(t - 7.5) < 0.01), 'the mounts are built at the new spots');
+  // An imported part cannot be rebuilt in Anvil: said.
+  const imp = newDesign();
+  imp.pod.imported = { mesh: 'lib', name: 'x', mounts: [], holeD: 1.8, axleX: 0, axleZ: 7.5, box: [0, 10, 10] } as any;
+  assert.ok(anvilChassis(imp, built).warnings.some((w) => /imported part/.test(w)));
 });
 
 test('a file from Anvil moves the body mounts onto its posts', () => {

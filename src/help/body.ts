@@ -14,6 +14,7 @@ export default [
     <ul class="help-list">
       <li>With a body loaded here, the file also says where the body sits: how far the front axle is behind its nose, and how high its underside is (<b>Underside above the track</b>). Anvil uses that when the body it is opened on is the same length. Without one, Anvil puts the front axle at the body's front arch.</li>
       <li>A mount on a raised part, such as a kick-up, stands higher than the others, and its post is shorter to match.</li>
+      <li>The file also carries this design (without the body), so when you move a post or the guide in Anvil, Anvil rebuilds the chassis with Frame's own builder: the mounts, the plate round them and the fill follow. A design with an imported chassis or pod goes as a model only, and Frame says so.</li>
       <li><b>Edit the body mounts</b> opens <b>Features › Body mounts</b>.</li>
     </ul>
     <h4>Mounts from Anvil</h4>

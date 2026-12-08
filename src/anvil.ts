@@ -6,7 +6,7 @@
 //
 // Anvil → Chassis: the body, exported from Anvil as an STL, shown here as a ghost.
 
-import { find, on, summary, rideClearance } from './model.ts';
+import { find, on, summary, rideClearance, VERSION } from './model.ts';
 import { encodeSTL } from './geometry/stl.ts';
 import { bytesToBase64 } from './library-core.ts';
 import { orient, boundsOf as sizeOf, UPS } from './geometry/stl-read.ts';
@@ -74,6 +74,12 @@ export function anvilPlacement(placed: { positions: ArrayLike<number> } | null |
   return b.size[0] > 0 ? { frontFromNose: round(-b.min[0]), bodyLength: round(b.size[0]) } : null;
 }
 
+// The design as plain data, without the body.
+export function frameDesign(design: Design) {
+  const { body: _body, ...rest } = JSON.parse(JSON.stringify(design)) as Design;
+  return rest as Design;
+}
+
 // The chassis record Anvil reads, and the model that goes with it. The model is in the car's frame,
 // as Anvil's origin "axle" asks: mm, the front at -X, +Y the car's right, +Z up, the origin on the
 // centre line under the front axle at track level. That is the frame Frame builds in, so it goes as built.
@@ -100,11 +106,15 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     stl: { fileName, flip: false, origin: 'axle' as const },
     madeWith: 'SlotForge Frame',
     scale: d.scale,
+    // Frame's own design, for Anvil to rebuild the chassis with Frame's builder when a post or the guide
+    // moves. Anvil keeps it as it is and only passes it through cleanDesign. The body is Anvil's, so it is left out.
+    frame: { version: VERSION, design: frameDesign(d) },
   };
   const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
+  if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };
 }
 
