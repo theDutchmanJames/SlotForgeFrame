@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: UI pass 2 (critique and elevation)</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* Design preview, second pass: a design critique of Frame 0.17 (Nielsen's heuristics, UX laws, excise,
+   IA, UX writing) and an elevation pass on top of it. The SlotForge Graphite theme stays exactly as it is:
+   theme.css's colours, Barlow Condensed titles, Roboto Mono numbers, the red accent, dark by default.
+
+   Elevation rules (kept from 0.15, now applied where they slipped):
+   - spacing on a 4 px grid: 4 8 12 16 24 32
+   - type: 11 captions, 12 labels, 13 body, 15 panel titles, Barlow for titles only
+   - radii: 6 for controls, 10 for cards and panels
+   - colour has one meaning each: RED = the one main action, or a problem; BLUE (parts blue) = what is
+     selected or being edited on the drawing; INK on --sel = where you are; AMBER = to look at; GREEN = passes */
+:root { --part: #6fb6ff; --pod: #e5484d; --r1: 6px; --r2: 10px; }
+:root[data-tone='light'] { --part: #1f6fd6; --pod: #c92424; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font-ui); }
+button { font: inherit; color: inherit; cursor: pointer; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eb { font: 700 11px/1.3 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ttl { font: italic 700 15px/1.1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mut { color: var(--muted); }
+.b { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r1); background: var(--btn); font-size: 13px; white-space: nowrap; }
+.b:hover { background: var(--hover); }
+.b.pri { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.b.q { background: none; color: var(--muted); }
+.b.q:hover { background: var(--quiet-hover); color: var(--ink); }
+.b.sm { height: 28px; padding: 0 8px; font-size: 12px; }
+.b.line { background: none; border-color: var(--line); }
+.ic { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); }
+.ic:hover { background: var(--quiet-hover); color: var(--ink); }
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--rail); }
+.seg button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r1); background: none; color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.seg button.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.w { background: var(--warn); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r2); }
+.vr { width: 1px; height: 24px; background: var(--line); margin: 0 4px; flex: none; }
+.sp { flex: 1; }
+.n { position: absolute; z-index: 5; width: 20px; height: 20px; border-radius: 50%; background: #f5b84b; color: #1a1300; font: 700 11px/20px var(--font-ui); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.rel { position: relative; }
+
+/* preview frame */
+.pv { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--inset); border-bottom: 1px dashed var(--line); font-size: 12px; flex-wrap: wrap; }
+.pv .t { font: italic 700 15px var(--font-title); text-transform: uppercase; color: var(--accent-text); }
+.pv .end { margin-left: auto; display: flex; gap: 8px; }
+section.view { display: none; }
+section.view.on { display: block; }
+
+/* findings */
+.doc { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+.doc h1 { font: italic 700 34px/1 var(--font-title); text-transform: uppercase; margin: 0 0 8px; }
+.doc > p { max-width: 760px; color: var(--muted); margin: 0 0 16px; }
+.doc h2 { font: italic 700 20px/1 var(--font-title); text-transform: uppercase; margin: 32px 0 12px; display: flex; align-items: center; gap: 12px; }
+.fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.f { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.f .hd { display: flex; align-items: center; gap: 8px; }
+.f .hd .k { width: 20px; height: 20px; border-radius: 50%; background: #f5b84b; color: #1a1300; font: 700 11px/20px var(--font-ui); text-align: center; flex: none; }
+.f .hd b { font-size: 13px; }
+.sev { font: 600 11px var(--font-mono); padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; margin-left: auto; flex: none; }
+.sev.s3 { color: var(--accent-text); } .sev.s2 { color: var(--warn-text); } .sev.s1 { color: var(--muted); }
+.f p { margin: 0; color: var(--muted); font-size: 12px; }
+.f .why { font-size: 11px; color: var(--muted); }
+.f .why b { color: var(--ink); font-weight: 600; }
+.f .fix { color: var(--ink); font-size: 12px; margin: 0; }
+.f .fix::before { content: 'Remake: '; font-weight: 700; }
+.f .fix.small::before { content: 'Fix: '; }
+.f .go { align-self: flex-start; margin-top: auto; }
+.keep { padding: 16px; display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 16px; font-size: 12px; }
+.keep ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.cl { padding: 12px; border-radius: var(--r2); border: 1px solid var(--line); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.cl i { display: block; height: 6px; border-radius: 3px; }
+.cl b { font-size: 12px; }
+
+/* app frame */
+.app { display: grid; grid-template-rows: 52px minmax(0, 1fr) 28px; height: calc(100vh - 41px); min-height: 640px; }
+.top { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 8px; padding-right: 4px; }
+.logo .mk { width: 28px; height: 28px; border-radius: 7px; background: var(--accent-fill); display: grid; place-items: center; color: var(--on-accent); }
+.logo .wm { font: italic 700 20px/1 var(--font-title); text-transform: uppercase; }
+.name { display: flex; flex-direction: column; min-width: 0; padding: 0 4px; }
+.name b { font: italic 700 18px/1.05 var(--font-title); text-transform: uppercase; white-space: nowrap; }
+.name small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.chk { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--box); font-size: 12px; font-weight: 600; }
+.dd { position: absolute; top: 40px; left: 0; z-index: 10; min-width: 270px; padding: 4px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.dd button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: var(--r1); background: none; text-align: left; font-size: 13px; }
+.dd button:hover, .dd button.hov { background: var(--hover); }
+.dd button small { grid-column: 2; font-size: 11px; color: var(--muted); }
+.dd button kbd { grid-row: 1; grid-column: 3; font: 11px var(--font-mono); color: var(--muted); }
+.dd .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.dd .lbl { padding: 6px 10px 2px; font: 700 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: -4px; }
+
+.ws { display: grid; grid-template-columns: 248px minmax(0, 1fr) 320px; min-height: 0; }
+.rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.rail .hd { padding: 10px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
+.rail .seg { display: flex; }
+.rail .seg button { flex: 1; justify-content: center; }
+.rtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 0 8px; }
+.rtabs button { height: 34px; padding: 0 10px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; box-shadow: inset 0 -2px transparent; display: inline-flex; gap: 6px; align-items: center; }
+.rtabs button.on { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+.rtabs .ct { font: 11px var(--font-mono); color: var(--muted); }
+.rlist { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.rgrp { padding: 10px 8px 4px; font: 700 10px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ri { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r1); border: 0; background: none; color: var(--ink); font-size: 13px; text-align: left; width: 100%; }
+.ri:hover { background: var(--quiet-hover); }
+.ri .v { margin-left: auto; font: 11px var(--font-mono); color: var(--muted); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ri.open { color: var(--ink); font-weight: 600; }
+.ri.sub { padding-left: 28px; font-size: 12px; height: 28px; }
+.ri.on { background: var(--sel); font-weight: 600; }
+.ri svg.i { color: var(--muted); }
+.ri.on svg.i, .ri.open svg.i { color: var(--ink); }
+.rfoot { border-top: 1px solid var(--line); padding: 8px; display: flex; gap: 4px; }
+
+.view { position: relative; }
+.cv { background: var(--canvas); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; min-height: 0; position: relative; overflow: hidden; }
+.vbar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+.vbar .seg { background: var(--panel); }
+.vbar .grp { display: flex; gap: 4px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.vbar .grp .b { height: 26px; padding: 0 8px; font-size: 12px; background: none; color: var(--muted); }
+.vbar .grp .b.on { background: var(--sel); color: var(--ink); }
+.cv svg.draw { position: absolute; inset: 48px 16px 16px; width: calc(100% - 32px); height: calc(100% - 64px); }
+.pl { fill: color-mix(in srgb, var(--muted) 20%, transparent); stroke: var(--muted); stroke-width: .6; }
+.pl.sel { stroke: var(--part); stroke-width: .9; }
+.hole { fill: var(--canvas); stroke: var(--muted); stroke-width: .4; }
+.ty { fill: color-mix(in srgb, var(--part) 14%, transparent); stroke: var(--part); stroke-width: .7; }
+.ax { stroke: var(--part); stroke-width: .5; stroke-dasharray: 2 2; }
+.podp { fill: color-mix(in srgb, var(--pod) 22%, transparent); stroke: var(--pod); stroke-width: .6; }
+.kk { fill: color-mix(in srgb, #f5b84b 18%, transparent); stroke: #f5b84b; stroke-width: .5; stroke-dasharray: 1.5 1; }
+.pt { fill: var(--panel); stroke: var(--part); stroke-width: .5; }
+.pt.on { fill: var(--part); }
+.dim { stroke: var(--muted); stroke-width: .3; }
+.dimt { font: 3px var(--font-mono); fill: var(--muted); }
+
+.side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.side .ph { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 4px; }
+.side .ph .row { display: flex; align-items: center; gap: 8px; }
+.side .ph p { margin: 0; font-size: 12px; color: var(--muted); }
+.side .body { overflow: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.sec { border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel-soft, var(--panel)); }
+.sec > .sh { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+.sec > .sh b { font-size: 13px; }
+.sec > .sh small { display: block; font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+.sec > .sh svg { margin-left: auto; color: var(--muted); transform: rotate(90deg); }
+.sec.shut > .sh svg { transform: none; }
+.sec .sb { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.fld span.inp { display: flex; align-items: center; height: 30px; padding: 0 8px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--box); color: var(--ink); font: 13px var(--font-mono); }
+.fld span.inp i { margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted); }
+.pts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r1); overflow: hidden; }
+.ptr { display: grid; grid-template-columns: 22px 1fr 1fr 24px; align-items: center; gap: 6px; padding: 4px 6px; font: 12px var(--font-mono); }
+.ptr + .ptr { border-top: 1px solid var(--line); }
+.ptr .ix { color: var(--muted); font-size: 11px; }
+.ptr span.v { height: 26px; display: flex; align-items: center; padding: 0 6px; border-radius: 4px; background: var(--box); }
+.ptr.on { background: color-mix(in srgb, var(--part) 12%, transparent); box-shadow: inset 3px 0 var(--part); }
+.ptr.hd { font: 600 10px var(--font-ui); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.sfoot { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; gap: 8px; align-items: center; }
+
+.status { display: flex; align-items: center; gap: 16px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.status b { color: var(--ink); font-weight: 600; }
+.status .seg button { height: 20px; font-size: 11px; padding: 0 6px; }
+.status .seg { padding: 1px; }
+
+/* final check */
+.fc-sum { padding: 12px; border-radius: var(--r2); background: color-mix(in srgb, var(--good) 10%, var(--box)); border: 1px solid color-mix(in srgb, var(--good) 35%, var(--line)); display: flex; flex-direction: column; gap: 8px; }
+.fc-sum .big { font: italic 700 22px/1 var(--font-title); text-transform: uppercase; }
+.fc-sum .cts { display: flex; gap: 16px; font-size: 12px; }
+.fc-sum .cts span { display: inline-flex; align-items: center; gap: 6px; }
+.look { border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--r2); padding: 10px 12px; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px 10px; background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.look svg { color: var(--warn); margin-top: 2px; }
+.look b { font-size: 13px; }
+.look p { margin: 0; font-size: 12px; color: var(--muted); grid-column: 2; }
+.look .acts { grid-column: 2; display: flex; gap: 6px; margin-top: 4px; }
+.passes { display: grid; grid-template-columns: 1fr; border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
+.pass { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; font-size: 12px; }
+.pass + .pass { border-top: 1px solid var(--line); }
+.pass svg { color: var(--good); width: 14px; height: 14px; }
+.pass .v { font: 11px var(--font-mono); color: var(--muted); }
+
+/* guided */
+.gprog { display: flex; flex-direction: column; gap: 6px; }
+.gbar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.gbar i { height: 4px; border-radius: 2px; background: var(--line); }
+.gbar i.ok { background: var(--good); }
+.gbar i.wn { background: var(--warn); }
+.gbar i.here { background: var(--ink); }
+.gstep { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; padding: 6px 8px; border-radius: var(--r1); font-size: 13px; align-items: center; }
+.gstep .k { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 600 10px var(--font-mono); color: var(--muted); }
+.gstep .k.ok { border-color: transparent; background: color-mix(in srgb, var(--good) 22%, transparent); color: var(--good); }
+.gstep .k.wn { border-color: transparent; background: color-mix(in srgb, var(--warn) 25%, transparent); color: var(--warn-text); }
+.gstep small { grid-column: 2; font: 11px var(--font-mono); color: var(--muted); }
+.gstep.on { background: var(--sel); font-weight: 600; }
+.gstep.on .k { background: var(--ink); color: var(--panel); border-color: transparent; }
+.todo { border-radius: var(--r2); padding: 12px; background: var(--box); display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.todo ol { margin: 0; padding-left: 18px; }
+.todo .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* library */
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 45%); display: grid; place-items: center; z-index: 8; }
+.win { width: min(980px, 94%); height: min(600px, 90%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.win header { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.win header h2 { margin: 0; font: italic 700 22px/1 var(--font-title); text-transform: uppercase; }
+.win .wb { display: grid; grid-template-columns: 190px minmax(0, 1fr) 270px; min-height: 0; }
+.cats { padding: 8px; border-right: 1px solid var(--line); background: var(--rail); display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+.cats .ri { height: 28px; font-size: 12px; }
+.cats .ri .v { max-width: none; }
+.grid2 { padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-content: start; overflow: auto; }
+.pc { border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; background: var(--panel); }
+.pc .pic { height: 84px; background: var(--box); display: grid; place-items: center; }
+.pc .pic svg { width: 120px; height: 50px; }
+.pc .t { padding: 8px 10px; }
+.pc .t b { display: block; font-size: 12px; }
+.pc .t small { font-size: 11px; color: var(--muted); }
+.pc.on { border-color: var(--part); box-shadow: 0 0 0 1px var(--part); }
+.det { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.facts div { display: flex; flex-direction: column; gap: 2px; }
+.facts span { font-size: 11px; color: var(--muted); }
+.facts b { font: 500 13px var(--font-mono); }
+.facts .w2 { grid-column: span 2; }
+.facts .w2 b { font: 13px var(--font-ui); }
+.win footer { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+
+/* home */
+.home { max-width: 1200px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.carry { display: grid; grid-template-columns: 1.1fr 1fr; overflow: hidden; }
+.carry .pic { background: var(--canvas); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; border-right: 1px solid var(--line); display: grid; place-items: center; padding: 12px; min-height: 210px; }
+.carry .txt { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.carry h2 { margin: 0; font: italic 700 28px/1 var(--font-title); text-transform: uppercase; }
+.stats { display: flex; gap: 24px; font-size: 11px; color: var(--muted); }
+.stats b { display: block; font: 500 15px var(--font-mono); color: var(--ink); }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.way { text-align: left; padding: 14px 16px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--panel); display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 2px 12px; align-content: start; }
+.way .ii { grid-row: span 3; width: 36px; height: 36px; border-radius: var(--r2); background: var(--box); display: grid; place-items: center; color: var(--muted); }
+.way b { font-size: 14px; }
+.way p { margin: 0; font-size: 12px; color: var(--muted); }
+.way .tag { justify-self: start; font: 700 10px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; }
+
+/* notes beside the mock-ups */
+.notes { max-width: 1240px; margin: 16px auto 40px; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.note { padding: 12px 14px; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; }
+.note .k { width: 20px; height: 20px; border-radius: 50%; background: #f5b84b; color: #1a1300; font: 700 11px/20px var(--font-ui); text-align: center; }
+.note b { font-size: 13px; }
+.note p { grid-column: 2; margin: 0; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-outline" viewBox="0 0 24 24"><path d="M7 3h10l2 4v4l-2 2v6l2 2H5l2-2v-6L5 11V7z"/></symbol>
+<symbol id="i-body" viewBox="0 0 24 24"><path d="M3 16v-3l3-1 3-4h7l4 4 1 1v3z"/><circle cx="8" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5v14M8 5v14M12 5l5 14M19 5v14" /></symbol>
+<symbol id="i-final" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/><path d="M4 20h16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="3"/><path d="M4 6v4M20 6v4M4 15v4M20 15v4"/></symbol>
+<symbol id="i-pod" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="2"/><path d="M9 9h6v6H9z"/><path d="M3 15h18"/></symbol>
+<symbol id="i-post" viewBox="0 0 24 24"><path d="M4 4h16"/><path d="M8 4c1.5 0 1.5 2 1.5 3v13h5V7c0-1 0-3 1.5-3"/></symbol>
+<symbol id="i-axle" viewBox="0 0 24 24"><path d="M3 12h18"/><rect x="2" y="7" width="4" height="10" rx="1"/><rect x="18" y="7" width="4" height="10" rx="1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="M4 16 16 4l4 4L8 20zM9 13l2 2M12 10l2 2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></symbol>
+<symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-insert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M12 9.6V3.4M14.3 12.8l5.9 1.9M9.7 12.8l-5.9 1.9M13.4 14l3.6 5M10.6 14 7 19"/></symbol>
+<symbol id="i-wing" viewBox="0 0 24 24"><path d="M3 7h18l-2 3H5z"/><path d="M3 5v6M21 5v6M9 10l1 9M15 10l-1 9M7 19h4M13 19h4"/></symbol>
+<symbol id="i-fill" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></symbol>
+<symbol id="i-shape" viewBox="0 0 24 24"><path d="M3 17h11l7-5"/><path d="M14 17v3M17.5 14.5v5M21 12v8" /></symbol>
+<symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M12 11v10M9 21h6"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V4h12v5M6 17H4v-7h16v7h-2"/><path d="M8 14h8v6H8z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-feature" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></symbol>
+<symbol id="i-kick" viewBox="0 0 24 24"><path d="M3 17h11l7-6"/><path d="M14 13v8" stroke-dasharray="2 2"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></symbol>
+<symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+<symbol id="i-blank" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1"/><path d="M3 7h3M18 7h3M3 17h3M18 17h3"/></symbol></svg>
+
+<div class="pv">
+  <span class="t">Frame · UI pass 2</span>
+  <div class="seg" id="pages">
+    <button class="on" data-p="findings">Findings</button>
+    <button data-p="editor">Editor</button>
+    <button data-p="check">Final check</button>
+    <button data-p="guided">Guided</button>
+    <button data-p="library">Library</button>
+    <button data-p="home">Home</button>
+  </div>
+  <div class="end"><div class="seg"><button class="on" data-tone="dark">Dark</button><button data-tone="light">Light</button></div></div>
+</div>
+<section class="view on" id="findings"><div class="doc">
+<h1>UI pass 2: what the critique found</h1>
+<p>A heuristic review of Frame 0.17 (Home, Free and Guided editing, Final check, the 3D view, the Library, Help, light and dark), then an elevation pass on the findings. Severity uses Nielsen's scale: 3 major, 2 minor, 1 cosmetic. Nothing scored 4: every task can be done. Each mock-up page has its own numbered notes.</p>
+<p>The 0.15 remake holds up: one top bar, the tools down the left, Guided and Free in the same place, Home in one column. Most of what follows is where its own rules slipped: colour (red), status (what "done" and "pass" mean), and density in the top bar and the left column.</p>
+<div class="card keep">
+  <div><b>Kept exactly</b><ul><li>SlotForge Graphite: theme.css's colours, dark by default, the light tone</li><li>Barlow Condensed titles, Roboto Mono numbers, the red accent</li><li>The layout: top bar, tools left, drawing, panel right, status bar</li></ul></div>
+  <div><b>Tightened</b><ul><li>The 4 px spacing grid and radii 6 and 10 (already the rule; a few panels drift)</li><li>Four text sizes plus Barlow titles</li><li>Fewer boxes inside panels: summaries instead of boxes in boxes</li></ul></div>
+  <div><b>One meaning per colour</b><div class="colours" style="margin-top:6px">
+    <div class="cl"><i style="background:var(--accent)"></i><b>Red</b><span class="mut">the main action, problems</span></div>
+    <div class="cl"><i style="background:var(--part)"></i><b>Blue</b><span class="mut">selected, being edited</span></div>
+    <div class="cl"><i style="background:var(--ink)"></i><b>Ink</b><span class="mut">where you are</span></div>
+    <div class="cl"><i style="background:var(--warn)"></i><b>Amber</b><span class="mut">to look at</span></div>
+    <div class="cl"><i style="background:var(--good)"></i><b>Green</b><span class="mut">passes</span></div></div></div>
+</div>
+<h2>Findings</h2>
+<div class="fg"><div class="card f"><div class="hd"><span class="k">1</span><b>Red means three things</b><span class="sev s3">Sev 3</span></div><span class="why"><b>Principle:</b> H4 Consistency · Von Restorff</span><p>Red marks the main action and problems, but also the selected outline point, the open part in the parts list and the chosen fill style. A selected point looks like an error, and real problems stand out less.</p><p class="fix">Selection, the open part and chosen options use the parts blue (or ink on --sel); red stays for the one main action and for problems.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">2</span><b>Final check buries what needs you</b><span class="sev s3">Sev 3</span></div><span class="why"><b>Principle:</b> Serial position · Von Restorff · H1</span><p>Twelve cards of equal weight; the one that needs you (2 values to test-fit) is seventh. The panel says "Ready to print" and the chip "All checks pass" while it waits.</p><p class="fix">A verdict line with counts, what to look at first with a button to go there, passes as a compact list, and the Export button at the end.</p><button class="b line sm go" data-go="check">See it →</button></div><div class="card f"><div class="hd"><span class="k">3</span><b>The guide's progress reads wrong</b><span class="sev s3">Sev 3</span></div><span class="why"><b>Principle:</b> H1 Visibility of status · Goal-gradient</span><p>At step 8 of 10, the guide says "1 of 10 done". Steps that were visited and pass are not counted, so it looks as if seven were skipped.</p><p class="fix">Count the steps done and to look at; a tick, "!" or number on each step; the same in the progress bar.</p><button class="b line sm go" data-go="guided">See it →</button></div><div class="card f"><div class="hd"><span class="k">4</span><b>The top bar crowds out the name</b><span class="sev s2">Sev 2</span></div><span class="why"><b>Principle:</b> Hick's law · Prägnanz</span><p>Fifteen controls in one bar: the design's name is cut to "1/32 INLINE · SHORT CA" and its line to "1/32 · Chassis + pod · Inline · S…". New, Open, Import and Library are four ways into one idea: files.</p><p class="fix">One File menu (New, Open, Import, Library, with shortcuts). Save, Undo, Redo, the check chip and Export stay out.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">5</span><b>Two lists scroll in one column</b><span class="sev s2">Sev 2</span></div><span class="why"><b>Principle:</b> Fitts · H6 Recognition</span><p>The left column stacks the menus and the parts list, each with its own scroll bar. At 820 px high the parts list shows four of fourteen rows.</p><p class="fix">Tools and Parts as two tabs, each with the full height.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">6</span><b>A step points at a button that is not there</b><span class="sev s2">Sev 2</span></div><span class="why"><b>Principle:</b> H4 Consistency · H2 Match</span><p>Guided step 8 says "Load your body (Body, above the drawing)"; there is no Body control above the drawing.</p><p class="fix">Put the Load a body STL button in the step, with Changes from Anvil beside it.</p><button class="b line sm go" data-go="guided">See it →</button></div><div class="card f"><div class="hd"><span class="k">7</span><b>The toolbar moves between Top and 3D</b><span class="sev s2">Sev 2</span></div><span class="why"><b>Principle:</b> H4 Consistency · Jakob's law</span><p>In Top the right side holds Fit, Measure and Parts; in 3D it holds Parts, Inserts and Track, and Fit and Measure are gone.</p><p class="fix">Fixed places: the view, what to show, then the tools. 3D's extra toggles go in a Show menu.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">8</span><b>The Library mixes places and actions</b><span class="sev s2">Sev 2</span></div><span class="why"><b>Principle:</b> IA organisation · Common region</span><p>The left list holds categories and, under them, actions (Add this design's pod, Open a library file, Export the whole library), styled the same.</p><p class="fix">Places only on the left; Add and Share menus in the header.</p><button class="b line sm go" data-go="library">See it →</button></div><div class="card f"><div class="hd"><span class="k">9</span><b>Numbered sections that are not steps</b><span class="sev s1">Sev 1</span></div><span class="why"><b>Principle:</b> H2 Match · Mental model</span><p>Panel sections are numbered (1 Plate, 2 Points, 3 Cross and length rails), which suggests an order to follow, and their summaries end in "…".</p><p class="fix">No numbers; the summary says what is set, in full.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">10</span><b>The status bar repeats the panel</b><span class="sev s1">Sev 1</span></div><span class="why"><b>Principle:</b> H8 Minimalist · Proximity</span><p>Wheelbase, guide lead, width and clearance are in the drawing and the panel too. The two toggles at the right have no labels ("From Front axle Rear axle", "mm in").</p><p class="fix">Keep the scale and the printer; label the toggles Measure from and Units.</p><button class="b line sm go" data-go="editor">See it →</button></div><div class="card f"><div class="hd"><span class="k">11</span><b>Two reds on Home</b><span class="sev s1">Sev 1</span></div><span class="why"><b>Principle:</b> Von Restorff · Visual hierarchy</span><p>Open in the editor and the Guided setup card are both red. For a returning user they compete.</p><p class="fix">Continue keeps the red; Guided gets a quiet "First chassis?" tag once there are designs.</p><button class="b line sm go" data-go="home">See it →</button></div><div class="card f"><div class="hd"><span class="k">12</span><b>Library facts are hard to read</b><span class="sev s1">Sev 1</span></div><span class="why"><b>Principle:</b> Scanning · Typography</span><p>Right-aligned bold values in a two-column table wrap ("One piece: the motor / sits in it").</p><p class="fix">Label over value, figures in mono.</p><button class="b line sm go" data-go="library">See it →</button></div><div class="card f"><div class="hd"><span class="k">13</span><b>Open has two names</b><span class="sev s1">Sev 1</span></div><span class="why"><b>Principle:</b> H4 Consistency</span><p>Home says "Open a file…", the editor "Open".</p><p class="fix">Both say "Open…".</p><button class="b line sm go" data-go="home">See it →</button></div></div>
+<h2>What it would take</h2>
+<div class="card" style="padding:16px;font-size:12px;color:var(--muted)">
+<p style="margin:0 0 8px"><b style="color:var(--ink)">Small fixes</b> (styles and words): 1 red for selection, 6 the step's button, 9 section numbers, 10 the status bar, 11 and 13 Home, 12 the Library's facts.</p>
+<p style="margin:0 0 8px"><b style="color:var(--ink)">Small redesigns</b>: 3 the guide's progress, 5 Tools and Parts tabs, 7 the toolbar.</p>
+<p style="margin:0"><b style="color:var(--ink)">Remakes</b>: 2 Final check, 4 the top bar with a File menu, 8 the Library's header and list.</p>
+</div>
+</div></section><section class="view" id="editor"><div class="app">
+<header class="top rel">
+  <div class="logo"><span class="mk"><svg class="i"><use href="#i-car"/></svg></span><span class="wm">Frame</span></div>
+  <button class="ic" title="Home"><svg class="i"><use href="#i-home"/></svg></button>
+  <div class="vr"></div>
+  <div class="name rel"><b>1/32 Inline · Short can</b><span class="n" style="right:-14px;top:-6px">1</span><small>1/32 · chassis + pod · Slot.it pod · 83.4 wheelbase</small></div>
+  <div class="vr"></div>
+  <span class="rel"><span class="n" style="left:-8px;top:-8px">2</span><button class="b q"><svg class="i"><use href="#i-file"/></svg>File<svg class="i"><use href="#i-chev"/></svg></button><div class="dd">
+      <button><svg class="i"><use href="#i-file"/></svg>New chassis…<kbd>Ctrl N</kbd></button>
+      <button><svg class="i"><use href="#i-open"/></svg>Open…<small>a .frame file, or an .anvilchassis from Anvil</small><kbd>Ctrl O</kbd></button>
+      <div class="sep"></div><div class="lbl">Import</div>
+      <button class="hov"><svg class="i"><use href="#i-send"/></svg>Changes from SlotForge Anvil<small>the posts, guide and wheelbase moved there</small></button>
+      <button><svg class="i"><use href="#i-outline"/></svg>STL as a chassis or pod</button>
+      <button><svg class="i"><use href="#i-body"/></svg>Body STL<small>to check the fit</small></button>
+      <div class="sep"></div>
+      <button><svg class="i"><use href="#i-library"/></svg>Library<kbd>L</kbd></button>
+    </div></span>
+  <button class="b q" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save<i class="unsaved"></i></button>
+  <button class="ic" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button><button class="ic" title="Redo (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+  <span class="sp"></span>
+  <span class="chk rel"><span class="n" style="left:-8px;top:-8px">3</span><span class="dot w"></span>Ready to print<span class="mut" style="font-weight:400">· 1 to test-fit</span></span>
+  <button class="b pri"><svg class="i"><use href="#i-export"/></svg>Export<svg class="i"><use href="#i-chev"/></svg></button>
+  <div class="vr"></div>
+  <div class="seg"><button><svg class="i"><use href="#i-sun"/></svg></button><button class="on"><svg class="i"><use href="#i-moon"/></svg></button></div>
+  <button class="ic" title="Help (F1)">?</button><button class="ic" title="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
+</header>
+<div class="ws"><aside class="rail">
+  <div class="hd"><div class="seg"><button><svg class="i"><use href="#i-final"/></svg>Guided</button><button class="on"><svg class="i"><use href="#i-pen"/></svg>Free</button></div></div>
+  <nav class="rtabs rel"><span class="n" style="right:6px;top:7px">5</span><button class="on">Tools</button><button class="">Parts <span class="ct">14 · 4</span></button></nav>
+  <div class="rlist"><div class="rgrp">Car</div><button class="ri"><svg class="i"><use href="#i-car"/></svg>Car<span class="v">83.4 wb</span></button><div class="rgrp">Chassis</div><button class="ri open"><svg class="i"><use href="#i-outline"/></svg>Outline<span class="v">14 pts</span></button><button class="ri sub on">Draw<span class="v">14 points</span></button><button class="ri sub">From body</button><button class="ri sub">Use a library chassis</button><button class="ri"><svg class="i"><use href="#i-shape"/></svg>Shape<span class="v">kick-up</span></button><button class="ri"><svg class="i"><use href="#i-fill"/></svg>Fill<span class="v">frame</span></button><button class="ri"><svg class="i"><use href="#i-feature"/></svg>Features<span class="v">6</span></button><div class="rgrp">Drive</div><button class="ri"><svg class="i"><use href="#i-pod"/></svg>Pod<span class="v">Inline</span></button><div class="rgrp">Extras</div><button class="ri"><svg class="i"><use href="#i-body"/></svg>Body<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-insert"/></svg>Inserts<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-wing"/></svg>Wings<span class="v">off</span></button><div class="rgrp">Output</div><button class="ri"><svg class="i"><use href="#i-print"/></svg>Print<span class="v">PETG 0.4</span></button></div>
+</aside>
+  <main class="cv"><div class="vbar"><span class="n" style="left:-6px;top:-8px">7</span>
+  <div class="seg"><button class="on">Top</button><button class=""><svg class="i"><use href="#i-cube"/></svg>3D</button></div>
+  <div class="seg"><button>Chassis</button><button>Pod</button><button class="on">Both</button></div>
+  <span class="sp"></span>
+  <div class="grp"><button class="b"><svg class="i"><use href="#i-eye"/></svg>Show<svg class="i"><use href="#i-chev"/></svg></button><button class="b"><svg class="i"><use href="#i-ruler"/></svg>Measure</button><button class="b">Fit</button></div>
+</div><svg class="draw" viewBox="-42 -46 166 100" preserveAspectRatio="xMidYMid meet">
+  <path class="pl sel" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/>
+  <path class="hole" d="M-6 -12 L6 -12 L6 12 L-6 12 Z M22 -14 L48 -14 L48 14 L22 14 Z M52 -14 L64 -14 L64 14 L52 14 Z"/>
+  <rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/>
+  <rect class="kk" x="96" y="-26" width="14" height="52"/>
+  <line class="ax" x1="0" y1="-40" x2="0" y2="40"/><line class="ax" x1="83.4" y1="-40" x2="83.4" y2="40"/>
+  <rect class="ty" x="-9.75" y="21" width="19.5" height="9" rx="1.5"/><rect class="ty" x="-9.75" y="-30" width="19.5" height="9" rx="1.5"/>
+  <rect class="ty" x="73.15" y="20.5" width="20.5" height="10.5" rx="1.5"/><rect class="ty" x="73.15" y="-31" width="20.5" height="10.5" rx="1.5"/>
+  <circle class="hole" cx="-19" cy="0" r="2.4"/>
+  <line class="dim" x1="-19" y1="-40" x2="83.4" y2="-40"/><text class="dimt" x="28" y="-41.5" text-anchor="middle">guide lead 102.4</text>
+  <line class="dim" x1="0" y1="46" x2="83.4" y2="46"/><text class="dimt" x="41.7" y="50" text-anchor="middle">wheelbase 83.4</text>
+  <circle class="pt" cx="-30" cy="0" r="1.1"/><circle class="pt" cx="-29" cy="-14" r="1.1"/><circle class="pt" cx="-25" cy="-22" r="1.1"/><circle class="pt" cx="-20" cy="-25" r="1.1"/><circle class="pt on" cx="-12.5" cy="-27" r="1.6"/><circle class="pt" cx="-12.5" cy="-19.5" r="1.1"/><circle class="pt" cx="12" cy="-19.5" r="1.1"/><circle class="pt" cx="15" cy="-30.5" r="1.1"/><circle class="pt" cx="68" cy="-30.5" r="1.1"/><circle class="pt" cx="71" cy="-19" r="1.1"/><circle class="pt" cx="95.5" cy="-19" r="1.1"/><circle class="pt" cx="96" cy="-26" r="1.1"/><circle class="pt" cx="110" cy="-26" r="1.1"/><circle class="pt" cx="110" cy="0" r="1.1"/>
+</svg></main>
+  <aside class="side rel">
+  <div class="ph"><span class="eb">Outline</span><div class="row"><h2 class="ttl" style="font-size:20px">Draw the outline</h2><span class="sp"></span><button class="b q sm">? Help</button></div>
+  <p>Top view. You shape one side; the other side mirrors it. Drag a point, or type it.</p></div>
+  <div class="body rel"><span class="n" style="left:2px;top:-8px">6</span>
+    <div class="sec shut"><div class="sh"><div><b>Plate</b><small>1.5 thick · corners 1 · no bevel</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+    <div class="sec"><div class="sh"><div><b>Points</b><small>14 points · point 5 selected</small></div><svg class="i"><use href="#i-chev"/></svg></div>
+      <div class="sb"><div class="pts"><div class="ptr hd"><span>#</span><span>Along</span><span>Side</span><span></span></div><div class="ptr"><span class="ix">1</span><span class="v">-30</span><span class="v">0</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">2</span><span class="v">-29</span><span class="v">14</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">3</span><span class="v">-25</span><span class="v">22</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">4</span><span class="v">-20</span><span class="v">25</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr on rel"><span class="n" style="right:-8px;top:-8px">4</span><span class="ix">5</span><span class="v">-12.5</span><span class="v">27</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">6</span><span class="v">-12.5</span><span class="v">19.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">7</span><span class="v">12</span><span class="v">19.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">8</span><span class="v">15</span><span class="v">30.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">9</span><span class="v">68</span><span class="v">30.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div></div>
+      <button class="b line sm"><svg class="i"><use href="#i-plus"/></svg>Add a point after 5</button></div></div>
+    <div class="sec shut"><div class="sh"><div><b>Size</b><small>140.0 long · 61.0 wide · limit 64</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+  </div>
+</aside>
+</div>
+<footer class="status rel"><span class="n" style="left:4px;top:4px">8</span>
+  <span style="padding-left:18px"><b>1/32</b> · chassis + pod</span><span>Printing for <b>My printer</b> · PETG 0.4</span>
+  <span class="sp"></span>
+  <span>Measure from</span><div class="seg"><button class="on">Front axle</button><button>Rear axle</button></div>
+  <span>Units</span><div class="seg"><button class="on">mm</button><button>in</button></div>
+  <span class="mono">v0.18</span>
+</footer>
+</div>
+<div class="notes">
+  <div class="card note"><span class="k">1</span><b>The name gets the room</b><p>Grouping New, Open and Import under File frees the top bar, so the name and its line are no longer cut off ("1/32 INLINE · SHORT CA"). Click the name to rename it, as now.</p></div>
+  <div class="card note"><span class="k">2</span><b>File: New, Open, Import, Library in one menu</b><p>Three buttons (New, Open, Import) and Library in the left column become one menu, with the shortcut beside each, as desktop apps do it. Save, Undo and Redo stay out, one click away. The menu is shown open here.</p></div>
+  <div class="card note"><span class="k">3</span><b>The check says what it means</b><p>"All checks pass" while a soft note waits becomes "Ready to print · 1 to test-fit", with an amber dot, so the chip and the Final check panel say the same thing.</p></div>
+  <div class="card note"><span class="k">4</span><b>Selection is blue, not red</b><p>The selected point, part and option use the parts blue. Red is kept for the main action and for problems, as 0.15 set out; today a selected point, the open part and the chosen fill style are red, so they read as errors.</p></div>
+  <div class="card note"><span class="k">5</span><b>Tools and Parts as two tabs</b><p>Today the left column has two lists that scroll on their own, and at 820 px high the parts list shows four rows. As tabs, each gets the whole height. The Parts tab says how many chassis and pod parts there are.</p></div>
+  <div class="card note"><span class="k">6</span><b>Section headers: no numbers, full summaries</b><p>The panel's numbered sections (1 Plate, 2 Points) are not steps, so the numbers go. Each summary says what is set, in full, instead of ending in "…".</p></div>
+  <div class="card note"><span class="k">7</span><b>One toolbar layout for Top and 3D</b><p>The view on the left, what to show (Chassis, Pod, Both) next, the tools on the right. In 3D, Fit and Measure stay where they are, and Parts, Inserts and Track go into Show, instead of the whole right side changing.</p></div>
+  <div class="card note"><span class="k">8</span><b>The status bar: settings, not repeats</b><p>Wheelbase, guide lead, width and clearance are already in the drawing and the panel, so they leave the status bar. "From Front axle · Rear axle" and "mm · in" get labels: Measure from, Units.</p></div>
+</div>
+</section><section class="view" id="check"><div class="app">
+<header class="top rel">
+  <div class="logo"><span class="mk"><svg class="i"><use href="#i-car"/></svg></span><span class="wm">Frame</span></div>
+  <button class="ic" title="Home"><svg class="i"><use href="#i-home"/></svg></button>
+  <div class="vr"></div>
+  <div class="name rel"><b>1/32 Inline · Short can</b><span class="n" style="right:-14px;top:-6px">1</span><small>1/32 · chassis + pod · Slot.it pod · 83.4 wheelbase</small></div>
+  <div class="vr"></div>
+  <span class="rel"><span class="n" style="left:-8px;top:-8px">2</span><button class="b q"><svg class="i"><use href="#i-file"/></svg>File<svg class="i"><use href="#i-chev"/></svg></button></span>
+  <button class="b q" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save<i class="unsaved"></i></button>
+  <button class="ic" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button><button class="ic" title="Redo (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+  <span class="sp"></span>
+  <span class="chk rel"><span class="n" style="left:-8px;top:-8px">3</span><span class="dot w"></span>Ready to print<span class="mut" style="font-weight:400">· 1 to test-fit</span></span>
+  <button class="b pri"><svg class="i"><use href="#i-export"/></svg>Export<svg class="i"><use href="#i-chev"/></svg></button>
+  <div class="vr"></div>
+  <div class="seg"><button><svg class="i"><use href="#i-sun"/></svg></button><button class="on"><svg class="i"><use href="#i-moon"/></svg></button></div>
+  <button class="ic" title="Help (F1)">?</button><button class="ic" title="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
+</header>
+<div class="ws"><aside class="rail">
+  <div class="hd"><div class="seg"><button><svg class="i"><use href="#i-final"/></svg>Guided</button><button class="on"><svg class="i"><use href="#i-pen"/></svg>Free</button></div></div>
+  <nav class="rtabs rel"><span class="n" style="right:6px;top:7px">5</span><button class="on">Tools</button><button class="">Parts <span class="ct">14 · 4</span></button></nav>
+  <div class="rlist"><div class="rgrp">Car</div><button class="ri"><svg class="i"><use href="#i-car"/></svg>Car<span class="v">83.4 wb</span></button><div class="rgrp">Chassis</div><button class="ri open"><svg class="i"><use href="#i-outline"/></svg>Outline<span class="v">14 pts</span></button><button class="ri sub on">Draw<span class="v">14 points</span></button><button class="ri sub">From body</button><button class="ri sub">Use a library chassis</button><button class="ri"><svg class="i"><use href="#i-shape"/></svg>Shape<span class="v">kick-up</span></button><button class="ri"><svg class="i"><use href="#i-fill"/></svg>Fill<span class="v">frame</span></button><button class="ri"><svg class="i"><use href="#i-feature"/></svg>Features<span class="v">6</span></button><div class="rgrp">Drive</div><button class="ri"><svg class="i"><use href="#i-pod"/></svg>Pod<span class="v">Inline</span></button><div class="rgrp">Extras</div><button class="ri"><svg class="i"><use href="#i-body"/></svg>Body<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-insert"/></svg>Inserts<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-wing"/></svg>Wings<span class="v">off</span></button><div class="rgrp">Output</div><button class="ri"><svg class="i"><use href="#i-print"/></svg>Print<span class="v">PETG 0.4</span></button></div>
+</aside><main class="cv"><div class="vbar"><span class="n" style="left:-6px;top:-8px">7</span>
+  <div class="seg"><button class="on">Top</button><button class=""><svg class="i"><use href="#i-cube"/></svg>3D</button></div>
+  <div class="seg"><button>Chassis</button><button>Pod</button><button class="on">Both</button></div>
+  <span class="sp"></span>
+  <div class="grp"><button class="b"><svg class="i"><use href="#i-eye"/></svg>Show<svg class="i"><use href="#i-chev"/></svg></button><button class="b"><svg class="i"><use href="#i-ruler"/></svg>Measure</button><button class="b">Fit</button></div>
+</div><svg class="draw" viewBox="-42 -46 166 100" preserveAspectRatio="xMidYMid meet">
+  <path class="pl" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/>
+  <path class="hole" d="M-6 -12 L6 -12 L6 12 L-6 12 Z M22 -14 L48 -14 L48 14 L22 14 Z M52 -14 L64 -14 L64 14 L52 14 Z"/>
+  <rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/>
+  <rect class="kk" x="96" y="-26" width="14" height="52"/>
+  <line class="ax" x1="0" y1="-40" x2="0" y2="40"/><line class="ax" x1="83.4" y1="-40" x2="83.4" y2="40"/>
+  <rect class="ty" x="-9.75" y="21" width="19.5" height="9" rx="1.5"/><rect class="ty" x="-9.75" y="-30" width="19.5" height="9" rx="1.5"/>
+  <rect class="ty" x="73.15" y="20.5" width="20.5" height="10.5" rx="1.5"/><rect class="ty" x="73.15" y="-31" width="20.5" height="10.5" rx="1.5"/>
+  <circle class="hole" cx="-19" cy="0" r="2.4"/>
+  <line class="dim" x1="-19" y1="-40" x2="83.4" y2="-40"/><text class="dimt" x="28" y="-41.5" text-anchor="middle">guide lead 102.4</text>
+  <line class="dim" x1="0" y1="46" x2="83.4" y2="46"/><text class="dimt" x="41.7" y="50" text-anchor="middle">wheelbase 83.4</text>
+  
+</svg></main><aside class="side">
+  <div class="ph"><span class="eb">Final check</span><h2 class="ttl" style="font-size:20px">Before you print</h2></div>
+  <div class="body">
+    <div class="fc-sum rel"><span class="n" style="right:-6px;top:-8px">1</span><span class="big">Ready to print</span><div class="cts"><span><span class="dot"></span>10 pass</span><span><span class="dot w"></span>1 to test-fit</span><span class="mut">0 problems</span></div></div>
+    <span class="eb rel"><span class="n" style="right:-6px;top:-4px">2</span>Look at first</span>
+    <div class="look"><svg class="i"><use href="#i-warn"/></svg><b>2 values to test-fit</b><p>Guide hole and motor-face distance: nobody has published or measured these. Print a test piece, or test-fit before racing.</p><div class="acts"><button class="b line sm">Print the coupon</button><button class="b q sm">Go to Guide</button></div></div>
+    <span class="eb rel"><span class="n" style="right:-6px;top:-4px">3</span>Passes · 10</span>
+    <div class="passes"><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Gear ratio 3.00 : 1</span><span class="v">27 / 9</span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Motor clears the track</span><span class="v">flush</span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Ground clearance</span><span class="v">2.00 · limit 0.75</span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Width</span><span class="v">62.0 · limit 64</span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Guide lead</span><span class="v">102.4 · limit 105</span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Kick-up carried by its strakes</span><span class="v"></span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Tyres clear the chassis</span><span class="v"></span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Solder tabs have room</span><span class="v"></span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Pod fits its opening</span><span class="v"></span></div><div class="pass"><svg class="i"><use href="#i-check"/></svg><span>Body mounts on the plate</span><span class="v"></span></div></div>
+  </div>
+  <div class="sfoot rel"><span class="n" style="left:-6px;top:-8px">4</span><button class="b pri" style="flex:1;justify-content:center"><svg class="i"><use href="#i-export"/></svg>Export the chassis and pod</button><button class="ic"><svg class="i"><use href="#i-chev"/></svg></button></div>
+</aside></div>
+<footer class="status rel"><span class="n" style="left:4px;top:4px">8</span>
+  <span style="padding-left:18px"><b>1/32</b> · chassis + pod</span><span>Printing for <b>My printer</b> · PETG 0.4</span>
+  <span class="sp"></span>
+  <span>Measure from</span><div class="seg"><button class="on">Front axle</button><button>Rear axle</button></div>
+  <span>Units</span><div class="seg"><button class="on">mm</button><button>in</button></div>
+  <span class="mono">v0.18</span>
+</footer>
+</div>
+<div class="notes">
+  <div class="card note"><span class="k">1</span><b>The verdict first, in numbers</b><p>One line says where the design stands: ready or not, how many pass, how many to look at, how many problems. Today the panel says "Ready to print" over twelve cards of equal weight.</p></div>
+  <div class="card note"><span class="k">2</span><b>What to look at comes first</b><p>The one item that needs you sat seventh of twelve. Problems and things to test-fit now come first, each with what to do and a button that goes there (Serial position, Von Restorff).</p></div>
+  <div class="card note"><span class="k">3</span><b>Passes as a compact list</b><p>Passing checks are one line each, with the figure and its limit on the right. You can still read them, but they no longer push the rest out of view.</p></div>
+  <div class="card note"><span class="k">4</span><b>End on the export</b><p>Final check is where you are about to print, so it ends with the Export button. Its arrow opens the same choices as Export in the top bar (Peak-end rule).</p></div>
+</div>
+</section><section class="view" id="guided"><div class="app">
+<header class="top rel">
+  <div class="logo"><span class="mk"><svg class="i"><use href="#i-car"/></svg></span><span class="wm">Frame</span></div>
+  <button class="ic" title="Home"><svg class="i"><use href="#i-home"/></svg></button>
+  <div class="vr"></div>
+  <div class="name rel"><b>1/32 Inline · Short can</b><span class="n" style="right:-14px;top:-6px">1</span><small>1/32 · chassis + pod · Slot.it pod · 83.4 wheelbase</small></div>
+  <div class="vr"></div>
+  <span class="rel"><span class="n" style="left:-8px;top:-8px">2</span><button class="b q"><svg class="i"><use href="#i-file"/></svg>File<svg class="i"><use href="#i-chev"/></svg></button></span>
+  <button class="b q" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save<i class="unsaved"></i></button>
+  <button class="ic" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button><button class="ic" title="Redo (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+  <span class="sp"></span>
+  <span class="chk rel"><span class="n" style="left:-8px;top:-8px">3</span><span class="dot w"></span>Ready to print<span class="mut" style="font-weight:400">· 1 to test-fit</span></span>
+  <button class="b pri"><svg class="i"><use href="#i-export"/></svg>Export<svg class="i"><use href="#i-chev"/></svg></button>
+  <div class="vr"></div>
+  <div class="seg"><button><svg class="i"><use href="#i-sun"/></svg></button><button class="on"><svg class="i"><use href="#i-moon"/></svg></button></div>
+  <button class="ic" title="Help (F1)">?</button><button class="ic" title="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
+</header>
+<div class="ws"><aside class="rail">
+  <div class="hd"><div class="seg"><button class="on"><svg class="i"><use href="#i-final"/></svg>Guided</button><button><svg class="i"><use href="#i-pen"/></svg>Free</button></div></div>
+  <div class="rlist rel"><span class="n" style="right:6px;top:-6px">10</span>
+    <div class="gprog"><span class="eb">Step 8 of 10</span><span style="font-size:12px">6 done · 1 to look at · 3 to go</span><div class="gbar"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="wn"></i><i class="here"></i><i class=""></i><i class=""></i></div></div>
+    <div style="height:8px"></div><div class="gstep"><span class="k ok">✓</span><span>Scale</span><small>1/32 · chassis + pod</small></div><div class="gstep"><span class="k ok">✓</span><span>Wheels and axles</span><small>wb 83.4 · Ø19.5 / Ø20.5</small></div><div class="gstep"><span class="k ok">✓</span><span>Guide</span><small>lead 102.4 · Slot.it CH85</small></div><div class="gstep"><span class="k ok">✓</span><span>Width and length</span><small>140.0 × 61.0</small></div><div class="gstep"><span class="k ok">✓</span><span>Wheel arches</span><small>room 1.5 / 1.5</small></div><div class="gstep"><span class="k ok">✓</span><span>Shape</span><small>14 points</small></div><div class="gstep"><span class="k wn">!</span><span>Pod and motor</span><small>Inline · Short can · 1 to look at</small></div><div class="gstep on"><span class="k ">8</span><span>Body mounts</span><small>2 mounts</small></div><div class="gstep"><span class="k ">9</span><span>Extras</span><small>optional</small></div><div class="gstep"><span class="k ">10</span><span>Check and export</span><small></small></div>
+  </div>
+  <div class="rfoot"><button class="b q sm"><svg class="i"><use href="#i-library"/></svg>Library</button></div>
+</aside><main class="cv"><div class="vbar"><span class="n" style="left:-6px;top:-8px">7</span>
+  <div class="seg"><button class="on">Top</button><button class=""><svg class="i"><use href="#i-cube"/></svg>3D</button></div>
+  <div class="seg"><button>Chassis</button><button>Pod</button><button class="on">Both</button></div>
+  <span class="sp"></span>
+  <div class="grp"><button class="b"><svg class="i"><use href="#i-eye"/></svg>Show<svg class="i"><use href="#i-chev"/></svg></button><button class="b"><svg class="i"><use href="#i-ruler"/></svg>Measure</button><button class="b">Fit</button></div>
+</div><svg class="draw" viewBox="-42 -46 166 100" preserveAspectRatio="xMidYMid meet">
+  <path class="pl" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/>
+  <path class="hole" d="M-6 -12 L6 -12 L6 12 L-6 12 Z M22 -14 L48 -14 L48 14 L22 14 Z M52 -14 L64 -14 L64 14 L52 14 Z"/>
+  <rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/>
+  <rect class="kk" x="96" y="-26" width="14" height="52"/>
+  <line class="ax" x1="0" y1="-40" x2="0" y2="40"/><line class="ax" x1="83.4" y1="-40" x2="83.4" y2="40"/>
+  <rect class="ty" x="-9.75" y="21" width="19.5" height="9" rx="1.5"/><rect class="ty" x="-9.75" y="-30" width="19.5" height="9" rx="1.5"/>
+  <rect class="ty" x="73.15" y="20.5" width="20.5" height="10.5" rx="1.5"/><rect class="ty" x="73.15" y="-31" width="20.5" height="10.5" rx="1.5"/>
+  <circle class="hole" cx="-19" cy="0" r="2.4"/>
+  <line class="dim" x1="-19" y1="-40" x2="83.4" y2="-40"/><text class="dimt" x="28" y="-41.5" text-anchor="middle">guide lead 102.4</text>
+  <line class="dim" x1="0" y1="46" x2="83.4" y2="46"/><text class="dimt" x="41.7" y="50" text-anchor="middle">wheelbase 83.4</text>
+  
+</svg></main><aside class="side">
+  <div class="ph"><span class="eb">Step 8 of 10</span><h2 class="ttl" style="font-size:20px">Body mounts</h2></div>
+  <div class="body">
+    <div class="todo rel"><span class="n" style="right:-6px;top:-8px">11</span><b>What to do</b><ol><li>Put a mount under each of the body's posts.</li><li>Measure each post along the car from an axle, and out from the middle.</li></ol>
+      <div class="acts"><button class="b line sm"><svg class="i"><use href="#i-body"/></svg>Load a body STL</button><button class="b q sm"><svg class="i"><use href="#i-send"/></svg>Changes from Anvil</button></div></div>
+    <div class="sec"><div class="sh"><div><b>Spots</b><small>2 spots · on the centre line</small></div><svg class="i"><use href="#i-chev"/></svg></div>
+      <div class="sb"><div class="pts"><div class="ptr hd"><span>#</span><span>Along</span><span>Side</span><span></span></div><div class="ptr"><span class="ix">1</span><span class="v">-9.5</span><span class="v">0</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">2</span><span class="v">100</span><span class="v">0</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div></div><button class="b line sm"><svg class="i"><use href="#i-plus"/></svg>Add a spot</button></div></div>
+    <div class="sec shut"><div class="sh"><div><b>Mount</b><small>Ø6.6 pad · 2.5 hole · 4 high</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+    <div class="sec shut rel"><span class="n" style="right:-6px;top:-8px">12</span><div class="sh"><div><b>Send to Anvil</b><small>2 spots · posts end 7.5 above the track</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+  </div>
+  <div class="sfoot"><button class="b q">‹ Back</button><span class="sp"></span><button class="b pri">Next: Extras ›</button></div>
+</aside></div>
+<footer class="status rel"><span class="n" style="left:4px;top:4px">8</span>
+  <span style="padding-left:18px"><b>1/32</b> · chassis + pod</span><span>Printing for <b>My printer</b> · PETG 0.4</span>
+  <span class="sp"></span>
+  <span>Measure from</span><div class="seg"><button class="on">Front axle</button><button>Rear axle</button></div>
+  <span>Units</span><div class="seg"><button class="on">mm</button><button>in</button></div>
+  <span class="mono">v0.18</span>
+</footer>
+</div>
+<div class="notes">
+  <div class="card note"><span class="k">10</span><b>Progress that matches where you are</b><p>At step 8 the guide says "1 of 10 done", which reads as if seven steps were skipped. It now counts the steps that are done and those to look at; each step in the list gets a tick, a "!" or its number, and the bar shows the same in colour.</p></div>
+  <div class="card note"><span class="k">11</span><b>"What to do" points at a real button</b><p>Today it says "Load your body (Body, above the drawing)", and there is no Body above the drawing. The step now has the button itself, with Changes from Anvil beside it.</p></div>
+  <div class="card note"><span class="k">12</span><b>Anvil in the step, folded away</b><p>The whole Body and Anvil panel opens under step 8 today, with four paragraphs of hints. In the guide it is one folded section, Send to Anvil, with its figures in the summary.</p></div>
+</div>
+</section><section class="view" id="library"><div class="app">
+<header class="top rel">
+  <div class="logo"><span class="mk"><svg class="i"><use href="#i-car"/></svg></span><span class="wm">Frame</span></div>
+  <button class="ic" title="Home"><svg class="i"><use href="#i-home"/></svg></button>
+  <div class="vr"></div>
+  <div class="name rel"><b>1/32 Inline · Short can</b><span class="n" style="right:-14px;top:-6px">1</span><small>1/32 · chassis + pod · Slot.it pod · 83.4 wheelbase</small></div>
+  <div class="vr"></div>
+  <span class="rel"><span class="n" style="left:-8px;top:-8px">2</span><button class="b q"><svg class="i"><use href="#i-file"/></svg>File<svg class="i"><use href="#i-chev"/></svg></button></span>
+  <button class="b q" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save<i class="unsaved"></i></button>
+  <button class="ic" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button><button class="ic" title="Redo (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+  <span class="sp"></span>
+  <span class="chk rel"><span class="n" style="left:-8px;top:-8px">3</span><span class="dot w"></span>Ready to print<span class="mut" style="font-weight:400">· 1 to test-fit</span></span>
+  <button class="b pri"><svg class="i"><use href="#i-export"/></svg>Export<svg class="i"><use href="#i-chev"/></svg></button>
+  <div class="vr"></div>
+  <div class="seg"><button><svg class="i"><use href="#i-sun"/></svg></button><button class="on"><svg class="i"><use href="#i-moon"/></svg></button></div>
+  <button class="ic" title="Help (F1)">?</button><button class="ic" title="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
+</header>
+<div class="ws" style="position:relative"><aside class="rail">
+  <div class="hd"><div class="seg"><button><svg class="i"><use href="#i-final"/></svg>Guided</button><button class="on"><svg class="i"><use href="#i-pen"/></svg>Free</button></div></div>
+  <nav class="rtabs rel"><span class="n" style="right:6px;top:7px">5</span><button class="on">Tools</button><button class="">Parts <span class="ct">14 · 4</span></button></nav>
+  <div class="rlist"><div class="rgrp">Car</div><button class="ri"><svg class="i"><use href="#i-car"/></svg>Car<span class="v">83.4 wb</span></button><div class="rgrp">Chassis</div><button class="ri open"><svg class="i"><use href="#i-outline"/></svg>Outline<span class="v">14 pts</span></button><button class="ri sub on">Draw<span class="v">14 points</span></button><button class="ri sub">From body</button><button class="ri sub">Use a library chassis</button><button class="ri"><svg class="i"><use href="#i-shape"/></svg>Shape<span class="v">kick-up</span></button><button class="ri"><svg class="i"><use href="#i-fill"/></svg>Fill<span class="v">frame</span></button><button class="ri"><svg class="i"><use href="#i-feature"/></svg>Features<span class="v">6</span></button><div class="rgrp">Drive</div><button class="ri"><svg class="i"><use href="#i-pod"/></svg>Pod<span class="v">Inline</span></button><div class="rgrp">Extras</div><button class="ri"><svg class="i"><use href="#i-body"/></svg>Body<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-insert"/></svg>Inserts<span class="v">—</span></button><button class="ri"><svg class="i"><use href="#i-wing"/></svg>Wings<span class="v">off</span></button><div class="rgrp">Output</div><button class="ri"><svg class="i"><use href="#i-print"/></svg>Print<span class="v">PETG 0.4</span></button></div>
+</aside><main class="cv"><div class="vbar"><span class="n" style="left:-6px;top:-8px">7</span>
+  <div class="seg"><button class="on">Top</button><button class=""><svg class="i"><use href="#i-cube"/></svg>3D</button></div>
+  <div class="seg"><button>Chassis</button><button>Pod</button><button class="on">Both</button></div>
+  <span class="sp"></span>
+  <div class="grp"><button class="b"><svg class="i"><use href="#i-eye"/></svg>Show<svg class="i"><use href="#i-chev"/></svg></button><button class="b"><svg class="i"><use href="#i-ruler"/></svg>Measure</button><button class="b">Fit</button></div>
+</div><svg class="draw" viewBox="-42 -46 166 100" preserveAspectRatio="xMidYMid meet">
+  <path class="pl" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/>
+  <path class="hole" d="M-6 -12 L6 -12 L6 12 L-6 12 Z M22 -14 L48 -14 L48 14 L22 14 Z M52 -14 L64 -14 L64 14 L52 14 Z"/>
+  <rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/>
+  <rect class="kk" x="96" y="-26" width="14" height="52"/>
+  <line class="ax" x1="0" y1="-40" x2="0" y2="40"/><line class="ax" x1="83.4" y1="-40" x2="83.4" y2="40"/>
+  <rect class="ty" x="-9.75" y="21" width="19.5" height="9" rx="1.5"/><rect class="ty" x="-9.75" y="-30" width="19.5" height="9" rx="1.5"/>
+  <rect class="ty" x="73.15" y="20.5" width="20.5" height="10.5" rx="1.5"/><rect class="ty" x="73.15" y="-31" width="20.5" height="10.5" rx="1.5"/>
+  <circle class="hole" cx="-19" cy="0" r="2.4"/>
+  <line class="dim" x1="-19" y1="-40" x2="83.4" y2="-40"/><text class="dimt" x="28" y="-41.5" text-anchor="middle">guide lead 102.4</text>
+  <line class="dim" x1="0" y1="46" x2="83.4" y2="46"/><text class="dimt" x="41.7" y="50" text-anchor="middle">wheelbase 83.4</text>
+  
+</svg></main><aside class="side rel">
+  <div class="ph"><span class="eb">Outline</span><div class="row"><h2 class="ttl" style="font-size:20px">Draw the outline</h2><span class="sp"></span><button class="b q sm">? Help</button></div>
+  <p>Top view. You shape one side; the other side mirrors it. Drag a point, or type it.</p></div>
+  <div class="body rel"><span class="n" style="left:2px;top:-8px">6</span>
+    <div class="sec shut"><div class="sh"><div><b>Plate</b><small>1.5 thick · corners 1 · no bevel</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+    <div class="sec"><div class="sh"><div><b>Points</b><small>14 points · point 5 selected</small></div><svg class="i"><use href="#i-chev"/></svg></div>
+      <div class="sb"><div class="pts"><div class="ptr hd"><span>#</span><span>Along</span><span>Side</span><span></span></div><div class="ptr"><span class="ix">1</span><span class="v">-30</span><span class="v">0</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">2</span><span class="v">-29</span><span class="v">14</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">3</span><span class="v">-25</span><span class="v">22</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">4</span><span class="v">-20</span><span class="v">25</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr on rel"><span class="n" style="right:-8px;top:-8px">4</span><span class="ix">5</span><span class="v">-12.5</span><span class="v">27</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">6</span><span class="v">-12.5</span><span class="v">19.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">7</span><span class="v">12</span><span class="v">19.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">8</span><span class="v">15</span><span class="v">30.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div><div class="ptr"><span class="ix">9</span><span class="v">68</span><span class="v">30.5</span><span class="mut"><svg class="i"><use href="#i-x"/></svg></span></div></div>
+      <button class="b line sm"><svg class="i"><use href="#i-plus"/></svg>Add a point after 5</button></div></div>
+    <div class="sec shut"><div class="sh"><div><b>Size</b><small>140.0 long · 61.0 wide · limit 64</small></div><svg class="i"><use href="#i-chev"/></svg></div></div>
+  </div>
+</aside>
+<div class="scrim"><div class="win">
+  <header><div><span class="eb">Kept in this browser</span><h2>Library</h2></div><span class="sp"></span>
+    <span class="rel"><span class="n" style="left:-8px;top:-8px">13</span><button class="b line"><svg class="i"><use href="#i-plus"/></svg>Add<svg class="i"><use href="#i-chev"/></svg></button></span><button class="b q"><svg class="i"><use href="#i-send"/></svg>Share<svg class="i"><use href="#i-chev"/></svg></button><div class="vr"></div><button class="ic"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="wb">
+    <nav class="cats"><div class="rgrp">Parts</div><button class="ri on">Chassis<span class="v">1</span></button><button class="ri">Pods<span class="v">0</span></button><button class="ri">Wheel inserts<span class="v">10</span></button><button class="ri">Rear wings<span class="v">0</span></button><div class="rgrp">Components</div><button class="ri">Motors<span class="v">18</span></button><button class="ri">Gear sets<span class="v">28</span></button><button class="ri">Bearings<span class="v">14</span></button><button class="ri">Guides<span class="v">8</span></button><button class="ri">Printers<span class="v">5</span></button><button class="ri">Rule sets<span class="v">10</span></button><button class="ri">Car presets<span class="v">48</span></button></nav>
+    <div class="grid2"><div class="pc on"><div class="pic"><svg viewBox="-36 -36 150 72"><path class="pl" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/><rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/></svg></div><div class="t"><b>Peter's 1:43 Chassis</b><small>Built in · 1/43 one piece</small></div></div></div>
+    <aside class="det rel"><span class="n" style="right:8px;top:8px">14</span><div><span class="eb">Chassis · built in</span><h2 class="ttl" style="font-size:20px;margin-top:4px">Peter's 1:43 Chassis</h2></div>
+      <div class="facts"><div><span>Wheelbase</span><b>55.02</b></div><div><span>Size</span><b>72.52 × 32</b></div><div class="w2"><span>Kind</span><b>One piece: the motor sits in it</b></div><div class="w2"><span>From Peter's design</span><b>Exactly as Peter drew it</b></div></div>
+      <p class="mut" style="font-size:12px;margin:0">Designed by Peter (SlotForum), included with the designer's permission. Using it makes the design 1/43 and replaces the chassis and the car's sizes; the inserts, the wing and the printer stay.</p></aside>
+  </div>
+  <footer><button class="b q sm"><svg class="i"><use href="#i-export"/></svg>Export this part</button><span class="sp"></span><button class="b pri">Use in this design</button></footer>
+</div></div></div>
+<footer class="status rel"><span class="n" style="left:4px;top:4px">8</span>
+  <span style="padding-left:18px"><b>1/32</b> · chassis + pod</span><span>Printing for <b>My printer</b> · PETG 0.4</span>
+  <span class="sp"></span>
+  <span>Measure from</span><div class="seg"><button class="on">Front axle</button><button>Rear axle</button></div>
+  <span>Units</span><div class="seg"><button class="on">mm</button><button>in</button></div>
+  <span class="mono">v0.18</span>
+</footer>
+</div>
+<div class="notes">
+  <div class="card note"><span class="k">13</span><b>Places on the left, actions on top</b><p>The left list mixes where you can look (Chassis, Motors) with things you can do (Add this design's pod, Open a library file, Export the whole library). The actions move into Add and Share menus in the header; the list holds only places.</p></div>
+  <div class="card note"><span class="k">14</span><b>Facts as label over value</b><p>The details were a two-column table with right-aligned bold values that wrap ("One piece: the motor / sits in it"). Label over value reads in one pass, and figures stay in mono. Delete moves into the card's menu, since built-in parts cannot be deleted anyway.</p></div>
+</div>
+</section><section class="view" id="home"><div class="app" style="grid-template-rows:52px minmax(0,1fr)">
+<header class="top"><div class="logo"><span class="mk"><svg class="i"><use href="#i-car"/></svg></span><span class="wm">Frame</span></div><div class="seg"><button class="on"><svg class="i"><use href="#i-home"/></svg>Home</button><button><svg class="i"><use href="#i-pen"/></svg>Editor</button><button><svg class="i"><use href="#i-library"/></svg>Library</button></div><span class="sp"></span><span class="rel"><span class="n" style="left:-8px;top:-8px">17</span><button class="b q"><svg class="i"><use href="#i-open"/></svg>Open…</button></span><div class="seg"><button><svg class="i"><use href="#i-sun"/></svg></button><button class="on"><svg class="i"><use href="#i-moon"/></svg></button></div><button class="ic">?</button><button class="ic"><svg class="i"><use href="#i-settings"/></svg></button></header>
+<div style="overflow:auto"><div class="home">
+  <div><span class="eb">Continue</span>
+  <div class="card carry rel" style="margin-top:8px"><span class="n" style="right:8px;top:8px">15</span><div class="pic"><svg viewBox="-36 -36 150 72"><path class="pl" d="M-30 0 L-29 14 L-25 22 L-20 25 L-12.5 27 L-12.5 19.5 L12 19.5 L15 30.5 L68 30.5 L71 19 L95.5 19 L96 26 L110 26 L110 0 L110 0 L110 -26 L96 -26 L95.5 -19 L71 -19 L68 -30.5 L15 -30.5 L12 -19.5 L-12.5 -19.5 L-12.5 -27 L-20 -25 L-25 -22 L-29 -14 L-30 0Z"/><rect class="podp" x="40" y="-16" width="44" height="32" rx="1"/></svg></div><div class="txt"><span class="eb">Edited 38 minutes ago · not saved to a file</span><h2>1/32 Inline · Short can</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip">1/32 · chassis + pod</span><span class="chip"><span class="dot w"></span>Ready to print · 1 to test-fit</span></div>
+    <div class="stats"><div><b>83.4</b>wheelbase mm</div><div><b>62.0</b>width mm</div><div><b>2</b>clearance mm</div><div><b>102.4</b>guide lead mm</div></div>
+    <div style="display:flex;gap:8px;margin-top:auto"><button class="b pri">Open in the editor</button><button class="b line"><svg class="i"><use href="#i-save"/></svg>Save to a file…</button><button class="b q"><svg class="i"><use href="#i-export"/></svg>Export STL</button></div></div></div></div>
+  <div><span class="eb">Start a new chassis · 1/32</span>
+  <div class="ways rel" style="margin-top:8px"><span class="n" style="left:-8px;top:-8px">16</span>
+    <button class="way"><span class="ii"><svg class="i"><use href="#i-final"/></svg></span><span class="tag">First chassis?</span><b>Guided setup</b><p>Ten steps from a plain plate. Go back to any step.</p></button>
+    <button class="way"><span class="ii"><svg class="i"><use href="#i-pen"/></svg></span><b>Free</b><p>A ready-made 1/32 chassis, shaped and filled, every tool open.</p></button>
+    <button class="way"><span class="ii"><svg class="i"><use href="#i-blank"/></svg></span><b>Blank</b><p>A plain plate between the wheels, for a universal or test chassis.</p></button>
+  </div></div>
+</div></div>
+</div>
+<div class="notes">
+  <div class="card note"><span class="k">15</span><b>One red on Home</b><p>Home had two red focal points: Open in the editor and the Guided setup card. For someone coming back, Continue is the main action, so it keeps the red. The chips say each thing once: the title already says "Inline · Short can", and "not saved" joins the date line.</p></div>
+  <div class="card note"><span class="k">16</span><b>Guided marked, not shouting, once you have designs</b><p>With no designs yet, Guided stays the red first-time card. Once there are designs, it carries a quiet "First chassis?" tag instead, so a returning user's eye goes to Continue.</p></div>
+  <div class="card note"><span class="k">17</span><b>One word for Open</b><p>Home says "Open a file…" and the editor says "Open". Both say "Open…" and open the same window, which also takes an .anvilchassis.</p></div>
+</div>
+</section>
+<script>
+const show = (p) => { for (const s of document.querySelectorAll('section.view')) s.classList.toggle('on', s.id === p); for (const b of document.querySelectorAll('#pages button')) b.classList.toggle('on', b.dataset.p === p); scrollTo(0, 0); };
+for (const b of document.querySelectorAll('#pages button')) b.onclick = () => show(b.dataset.p);
+for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => show(b.dataset.go);
+for (const b of document.querySelectorAll('[data-tone]')) b.onclick = () => { for (const o of document.querySelectorAll('[data-tone]')) o.classList.toggle('on', o === b); document.documentElement.dataset.tone = document.documentElement.dataset.theme = b.dataset.tone; };
+</script>
+</body>
+</html>
