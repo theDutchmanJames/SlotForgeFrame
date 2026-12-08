@@ -5,7 +5,7 @@
 // centre line at Y = 0, X runs from the front to the back.
 // X = 0 is the front axle ("along" is measured from it).
 
-import { cleanGuide, fitArch, tyreRoom, type GuideState } from './guide.ts';
+import { cleanGuide, fitArch, tyreRoom, plateSize, rectOutline, tyreInner, type GuideState } from './guide.ts';
 import { cleanEditor, captureAnchored, restoreAnchored } from './feature-tools.ts';
 // f: untrusted, read from a file.
 const editorFields=(f: any,type: FeatureType)=>{const editor=cleanEditor(f?.editor,type);return editor?{editor}:{};};
@@ -402,6 +402,19 @@ export function defaultOutline(wb: number, scale: Scale): Point[] {
     [wb + 26.6 * k, 27 * k],
     [wb + 26.6 * k, 0],
   ].map(([x, y]) => [round(x), round(y)]);
+}
+
+// Home › Blank: a new design with a plain plate, for a universal or test chassis. A rectangle that reaches
+// as far past the axles as the usual outline and fits between the tyres with 1 mm to spare, so it needs
+// no arches; a solid plate; only what every car needs (axles, guide, pod or built-in motor mount, and an
+// HO car's pickups). Body mounts and the kick-up are off, like every shaping feature: all are in the menus.
+export function blankDesign(scale: Scale) {
+  const d = newDesign(scale);
+  for (const f of d.chassis.features) if (f.type === 'bodyMounts' || f.type === 'kickup') f.enabled = false;
+  find(d.chassis, 'fill')!.params.style = 'closed';
+  const width = round(2 * (Math.min(tyreInner(d, 'front'), tyreInner(d, 'rear')) - 1));
+  find(d.chassis, 'outline')!.params.points = rectOutline(d, { ...plateSize(d), width });
+  return d;
 }
 
 export function newDesign(scale: Scale = '1/32'): Design {

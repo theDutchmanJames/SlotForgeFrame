@@ -26,7 +26,7 @@ import { encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeB
 import { readSTL } from './geometry/stl-read.ts';
 import {
   newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
-  encodeProject, decodeProject, createHistory, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
+  encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
 import type { Viewport } from './viewport3d.ts';
@@ -3031,6 +3031,13 @@ const ACTIONS = {
     if (!ok) return;
     showHome(false);
     if (el.dataset.onepiece) { setTool('op-main'); render(); }
+  },
+  // Home › Blank: a plain plate for a universal or test chassis, in Free with the outline tool open.
+  async homeblank(el: Acted) {
+    if (!(await startNew(() => blankDesign((el.dataset.scale as Scale) || '1/32')))) return;
+    showHome(false);
+    setTool('outline');
+    render();
   },
   homeopen(el: Acted) { void openKept(el.dataset.id); },
   homemenu(el: Acted) { state.homeMenu = state.homeMenu === el.dataset.id ? null : el.dataset.id; renderHomePage(); },

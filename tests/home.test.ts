@@ -65,7 +65,11 @@ test('Home: names are written safely, the open design is shown once, and a desig
   assert.ok(html.includes('data-act="homerename"') && html.includes('data-act="homeremove"'));
   // The scale is picked once, and every way to start uses it.
   const picked = renderHome({ ...view, pick: '1/43' });
-  for (const act of ['homeguided', 'homenew', 'homebodynew', 'homelibnew']) assert.ok(picked.includes(`data-act="${act}" data-scale="1/43"`), act);
+  for (const act of ['homeguided', 'homenew', 'homeblank', 'homebodynew', 'homelibnew']) assert.ok(picked.includes(`data-act="${act}" data-scale="1/43"`), act);
+  // Three ways from scratch, no body needed, then two from what you have; a one-part scale says motor mount.
+  assert.match(html, /From scratch<\/b> · no body needed[\s\S]*homeguided[\s\S]*homenew[\s\S]*homeblank[\s\S]*From what you have[\s\S]*homebodynew[\s\S]*homelibnew/);
+  assert.match(picked, /only the axles, the guide and the motor mount/);
+  assert.match(html, /A ready-made 1\/32 chassis/);
   assert.match(picked, /class="sc on"[^>]*data-scale="1\/43"/);
   assert.match(html, /New in 0\.15/);
   assert.ok(!renderHome({ ...view, newsSeen: true }).includes('class="hnews"'), 'the news, once put away, stays away');

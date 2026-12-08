@@ -204,8 +204,9 @@ export function renderHome(h: HomeView) {
       </div>
     </div>
   </article>`;
-  // Start: the scale once, then one of four ways in.
+  // Start: the scale once, then one of five ways in: three from scratch (no body needed), two from what you have.
   const pick = NEW_SCALES.some(([k]) => k === h.pick) ? h.pick! : '1/32', about = NEW_SCALES.find(([k]) => k === pick)![3];
+  const shown1 = NEW_SCALES.find(([k]) => k === pick)![1], oneParter = pick === '1/43' || pick === '1/64';
   const start = `<div class="start">
     <div class="scalepick">
       <span class="eyebrow">1 · Scale</span>
@@ -215,10 +216,19 @@ export function renderHome(h: HomeView) {
     <div class="waysbox">
       <span class="eyebrow">2 · How to start</span>
       <div class="ways">
-        <button class="way big" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span><span class="rec">First time? Start here</span><b>Guided setup</b><small>Ten steps from the wheels to the export. You can go back to any step.</small></button>
-        <button class="way" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Free</b><small>Frame's usual outline, with every tool open. Final check tells you what's left.</small></button>
-        <button class="way" data-act="homebodynew" data-scale="${pick}"><span class="i">${ico('body')}</span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>
-        <button class="way" data-act="homelibnew" data-scale="${pick}"><span class="i">${ico('library')}</span><b>From the library</b><small>A chassis you saved, or one shared with you.</small></button>
+        <div class="wgroup"><span class="wsub"><b>From scratch</b> · no body needed</span>
+          <div class="wrow three">
+            <button class="way big" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span><span class="rec">First time? Start here</span><b>Guided setup</b><small>Ten steps from a plain plate: the wheels, the guide, the size, the arches, the shape and the ${oneParter ? 'motor' : 'pod'}. Go back to any step.</small></button>
+            <button class="way" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Free</b><small>A ready-made ${shown1} chassis, shaped and filled, with every tool open. Change anything; Final check tells you what's left.</small></button>
+            <button class="way" data-act="homeblank" data-scale="${pick}"><span class="i">${ico('blank')}</span><b>Blank</b><small>A plain plate between the wheels, with only the axles, the guide and the ${oneParter ? 'motor mount' : 'pod'}. For a universal or test chassis.</small></button>
+          </div>
+        </div>
+        <div class="wgroup"><span class="wsub"><b>From what you have</b></span>
+          <div class="wrow">
+            <button class="way" data-act="homebodynew" data-scale="${pick}"><span class="i">${ico('body')}</span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>
+            <button class="way" data-act="homelibnew" data-scale="${pick}"><span class="i">${ico('library')}</span><b>From the library</b><small>A chassis you saved, or one shared with you.</small></button>
+          </div>
+        </div>
       </div>
     </div>
   </div>`;

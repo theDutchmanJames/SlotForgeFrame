@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, find, cleanDesign, encodeProject, decodeProject, usualOutline, checks, builtIn } from '../src/model.ts';
+import { newDesign, find, cleanDesign, encodeProject, decodeProject, usualOutline, checks, builtIn, blankDesign } from '../src/model.ts';
 import {
   GUIDE_STEPS, IX, LAST, newGuide, cleanGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize,
   startRect, tyreRoom, tyreInner, readArch, setArch, archAt, fitArch, cutArch, runsForward, yAt,
@@ -180,4 +180,25 @@ test('a drawn 1/43 chassis: one part with the motor mount built in, its arches f
   const bad = [...checks(d), ...built.notes].filter((n) => !n.ok && !n.soft).map((n) => n.title);
   assert.deepEqual(bad, []);
   assert.ok(built.chassis && !built.pod?.positions?.length, 'one part');
+});
+
+test('Home › Blank: a plain plate between the tyres, with only what every car needs, at every scale', () => {
+  for (const scale of ['1/32', '1/24', '1/43', '1/64'] as const) {
+    const d = blankDesign(scale), usual = newDesign(scale), on = (t: string) => d.chassis.features.some((f) => f.type === t && f.enabled !== false);
+    assert.equal(d.scale, scale);
+    // A rectangle, as far past the axles as the usual outline, inside the tyres with 1 mm to spare.
+    const pts = find(d.chassis, 'outline')!.params.points, ys = pts.map((p) => p[1]);
+    assert.equal(pts.length, 4, scale);
+    assert.deepEqual(plateSize(d).front, plateSize(usual).front);
+    assert.deepEqual(plateSize(d).rear, plateSize(usual).rear);
+    assert.ok(Math.abs(Math.max(...ys) - (Math.min(tyreInner(d, 'front'), tyreInner(d, 'rear')) - 1)) < 0.01, scale);
+    assert.equal(find(d.chassis, 'fill')!.params.style, 'closed');
+    for (const t of ['bodyMounts', 'kickup']) assert.ok(!on(t), `${scale}: ${t} off`);
+    for (const t of ['outline', 'guide', 'frontAxle', 'podOpening']) assert.ok(on(t), `${scale}: ${t} on`);
+    assert.equal(builtIn(d), builtIn(usual), 'the pod, or the motor mount built in, as at that scale');
+    // It builds, and Final check passes from the start.
+    const built = engine.build(d);
+    assert.deepEqual(built.notes.filter((n) => !n.ok).map((n) => n.title), [], scale);
+    assert.deepEqual(checks(d).filter((c) => !c.ok && !c.soft).map((c) => c.title), [], `${scale}: only the soft notes every new design has`);
+  }
 });

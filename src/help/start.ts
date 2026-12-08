@@ -69,9 +69,14 @@ export default [
     <p>The large card shows the design you had open, with its picture, scale and motor, its wheelbase, width, clearance and guide lead, whether Final check passes and whether it has changes not saved to a file. <b>Open in the editor</b> goes back to it. <b>Save to a file…</b> and <b>Export STL</b> are there too.</p>
     <h4>Start a new chassis</h4>
     <p>First pick the scale. <b>1/32</b> and <b>1/24</b> start a chassis and pod. <b>1/43</b> starts a one-part chassis with the motor mount built in, for an FF-030 slimline. <b>1/64 HO</b> starts a one-part HO chassis round an N20 can. Then choose how to start:</p>
+    <p><b>From scratch</b>, with no body needed:</p>
     <ul class="help-list">
-      <li><b>Guided setup</b>: one step at a time, from the wheels to the export. The one to choose for a first chassis.</li>
-      <li><b>Free</b>: Frame's usual outline, with every menu and tool open.</li>
+      <li><b>Guided setup</b>: one step at a time from a plain plate, from the wheels to the export. The one to choose for a first chassis.</li>
+      <li><b>Free</b>: a ready-made chassis for the scale, already shaped and filled, with every menu and tool open.</li>
+      <li><b>Blank</b>: a plain rectangular plate that fits between the tyres, solid, with only the axles, the guide holder and the pod (or the built-in motor mount). Body mounts, the kick-up and every shaping feature are off, ready to add from the menus. For a universal or test chassis. It opens in Free with the <b>Outline</b> tool.</li>
+    </ul>
+    <p><b>From what you have</b>:</p>
+    <ul class="help-list">
       <li><b>From a body</b> asks for a body's STL, starts a design with the body on it and opens <b>Outline › From body</b>.</li>
       <li><b>From the library</b> starts a design and opens the Library at its chassis, to choose one.</li>
     </ul>
