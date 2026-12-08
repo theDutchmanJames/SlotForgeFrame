@@ -74,6 +74,7 @@ export default [
     words: 'front axle bracket uprights bearing bushing bearings stub axle camber ride height raise lower grub screw shim plafit brm spherical flange eccentric axle tube',
     related: ['uprights', 'wheels', 'frontEnd', 'check'],
     body: `<p>Under <b>The axle runs</b>, choose <b>In the uprights</b> (a hole or slot in a printed bracket) or <b>In bearings</b> (a bearing or bushing in each upright, as on metal chassis). A new 1:24 design starts in flanged 3 × 6 mm bearings.</p>
+    <p>If the chassis outline is narrower than the uprights, so that one stands mostly past the plate, Frame does not leave it loose: the plate reaches out to both in a bar across the car under the front axle, and Final check says so. Draw the outline out to them to shape that part yourself.</p>
     <h4>In the uprights</h4>
     <p>Tick <b>Use front axle brackets</b>.</p>
     <ul class="help-list">

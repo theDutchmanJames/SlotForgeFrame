@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import type { BuiltMesh, Layout, Scale } from '../src/model.ts';
-import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, heights, checks, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject } from '../src/model.ts';
+import { newDesign, newOnePieceDesign, find, gearsFor, builtIn, frontBearings, useFrontBearing, frontTubeSpread, frontStubs, heights, checks, partsLayout, balance, BEARINGS, cleanDesign, encodeProject, decodeProject, motorOf, motorPlace, podLayout, uprightSpread } from '../src/model.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -27,6 +27,64 @@ test('built in, the chassis and its motor mount are one part, in every layout an
     const apart = engine.build(d), sum = apart.chassis && apart.pod ? volumeOf(apart.chassis) + volumeOf(apart.pod) : 0;
     assert.ok(r.volume > 0.8 * sum && r.volume < 1.1 * sum, `${scale} ${layout}: ${r.volume.toFixed(0)} against ${sum.toFixed(0)}`);
   }
+});
+
+test('built in and standing on the chassis plate: no base plate, so the chassis can be as narrow as the motor', () => {
+  for (const scale of ['1/32', '1/24'] as Scale[]) for (const layout of ['inline', 'sidewinder', 'anglewinder'] as Layout[]) {
+    const d = podless(scale, layout), base = find(d.pod, 'base')!.params, wb = d.car.wheelbase, at = `${scale} ${layout}`;
+    const bad = () => engine.build(d).notes.filter((n) => !n.ok).map((n) => n.title);
+    const own = engine.build(d), before = bad();
+    base.onPlate = true;
+    const r = engine.build(d);
+    assert.ok(r.notes.some((n) => n.ok && n.title === 'Motor mount built in'), `${at}: one part`);
+    assert.deepEqual(bad(), before, `${at}: nothing new fails`);
+    assert.ok(volumeOf(r.chassis) < volumeOf(own.chassis), `${at}: less plastic without the base plate`);
+    // Ahead of the bar under the uprights, the mount's floor is the motor seat and no more.
+    const m = motorOf(d), seat = find(d.pod, 'motorSeat')!.params, place = motorPlace(d);
+    const half = layout === 'inline' ? m.width / 2 + seat.clear + seat.wall : Math.hypot(m.length / 2 + seat.clear + seat.wall, m.width / 2 + seat.clear + seat.wall);
+    const ahead = (r.top.pod as number[][][]).flat().filter(([x]) => x < wb - 8);
+    assert.ok(ahead.length && ahead.every(([, y]) => Math.abs(y - place.y) <= half + 0.01), `${at}: the floor ahead of the axle is the seat`);
+    if (layout === 'inline') assert.ok(Math.max(...ahead.map(([, y]) => Math.abs(y))) < podLayout(d).width / 2 - 1, `${at}: narrower than the base plate was`);
+    // At the axle, a bar reaches across from one upright to the other.
+    const atAxle = (r.top.pod as number[][][]).flat().filter(([x]) => Math.abs(x - wb) < 6).map(([, y]) => Math.abs(y));
+    assert.ok(Math.abs(Math.max(...atAxle) - uprightSpread(d) / 2) < 0.6, `${at}: the bar reaches the uprights`);
+  }
+  // Kept in a file; an older file without it keeps its base plate.
+  const d = podless('1/32', 'inline');
+  find(d.pod, 'base')!.params.onPlate = true;
+  assert.equal(find(decodeProject(encodeProject(d)).pod, 'base')!.params.onPlate, true);
+  const old = JSON.parse(encodeProject(d));
+  for (const f of old.design?.pod?.features ?? old.pod?.features ?? []) if (f.type === 'base') delete f.params.onPlate;
+  assert.equal(find(cleanDesign(old.design ?? old).pod, 'base')!.params.onPlate, false);
+});
+
+test('an outline as narrow as the motor: the front axle uprights and the rear ones are joined to it, nothing is left loose', () => {
+  for (const scale of ['1/32', '1/24'] as Scale[]) {
+    const d = podless(scale, 'inline');
+    find(d.pod, 'base')!.params.onPlate = true;
+    find(d.chassis, 'bodyMounts')!.enabled = false;
+    const o = find(d.chassis, 'outline')!.params;
+    o.points = [[-30, 0], [-30, 8], [d.car.wheelbase + 25, 8], [d.car.wheelbase + 25, 0]];
+    const r = engine.build(d), titles = r.notes.map((n) => n.title);
+    assert.ok(!titles.some((t) => /separate pieces|does not join/.test(t)), `${scale}: ${titles.join(', ')}`);
+    assert.ok(r.notes.some((n) => n.ok && n.title === 'The plate reaches out to the front axle uprights'), scale);
+    // Out to the front uprights at the front axle, and no wider than the outline between the axles, away from the motor.
+    const p = r.chassis!.positions, fa = find(d.chassis, 'frontAxle')!.params;
+    let front = 0, mid = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      if (Math.abs(p[i] - fa.along) < 3) front = Math.max(front, Math.abs(p[i + 1]));
+      if (p[i] > fa.along + 12 && p[i] < podLayout(d).x0 - 12) mid = Math.max(mid, Math.abs(p[i + 1]));
+    }
+    assert.ok(front >= fa.spread / 2, `${scale}: reaches the front uprights (${front.toFixed(1)})`);
+    assert.ok(mid <= 8 + 0.01, `${scale}: ${mid.toFixed(2)} wide between the axles`);
+    // Beside the motor the chassis ends at the seat's wall: no rail or bulge round it.
+    const m = motorOf(d), seat = find(d.pod, 'motorSeat')!.params, place = motorPlace(d);
+    let beside = 0;
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i] - place.x) < m.length / 2 - 1) beside = Math.max(beside, Math.abs(p[i + 1]));
+    assert.ok(beside <= m.width / 2 + seat.clear + seat.wall + 0.01, `${scale}: ${beside.toFixed(2)} beside the motor`);
+  }
+  // With the outline drawn out to the uprights, nothing is added.
+  assert.ok(!engine.build(podless('1/32', 'inline')).notes.some((n) => n.title === 'The plate reaches out to the front axle uprights'));
 });
 
 test('the choice is kept in the file, and a split chassis is not split when built in', () => {

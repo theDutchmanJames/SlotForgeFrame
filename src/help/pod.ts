@@ -26,12 +26,13 @@ export default [
     tool: 'base',
     title: 'Base plate',
     note: 'The floor of the pod, and whether the motor mount is a separate pod or built into the chassis.',
-    words: 'base plate pod floor podless built in motor mount one part plafit scholer metal chassis separate pod on top rests rails drop sideways offset width thickness',
+    words: 'base plate pod floor podless no pod narrow open wheel stands on the chassis plate built in motor mount one part plafit scholer metal chassis separate pod on top rests rails drop sideways offset width thickness',
     related: ['drivetrain', 'lugs', 'podOpening', 'podMounts'],
     body: `<p>First choose <b>How the motor mount is held</b>:</p>
     <ul class="help-list">
       <li><b>Separate pod</b>: a pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</li>
       <li><b>Built into the chassis</b>: the motor seat and the rear bearing uprights stand on the chassis plate and the whole car prints as one part, as on Plafit- and Schöler-style metal chassis. The lugs, the pod mounts and the opening's gap are not used, and Export gives one STL. Everything else in Pod works as before. You can switch back and forth at any time.</li>
+      <li>Built in, <b>What the motor mount stands on</b> sets how wide the chassis is at the rear. <b>Its own base plate</b> joins the pod's floor to the chassis, so the chassis is at least as wide as the bearing uprights and as long as the pod there. <b>The chassis plate</b> leaves the base plate out: the motor seat stands on the chassis where the motor is, and a bar as long as the bearing holders runs across under the rear axle from one upright to the other. The chassis outline decides the rest, so an open-wheel chassis can be little wider than its motor while the rear bearings stay where they are. Beside the motor the chassis ends at the seat's wall: the seat's own floor and walls close it there, with no rail or bulge round them (make the wall thinner under <b>Pod › Motor seat</b> for a narrower chassis). Where an upright stands past the outline, the bar's ends reach out to it. If the seat or the bar does not stand on the plate, the check <b>The motor mount does not join the chassis</b> says so.</li>
     </ul>
     <h4>The plate</h4>
     <ul class="help-list">

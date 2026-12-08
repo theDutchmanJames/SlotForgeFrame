@@ -175,6 +175,28 @@ export function createEngine(wasm: ManifoldToplevel) {
 
   // The pod's floor from above: a rectangle, widened where a motor lies across the car.
   const podBase = (lay: ReturnType<typeof podLayout>) => { const cy = lay.cy ?? 0, floor = rect(lay.x0, cy - lay.width / 2, lay.x1, cy + lay.width / 2); return lay.seatFoot ? u2([floor, poly(lay.seatFoot)]) : floor; };
+  // A motor mount built in and standing on the chassis plate has no base plate of its own: under the motor seat
+  // (and the strap's blocks) a floor as big as the seat, and under the bearing uprights a bar across from one to the
+  // other, as long as the holders. The chassis outline decides the rest; where an upright stands past the plate's
+  // edge, the bar's end reaches out to it.
+  const onPlate = (d: Design) => builtIn(d) && find(d.pod, 'base')!.params.onPlate === true;
+  function mountFoot(d: Design, lay: ReturnType<typeof podLayout>) {
+    const m = motorOf(d), place = motorPlace(d), rad = (place.angle * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
+    const seat = find(d.pod, 'motorSeat'), up = find(d.pod, 'uprights'), sp = seat?.params ?? { wall: 2, clear: 0.3 };
+    const gp = gearPlaces(d), slide = gp?.mode === 'motor' ? [gp.lo, gp.hi] : [0, 0];
+    const L = m.length / 2 + sp.clear + (on(seat) ? sp.wall : 0), W = m.width / 2 + sp.clear + (on(seat) ? sp.wall : 0);
+    // A rectangle in the motor's own frame: along it from a0 to a1, across from v0 to v1.
+    const box2 = (a0: number, a1: number, v0: number, v1: number) => poly([[a1, v1], [a1, v0], [a0, v0], [a0, v1]].map(([a, v]) => [place.x + c * a - s * v, place.y + s * a + c * v]));
+    const parts = [box2(-L, L, -W + slide[0], W + slide[1])];
+    const st = seat?.params;
+    if (on(seat) && st!.strap && gp?.mode !== 'motor') parts.push(box2(st!.strapAt - st!.strapW / 2, st!.strapAt + st!.strapW / 2, -W - st!.strapEar, W + st!.strapEar));
+    if (on(up)) {
+      const p = up.params, ax = gp?.mode === 'axle' ? gp : { lo: 0, hi: 0 }, hw = holderSize(p) / 2 + p.wall, yo = uprightSpread(d) / 2, cy = lay.cy ?? 0, wb = d.car.wheelbase;
+      parts.push(rect(wb + ax.lo - hw - (p.buttress ? 2.5 : 0), cy - yo, wb + ax.hi + hw, cy + yo));
+    }
+    return u2(parts);
+  }
+  const floorOf = (d: Design, lay: ReturnType<typeof podLayout>) => (onPlate(d) ? mountFoot(d, lay) : podBase(lay));
 
   function buildChassis(d: Design, notes: Check[], footprint: CrossSection | null) {
     // How high the chassis really rides (see podRide): everything below is built at that height.
@@ -236,15 +258,23 @@ export function createEngine(wasm: ManifoldToplevel) {
     let hole2 = empty2();
     if (on(opening)) {
       const g = opening.params.gap;
-      hole2 = footprint ? K(footprint.offset(g, 'Round')) : K(podBase(lay).offset(g, 'Miter'));
+      hole2 = footprint ? K(footprint.offset(g, 'Round')) : K(floorOf(d, lay).offset(g, 'Miter'));
       // A pod that sits on top of the chassis rests on it all round: the opening is smaller than the pod.
       // Whatever of the motor hangs down to the plate still gets its room.
       const podBaseP = (find(d.pod, 'base')?.params ?? {}) as Partial<BaseParams>;
       if (!footprint && podBaseP.onTop === true) {
-        const rest = Math.max(0, podBaseP.rest ?? 2), inner = K(podBase(lay).offset(-rest, 'Miter'));
+        const rest = Math.max(0, podBaseP.rest ?? 2), inner = K(floorOf(d, lay).offset(-rest, 'Miter'));
         const m = motorOf(d), place = motorPlace(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3;
         const motor = h.motorBottom! < t + 0.3 ? [K(K(K(CrossSection.square([m.length + 2 * clear + 1, m.width + 2 * clear + 1], true)).rotate(place.angle)).translate([place.x, place.y]))] : [];
         hole2 = u2([inner, ...motor]);
+      }
+      // A motor mount standing on the plate is not dropped into an opening: the plate stays whole under it (cut
+      // apart by the seat and the bar it would leave scraps on a narrow outline), and only where the motor hangs
+      // down into it is it cut away, as far as the seat's window in its floor.
+      if (!footprint && onPlate(d)) {
+        const m = motorOf(d), place = motorPlace(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3;
+        const gp2 = gearPlaces(d), sl = gp2?.mode === 'motor' ? [gp2.lo, gp2.hi] : [0, 0];
+        hole2 = h.motorBottom! < t + 0.3 ? K(K(K(rect(-m.length / 2 - clear, -m.width / 2 - clear + sl[0], m.length / 2 + clear, m.width / 2 + clear + sl[1])).rotate(place.angle)).translate([place.x, place.y])) : empty2();
       }
     }
 
@@ -269,9 +299,23 @@ export function createEngine(wasm: ManifoldToplevel) {
       const a = axle.params, bear = a.mount === 'bearing', hx = bear ? holderSize(a) / 2 + a.wall : a.width / 2, hy = bear ? a.bThick / 2 : a.thick / 2;
       pads.push(rect(a.along - hx - margin, y - hy - margin, a.along + hx + margin, y + hy + margin));
     }
+    // A front axle upright that stands past the outline is not left loose: the plate reaches out to it in a bar
+    // across the car under the front axle, as long as the uprights and from one to the other.
+    if (on(axle) && !imp) {
+      const a = axle.params, bear = a.mount === 'bearing', hx = bear ? holderSize(a) / 2 + a.wall : a.width / 2, hy = bear ? a.bThick / 2 : a.thick / 2;
+      const yo = a.spread / 2 + hy + margin, bar = rect(a.along - hx - margin, -yo, a.along + hx + margin, yo);
+      // Loose: less than half of an upright's foot stands on the plate as drawn.
+      const foot = (y: number) => rect(a.along - hx, y - hy, a.along + hx, y + hy);
+      if (uprightY.some((y) => K(foot(y).intersect(plate)).area() < 0.5 * foot(y).area())) {
+        plate = K(plate.add(bar));
+        notes.push({ ok: true, title: 'The plate reaches out to the front axle uprights', text: 'They stand past the chassis outline, so a bar across under the front axle joins them to the chassis. Draw the outline out to them to shape it yourself.' });
+      }
+    }
     if (on(mounts)) for (const [x, y] of lay.points) pads.push(disc(x, y, mounts.params.padD / 2));
     const postPts = on(posts) ? posts.params.posts.flatMap((p) => (Math.abs(p.side) > 0.01 ? [[p.along, p.side], [p.along, -p.side]] : [[p.along, 0]])) : [];
     for (const [x, y] of postPts) pads.push(disc(x, y, posts!.params.padD / 2 + margin * 0.5));
+    // A motor mount standing on the plate stands on solid plate, whatever the fill.
+    if (!imp && onPlate(d)) pads.push(floorOf(d, lay));
     // A sliding front end: closed plate under its arms, as far back as they slide, and where they leave the front.
     const fe = imp ? null : frontEnd(d);
     if (fe) {
@@ -309,7 +353,9 @@ export function createEngine(wasm: ManifoldToplevel) {
     // The chassis always runs all the way round the pod and its gear. Where the outline as drawn is too
     // narrow for that, the plate is carried round them by a rail's width.
     const fillP = (find(c, 'fill')?.params ?? {}) as Partial<FillParams>, ringW = Math.max(d.printer.minWall, fillP.railWidth ?? 1.6);
-    let around = on(opening) && !imp ? K(hole2.offset(ringW, 'Miter')) : null;
+    // A motor mount standing on the chassis plate is no pod in an opening: its seat's own floor and walls close the
+    // chassis there, so the plate is not carried round it and ends at the seat's wall.
+    let around = on(opening) && !imp && !onPlate(d) ? K(hole2.offset(ringW, 'Miter')) : null;
     // The gear and the tyre run free: nothing of the chassis stands between them, or beyond the gear.
     // On that side the pod is closed in by the strip of plate between the pod and the gear, which passes
     // under the gear's hub. Only where the pod itself reaches the gear is there no room for that strip.
@@ -319,15 +365,16 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (reach > tyre - 0.1)
         notes.push({ ok: false, title: 'The gear touches a rear tyre', text: `The gear reaches ${(reach - tyre + 0.3).toFixed(1)} mm too far out. Move the pod away from it (Pod › Base plate, "Move the pod sideways"), bring the bearing holders closer together, move the rear wheels out, or use narrower rear tyres.` });
     }
-    if (around && gearCut) {
-      const keep = K(hole2.offset(d.printer.minWall, 'Miter'));
+    if ((around || onPlate(d)) && gearCut) {
+      const keep = K((onPlate(d) ? floorOf(d, lay) : hole2).offset(d.printer.minWall, 'Miter'));
       const disc = rect(d.car.wheelbase - gs!.r - 0.3, gs!.yd - gs!.t / 2 - 0.3, d.car.wheelbase + gs!.r + 0.3, gs!.yd + gs!.t / 2 + 0.3);
       if (K(keep.intersect(disc)).area() > 0.05)
         notes.push({ ok: false, title: 'The chassis is open beside the gear', text: 'The pod reaches right up to the gear\'s teeth there, so no strip of plate fits between them. Move the motor away from the gear (Pod › Drivetrain: "Move motor sideways", or a steeper angle), or make the motor seat\'s wall thinner.' });
       else gearSlot = K(gearCut.subtract(keep));
     }
     // Behind the pod the rail goes round the crown gear's slot, so the pod stays closed in there too.
-    if (around && crownCut) around = u2([around, K(crownCut.offset(ringW, 'Miter'))]);
+    // A motor mount on the plate keeps that rail too: it ties the bar beside the slot to the seat.
+    if ((around || onPlate(d)) && crownCut) around = u2([...(around ? [around] : []), K(crownCut.offset(ringW, 'Miter'))]);
     if (around) {
       const drawn = plate.area();
       // Where the pod reaches past the outline, the plate steps out round it in a bulge with straight sides
@@ -862,7 +909,8 @@ export function createEngine(wasm: ManifoldToplevel) {
     }
     let pieces: number;
     [solid, pieces] = tidy(solid);
-    if (pieces > 1) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
+    // A motor mount standing on the plate may be what joins it: buildBuiltIn counts the pieces with the mount in.
+    if (pieces > 1 && !onPlate(d)) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
 
     // Split part: the chassis cut across in two print parts, keyed together with dovetails.
     // The rear part carries the keys; the front part has the matching sockets, a little larger.
@@ -1052,7 +1100,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const places = gearPlaces(d), ax = places?.mode === 'axle' ? places : { lo: 0, hi: 0, offsets: [0] }, sl = places?.mode === 'motor' ? places : { lo: 0, hi: 0 };
 
     // Base plate with a window where the motor hangs through.
-    let base2 = podBase(lay);
+    let base2 = floorOf(d, lay);
     base2 = K(K(K(base2.offset(-1, 'Round')).offset(1, 'Round')));
     const top2 = [base2];
     const motorWin = K(K(rect(-m.length / 2 - clear, -m.width / 2 - clear + sl.lo, m.length / 2 + clear, m.width / 2 + clear + sl.hi).rotate(place.angle)).translate([place.x, place.y]));
@@ -1132,7 +1180,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         const mt = h.motorBottom + m.height + sp.strapClear, zTop = mt + sp.strapT;
         // Where a block reaches past the pod's floor it starts above the chassis plate, so the pod still drops in.
         const blocks = turn(u3([1, -1].map((s) => box(x0, s > 0 ? out - 0.01 : -ear, 0, x1, s > 0 ? ear : -out + 0.01, railH))));
-        add.push(K(blocks.intersect(u3([ext(podBase(lay), BIG, z0 - 1), box(-BIG, -BIG, onTop ? -BIG : d.car.clearance + plateT + 0.4, BIG, BIG, BIG)]))));
+        add.push(K(blocks.intersect(u3([ext(floorOf(d, lay), BIG, z0 - 1), box(-BIG, -BIG, onTop ? -BIG : d.car.clearance + plateT + 0.4, BIG, BIG, BIG)]))));
         if (!onTop && railH < plateT + 0.4 + drop + 1) notes.push({ ok: false, title: "The motor strap's blocks have no room beside the pod", text: 'The side rails are too low for the blocks the strap screws into to stand above the chassis. Make the pod wider, so the blocks stand on its floor.' });
         cut.push(turn(u3([1, -1].map((s) => cylZ(sp.strapAt, s * hy, -1, railH + 1, holeR(sp.strapScrew, fix))))));
         const bits = [box(x0, -out, mt, x1, out, zTop)];
@@ -1273,14 +1321,15 @@ export function createEngine(wasm: ManifoldToplevel) {
 
     let pieces: number;
     [solid, pieces] = tidy(solid);
-    if (pieces > 1) notes.push({ ok: false, title: `The pod is in ${pieces} separate pieces`, text: 'Part of the pod is not joined to the rest. Widen the base or move the motor.' });
+    // A mount standing on the chassis plate is joined by the plate (buildBuiltIn checks that).
+    if (pieces > 1 && !onPlate(d)) notes.push({ ok: false, title: `The pod is in ${pieces} separate pieces`, text: 'Part of the pod is not joined to the rest. Widen the base or move the motor.' });
 
     const bearing = bearingOf(d, upP?.bearing);
     if (on(up) && upP!.form !== 'sphere' && bearing && Math.abs(bearing.seat - seatD) > 0.011)
       notes.push({ ok: false, title: 'Seat differs from the bearing', text: `The ${bearing.name.split(' · ')[0].toLowerCase()} asks for Ø${bearing.seat}; the seat is Ø${seatD}.` });
 
     // The pod must stay clear of the rear tyres too (a motor lying across the car reaches furthest).
-    const footprint = u2([...top2, podBase(lay)]), rear = d.car.rear;
+    const footprint = u2([...top2, floorOf(d, lay)]), rear = d.car.rear;
     const tyres = u2([1, -1].map((s) => rect(wb - rear.tyreD / 2, tyresAt + s * rear.inOut - rear.tyreW / 2, wb + rear.tyreD / 2, tyresAt + s * rear.inOut + rear.tyreW / 2)));
     if (K(footprint.intersect(tyres)).area() > 0.05)
       notes.push({ ok: false, title: 'A rear tyre touches the pod', text: 'Move the rear wheels out, use narrower tyres, or narrow the pod.' });
@@ -1574,7 +1623,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const chassis = buildChassis(d, notes, null), pod = buildPod(d, notes);
     const solid = u3([chassis.solid, pod.solid]);
     // Pieces the chassis is in on its own (already reported): the mount is joined unless it adds one.
-    const before = chassis.solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
+    const before = onPlate(d) ? 1 : chassis.solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     if (solid.status() !== 'NoError' || solid.isEmpty() || !(solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
     const floating = chassis.extras.find((e) => e.name === 'body plate'), mount = pod.strap ? u3([pod.solid, pod.strap]) : pod.solid;
     if (floating && K(floating.solid.intersect(mount)).volume() > 0.5) notes.push({ ok: false, title: 'The body plate runs into the motor mount', text: 'The motor mount or its motor stands up into the plate. Move the plate’s side bands out past it, its cross bar ahead of or behind it, or raise the plate on taller mounts.' });
@@ -1585,7 +1634,9 @@ export function createEngine(wasm: ManifoldToplevel) {
     drillNote(d, notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
     notes.push(pieces > Math.max(1, before)
-      ? { ok: false, title: 'The motor mount does not join the chassis', text: `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
+      ? { ok: false, title: 'The motor mount does not join the chassis', text: onPlate(d)
+        ? `It comes out in ${pieces} pieces. Draw the chassis outline under the motor seat and the bearing uprights, make the fill closed round them, or give the mount its own base plate (Pod › Base plate).`
+        : `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
     return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };

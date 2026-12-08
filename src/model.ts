@@ -124,7 +124,7 @@ export interface FrontEndParams {
   along: number; gap: number; armSide: number; armW: number; armT: number; armLen: number; armRoot: number;
   slotLen: number; slotW: number; slotEnd: number; screw: number; holes: number; pitch: number; holeFrom: number; channel: number; play: number;
 }
-export interface BaseParams { width: number; thickness: number; sideways: number; onTop: boolean; rest: number; drop: number; builtIn: boolean }
+export interface BaseParams { width: number; thickness: number; sideways: number; onTop: boolean; rest: number; drop: number; builtIn: boolean; onPlate: boolean }
 export interface MotorSeatParams {
   wall: number; clear: number; strap: boolean; strapAt: number; strapW: number; strapT: number; strapClear: number;
   strapEar: number; strapHole: number; strapScrew: number;
@@ -543,7 +543,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // onTop: the pod sits on top of the chassis, resting on it by `rest` all round, where otherwise it drops into its opening.
     // drop: the motor and the axle moved up (+) or down (−) in the pod, through its floor.
     // builtIn: the pod is not a part of its own but built into the chassis, as on metal chassis: one part, no lugs or screws.
-    feature('base', { width: S(25.4, 30), thickness: 1.5, sideways: 0, onTop: false, rest: 2, drop: 0, builtIn: false }),
+    feature('base', { width: S(25.4, 30), thickness: 1.5, sideways: 0, onTop: false, rest: 2, drop: 0, builtIn: false, onPlate: false }),
     // strap: a strap of its own over the motor's top (as on the GT40 conversion's motor mount), strapW wide along the
     // motor at strapAt from its middle, strapT thick, strapClear above the motor, with an ear each side reaching
     // strapEar past the seat's wall, screwed (strapHole) into a block on the pod drilled strapScrew.

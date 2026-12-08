@@ -1834,9 +1834,17 @@ const PANELS: Record<string, (d: Design) => string> = {
         <button class="tile ${inside ? '' : 'on'}" data-act="builtin" data-v="0"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><rect x="10" y="8" width="14" height="8" rx="1"/><circle cx="8" cy="8" r="1"/><circle cx="26" cy="16" r="1"/></svg>Separate pod</button>
         <button class="tile ${inside ? 'on' : ''}" data-act="builtin" data-v="1"><svg viewBox="0 0 34 24"><rect x="3" y="5" width="28" height="14" rx="2"/><path d="M12 8v8M22 8v8M12 12h10"/></svg>Built into the chassis</button>
       </div>
-      ${inside ? '<div class="hint">One part, as on Plafit- and Schöler-style metal chassis: the motor seat and the rear bearing uprights stand on the chassis plate. Mount lugs, pod mounts and the opening’s gap are not used, and Export gives one STL. Everything else in Pod works as before.</div>' : '<div class="hint">A pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</div>'}` +
-      S('plate', 'The plate', `${f2(p.width)} wide · ${f2(p.thickness)} thick${p.sideways ? ` · ${f2(p.sideways)} sideways` : ''}`, `
-      <div class="g2">${num('Width', P(f, 'width'), 'mm', { min: 8 })}${num('Thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Move the pod sideways', P(f, 'sideways'), 'mm', { min: -15, max: 15 })}</div>
+      ${inside ? '<div class="hint">One part, as on Plafit- and Schöler-style metal chassis: the motor seat and the rear bearing uprights stand on the chassis plate. Mount lugs, pod mounts and the opening’s gap are not used, and Export gives one STL. Everything else in Pod works as before.</div>' : '<div class="hint">A pod of its own, in an opening in the chassis, screwed on with its lugs and free to float.</div>'}
+      ${inside ? `<label class="f">What the motor mount stands on</label>
+      <div class="tiles t3" style="grid-template-columns:1fr 1fr">
+        <button class="tile ${p.onPlate ? '' : 'on'}" data-act="onplate" data-v="0"><svg viewBox="0 0 34 24"><path d="M14 2l-6 20h18l-6-20z"/><rect x="5" y="11" width="24" height="9" rx="1"/></svg>Its own base plate</button>
+        <button class="tile ${p.onPlate ? 'on' : ''}" data-act="onplate" data-v="1"><svg viewBox="0 0 34 24"><path d="M14 2l-6 20h18l-6-20z"/><rect x="13" y="9" width="8" height="8" rx="1"/><path d="M5 19h24"/></svg>The chassis plate</button>
+      </div>
+      <div class="hint">${p.onPlate
+        ? 'No base plate: the motor seat stands on the chassis where the motor is, and a bar as long as the bearing holders runs across under the rear axle from one upright to the other. The chassis outline decides the rest, and beside the motor the chassis ends at the seat’s wall, so it can be little wider than the motor; where an upright stands past the outline, the bar’s ends reach out to it.'
+        : 'The pod’s base plate, as wide as the bearing uprights and as long as the pod, is joined to the chassis: the chassis is at least that wide there.'}</div>` : ''}` +
+      S('plate', p.onPlate && inside ? 'The floor' : 'The plate', inside && p.onPlate ? `${f2(p.thickness)} thick${p.sideways ? ` · ${f2(p.sideways)} sideways` : ''}` : `${f2(p.width)} wide · ${f2(p.thickness)} thick${p.sideways ? ` · ${f2(p.sideways)} sideways` : ''}`, `
+      <div class="g2">${inside && p.onPlate ? '' : num('Width', P(f, 'width'), 'mm', { min: 8 })}${num(inside && p.onPlate ? 'Floor thickness, under the seat and the uprights' : 'Thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Move the pod sideways', P(f, 'sideways'), 'mm', { min: -15, max: 15 })}</div>
       ${(() => { const want = podSideways(d); return Math.abs(want - (p.sideways || 0)) > 0.05 ? `<div class="note warn">The gear runs free of the rear tyre with the pod moved <b>${f1(Math.abs(want))} mm to the ${want < 0 ? 'left' : 'right'}</b>${want === 0 ? ' (back on the centre line)' : ''}. <button class="btn sm ghost" data-act="podfit">Move it there</button></div>` : ''; })()}
       <div class="hint">Sideways moves the whole pod with its motor, gear, bearing holders and screws: to the right (+) or the left (−) of the car. Use it when the gear comes too close to the rear tyre.</div>`, { open: true }) +
       (inside ? '' : S('top', 'On top of the chassis', p.onTop ? `rests ${f2(p.rest)} · drop ${f2(p.drop)}` : 'no: in its opening', `
@@ -1845,7 +1853,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       ${kv([['The chassis rides above the track', f2(rideClearance(d))], ['Ground clearance asked for', f2(d.car.clearance)]])}
       ${Math.abs(podRide(d)) > 0.005 ? `<div class="note warn">With the motor and axle at <b>${f2(p.drop)} mm</b> the chassis rides ${f2(Math.abs(podRide(d)))} mm ${podRide(d) > 0 ? 'lower' : 'higher'} than the ground clearance you asked for. Set them to <b>${f2(-find(d.chassis, 'outline')!.params.thickness)} mm</b> (the plate's thickness, downward) to keep it. <button class="btn sm ghost" data-act="podlevel">Do that</button></div>` : ''}
       <div class="hint">On top, the pod rests on the chassis rails instead of dropping into its opening, as on the makers' chassis: the rails beside and behind the pod are wider by what it rests on. The motor and the axle then go down through the pod's floor by the plate's thickness, with the motor's screw holes and the bearing seats, so that they sit where they did.</div>` : ''}`)) + `
-      ${kv([['Length', f1(lay.x1 - lay.x0)], ['Width used', f1(lay.width)], ...(lay.seatFoot ? [['Widest, at the motor', f1(lay.widest)]] : [])])}` +
+      ${inside && p.onPlate ? '' : kv([['Length', f1(lay.x1 - lay.x0)], ['Width used', f1(lay.width)], ...(lay.seatFoot ? [['Widest, at the motor', f1(lay.widest)]] : [])])}` +
       about('<div class="note">The base is never narrower than the bearing holders or the motor need. Its length follows the screw pattern.</div>');
   },
   motorSeat(d) {
@@ -2235,7 +2243,7 @@ function describe(f: Feature, d: Design) {
     case 'bodyPlate': return `${f2(p.length)} × ${f2(p.width)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`;
     case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
     case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
-    case 'base': return `width ${f2(p.width)} · ${f2(p.thickness)} thick`;
+    case 'base': return p.builtIn && p.onPlate ? `on the chassis plate · floor ${f2(p.thickness)} thick` : `width ${f2(p.width)} · ${f2(p.thickness)} thick`;
     case 'motorSeat': return motorOf(d).name;
     case 'uprights': return `${p.form === 'sphere' ? `spherical · ball ${f2(p.ballD)} × ${f2(p.ballW)}` : `${p.holder} · seat ${f2(p.seat)}`}${p.flange && p.form !== 'sphere' && !p.tube ? ` · flange ${f2(p.flangeD)}` : ''}${p.tube ? ` · tube ${f2(p.tubeLen)}` : ''}`;
     case 'lugs': return builtIn(d) ? 'not used: built in' : `${f2(p.patternX)} × ${f2(p.patternY)}`;
@@ -2973,6 +2981,11 @@ const ACTIONS = {
   // A pod of its own, or built into the chassis.
   builtin(el: Acted) {
     find(state.design.pod, 'base')!.params.builtIn = el.dataset.v === '1';
+    commit();
+  },
+  // A built-in motor mount on a base plate of its own, or standing on the chassis plate.
+  onplate(el: Acted) {
+    find(state.design.pod, 'base')!.params.onPlate = el.dataset.v === '1';
     commit();
   },
   async newonepiece() {
