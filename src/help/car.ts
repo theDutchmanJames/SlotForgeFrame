@@ -6,10 +6,11 @@ export default [
     tool: 'wheels',
     title: 'Wheels and axles',
     note: 'The bought parts the chassis is built around: wheelbase, ground clearance, axles, tyres, wheels and track. They show as the blue preview.',
-    words: 'wheelbase clearance ride height axle diameter tyre tire wheel rim aluminium track width centre to side rails ho drill ream car preset',
+    words: 'open wheels open-wheel f1 formula indy wheels outside body wheelbase clearance ride height axle diameter tyre tire wheel rim aluminium track width centre to side rails ho drill ream car preset',
     related: ['rules', 'drivetrain', 'frontAxle', 'check'],
     body: `<h4>1 Car</h4>
     <ul class="help-list">
+      <li><b>The wheels</b>: <b>Covered by the body</b>, or <b>Open wheels</b> for an F1, Indy or other open-wheel car. With open wheels, Final check does not warn that the wheels stick out of the body (it still checks that the chassis stays inside it), and the car's width over the tyres is shown as something to look at rather than a problem: open-wheel classes often measure it another way. Set <b>Car › Rules › Widest allowed</b> to your class's limit.</li>
       <li><b>Wheelbase</b> from the front axle to the rear axle. The rear of the chassis and the pod move with it.</li>
       <li><b>Ground clearance</b> how high the underside of the chassis rides above the track.</li>
       <li><b>Axle diameter</b> the rear axle, and the front axle too unless you set <b>Front axle, if thinner (0: the same)</b>.</li>

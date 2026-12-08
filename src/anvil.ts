@@ -361,7 +361,9 @@ export function bodyFit(hull: number[][], rings: number[][][], design: Design) {
   for (const [x, w] of [[0, design.car.front], [design.car.wheelbase, design.car.rear]] as const)
     for (const s of [1, -1]) wheels.push([x, s * (w.inOut + w.tyreW / 2)]);
   const wide = wheels.some((p) => !insideHull(hull, p));
-  notes.push(wide
+  // An open-wheel car's wheels stand outside its body, as they should.
+  if (design.car.openWheels) notes.push({ ok: true, title: 'Open wheels', text: wide ? 'The wheels stand outside the body, as on an open-wheel car (Car › Wheels and axles).' : 'Set as an open-wheel car (Car › Wheels and axles); the wheels are inside the body all the same.' });
+  else notes.push(wide
     ? { ok: false, title: 'The wheels stick out of the body', text: 'A tyre reaches past the body. Move the wheels in, or use narrower tyres.' }
     : { ok: true, title: 'The wheels stay inside the body', text: 'The tyres do not reach past the body.' });
   return notes;

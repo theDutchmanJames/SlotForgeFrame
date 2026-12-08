@@ -8,7 +8,7 @@ import { createEngine } from '../src/geometry/engine.ts';
 import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
 import { base64ToBytes } from '../src/library-core.ts';
 import { anvilChassis, encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
-import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject, VERSION } from '../src/model.ts';
+import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject, VERSION, checks } from '../src/model.ts';
 import { syncReferences } from '../src/feature-tools.ts';
 import type { BodyGhost, BodyUp, Design } from '../src/model.ts';
 
@@ -220,6 +220,23 @@ test('the body check tells a chassis that fits from one that sticks out', () => 
   const short = bodyFit(box(50, 34), built.top.chassis, d);
   assert.deepEqual(short.map((n) => n.ok), [false, true], 'a short body leaves the chassis ends showing');
   assert.deepEqual(bodyFit([], built.top.chassis, d), []);
+  // An open-wheel car: the wheels outside a slim body are as they should be; the chassis is still checked.
+  d.car.openWheels = true;
+  const slim = bodyFit(box(90, 12), built.top.chassis, d);
+  assert.deepEqual(slim.map((n) => [n.ok, n.title]), [[false, 'The chassis sticks out of the body'], [true, 'Open wheels']]);
+});
+
+test('Open wheels: kept in the file, and the width over the tyres is to look at, not a problem', () => {
+  const d = newDesign();
+  d.rules.maxWidth = 50;
+  const width = () => checks(d).find((c) => c.title.startsWith('Width'))!;
+  assert.equal(width().ok, false);
+  assert.ok(!width().soft, 'a problem, with the wheels covered');
+  d.car.openWheels = true;
+  assert.equal(width().ok, false);
+  assert.equal(width().soft, true, 'to look at, with open wheels');
+  assert.equal(decodeProject(encodeProject(d)).car.openWheels, true);
+  assert.equal(decodeProject(encodeProject(newDesign())).car.openWheels, undefined, 'left out when the wheels are covered');
 });
 
 test('the body is kept in the project file and checked like everything else', () => {

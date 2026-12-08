@@ -189,7 +189,8 @@ export interface Pod extends Part { imported?: ImportedPod }
 export interface Printer { name: string; material: string; nozzle: number; holeFix: number; boreFix: number; minWall: number; bridge: number; overhang: number }
 export interface Rules { maxWidth: number; maxLength: number; maxHeight: number; maxMagnets: number; guideLeadMax: number; minClearance: number }
 export interface Wheel { tyreD: number; wheelD: number; tyreW: number; inOut: number }
-export interface Car { wheelbase: number; clearance: number; axleD: number; frontAxleD: number; drillUnder: number; front: Wheel; rear: Wheel }
+// openWheels: the wheels stand outside the body, as on an F1 or Indy car (left out of the file when not).
+export interface Car { wheelbase: number; clearance: number; axleD: number; frontAxleD: number; drillUnder: number; front: Wheel; rear: Wheel; openWheels?: boolean }
 export interface Track { rail: number; railH: number }
 export interface Drivetrain {
   layout: Layout; motor: string; gear: string; offset: number; faceGap: number; centre: number; shiftX: number; shiftY: number;
@@ -1353,13 +1354,20 @@ function lengthChecks(d: Design, s: Summary, add: AddCheck) {
   if (d.scale === '1/64') add(s.wheelbase >= HO_MIN_WHEELBASE, `Wheelbase ${s.wheelbase.toFixed(1)} mm`, `HOPRA's shortest: ${HO_MIN_WHEELBASE} mm (1.250").`);
 }
 
+// The car's width over the tyres against the rules. With open wheels it is something to look at, not a problem:
+// open-wheel classes often measure their width another way.
+function widthCheck(d: Design, s: ReturnType<typeof summary>, add: (ok: boolean, title: string, text: string, soft?: boolean) => void) {
+  const ok = s.width <= d.rules.maxWidth;
+  if (d.car.openWheels && !ok) add(false, `Width ${s.width.toFixed(1)} mm`, `Over the tyres, against a limit of ${d.rules.maxWidth} mm. With open wheels, check how your class measures it, and set Car › Rules › Widest allowed to match.`, true);
+  else add(ok, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
+}
 export function checks(d: Design): Check[] {
   const s = summary(d), h = heights(d), g = gearOf(d), out: Check[] = [];
   const add = (ok: boolean, title: string, text: string, soft = false) => out.push(soft ? { ok, title, text, soft } : { ok, title, text });
   add(true, `Gear ratio ${(g.gearT / g.pinionT).toFixed(2)} : 1`, `${g.gearT} / ${g.pinionT} · gear Ø${g.gearD} with pinion Ø${g.pinionD}`);
   // A one-piece chassis is checked by its own rules (onepiece.ts, with the build); the car's limits still apply.
   if (d.onePiece) {
-    add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
+    widthCheck(d, s, add);
     lengthChecks(d, s, add);
     add(s.guideLead! <= d.rules.guideLeadMax, `Guide lead ${s.guideLead!.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
     return out;
@@ -1388,7 +1396,7 @@ export function checks(d: Design): Check[] {
     const tail = rideClearance(d) - rraise;
     add(tail >= d.rules.minClearance, `Ground clearance at the rear axle ${tail.toFixed(2)} mm`, `The rear axle's hole, and the motor with it, is ${Math.abs(rraise).toFixed(2)} mm ${rraise > 0 ? 'higher' : 'lower'} in the pod, so the rear rides that much ${rraise > 0 ? 'lower' : 'higher'}. Limit: ${d.rules.minClearance} mm.`);
   }
-  add(s.width <= d.rules.maxWidth, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
+  widthCheck(d, s, add);
   lengthChecks(d, s, add);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
@@ -1564,6 +1572,7 @@ export function cleanDesign(raw: any): Design {
   const tyre = { tyreD: [4, 100], wheelD: [2, 100], tyreW: [1, 60], inOut: [2, 200] };
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
+  if (raw.car?.openWheels === true) d.car.openWheels = true;
   section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80] });
   // The motor angle is a number you set, or nothing (then it follows the gear set).
   d.units = raw.units === 'in' ? 'in' : 'mm';

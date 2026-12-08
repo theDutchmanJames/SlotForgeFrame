@@ -1556,7 +1556,9 @@ const PANELS: Record<string, (d: Design) => string> = {
   wheels(d) {
     const h = heights(d), c = d.car, w2 = (w: 'front' | 'rear') => `tyre Ø${f2(c[w].tyreD)} × ${f2(c[w].tyreW)} · wheel Ø${f2(wheelDOf(d, w))}`;
     return head('Car', 'Wheels and axles', 'The bought parts the chassis is built around. They show as the blue preview.') +
-      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}`, `<div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}${num('Axle holes printed small, to drill (0: as drawn)', 'car.drillUnder', 'mm', { min: 0, max: 1 })}</div>`, { open: true }) +
+      S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}${c.openWheels ? ' · open wheels' : ''}`, `<label class="f">The wheels</label>
+        <div class="seg olcorner" role="group" aria-label="The wheels">${([[0, 'Covered by the body'], [1, 'Open wheels']] as const).map(([v, t]) => `<button class="${!!c.openWheels === !!v ? 'on' : ''}" data-act="openwheels" data-v="${v}" aria-pressed="${!!c.openWheels === !!v}">${t}</button>`).join('')}</div>
+        <div class="hint">${c.openWheels ? 'An open-wheel car, as an F1 or Indy car: the wheels may stand outside the body, and the width over the tyres is shown as something to look at rather than a problem.' : 'The body covers the wheels: Final check says when a tyre reaches past the body.'}</div><div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}${num('Axle holes printed small, to drill (0: as drawn)', 'car.drillUnder', 'mm', { min: 0, max: 1 })}</div>`, { open: true }) +
       (['front', 'rear'] as const).map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
       ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}</div>
         <div class="note">The pickup shoes and the magnets over the rails go here. No HO track maker publishes its rail spacing: measure your track from the middle of the slot to the middle of a rail.</div>`)}
@@ -3096,6 +3098,8 @@ const ACTIONS = {
       toast(`Exported the calibration ring: ${ring.pieces} discs, Ø${f2(ring.sizes[0])} to Ø${f2(ring.sizes.at(-1))}, numbered from the smallest.`);
     }, (e) => toast(e.message, true));
   },
+  // The wheels covered by the body, or open, as on an F1 car.
+  openwheels(el: Acted) { if (el.dataset.v === '1') state.design.car.openWheels = true; else delete state.design.car.openWheels; commit(); },
   // A pod of its own, or built into the chassis.
   builtin(el: Acted) {
     find(state.design.pod, 'base')!.params.builtIn = el.dataset.v === '1';
