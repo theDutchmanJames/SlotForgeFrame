@@ -37,8 +37,8 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'No pod: the motor mount can stand on the <b>chassis plate</b>, for a chassis little wider than the motor',
-  'One <b>File</b> menu, <b>Tools</b> and <b>Parts</b> tabs, and a clearer <b>Final check</b>',
+  'Shape the outline <b>on the drawing</b>, in Top and 3D: click the edge to add a point, drag either side',
+  'Points snap to the tyres and the pod; <b>Start again</b> with Wrap the parts',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
