@@ -38,7 +38,7 @@ export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
   'Shape the outline <b>on the drawing</b>, in Top and 3D: click the edge to add a point, drag either side',
-  'Points snap to the tyres and the pod; <b>Start again</b> with Wrap the parts',
+  '<b>Open wheels</b> for F1 and Indy cars (Car › Wheels and axles)',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
