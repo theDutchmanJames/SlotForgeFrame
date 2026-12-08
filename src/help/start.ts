@@ -152,8 +152,9 @@ export default [
       <li><b>Both, as two files</b> the chassis and the pod together.</li>
       <li><b>Wheel inserts, set of 4</b> the inserts from <b>Inserts</b>, on one plate.</li>
       <li><b>Rear wing</b> the wing from <b>Wings</b>.</li>
+      <li><b>For SlotForge Anvil</b> the chassis, the pod, the body-mount spots and the design, as an <b>.anvilchassis</b> file for Anvil (see <b>Body and Anvil</b>).</li>
     </ul>
-    <p>The menu shows the weight of the chassis and the pod. A one-piece design, or one with the motor mount built in, has no pod to export. For SlotForge Anvil, use <b>Export for Anvil</b> under <b>Body › Body and Anvil</b>.</p>
+    <p>The menu shows the weight of the chassis and the pod. A one-piece design, or one with the motor mount built in, has no pod to export. <b>For SlotForge Anvil</b> is the same as <b>Export for Anvil</b> under <b>Body › Body and Anvil</b>.</p>
     <p class="help-tip"><b>Tip:</b> look at <b>Final check</b> before you export. When the design cannot be built yet, Export tells you why instead.</p>`,
   },
   {

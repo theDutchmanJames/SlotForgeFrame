@@ -670,6 +670,8 @@ function enable(feat: Feature, text: string) {
 
 // The body where it sits on the car, and its outline from above; worked out again only when something moved.
 let bodyCache: { key: string | null; placed: ReturnType<typeof placeBody> | null; hull: ReturnType<typeof hullOf>; arches: ReturnType<typeof findArches> | null } = { key: null, placed: null, hull: [], arches: null };
+// How many body-mount spots go to Anvil.
+const anvilSpots = () => { const m = find(state.design.chassis, 'bodyMounts'); return on(m) ? m.params.posts.length : 0; };
 function bodyPlaced() {
   const b = state.design.body, mesh = b && state.meshes[b.mesh];
   if (!mesh) return (bodyCache = { key: null, placed: null, hull: [], arches: null });
@@ -805,7 +807,8 @@ function renderTop() {
         ${state.design.onePiece || builtIn(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
         <button data-act="export" data-what="both">${ico('export')}Both, as two files</button>`}
         <button data-act="exportinserts">${ico('insert')}Wheel inserts, set of 4</button>
-        <button data-act="exportwing">${ico('wing')}Rear wing</button></div>` : ''}</span>
+        <button data-act="exportwing">${ico('wing')}Rear wing</button>
+        <button data-act="toanvil">${ico('export')}For SlotForge Anvil<small>.anvilchassis · ${anvilSpots()} body-mount spot${anvilSpots() === 1 ? '' : 's'}${state.design.body ? ' · with the body' : ''}</small></button></div>` : ''}</span>
       <span class="vline"></span>
       ${toneSwitch}
       <button class="btn icon quiet help-btn" data-act="help" title="Help &amp; Guides (F1: help for this tool)"><span class="help-q">?</span></button>
@@ -3105,6 +3108,8 @@ const ACTIONS = {
     toast('Exported the calibration coupon. Print it flat, as it is.');
   },
   toanvil() {
+    state.pop = null;
+    renderTop();
     if (state.error) return toast('This design cannot be built yet: ' + state.error, true);
     if (!state.built || state.busy) return toast('The parts are still being built. Try again in a moment.', true);
     const { text, warnings, posts, placed } = encodeAnvilChassis(state.design, state.built, bodyPlaced().placed);
