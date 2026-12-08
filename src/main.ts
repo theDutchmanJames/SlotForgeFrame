@@ -22,7 +22,7 @@ import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
-import { encodeAnvilChassis, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
+import { encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
   newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
@@ -1956,14 +1956,15 @@ const PANELS: Record<string, (d: Design) => string> = {
       ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
   },
   body(d) {
-    const b = d.body, mounts = find(d.chassis, 'bodyMounts');
+    const b = d.body, mounts = find(d.chassis, 'bodyMounts'), tops = postTops(d, state.built);
     const fit = bodyNotes(), arches = bodyPlaced().arches, want = arches && archFit(d, arches);
     return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') +
       S('to', 'To Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}`, `
-        ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', f2(rideClearance(d) + find(d.chassis, 'outline')!.params.thickness + (on(mounts) ? mounts.params.height : 0))]])}
+        ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', tops.length ? (Math.max(...tops) - Math.min(...tops) > 0.05 ? `${f2(Math.min(...tops))} to ${f2(Math.max(...tops))}` : f2(tops[0])) : '—'], ['Where the body sits', b ? 'sent along' : 'no body loaded']])}
         <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
-        <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. Anvil shows this chassis and pod inside the body and offers <b>Use the chassis's spots</b> under Posts.</div>
-        <button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button>`, { open: !b }) +
+        <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. The chassis and pod land under the body as they sit here${b ? ', with the body where it is here' : ''}, and Anvil offers <b>Use the chassis's spots</b> under Posts.</div>
+        <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Mounts from Anvil</button></div>
+        <div class="hint"><b>Mounts from Anvil</b> reads a chassis file shared from Anvil (<b>Keep these spots with the chassis</b>, then <b>Share as a file</b>) and moves the body mounts onto its posts.</div>`, { open: !b }) +
       S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
         ${b ? `${kv([['Body', esc(b.name)]])}
           <div class="g2">${num('Move along the car', 'body.shift')}${num('Underside above the track', 'body.lift', 'mm', { min: 0 })}</div>
@@ -3106,10 +3107,11 @@ const ACTIONS = {
   toanvil() {
     if (state.error) return toast('This design cannot be built yet: ' + state.error, true);
     if (!state.built || state.busy) return toast('The parts are still being built. Try again in a moment.', true);
-    const { text, warnings, posts } = encodeAnvilChassis(state.design, state.built);
+    const { text, warnings, posts, placed } = encodeAnvilChassis(state.design, state.built, bodyPlaced().placed);
     download(text, fileBase() + '.anvilchassis', 'application/json');
-    toast(`Exported for Anvil, with ${posts} body-mount spot${posts === 1 ? '' : 's'}.` + (warnings.length ? ' ' + warnings[0] : ''), warnings.length > 0);
+    toast(`Exported for Anvil, with ${posts} body-mount spot${posts === 1 ? '' : 's'}${placed ? ' and where the body sits' : ''}.` + (warnings.length ? ' ' + warnings[0] : ''), warnings.length > 0);
   },
+  fromanvil() { $('#anvilfile').click(); },
   bodyload() { $('#bodyfile').click(); },
   bodyturn() { state.design.body!.turn = ((state.design.body!.turn || 0) + 180) % 360; commit(); },
   fitarches() {
@@ -3628,6 +3630,22 @@ function wire() {
       toast('Body loaded. If it lies wrong, set "Up in the file" or turn it.');
     } catch (e) {
       toast(`That body could not be read: ${(e as Error).message}`, true);
+    }
+  });
+  // Mounts from Anvil: a chassis file shared from Anvil moves the body mounts onto its posts.
+  const anvilFile = Object.assign(document.createElement('input'), { type: 'file', id: 'anvilfile', accept: '.anvilchassis,.json', hidden: true });
+  document.body.append(anvilFile);
+  anvilFile.addEventListener('change', async () => {
+    const file = anvilFile.files?.[0];
+    anvilFile.value = '';
+    if (!file) return;
+    try {
+      const read = readAnvilChassis(await file.text());
+      const { count, was, notes } = applyAnvilSpots(state.design, read.posts, read.wheelbase);
+      commit();
+      toast(`Moved the body mounts onto Anvil's ${count} post spot${count === 1 ? '' : 's'}${count !== was ? ` (there were ${was})` : ''}. Undo puts them back.` + (notes.length ? ' ' + notes.join(' ') : ''), notes.length > 0);
+    } catch (e) {
+      toast(`That file could not be used: ${(e as Error).message}`, true);
     }
   });
   app.addEventListener('pointerdown', (e) => {

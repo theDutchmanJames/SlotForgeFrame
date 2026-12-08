@@ -45,76 +45,115 @@ function boundsOf(positions: ArrayLike<number>) {
   return { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
 }
 
-// Anvil turns a chassis STL the way it turns a car: the longest side runs along the car, the
-// narrower of top and bottom is the top, and the end whose top is lower is the front. It starts
-// by taking the file's +X end for the front, and only changes its mind when the -X end is lower.
-// Our front is at -X, so Anvil gets it right only when our front end is the lower one.
-// This predicts that, so the file can tell Anvil to turn the chassis round when it would guess wrong.
-export function anvilGuess(mesh: { positions: ArrayLike<number> }) {
-  const p = mesh.positions, b = boundsOf(p);
-  const lengthIsX = b.size[0] >= b.size[1] && b.size[0] >= b.size[2];
-  const upIsZ = b.size[2] <= b.size[0] && b.size[2] <= b.size[1];
-  const band = b.size[2] * 0.2, end = b.size[0] * 0.12;
-  let lo = [Infinity, -Infinity], hi = [Infinity, -Infinity], frontTop = 0, rearTop = 0;
-  for (let i = 0; i < p.length; i += 3) {
-    const h = p[i + 2] - b.min[2], w = p[i + 1];
-    if (h < band) lo = [Math.min(lo[0], w), Math.max(lo[1], w)];
-    if (h > b.size[2] - band) hi = [Math.min(hi[0], w), Math.max(hi[1], w)];
-    if (p[i] < b.min[0] + end) frontTop = Math.max(frontTop, h);
-    if (p[i] > b.max[0] - end) rearTop = Math.max(rearTop, h);
-  }
-  return {
-    lies: lengthIsX && upIsZ, // Anvil keeps X along the car and Z up
-    upright: hi[1] - hi[0] <= lo[1] - lo[0], // false: Anvil would stand it on its head
-    facesRight: frontTop < rearTop, // false: Anvil would take the rear for the front
-  };
+// Where each body mount ends, above the track: the highest point of the chassis on the mount's
+// pad. A mount on a raised part (a kick-up) stands higher than the others, so it is read from the
+// model rather than worked out. Falls back to plate top + mount height when the model has no point there.
+export function postTops(design: Design, built: Built | null | undefined) {
+  const d = design, mounts = find(d.chassis, 'bodyMounts'), outline = find(d.chassis, 'outline');
+  if (!on(mounts)) return [];
+  const p = mounts.params, plain = d.car.clearance + (outline ? outline.params.thickness : 0) + p.height;
+  const pos = built?.chassis?.positions, r = Math.max(0.5, p.padD / 2 - 0.3);
+  return p.posts.map((q) => {
+    let top = -Infinity;
+    if (pos) for (let i = 0; i < pos.length; i += 3) {
+      if (Math.abs(pos[i] - q.along) > r) continue;
+      for (const sign of q.side ? [-1, 1] : [1])
+        if (Math.hypot(pos[i] - q.along, pos[i + 1] - sign * Math.abs(q.side)) <= r && pos[i + 2] > top) top = pos[i + 2];
+    }
+    return Number.isFinite(top) ? top : plain;
+  });
 }
 
-// The chassis record Anvil reads, and the model that goes with it.
-export function anvilChassis(design: Design, built: Built) {
+const round = (v: number, n = 2) => Number(Number(v).toFixed(n));
+
+// Where the body sits on the car, for Anvil: the front axle's distance behind the body's nose, and
+// the body's length. Only known when a body is loaded here; `placed` is that body where it sits.
+export function anvilPlacement(placed: { positions: ArrayLike<number> } | null | undefined) {
+  if (!placed || placed.positions.length < 9) return null;
+  const b = boundsOf(placed.positions);
+  return b.size[0] > 0 ? { frontFromNose: round(-b.min[0]), bodyLength: round(b.size[0]) } : null;
+}
+
+// The chassis record Anvil reads, and the model that goes with it. The model is in the car's frame,
+// as Anvil's origin "axle" asks: mm, the front at -X, +Y the car's right, +Z up, the origin on the
+// centre line under the front axle at track level. That is the frame Frame builds in, so it goes as built.
+export function anvilChassis(design: Design, built: Built, placed?: { positions: ArrayLike<number> } | null) {
   const d = design, s = summary(d);
   const outline = find(d.chassis, 'outline')!.params, guide = find(d.chassis, 'guide'), mounts = find(d.chassis, 'bodyMounts');
   const mesh = joinMeshes([built.chassis, built.pod]);
-  const b = boundsOf(mesh.positions), guess = anvilGuess(mesh);
-  const round = (v: number, n = 2) => Number(Number(v).toFixed(n));
-  const fileName = `${d.name}.stl`;
+  const fileName = `${d.name}.stl`, tops = postTops(d, built);
   const chassis = {
     name: d.name,
-    // Anvil moves the front axle onto the body's front wheel arch; this is only its start.
-    frontX: round(-d.car.wheelbase / 2),
+    frontX: round(-d.car.wheelbase / 2), // Anvil sets it from the placement
     wheelbase: round(d.car.wheelbase),
     wheelbaseMin: null,
     wheelbaseMax: null,
-    clearance: round(rideClearance(d)), // body above the track: level with the chassis underside
-    // Where the body's posts end: on top of the chassis's body mounts.
-    deck: round(rideClearance(d) + outline.thickness + (on(mounts) ? mounts.params.height : 0)),
+    // The body's lowest point above the track: where the body sits here, or level with the chassis's underside.
+    clearance: round(d.body ? d.body.lift : rideClearance(d)),
+    // Where the body's posts end: on top of the highest body mount.
+    deck: round(tops.length ? Math.max(...tops) : d.car.clearance + outline.thickness),
     guideAhead: round(on(guide) ? -guide.params.along : d.car.wheelbase * 0.2),
     front: { diameter: round(d.car.front.tyreD), width: round(d.car.front.tyreW), inOut: round(d.car.front.inOut) },
     rear: { diameter: round(d.car.rear.tyreD), width: round(d.car.rear.tyreW), inOut: round(d.car.rear.inOut) },
     // Spots are measured from the front axle and from the centre line; one off the centre line is a pair.
-    posts: on(mounts) ? mounts.params.posts.map((q) => ({ along: round(q.along), side: round(Math.abs(q.side)) })) : [],
-    stl: {
-      fileName,
-      flip: !guess.facesRight,
-      // Anvil centres the model between the axles and stands it on the track, then applies these.
-      along: round((b.min[0] + b.max[0]) / 2 - d.car.wheelbase / 2),
-      height: round(b.min[2]),
-    },
+    posts: on(mounts) ? mounts.params.posts.map((q, i) => ({ along: round(q.along), side: round(Math.abs(q.side)), top: round(tops[i]) })) : [],
+    stl: { fileName, flip: false, origin: 'axle' as const },
     madeWith: 'SlotForge Frame',
     scale: d.scale,
   };
+  const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
-  if (!guess.lies) warnings.push('The chassis is taller or wider than it is long, so Anvil may lay it the wrong way.');
-  if (!guess.upright) warnings.push('The chassis is wider at the top than at the bottom, so Anvil may show it upside down.');
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
-  return { chassis, mesh, warnings, fileName };
+  return { chassis, mesh, warnings, fileName, placement };
 }
 
-export function encodeAnvilChassis(design: Design, built: Built) {
-  const { chassis, mesh, warnings } = anvilChassis(design, built);
-  const text = JSON.stringify({ format: ANVIL_CHASSIS_FORMAT, version: 1, chassis, stl: bytesToBase64(encodeSTL(mesh, 'SlotForge Frame for Anvil')) });
-  return { text, warnings, posts: chassis.posts.length };
+export function encodeAnvilChassis(design: Design, built: Built, placed?: { positions: ArrayLike<number> } | null) {
+  const { chassis, mesh, warnings, placement } = anvilChassis(design, built, placed);
+  const file: Record<string, unknown> = { format: ANVIL_CHASSIS_FORMAT, version: 1, chassis, stl: bytesToBase64(encodeSTL(mesh, 'SlotForge Frame for Anvil')) };
+  if (placement) file.placement = placement;
+  return { text: JSON.stringify(file), warnings, posts: chassis.posts.length, placed: !!placement };
+}
+
+// ------------------------------------------------------------ Anvil's posts back onto the mounts
+
+export interface AnvilSpot { along: number; side: number; top?: number }
+
+// A chassis file shared from Anvil (untrusted: from disk). Checked as Anvil checks it; the spots it
+// cannot read are left out.
+export function readAnvilChassis(text: string) {
+  let f: any;
+  try { f = JSON.parse(text); } catch { throw Error('This is not an Anvil chassis file.'); }
+  if (f?.format !== ANVIL_CHASSIS_FORMAT || typeof f.chassis !== 'object' || !f.chassis) throw Error('This is not an Anvil chassis file.');
+  if (!(f.version <= 1)) throw Error('This file was made by a newer Anvil. Update Frame to read it.');
+  const c = f.chassis;
+  if (!Number.isFinite(c.wheelbase)) throw Error('This chassis file is damaged.');
+  const posts: AnvilSpot[] = (Array.isArray(c.posts) ? c.posts : [])
+    .filter((p: any) => Number.isFinite(p?.along) && Number.isFinite(p?.side) && (p.top == null || Number.isFinite(p.top)))
+    .map((p: any) => ({ along: p.along, side: Math.abs(p.side), ...(p.top != null ? { top: p.top } : {}) }));
+  return { name: typeof c.name === 'string' ? c.name.slice(0, 80) : '', wheelbase: c.wheelbase as number, posts };
+}
+
+// Moves the body mounts onto Anvil's posts: one mount per spot, in Anvil's order (a pair is one spot).
+// Frame has one height for all mounts. It is set from the lowest top: a mount on a raised part ends
+// higher by itself, so a lowest top that a flat mount can reach keeps every top as Anvil has it.
+export function applyAnvilSpots(design: Design, spots: AnvilSpot[], wheelbase: number) {
+  const mounts = find(design.chassis, 'bodyMounts'), outline = find(design.chassis, 'outline');
+  if (!mounts) throw Error('This chassis has no body mounts to move.');
+  if (!spots.length) throw Error('The file has no post spots, so the body mounts stay as they are.');
+  const p = mounts.params, notes: string[] = [];
+  const was = p.posts.length;
+  p.posts = spots.map((q) => ({ along: round(q.along), side: round(q.side) }));
+  mounts.enabled = true;
+  const tops = spots.map((q) => q.top).filter((t): t is number => t != null);
+  if (tops.length) {
+    const plate = design.car.clearance + (outline ? outline.params.thickness : 0), low = Math.min(...tops);
+    p.height = round(Math.max(0, low - plate));
+    if (low < plate - 0.05) notes.push(`A post ends below the plate's top, so the mounts are as low as they go (0 mm).`);
+    if (Math.max(...tops) - low > 0.1) notes.push(`The posts end at different heights; the height comes from the lowest, ${low.toFixed(1)} mm above the track. Mounts on a raised part stand higher by themselves.`);
+  }
+  if (Math.abs(wheelbase - design.car.wheelbase) > 0.05) notes.push(`Anvil's wheelbase is ${wheelbase.toFixed(1)} mm, this chassis's ${design.car.wheelbase.toFixed(1)} mm: the spots are measured from the front axle.`);
+  return { count: p.posts.length, was, notes };
 }
 
 // ------------------------------------------------------------ the body as a ghost

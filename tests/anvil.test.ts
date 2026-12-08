@@ -7,7 +7,7 @@ import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { readSTL, boundsOf } from '../src/geometry/stl-read.ts';
 import { base64ToBytes } from '../src/library-core.ts';
-import { anvilChassis, encodeAnvilChassis, anvilGuess, joinMeshes, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
+import { anvilChassis, encodeAnvilChassis, readAnvilChassis, applyAnvilSpots, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote, ANVIL_CHASSIS_FORMAT } from '../src/anvil.ts';
 import { newDesign, newShape, find, cleanDesign, cleanBody, decodeProject, encodeProject } from '../src/model.ts';
 import type { BodyGhost, BodyUp, Design } from '../src/model.ts';
 
@@ -35,15 +35,83 @@ test('the chassis file carries the wheels, the heights and the body-mount spots'
   assert.equal(chassis.guideAhead, 19, 'the guide is 19 mm ahead of the front axle');
   // Posts end on top of the chassis's body mounts: clearance + plate + mount height.
   assert.equal(chassis.deck, 2 + 1.5 + 4);
-  assert.deepEqual(chassis.posts, [{ along: -9.5, side: 0 }, { along: 100, side: 0 }]);
+  // Each spot with where its mount ends, read from the model.
+  assert.deepEqual(chassis.posts, [{ along: -9.5, side: 0, top: 7.5 }, { along: 100, side: 0, top: 7.5 }]);
   assert.deepEqual(warnings, []);
   // The model is the chassis and the pod together.
   assert.equal(mesh.indices.length, built.chassis.indices.length + built.pod!.indices.length);
   assert.ok(Math.max(...mesh.indices) < mesh.positions.length / 3);
-  // Where Anvil must put it: Anvil centres the model between the axles and stands it on the track.
+  // The model goes as built, in the car's frame (Anvil's origin "axle"): the front axle at x = 0,
+  // the rear one at x = +wheelbase, the track at z = 0, the centre line at y = 0.
+  assert.deepEqual(chassis.stl, { fileName: `${d.name}.stl`, flip: false, origin: 'axle' });
   const b = boundsOf(mesh);
-  assert.ok(Math.abs(chassis.stl.along - ((b.min[0] + b.max[0]) / 2 - 83.4 / 2)) < 0.01);
-  assert.ok(Math.abs(chassis.stl.height - b.min[2]) < 0.01);
+  assert.ok(b.min[0] < 0 && b.max[0] > 83.4, 'the plate reaches past both axles');
+  assert.ok(Math.abs(b.min[1] + b.max[1]) < 1, 'centred on the centre line');
+  assert.ok(Math.abs(b.min[2] - chassis.clearance) < 0.05, 'the underside is the clearance above the track');
+  // Without a body here, Anvil places the chassis by the body's front arch.
+  assert.equal(anvilChassis(d, built).placement, null);
+});
+
+test('a mount on a raised part ends higher, and the tops say so', () => {
+  const d = newDesign(), built = engine.build(d), mounts = find(d.chassis, 'bodyMounts')!;
+  const tops = postTops(d, built);
+  assert.deepEqual(tops.map((t) => Math.round(t * 100) / 100), [7.5, 7.5]);
+  // A taller mount ends higher by as much.
+  mounts.params.height = 6;
+  assert.deepEqual(postTops(d, engine.build(d)).map((t) => Math.round(t * 100) / 100), [9.5, 9.5]);
+  // On the kick-up, ahead of its fold, a mount stands higher than the plate top + height.
+  const kick = find(d.chassis, 'kickup')!;
+  mounts.params.height = 0.5;
+  mounts.params.posts.push({ along: kick.params.fold + 8, side: 0 });
+  const raised = postTops(d, engine.build(d));
+  assert.ok(Math.abs(raised[0] - 4) < 0.01, 'a flat mount: 2 clearance + 1.5 plate + 0.5');
+  assert.ok(raised[1] > 4.5 && raised[2] > 4.5, `the mounts on the kick-up stand higher: ${raised.join(', ')}`);
+  // Back from Anvil with the same tops, the height comes from the flat mount, so nothing moves.
+  const spots = mounts.params.posts.map((q, i) => ({ ...q, top: raised[i] }));
+  applyAnvilSpots(d, spots, d.car.wheelbase);
+  assert.equal(mounts.params.height, 0.5);
+  assert.deepEqual(postTops(d, engine.build(d)), raised);
+});
+
+test('with a body here, the file says where it sits', () => {
+  const d = newDesign(), built = engine.build(d);
+  // A box 150 long that stands 3 mm above the track, centred between the axles.
+  const box = { positions: Float32Array.from([0, -30, 0, 150, -30, 0, 150, 30, 0, 0, 30, 30]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) };
+  d.body = { mesh: 'b', name: 'box', shift: 0, lift: 3, onPlate: false, turn: 0, up: '+z' } as BodyGhost;
+  const placed = placeBody(box, d.body, d.car.wheelbase);
+  const { chassis, placement } = anvilChassis(d, built, placed);
+  assert.equal(chassis.clearance, 3, 'the body is the clearance above the track');
+  assert.deepEqual(placement, { frontFromNose: Math.round((75 - 83.4 / 2) * 100) / 100, bodyLength: 150 });
+  const file = JSON.parse(encodeAnvilChassis(d, built, placed).text);
+  assert.deepEqual(file.placement, placement);
+  // Without the placed body the placement is left out, never sent half-made.
+  assert.equal(JSON.parse(encodeAnvilChassis(d, built).text).placement, undefined);
+});
+
+test('a file from Anvil moves the body mounts onto its posts', () => {
+  const d = newDesign(), mounts = find(d.chassis, 'bodyMounts')!;
+  for (const bad of ['', '{}', '{"format":"other","chassis":{}}', JSON.stringify({ format: ANVIL_CHASSIS_FORMAT, version: 1, chassis: { wheelbase: 'x' } })])
+    assert.throws(() => readAnvilChassis(bad));
+  assert.throws(() => readAnvilChassis(JSON.stringify({ format: ANVIL_CHASSIS_FORMAT, version: 2, chassis: { wheelbase: 83.4 } })), /newer Anvil/);
+  const read = readAnvilChassis(JSON.stringify({ format: ANVIL_CHASSIS_FORMAT, version: 1, chassis: { wheelbase: 83.4, posts: [
+    { along: -8, side: 0, top: 8 }, { along: 60, side: -12, top: 9 }, { along: 'x', side: 0 }, { along: 102, side: 0, top: 8 }] } }));
+  assert.equal(read.posts.length, 3, 'the spot that cannot be read is left out');
+  const done = applyAnvilSpots(d, read.posts, read.wheelbase);
+  assert.deepEqual(mounts.params.posts, [{ along: -8, side: 0 }, { along: 60, side: 12 }, { along: 102, side: 0 }]);
+  assert.equal(done.count, 3);
+  assert.equal(done.was, 2);
+  // One height for all: from the lowest top (8 = 2 clearance + 1.5 plate + 4.5).
+  assert.equal(mounts.params.height, 4.5);
+  assert.ok(done.notes.some((n) => /different heights/.test(n)));
+  assert.ok(!done.notes.some((n) => /wheelbase/.test(n)));
+  // A different wheelbase is said; an empty list changes nothing.
+  assert.ok(applyAnvilSpots(d, read.posts, 90).notes.some((n) => /wheelbase is 90.0/.test(n)));
+  assert.throws(() => applyAnvilSpots(d, [], 83.4), /no post spots/);
+  assert.equal(mounts.params.posts.length, 3);
+  // Mounts that were off are turned on.
+  mounts.enabled = false;
+  applyAnvilSpots(d, read.posts, 83.4);
+  assert.equal(mounts.enabled, true);
 });
 
 test('the file is what Anvil version 1 expects, and its model reads back', () => {
@@ -62,33 +130,32 @@ test('the file is what Anvil version 1 expects, and its model reads back', () =>
   assert.ok(mesh.indices.length > 1000);
 });
 
-test('Anvil itself accepts the file and turns the model the right way', async (t) => {
-  const db = await anvil('library-db.js'), eng = await anvil('geometry/engine.js'), stl = await anvil('geometry/stl-mesh.js');
-  if (!db?.decodeChassisFile || !eng?.guessOrient || !stl?.readSTLMesh) return t.skip('SlotForge Anvil is not next to this project');
-  for (const change of [() => {}, (d: Design) => { find(d.chassis, 'kickup')!.enabled = false; }, (d: Design) => { d.chassis.features.push(newShape('panel', d)); },
-    (d: Design) => { const p = newShape('panel', d); p.params.height = 25; d.chassis.features.push(p); find(d.chassis, 'guide')!.params.bossH = 0; }]) {
+test('Anvil itself reads the file, and what it shares back moves the mounts', async (t) => {
+  const db = await anvil('library-db.js');
+  if (!db?.decodeChassisFile || !db?.encodeChassisFile) return t.skip('SlotForge Anvil is not next to this project');
+  for (const change of [() => {}, (d: Design) => { find(d.chassis, 'kickup')!.enabled = false; }, (d: Design) => { d.chassis.features.push(newShape('panel', d)); }]) {
     const d = newDesign();
     change(d);
-    const built = engine.build(d), { text } = encodeAnvilChassis(d, built);
-    const { chassis, stl: bytes } = db.decodeChassisFile(text);
+    const box = { positions: Float32Array.from([0, -30, 0, 150, -30, 0, 150, 30, 0, 0, 30, 30]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) };
+    d.body = { mesh: 'b', name: 'box', shift: 2, lift: 1.5, onPlate: false, turn: 0, up: '+z' } as BodyGhost;
+    const built = engine.build(d), placed = placeBody(box, d.body, d.car.wheelbase);
+    const { text } = encodeAnvilChassis(d, built, placed);
+    const { chassis, stl: bytes, placement } = db.decodeChassisFile(text);
     assert.equal(chassis.wheelbase, d.car.wheelbase);
+    assert.equal(chassis.stl.origin, 'axle', 'Anvil takes the model as it is');
     assert.equal(chassis.posts.length, 2);
-    // What Anvil makes of the model: our prediction must match its real guess.
-    const raw = stl.readSTLMesh(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-    const guess = eng.guessOrient(raw), ours = anvilGuess(joinMeshes([built.chassis, built.pod]));
-    assert.equal(guess.up, ours.upright ? '+z' : '-z', 'which way is up');
-    assert.equal(guess.front[1], 'x', 'the length runs along the car');
-    // Anvil takes the file's +x end for the front unless the other end is lower; ours is at -x.
-    assert.equal(guess.front === '-x', ours.facesRight, 'which end Anvil takes for the front');
-    assert.equal(chassis.stl.flip, !ours.facesRight);
-    // The proof: after Anvil's own turning and our "flip", the model lies exactly as it does here
-    // (centred on its bounding box, standing on zero). Its centre of mass tells front from rear.
-    const car = eng.applyOrient(raw, guess).positions, f = chassis.stl.flip ? -1 : 1;
-    const ourMesh = joinMeshes([built.chassis, built.pod]), ob = boundsOf(ourMesh);
-    const mean = (pos: ArrayLike<number>, map: (x: number) => number) => { let t = 0; for (let i = 0; i < pos.length; i += 3) t += map(pos[i]); return t / (pos.length / 3); };
-    const theirs = mean(car, (x) => x * f), mine = mean(ourMesh.positions, (x) => x - (ob.min[0] + ob.max[0]) / 2);
-    assert.ok(Math.abs(mine) > 1, 'the chassis is not symmetric front to rear, so this test can tell');
-    assert.ok(Math.abs(theirs - mine) < 1, `faces forward in Anvil (${theirs.toFixed(2)} against ${mine.toFixed(2)})`);
+    assert.ok(chassis.posts.every((p: { top?: number }) => Number.isFinite(p.top)), 'each spot keeps its top');
+    assert.equal(placement.bodyLength, 150);
+    assert.equal(placement.frontFromNose, Math.round((75 - d.car.wheelbase / 2 - 2) * 100) / 100);
+    assert.ok(readSTL(bytes).indices.length > 1000);
+    // In Anvil a post is moved; Anvil shares the chassis back, and Frame moves its mount to match.
+    chassis.posts[1].along += 3;
+    chassis.posts.push({ along: 50, side: 14, top: chassis.posts[0].top });
+    const back = readAnvilChassis(db.encodeChassisFile(chassis, null, placement));
+    applyAnvilSpots(d, back.posts, back.wheelbase);
+    const again = anvilChassis(d, engine.build(d)).chassis.posts;
+    assert.deepEqual(again.map((p) => [p.along, p.side]), chassis.posts.map((p: { along: number; side: number }) => [p.along, p.side]));
+    for (const [i, p] of again.entries()) assert.ok(Math.abs(p.top - chassis.posts[i].top) < 0.05 || p.top > chassis.posts[i].top, `mount ${i + 1} ends where Anvil's post does`);
   }
 });
 
@@ -100,10 +167,6 @@ test('odd designs are exported with a warning, not silently', () => {
   assert.deepEqual(chassis.posts, []);
   assert.equal(chassis.deck, 3.5, 'without mounts the posts end on the plate');
   assert.ok(warnings.some((w) => /no body mounts/.test(w)) && warnings.some((w) => /no guide holder/.test(w)));
-  // A model that is wider at the top would be stood on its head by Anvil.
-  const flat = { positions: Float32Array.from([0, -5, 0, 100, -5, 0, 100, 5, 0, 0, 5, 0, 0, -20, 10, 100, -20, 10, 100, 20, 10, 0, 20, 10]), indices: new Uint32Array(0) };
-  assert.equal(anvilGuess(flat).upright, false);
-  assert.equal(anvilGuess(flat).lies, true);
 });
 
 test('the body sits centred between the axles, on its lift, and can be turned and moved', () => {

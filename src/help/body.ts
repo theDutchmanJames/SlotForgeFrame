@@ -6,11 +6,18 @@ export default [
     tool: 'body',
     title: 'Body and Anvil',
     note: 'Send the chassis and its body-mount spots to SlotForge Anvil, and load a body from Anvil to see that the chassis fits inside it.',
-    words: 'body anvil shell stl ghost fit arches wheel arches posts mounts anvilchassis export import turn orientation up',
+    words: 'body anvil shell stl ghost fit arches wheel arches posts mounts anvilchassis export import turn orientation up share placement nose mounts from anvil round trip',
     related: ['trace', 'bodyMounts', 'inspect', 'check'],
     body: `<p>Frame and SlotForge Anvil share the body-mount spots: the chassis owns them, and Anvil builds the body's posts on them.</p>
     <h4>1 To Anvil</h4>
-    <p>The panel shows how many body-mount spots there are, the wheelbase, and the height above the track where the posts end. <b>Export for Anvil</b> writes an <b>.anvilchassis</b> file with the chassis, the pod and the spots. In Anvil, open <b>Chassis › Chassis</b> and load it: Anvil shows the chassis inside the body and offers <b>Use the chassis's spots</b> under Posts. <b>Edit the body mounts</b> opens <b>Features › Body mounts</b>.</p>
+    <p>The panel shows how many body-mount spots there are, the wheelbase, the height above the track where the posts end, and whether a body is loaded here. <b>Export for Anvil</b> writes an <b>.anvilchassis</b> file with the chassis and the pod as one model, and each spot with where its mount ends. In Anvil, open <b>Chassis › Chassis</b> and load it: the chassis lands under the body as it sits here, and Anvil offers <b>Use the chassis's spots</b> under Posts. Each post reaches down to its own mount.</p>
+    <ul class="help-list">
+      <li>With a body loaded here, the file also says where the body sits: how far the front axle is behind its nose, and how high its underside is (<b>Underside above the track</b>). Anvil uses that when the body it is opened on is the same length. Without one, Anvil puts the front axle at the body's front arch.</li>
+      <li>A mount on a raised part, such as a kick-up, stands higher than the others, and its post is shorter to match.</li>
+      <li><b>Edit the body mounts</b> opens <b>Features › Body mounts</b>.</li>
+    </ul>
+    <h4>Mounts from Anvil</h4>
+    <p>In Anvil, moving a post moves its mount. Use <b>Keep these spots with the chassis</b>, then <b>Share as a file</b>, and load that file here with <b>Mounts from Anvil</b>: the body mounts move onto Anvil's posts, one for each post or pair, in Anvil's order. If Anvil has more or fewer posts, the list is replaced. The mounts have one height: it is set from the lowest post, since mounts on a raised part stand higher by themselves. Frame says so when the heights differ, and when Anvil's wheelbase is not this chassis's. <b>Undo</b> puts the mounts back.</p>
     <h4>2 From Anvil</h4>
     <ul class="help-list">
       <li><b>Load a body STL</b> loads the body exported from Anvil. It shows as a ghost over the chassis; <b>Body</b> and <b>Solid</b> above the view show or hide it.</li>
