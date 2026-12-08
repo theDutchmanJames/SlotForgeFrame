@@ -1,5 +1,5 @@
 // The 3D view: the printed parts as solids, the bought parts as a see-through preview.
-import { installViewportTools } from './viewport-tools.ts';
+import { installViewportTools, type OutlineEvents } from './viewport-tools.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -23,6 +23,7 @@ interface ViewportEvents {
   onPick?: (id: string, add: boolean) => void;
   onMove?: (id: string | null | undefined, dx: number, dy: number) => void;
   onMeasure?: (distance: number | null) => void;
+  onOutline?: OutlineEvents;
 }
 type ViewportTools = ReturnType<typeof installViewportTools>;
 type ShowOptions = { chassis?: boolean; pod?: boolean; parts?: boolean; track?: boolean; body?: boolean; solid?: boolean };
@@ -62,7 +63,7 @@ function resolve(value: string): THREE.Color {
   return c ? new THREE.Color(+c[1], +c[2], +c[3]) : new THREE.Color('#888');
 }
 
-export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }: ViewportEvents = {}): Viewport {
+export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, onOutline }: ViewportEvents = {}): Viewport {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   host.append(renderer.domElement);
@@ -271,7 +272,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure }:
   function draw() {
     renderer.render(scene, camera);
   }
-  const editor = installViewportTools({scene,camera,renderer,controls,groups,draw,onPick,onMove,onMeasure});
+  const editor = installViewportTools({scene,camera,renderer,controls,groups,draw,onPick,onMove,onMeasure,onOutline});
   new ResizeObserver(resize).observe(host);
   colours();
 

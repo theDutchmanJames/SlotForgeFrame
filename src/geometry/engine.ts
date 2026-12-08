@@ -11,6 +11,7 @@ import { createAnalyser } from './mesh-measure.ts';
 import { layerShape, hubProfile, spinnerPegs, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.ts';
 import { MESHES, STEP } from './jivko-meshes.js';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.ts';
+import { outlineRing } from '../outline-ring.ts';
 import { base64ToBytes } from '../library-core.ts';
 import { wingSide, legYs, pinsOf, wingChecks, deckZ } from '../wings.ts';
 import type { TriMesh } from './stl-read.ts';
@@ -132,29 +133,9 @@ export function createEngine(wasm: ManifoldToplevel) {
     return down ? pts.map(([u, v]) => [u, -v]) : pts;
   };
 
-  // The full outline from its +Y half.
-  // A point marked as curved (a third entry) is not a corner: the outline bends past it, from the
-  // middle of the line before it to the middle of the line after it. The line never leaves the shape the
-  // points span, so a curved outline is never wider or longer than the straight one.
-  function outlinePoints(half: Point[]): number[][] {
-    const pts = half.map(([x, y, bend]) => [x, Math.max(0, y), bend ? 1 : 0]);
-    const back = pts.slice().reverse().filter(([, y]) => y > 1e-6).map(([x, y, bend]) => [x, -y, bend]);
-    const ring = pts.concat(back);
-    if (!ring.some((q) => q[2])) return ring.map(([x, y]) => [x, y]);
-    const out: number[][] = [], n = ring.length, STEPS = 10;
-    for (let i = 0; i < n; i++) {
-      const cur = ring[i];
-      if (!cur[2]) { out.push([cur[0], cur[1]]); continue; }
-      const prev = ring[(i + n - 1) % n], next = ring[(i + 1) % n];
-      const a = [(prev[0] + cur[0]) / 2, (prev[1] + cur[1]) / 2], b = [(cur[0] + next[0]) / 2, (cur[1] + next[1]) / 2];
-      for (let k = 0; k <= STEPS; k++) {
-        const u = k / STEPS, v = 1 - u;
-        out.push([v * v * a[0] + 2 * v * u * cur[0] + u * u * b[0], v * v * a[1] + 2 * v * u * cur[1] + u * u * b[1]]);
-      }
-    }
-    // Two curved points in a row share the middle of their line: once is enough.
-    return out.filter((q, i) => { const p = out[(i + out.length - 1) % out.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-6; });
-  }
+  // The full outline from its drawn half, curves and rounded corners included (see outline-ring.ts).
+  const outlinePoints = (half: Point[]) => outlineRing(half);
+
 
   // ------------------------------------------------------------ chassis
 

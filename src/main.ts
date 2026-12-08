@@ -21,6 +21,8 @@ import { library } from './library.ts';
 import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
+import { outlineRing, roundOf } from './outline-ring.ts';
+import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
@@ -117,6 +119,9 @@ interface AppState {
   error: string | null;
   saved: boolean;
   selPoint: number;
+  // Outline › Draw: what a dragged point snapped to, and the Start again choice while it is open.
+  olSnap: Snap['to'] | null;
+  olStart: { kind: StartShape; margin: number; nose: 'point' | 'flat' } | null;
   editorSelection: string[];
   arrange: { dx: number; dy: number; name: string };
   inspection: { axis: string; at: number; flip: boolean; pointMode: boolean; distance: number | null; pair: string; range: number; result: Reply | null; error: string | null; busy: boolean; reset: number };
@@ -171,6 +176,8 @@ const state: AppState = {
   error: null,
   saved: true,
   selPoint: 0,
+  olSnap: null,
+  olStart: null,
   editorSelection: [],
   arrange: {dx:10,dy:0,name:'My assembly'},
   inspection: {axis:'',at:0,flip:false,pointMode:false,distance:null,pair:'pod',range:20,result:null,error:null,busy:false,reset:0},
@@ -731,7 +738,7 @@ function skeleton() {
       </aside>
     </div>
     <footer class="status" id="status"></footer>`;
-  viewport = createViewport($('#gl'), {onPick: pickEditorFeature, onMove: moveEditorFeature, onMeasure: distance => {state.inspection.distance=distance;renderPanel();}});
+  viewport = createViewport($('#gl'), {onPick: pickEditorFeature, onMove: moveEditorFeature, onMeasure: distance => {state.inspection.distance=distance;renderPanel();}, onOutline: OUTLINE_3D});
 }
 
 // ------------------------------------------------------------ settings
@@ -1564,19 +1571,39 @@ const PANELS: Record<string, (d: Design) => string> = {
       <button class="btn sm ghost" data-act="library" data-kind="rules">${ico('library')}Rule sets in the library</button>`;
   },
   outline(d) {
-    const f = find(d.chassis, 'outline')!, s = summary(d), pts = f.params.points, p = f.params;
-    return head('Outline', 'Draw the outline', 'Top view. You shape one side; the other side mirrors it. Drag the points, or type them in.') +
-      S('plate', 'Plate', `${f2(p.thickness)} thick · corners ${f2(p.round)}`, `<div class="g2">${num('Plate thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}${num('Bevel, top edge', P(f, 'bevelTop'), 'mm', { min: 0, max: 1.5 })}${num('Bevel, bottom edge', P(f, 'bevelBottom'), 'mm', { min: 0, max: 1.5 })}</div>`) +
-      S('points', 'Points', `${pts.length} points${pts.some((q) => q[2]) ? ` · ${pts.filter((q) => q[2]).length} curved` : ''}`, `
-      <div class="lst"><div class="hdr pt"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span><span></span></div>
-      ${pts.map((q, i) => `<div class="li pt ${i === state.selPoint ? 'sel' : ''}"><span class="n">${i + 1}</span>
-        <span class="num"><input data-path="${P(f, `points.${i}.0`)}" data-point="${i}" ${axv(q[0])}></span>
-        <span class="num"><input data-path="${P(f, `points.${i}.1`)}" data-point="${i}" data-min="0" ${lv(q[1])}></span>
-        <button class="iconbtn ${q[2] ? 'on' : ''}" data-act="curvepoint" data-i="${i}" title="${q[2] ? 'Curved: the outline bends past this point. Click for a corner.' : 'A corner. Click to curve the outline past this point.'}" aria-pressed="${q[2] ? 'true' : 'false'}">${ico('round')}</button>
-        <button class="iconbtn" data-act="delpoint" data-i="${i}" title="Remove this point" ${pts.length <= 3 ? 'disabled' : ''}>${ico('x')}</button></div>`).join('')}</div>
-      <div class="row"><button class="btn sm ghost" data-act="addpoint">${ico('plus')}Add a point after point ${state.selPoint + 1}</button><button class="btn sm ghost" data-act="curveall" data-v="${pts.every((q) => q[2]) ? 0 : 1}">${ico('round')}${pts.every((q) => q[2]) ? 'All corners' : 'Curve all'}</button></div>`, { open: true }) + `
-      ${kv([['Overall length', f1(s.length)], ['Plate width', f1(s.plateWidth)], ['Width limit', f1(d.rules.maxWidth)]])}` +
-      about('<div class="note">A <b>curved</b> point is not a corner: the outline bends past it, between the middles of the two lines that meet there. Move the point to shape the curve. A curved outline never reaches further than its points.</div>');
+    const f = find(d.chassis, 'outline')!, sm = summary(d), pts = f.params.points, p = f.params, n = pts.length;
+    if (state.olStart) return outlineStartPanel(d);
+    const i = Math.min(state.selPoint, n - 1), q = pts[i], end = q[1] < 1e-6, pr = outlineProblems(d), podTop = state.built?.top?.pod, kind = cornerKind(q);
+    const problems = pr.tyres.map((t) => `<div class="note bad"><b>The outline runs into the ${t.room.wheel} tyres' room</b> ${len(t.deep, f1)} ${lenUnit()} too far out: the tyres need 1 mm round them. <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>`).join('')
+      + (pr.tooWide ? `<div class="note bad"><b>Wider than your rules allow</b> ${len(pr.tooWide, f1)} against ${len(d.rules.maxWidth, f1)}. <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>` : '');
+    const corner = end ? '' : `
+      <label class="f">The corner</label>
+      <div class="seg olcorner" role="group" aria-label="The corner">${([['corner', 'Corner'], ['round', 'Round'], ['curve', 'Curve']] as const).map(([k, t]) => `<button class="${kind === k ? 'on' : ''}" data-act="olcorner" data-v="${k}" aria-pressed="${kind === k}">${t}</button>`).join('')}</div>
+      ${kind === 'round' ? `<div class="olrange"><input type="range" min="0.5" max="20" step="0.5" value="${roundOf(q)}" data-olr="1" aria-label="Radius"><span class="num"><input data-olr="1" ${lv(roundOf(q))} inputmode="decimal"><small>mm</small></span></div>` : ''}
+      <div class="hint">${kind === 'corner' ? 'A sharp corner. Press R, or drag the amber dot on the drawing, to round it.' : kind === 'round' ? 'Rounded by a circle this big, as far as its two lines allow. The amber dot on the drawing sets it too.' : 'The outline bends past the point, from the middle of one line to the middle of the next.'}</div>`;
+    const moves = q[4] || 0;
+    const point = `
+      <div class="olnav"><button class="btn sm ghost" data-act="olsel" data-v="-1" title="The point before">‹ Previous</button><span class="muted">point ${i + 1} of ${n}</span><button class="btn sm ghost" data-act="olsel" data-v="1" title="The point after">Next ›</button></div>
+      <div class="g2">
+        <label class="fx">${zl('Along, from front axle')}<span class="num"><input data-path="${P(f, `points.${i}.0`)}" data-point="${i}" ${axv(q[0])} inputmode="decimal" spellcheck="false"><small>${lenUnit()}</small></span></label>
+        <label class="fx">Width${end ? ' (0: on the centre line)' : ''}<span class="num"><input data-path="${P(f, `points.${i}.1`)}" data-point="${i}" data-dbl="1" data-min="0" ${lv(2 * q[1])} inputmode="decimal" spellcheck="false"><small>${lenUnit()}</small></span></label>
+      </div>${corner}
+      <label class="f">When the wheelbase changes, it moves with<select class="num" data-olm="1">${[[0, `The nearer axle (now the ${q[0] > d.car.wheelbase / 2 ? 'rear' : 'front'})`], [1, 'The front axle'], [2, 'The rear axle'], [3, 'Both: it stretches with the wheelbase']].map(([v, t]) => `<option value="${v}" ${v === moves ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <div class="row"><button class="btn sm ghost" data-act="delpoint" data-i="${i}" ${canRemove(pts, i) ? '' : 'disabled'}>${ico('trash')}Remove point</button><button class="btn sm ghost" data-act="addpoint" title="Halfway to the next point; or click the edge on the drawing, right where you want it">${ico('plus')}Add one after it</button></div>`;
+    const list = `<div class="lst ollist"><div class="hdr ol"><span></span><span>Where</span><span>Along</span><span>Width</span><span></span></div>
+      ${pts.map((r, k) => `<div class="li ol ${k === i ? 'sel' : ''}" data-act="olsel" data-i="${k}" role="button" tabindex="-1"><span class="n">${k + 1}</span><span class="nm">${pointName(d, k, podTop)}${cornerKind(r) !== 'corner' ? `<small> · ${cornerKind(r) === 'round' ? `round ${len(roundOf(r), f1)}` : 'curve'}</small>` : ''}</span><span class="v">${len(rearZero() ? d.car.wheelbase - r[0] : r[0], f1)}</span><span class="v">${len(2 * r[1], f1)}</span><button class="iconbtn" data-act="delpoint" data-i="${k}" title="Remove this point" ${canRemove(pts, k) ? '' : 'disabled'}>${ico('x')}</button></div>`).join('')}</div>
+      <div class="hint">Click the outline's edge on the drawing to add a point right there. Drag a point on either side; both sides move together. It snaps to the tyres' room, the width limit, the pod and the axles (hold Alt to drag freely). Keys: Delete removes, R rounds, the arrows move it (Shift: 1 mm).</div>`;
+    const whole = `
+      <div class="olwide"><span>Narrower / wider</span><span class="stepper"><button class="btn sm ghost" data-act="olwiden" data-v="-0.5" title="Every point 0.5 mm in on each side">−</button><span>${len(1, f1)} ${lenUnit()}</span><button class="btn sm ghost" data-act="olwiden" data-v="0.5" title="Every point 0.5 mm out on each side">+</button></span></div>
+      <div class="row"><button class="btn sm ghost" data-act="curveall" data-v="${pts.every((r) => r[2] === 1) ? 0 : 1}">${ico('round')}${pts.every((r) => r[2] === 1) ? 'All corners' : 'Curve all'}</button><button class="btn sm ghost" data-act="olstart">${ico('outline')}Start again…</button></div>
+      ${kv([['Widest', len(pr.widest, f1)], ['Overall length', f1(sm.length)], ['Width limit', len(d.rules.maxWidth, f1)]])}`;
+    return head('Outline', 'Draw the outline', 'Shape it on the drawing, in Top or 3D. Both sides stay alike.') + problems +
+      (problems ? '' : `<div class="note ok olok">${ico('check')}<span><b>Clear of the tyres and inside the rules</b> ${len(pr.widest, f1)} wide at most</span></div>`) +
+      S('point', `${pointName(d, i, podTop)}`, end ? `on the centre line` : `${len(2 * q[1], f1)} wide`, point, { open: true }) +
+      S('points', 'Points along the car', `${n} points${pts.some((r) => cornerKind(r) !== 'corner') ? ` · ${pts.filter((r) => cornerKind(r) !== 'corner').length} rounded` : ''}`, list, { open: true }) +
+      S('whole', 'The whole outline', `${len(pr.widest, f1)} wide · ${f1(sm.length)} long`, whole, { open: true }) +
+      S('plate', 'Plate', `${f2(p.thickness)} thick · corners ${f2(p.round)}`, `<div class="g2">${num('Plate thickness', P(f, 'thickness'), 'mm', { min: 0.6 })}${num('Corner round, everywhere', P(f, 'round'), 'mm', { min: 0 })}${num('Bevel, top edge', P(f, 'bevelTop'), 'mm', { min: 0, max: 1.5 })}${num('Bevel, bottom edge', P(f, 'bevelBottom'), 'mm', { min: 0, max: 1.5 })}</div>`) +
+      about('<div class="note">The outline is one side of the chassis from above; the other side mirrors it, from the nose (point 1) to the tail. A point with no width sits on the centre line. A <b>rounded</b> corner follows a circle of the radius you set; a <b>curved</b> point bends the outline from the middle of the line before it to the middle of the line after it. Neither ever reaches further than the points.</div>');
   },
   trace(d) {
     const b = d.body, placed = bodyPlaced().placed, s = summary(d), t = state.ui.trace, under = t.mode === 'under';
@@ -2298,11 +2325,72 @@ function renderStatus() {
 // ------------------------------------------------------------ the top view
 
 const ringPath = (rings: number[][][]) => rings.map((r) => 'M' + r.map((p) => `${round(p[0], 3)} ${round(p[1], 3)}`).join('L') + 'Z').join('');
-function fullOutline(pts: Point[]) {
-  return pts.concat(pts.slice().reverse().filter((p) => p[1] > 1e-6).map(([x, y]) => [x, -y]));
-}
 function rotRect(cx: number, cy: number, w: number, h: number, angle: number, cls: string) {
   return `<rect class="${cls}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${Math.min(2, h / 4)}" transform="rotate(${angle} ${cx} ${cy})"/>`;
+}
+
+// Outline › Draw › Start again: the shapes to start from, each drawn small round the car's wheels.
+const START_SHAPES: [StartShape, string, string][] = [
+  ['wrap', 'Wrap the parts', 'As narrow as the guide, the axle uprights and the pod or motor seat allow, with a margin round them. For open-wheel cars.'],
+  ['wheels', 'Between the wheels', 'Full width wherever the tyres leave room, stepped in at the wheels. For saloons and GT cars.'],
+  ['cigar', 'Cigar', 'One long taper from a pointed nose: a start for an open-wheel car.'],
+];
+function outlineStartPanel(d: Design) {
+  const o = state.olStart!, podTop = state.built?.top?.pod, wb = d.car.wheelbase;
+  const thumb = (k: StartShape) => {
+    const pts = startShape(d, k, o, podTop), ring = outlineRing(pts), xs = ring.map((q) => q[0]), x0 = Math.min(...xs, -d.car.front.tyreD / 2) - 4, x1 = Math.max(...xs, wb + d.car.rear.tyreD / 2) + 4;
+    const H = Math.max(d.car.front.inOut + d.car.front.tyreW / 2, d.car.rear.inOut + d.car.rear.tyreW / 2) + 3;
+    const tyres = [[0, d.car.front], [wb, d.car.rear]].flatMap(([x, w]) => [1, -1].map((sg) => { const t = w as typeof d.car.front; return `<rect class="olty" x="${(x as number) - t.tyreD / 2}" y="${sg * t.inOut - t.tyreW / 2}" width="${t.tyreD}" height="${t.tyreW}" rx="2"/>`; })).join('');
+    return `<svg viewBox="${x0} ${-H} ${x1 - x0} ${2 * H}">${tyres}<path class="olsh" d="${ringPath([ring])}"/></svg>`;
+  };
+  return head('Outline', 'Start again', 'Pick a shape to start from. It replaces the outline; Undo brings it back. Every shape is points you go on dragging.') + `
+    <div class="olstarts">${START_SHAPES.map(([k, t, text]) => `<button class="olstartc ${o.kind === k ? 'on' : ''}" data-act="olshape" data-v="${k}" aria-pressed="${o.kind === k}">${thumb(k)}<b>${t}</b><span>${text}</span></button>`).join('')}</div>
+    ${o.kind === 'wrap' ? `<div class="g2"><label class="fx">Margin round the parts<span class="num"><input data-olmargin="1" ${lv(o.margin)} inputmode="decimal"><small>${lenUnit()}</small></span></label>
+      <label class="f">Nose<div class="seg" role="group">${([['point', 'Pointed'], ['flat', 'Flat']] as const).map(([k, t]) => `<button class="${o.nose === k ? 'on' : ''}" data-act="olnose" data-v="${k}">${t}</button>`).join('')}</div></label></div>
+      <div class="hint">Wrapped round the parts as they are now: move the motor or the axles, and choose it again to fit them.</div>` : ''}
+    <div class="row"><button class="btn primary" data-act="olapply">${ico('check')}Use this shape</button><button class="btn ghost" data-act="olcancel">Cancel</button></div>
+    <div class="hint">From the body and From the library are under Outline › From body and Use a library chassis, as before.</div>`;
+}
+
+// The size of one screen pixel in the top view, in millimetres.
+const unitsPerPx = () => { const m = $<SVGSVGElement>('#topview')?.getScreenCTM?.(); return m && m.a ? 1 / m.a : 0.25; };
+// Outline › Draw on the drawing: the tyres' room and the width limit, the outline as drawn (red where it runs into
+// a tyre), what a dragged point snaps to, a handle on every point on both sides, the round handle and the label.
+function outlineOverlay(d: Design, pts: Point[]) {
+  const u = unitsPerPx(), h = 5 * u, out: string[] = [], pr = outlineProblems(d), sel = Math.min(state.selPoint, pts.length - 1), BIGX = 2000;
+  out.push('<g class="olay">');
+  for (const r of tyreRooms(d)) {
+    const hit = pr.tyres.some((t) => t.room.wheel === r.wheel) ? ' hit' : '';
+    for (const s of [1, -1]) out.push(`<rect class="olroom${hit}" x="${r.x0}" y="${s > 0 ? r.w : -r.w - 60}" width="${r.x1 - r.x0}" height="60"/><path class="olroomline" d="M${r.x0} ${s * r.w}H${r.x1}"/>`);
+  }
+  const L = d.rules.maxWidth / 2;
+  out.push(`<path class="ollimit" d="M${-BIGX} ${L}H${BIGX}M${-BIGX} ${-L}H${BIGX}"/>`);
+  out.push(`<path class="live${pr.tyres.length || pr.tooWide ? ' bad' : ''}" d="${ringPath([outlineRing(pts)])}"/>`);
+  const sn = state.olSnap, q = pts[sel];
+  if (sn?.atW !== undefined) out.push(`<path class="olguide" d="M${-BIGX} ${sn.atW}H${BIGX}M${-BIGX} ${-sn.atW}H${BIGX}"/>`);
+  if (sn?.atX !== undefined) out.push(`<path class="olguide" d="M${sn.atX} ${-BIGX}V${BIGX}"/>`);
+  pts.forEach((p, i) => {
+    // A point on the centre line is on both sides at once: one round handle.
+    const mid = p[1] < 1e-6;
+    for (const s of mid ? [1] : [1, -1]) {
+      const cls = `hd${i === sel ? ' on' : ''}${s < 0 ? ' mir' : ''}`;
+      out.push(mid ? `<circle class="${cls}" data-drag="point" data-i="${i}" cx="${p[0]}" cy="0" r="${h}"/>` : `<rect class="${cls}" data-drag="point" data-i="${i}" x="${p[0] - h}" y="${s * p[1] - h}" width="${2 * h}" height="${2 * h}" rx="${1.5 * u}"/>`);
+    }
+  });
+  // The round handle: an amber dot along the line to the next point, as far out as the corner's radius.
+  if (q && sel < pts.length - 1 && q[1] > 1e-6) {
+    const nx = pts[sel + 1], dx = nx[0] - q[0], dy = nx[1] - q[1], l = Math.hypot(dx, dy) || 1, k = Math.min(l / 2, Math.max(roundOf(q), 10 * u));
+    out.push(`<circle class="olround" data-drag="olround" data-i="${sel}" cx="${q[0] + (dx / l) * k}" cy="${q[1] + (dy / l) * k}" r="${3.6 * u}"><title>Drag to round this corner</title></circle>`);
+  }
+  // The label: the point's width (or, at the ends, where it is), and what it snapped to.
+  if (q) {
+    const along = len(rearZero() ? d.car.wheelbase - q[0] : q[0], f1), text = q[1] < 1e-6 ? `on the centre line · ${along} along` : `${len(2 * q[1], f1)} wide · ${along} along`;
+    const snapTxt = [sn?.w, sn?.x].filter(Boolean).join(' · '), fs = 11.5 * u, tw = text.length * fs * 0.6 + 12 * u, sw = snapTxt.length * fs * 0.56 + 12 * u, ty = q[1] + h + 6 * u;
+    out.push(`<g class="oltag" pointer-events="none"><rect x="${q[0] - tw / 2}" y="${ty}" width="${tw}" height="${fs * 1.7}" rx="${4 * u}"/><text x="${q[0]}" y="${ty + fs * 1.2}" font-size="${fs}">${esc(text)}</text></g>`);
+    if (snapTxt) out.push(`<g class="olsnap" pointer-events="none"><rect x="${q[0] - sw / 2}" y="${ty + fs * 2}" width="${sw}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${q[0]}" y="${ty + fs * 3.15}" font-size="${fs * 0.92}">${esc(snapTxt)}</text></g>`);
+  }
+  out.push('<g id="olghost" pointer-events="none"></g></g>');
+  return out.join('');
 }
 
 function topSVG() {
@@ -2340,7 +2428,7 @@ function topSVG() {
   // In the guide, the plate takes you to its step too.
   const platePick = guided() ? 'data-pick="outline" ' : '';
   if (built) out.push(`<path ${platePick}class="plate fill" d="${ringPath(built.chassis)}"/>`);
-  else if (!fixed) out.push(`<path ${platePick}class="plate fill" d="${ringPath([fullOutline(pts)])}"/>`);
+  else if (!fixed) out.push(`<path ${platePick}class="plate fill" d="${ringPath([outlineRing(pts)])}"/>`);
   if (on(guide)) {
     const p = guide.params;
     const gp = guidePlate(d);
@@ -2457,10 +2545,6 @@ function topSVG() {
   if (on(guide)) out.push(`<path class="dim" d="M${guide.params.along} ${-dy - 2}V${-dy + 2}M${wb} ${-dy - 2}V${-dy + 2}M${guide.params.along} ${-dy}H${wb}"/><text class="dimt" x="${(guide.params.along + wb) / 2}" y="${-dy - 2.5}">guide lead ${f1(s.guideLead)}</text>`);
 
   // handles for the active tool
-  if (tool === 'outline' && !fixed) {
-    out.push(`<path class="live" d="${ringPath([fullOutline(pts)])}"/>`);
-    pts.forEach((p, i) => out.push(`<rect class="hd ${i === state.selPoint ? 'on' : ''}" data-drag="point" data-i="${i}" x="${p[0] - 1.3}" y="${p[1] - 1.3}" width="2.6" height="2.6"/>`));
-  }
   if (tool === 'guide' && on(guide)) out.push(`<circle class="hd" data-drag="guide" cx="${guide.params.along}" cy="${guide.params.side}" r="1.4"/>`);
   if (tool === 'bodyMounts' && on(posts)) posts.params.posts.forEach((q, i) => out.push(`<circle class="hd" data-drag="post" data-i="${i}" cx="${q.along}" cy="${q.side}" r="1.4"/>`));
   if (tool === 'fill' && on(fill) && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => out.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
@@ -2482,6 +2566,8 @@ function topSVG() {
 
   const svg = $('#topview');
   placeView(svg, vb);
+  // Outline › Draw: drawn once the view is placed, so its handles are a fixed size on screen.
+  if (tool === 'outline' && !fixed) out.push(outlineOverlay(d, pts));
   // The measuring tool: its two places and the line between them.
   if (state.measure.on && state.measure.a) {
     const { a, b } = state.measure;
@@ -2619,11 +2705,43 @@ function render() {
   renderView();
 }
 
+// Outline › Draw in 3D: the points on the plate's top, dragged and added there as in the top view.
+function outline3d() {
+  const d = state.design;
+  if (state.tool !== 'outline' || state.view !== '3d' || d.chassis.imported || d.onePiece || partMode()) return null;
+  const o = find(d.chassis, 'outline')!.params;
+  return { half: o.points.map((q) => [q[0], q[1]]), ring: outlineRing(o.points), z: rideClearance(d) + o.thickness, sel: Math.min(state.selPoint, o.points.length - 1) };
+}
+let ol3dEdit = false;
+const OUTLINE_3D = {
+  select(i: number) { state.selPoint = i; ol3dEdit = false; renderPanel(); syncEditorViewport(); },
+  move(i: number, x: number, w: number, free: boolean) {
+    const d = state.design, pts = find(d.chassis, 'outline')!.params.points;
+    if (!pts[i]) return;
+    // A screen pixel in 3D is about this much at the car: the same snapping as in the top view.
+    const sn = snapPoint(d, i, x, w, free ? 0 : 1.2, state.built?.top?.pod);
+    pts[i][0] = sn.x; pts[i][1] = sn.y;
+    state.olSnap = sn.to.x || sn.to.w ? sn.to : null;
+    ol3dEdit = true;
+    syncEditorViewport();
+    renderPanel();
+  },
+  add(x: number, y: number) {
+    const pts = find(state.design.chassis, 'outline')!.params.points, at = edgeAt(pts, x, y, 3);
+    if (!at) return -1;
+    const i = addPoint(pts, at.at, at.x, at.y);
+    shiftWalls(i - 1, 1);
+    state.selPoint = i;
+    ol3dEdit = true;
+    return i;
+  },
+  done(changed: boolean) { state.olSnap = null; if (changed || ol3dEdit) { ol3dEdit = false; commit(); } else syncEditorViewport(); },
+};
 function invalidateInspection(){const i=state.inspection;i.reset++;i.result=null;i.error=null;i.distance=null;i.busy=false;}
 function syncEditorViewport(){
   if(!viewport)return;
   const inspect=state.tool==='inspect',i=state.inspection;
-  viewport.setEditor({enabled:state.view==='3d'&&!partMode()&&!state.busy&&!state.error,regions:featureRegions(state.design,state.built),selected:featureOf(state.tool)?.id,section:inspect?i:null,pointMode:inspect&&i.pointMode,intersection:inspect?i.result?.intersection:null,reset:i.reset});
+  viewport.setEditor({enabled:state.view==='3d'&&!partMode()&&!state.busy&&!state.error,regions:featureRegions(state.design,state.built),selected:featureOf(state.tool)?.id,section:inspect?i:null,pointMode:inspect&&i.pointMode,intersection:inspect?i.result?.intersection:null,reset:i.reset,outline:outline3d()});
 }
 function pickEditorFeature(id: string,add: boolean){
   const f=featuresOf(state.design).find(f=>f.id===id);if(!f)return;
@@ -3357,6 +3475,34 @@ const ACTIONS = {
     afterChange(el.dataset.path);
     commit();
   },
+  // Outline › Draw: choose a point, by its row or the one before or after.
+  olsel(el: Acted) {
+    const n = find(state.design.chassis, 'outline')!.params.points.length;
+    state.selPoint = el.dataset.i !== undefined ? +el.dataset.i : (Math.min(state.selPoint, n - 1) + +el.dataset.v + n) % n;
+    renderPanel();
+    if (state.view === 'top') topSVG(); else syncEditorViewport();
+  },
+  olcorner(el: Acted) {
+    const pts = find(state.design.chassis, 'outline')!.params.points, q = pts[Math.min(state.selPoint, pts.length - 1)];
+    setCorner(q, el.dataset.v as 'corner' | 'round' | 'curve', roundOf(q) || 3);
+    commit();
+  },
+  olpull() { if (pullBack(state.design)) { toast('Pulled back: clear of the tyres and inside the rules.'); commit(); } },
+  olwiden(el: Acted) { widen(state.design, +el.dataset.v); commit(); },
+  olstart() { state.olStart = { kind: 'wrap', margin: 1.5, nose: 'point' }; renderPanel(); },
+  olshape(el: Acted) { state.olStart!.kind = el.dataset.v as StartShape; renderPanel(); },
+  olnose(el: Acted) { state.olStart!.nose = el.dataset.v === 'flat' ? 'flat' : 'point'; renderPanel(); },
+  olcancel() { state.olStart = null; renderPanel(); },
+  olapply() {
+    const o = state.olStart!, f = find(state.design.chassis, 'outline')!;
+    f.params.points = startShape(state.design, o.kind, o, state.built?.top?.pod);
+    // Edge walls name points by number: they stay within the new outline.
+    for (const w of shapesOf(state.design, 'wall')) { w.params.from = Math.min(w.params.from, f.params.points.length - 1); w.params.to = Math.min(w.params.to, f.params.points.length - 1); }
+    state.olStart = null;
+    state.selPoint = 1;
+    commit();
+    toast(`Started again from ${START_SHAPES.find(([k]) => k === o.kind)![1]}. Undo brings the old outline back.`);
+  },
   addpoint() {
     clampSelection();
     const pts = find(state.design.chassis, 'outline')!.params.points, i = state.selPoint, a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)];
@@ -3504,6 +3650,7 @@ function onChange(e: Event) {
   if (el.dataset.guide) return guideField(el);
   if (el.id === 'name') { state.design.name = el.value.trim() || 'New chassis'; return commit(); }
   if (el.id === 'file') return openFile(el);
+  if (el.dataset.olr || el.dataset.olm || el.dataset.olmargin) return outlineField(el);
   const path = el.dataset.path;
   if (!path) return;
   if (el.type === 'checkbox') setPath(path, el.checked);
@@ -3515,6 +3662,7 @@ function onChange(e: Event) {
     if (el.dataset.int) v = Math.round(v);
     if (el.dataset.neg) v = -v;
     if (el.dataset.ax !== undefined) v = round(+el.dataset.ax - v, 3); // typed from the rear axle, kept from the front axle
+    if (el.dataset.dbl) v = round(v / 2, 3); // a full width typed, half of it kept (one side of the outline)
     if (el.dataset.min !== undefined) v = Math.max(+el.dataset.min, v);
     if (el.dataset.max !== undefined) v = Math.min(+el.dataset.max, v);
     if (el.dataset.one) v -= 1;
@@ -3527,6 +3675,18 @@ function onChange(e: Event) {
   }
   if (path.startsWith('ui.')) return renderPanel(); // not a change to the design
   try{afterChange(path);}catch(e){state.design=JSON.parse(lastSnap);render();toast((e as Error).message,true);return;}
+  commit();
+}
+
+// Outline › Draw: a corner's radius, what a point moves with, and the margin for Wrap the parts.
+function outlineField(el: FieldEl) {
+  const pts = find(state.design.chassis, 'outline')!.params.points, q = pts[Math.min(state.selPoint, pts.length - 1)];
+  if (el.dataset.olm) { setMoves(q, +el.value); return commit(); }
+  let v = parseFloat(el.value.replace(',', '.'));
+  if (!Number.isFinite(v)) return renderPanel();
+  if (el.dataset.in) v = round(v * 25.4, 3);
+  if (el.dataset.olmargin) { if (state.olStart) state.olStart.margin = Math.min(10, Math.max(0, v)); return renderPanel(); }
+  setCorner(q, v >= 0.05 ? 'round' : 'corner', Math.min(50, v));
   commit();
 }
 
@@ -3620,7 +3780,33 @@ function svgOutline(text: string) {
   }
 }
 
+// Outline › Draw: the place on the outline's edge under the pointer, where a press adds a point.
+function outlineEdgeAt(e: PointerEvent) {
+  if (state.tool !== 'outline' || state.view !== 'top' || olDragging || state.measure.on || partMode() || state.design.chassis.imported || state.design.onePiece) return null;
+  const svg = $<SVGSVGElement>('#topview');
+  if (!(e.target as Element).closest?.('#topview')) return null;
+  const m = svg.getScreenCTM();
+  if (!m) return null;
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  return edgeAt(find(state.design.chassis, 'outline')!.params.points, p.x, p.y, 7 * unitsPerPx());
+}
+// Outline › Draw from the keyboard: Delete removes the chosen point, R rounds it or makes it a corner again, the
+// arrows move it (along the car, or wider and narrower; Shift: by 1 mm).
+function outlineKey(e: KeyboardEvent) {
+  if (state.tool !== 'outline' || state.home || (e.target as FieldEl).matches?.('input, select, textarea, button') || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const pts = find(state.design.chassis, 'outline')!.params.points, i = Math.min(state.selPoint, pts.length - 1), q = pts[i], step = e.shiftKey ? 1 : 0.1;
+  if (!q || state.design.chassis.imported) return false;
+  if (e.key === 'Delete' || e.key === 'Backspace') { if (canRemove(pts, i)) ACTIONS.delpoint({ dataset: { i: String(i) } } as unknown as Acted); }
+  else if (e.key.toLowerCase() === 'r') { setCorner(q, cornerKind(q) === 'corner' ? 'round' : 'corner', 3); commit(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { q[0] = round(q[0] + (e.key === 'ArrowRight' ? step : -step), 2); commit(); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { q[1] = Math.max(0, round(q[1] + (e.key === 'ArrowUp' ? step : -step) / 2, 2)); commit(); }
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
 // Dragging handles in the top view.
+let olDragging = false;
 function startDrag(e: PointerEvent, el: Acted) {
   const svg = $<SVGSVGElement>('#topview'), d = state.design, kind = el.dataset.drag, i = +el.dataset.i;
   const at = (ev: PointerEvent) => {
@@ -3643,8 +3829,15 @@ function startDrag(e: PointerEvent, el: Acted) {
       const L = insCur().layers[state.insSel];
       if (L?.type === 'draw') L.points[i] = [round(p.x, 2), round(p.y, 2)];
     } else if (kind === 'point') {
-      const pts = find(d.chassis, 'outline')!.params.points, last = i === 0 || i === pts.length - 1;
-      pts[i] = [x, last ? 0 : Math.max(0, y)];
+      // Either side; the point snaps to the car round it (Alt: freely, to a tenth of a millimetre).
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+      const pts = find(d.chassis, 'outline')!.params.points, sn = snapPoint(d, i, p.x, Math.abs(p.y), ev.altKey ? 0 : 7 * unitsPerPx(), state.built?.top?.pod);
+      pts[i][0] = sn.x; pts[i][1] = sn.y;
+      state.olSnap = sn.to.x || sn.to.w ? sn.to : null;
+    } else if (kind === 'olround') {
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()), q = find(d.chassis, 'outline')!.params.points[i];
+      const r = Math.round(Math.hypot(p.x - q[0], Math.abs(p.y) - q[1]) * 2) / 2;
+      setCorner(q, r >= 0.5 ? 'round' : 'corner', r);
     } else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { along: x, side: Math.abs(y) < 0.6 ? 0 : y });
     else if (kind === 'post') Object.assign(find(d.chassis, 'bodyMounts')!.params.posts[i], { along: x, side: Math.abs(y) < 0.6 ? 0 : Math.abs(y) });
     else if (kind === 'cross') find(d.chassis, 'fill')!.params.cross[i] = x;
@@ -3663,9 +3856,12 @@ function startDrag(e: PointerEvent, el: Acted) {
   const up = () => {
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
-    if (moved) commit();
+    olDragging = false;
+    state.olSnap = null;
+    if (moved || el.dataset.added) commit();
     else topSVG();
   };
+  if (kind === 'point' || kind === 'olround') olDragging = true;
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
   e.preventDefault();
@@ -3783,11 +3979,30 @@ function wire() {
   app.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return; // the other buttons move the view
     const el = (e.target as FieldEl).closest?.('[data-drag]');
-    if (el && (!state.measure.on || partMode())) startDrag(e, el as Acted);
+    if (el && (!state.measure.on || partMode())) return startDrag(e, el as Acted);
+    // Outline › Draw: a press on the outline's edge adds a point right there, and goes on to drag it.
+    const at = outlineEdgeAt(e);
+    if (at) {
+      const pts = find(state.design.chassis, 'outline')!.params.points, i = addPoint(pts, at.at, at.x, at.y);
+      shiftWalls(i - 1, 1);
+      state.selPoint = i;
+      startDrag(e, { dataset: { drag: 'point', i: String(i), added: '1' } } as unknown as Acted);
+      topSVG();
+      renderPanel();
+    }
   });
   // The top view: the wheel zooms about the pointer; dragging with the wheel pressed, or the right button, moves it.
   const top = $<SVGSVGElement>('#topview');
   const at = (e: { clientX: number; clientY: number }) => new DOMPoint(e.clientX, e.clientY).matrixTransform(top.getScreenCTM()!.inverse());
+  // Outline › Draw: over the edge, a ghost point shows where a press adds one.
+  top.addEventListener('pointermove', (e) => {
+    const ghost = document.getElementById('olghost');
+    if (!ghost) return;
+    const at = (e.target as Element).closest?.('[data-drag]') ? null : outlineEdgeAt(e), u = unitsPerPx(), h = 5 * u;
+    ghost.innerHTML = at ? `<circle class="olghost" cx="${at.x}" cy="${at.y}" r="${h}"/><path class="olghostp" d="M${at.x - h * 0.55} ${at.y}H${at.x + h * 0.55}M${at.x} ${at.y - h * 0.55}V${at.y + h * 0.55}"/>` : '';
+    top.classList.toggle('oladd', !!at);
+  });
+  top.addEventListener('pointerleave', () => { const g = document.getElementById('olghost'); if (g) g.innerHTML = ''; top.classList.remove('oladd'); });
   top.addEventListener('wheel', (e) => {
     e.preventDefault();
     const before = at(e);
@@ -3798,6 +4013,8 @@ function wire() {
     topCam.dx += before.x - after.x;
     topCam.dy += before.y - after.y;
     applyCam(top);
+    // The outline's handles keep their size on screen.
+    if (state.tool === 'outline') topSVG();
   }, { passive: false });
   let pan: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
   top.addEventListener('pointerdown', (e) => {
@@ -3827,6 +4044,7 @@ function wire() {
     // F1: the Help drawer for the tool in use, or closes it again. Esc closes it.
     if (e.key === 'F1') { e.preventDefault(); if (!help.windowOpen) help.toggleDrawer(helpHere()); return; }
     if (e.key === 'Escape' && help.drawerOpen && !document.querySelector('dialog[open]')) return help.closeDrawer();
+    if (outlineKey(e)) return;
     if (!(e.ctrlKey || e.metaKey) || (e.target as FieldEl).matches('input, select, textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); ACTIONS.undo(); }

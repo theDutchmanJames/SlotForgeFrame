@@ -825,7 +825,15 @@ export function moveRear(d: Design, from: number, to: number) {
   const shift = to - from, mid = from / 2;
   if (Math.abs(shift) < 1e-6) return;
   const anchored = captureAnchored(d, to);
-  for (const p of find(d.chassis, 'outline')!.params.points) if (p[0] > mid) p[0] = round(p[0] + shift);
+  // Each outline point follows the nearer axle, unless it is set to follow one (see outline-ring.ts): the front axle
+  // keeps it, the rear axle takes it along, and both stretch it with the wheelbase.
+  for (const p of find(d.chassis, 'outline')!.params.points) {
+    const moves = p[4] || 0;
+    if (moves === 1) continue;
+    if (moves === 2) p[0] = round(p[0] + shift);
+    else if (moves === 3) p[0] = round(p[0] <= 0 ? p[0] : p[0] >= from ? p[0] + shift : (p[0] * to) / from);
+    else if (p[0] > mid) p[0] = round(p[0] + shift);
+  }
   const fill = find(d.chassis, 'fill')!.params;
   fill.cross = fill.cross.map((x) => (x > mid ? round(x + shift) : x));
   for (const q of find(d.chassis, 'bodyMounts')!.params.posts) if (q.along > mid) q.along = round(q.along + shift);
@@ -1474,7 +1482,14 @@ function cleanParams(def: AnyParams, raw: any, type: FeatureType): AnyParams {
     const v = raw[key];
     if (key === 'points') {
       // An outline point may be marked as curved: a third entry, 1.
-      const pts = Array.isArray(v) ? v.slice(0, 200).map((q: any) => { const xy = pair(q); if (xy && type === 'outline' && q[2]) xy.push(1); return xy; }).filter(Boolean) : [];
+      // An outline point may carry more: curved (1), a corner radius, and what it moves with (see outline-ring.ts).
+      const pts = Array.isArray(v) ? v.slice(0, 200).map((q: any) => {
+        const xy = pair(q);
+        if (!xy || type !== 'outline') return xy;
+        const curve = q[2] === 1 || q[2] === true ? 1 : 0, r = Number.isFinite(q[3]) ? Math.min(50, Math.max(0, q[3])) : 0, moves = [1, 2, 3].includes(q[4]) ? q[4] : 0;
+        if (moves) xy.push(curve, r, moves); else if (r > 0) xy.push(curve, r); else if (curve) xy.push(1);
+        return xy;
+      }).filter(Boolean) : [];
       out.points = pts.length >= (type === 'outline' ? 3 : 2) ? pts : dv.map((p: Point) => [...p]);
     } else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
     else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)) })) : dv.map((q: Post) => ({ ...q }));

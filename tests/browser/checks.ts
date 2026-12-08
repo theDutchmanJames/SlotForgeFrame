@@ -34,17 +34,26 @@ export const checks: BrowserCheck[] = [
     assert.ok(!shot.equals(podOnly), 'showing only the pod changes the 3D view');
   }],
 
-  ['an outline point can be curved, and made a corner again', async (app) => {
+  ['an outline point can be curved or rounded, and made a corner again', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline');
     const area = () => app.state(() => window.slotforgeFrame.state.built.chassis.volume);
     const before = await area();
-    await page.locator('#panel [data-act=curvepoint][data-i="3"]').click();
+    // Choose point 4 from the list, then curve it.
+    await page.click('#panel .ollist [data-act=olsel][data-i="3"]');
+    await page.click('#panel [data-act=olcorner][data-v=curve]');
     await app.idle();
     assert.equal((await app.feature('outline'))!.params.points[3][2], 1);
-    assert.equal(await page.locator('#panel [data-act=curvepoint][data-i="3"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#panel [data-act=olcorner][data-v=curve]').getAttribute('aria-pressed'), 'true');
     assert.ok((await area()) < before - 1, 'the corner is rounded off');
-    await page.locator('#panel [data-act=curvepoint][data-i="3"]').click();
+    // Rounded by a radius typed in.
+    await page.click('#panel [data-act=olcorner][data-v=round]');
+    await app.idle();
+    await page.locator('#panel input[data-olr]:not([type=range])').fill('2');
+    await page.keyboard.press('Enter');
+    await app.idle();
+    assert.deepEqual((await app.feature('outline'))!.params.points[3].slice(2), [0, 2]);
+    await page.click('#panel [data-act=olcorner][data-v=corner]');
     await app.idle();
     assert.equal((await app.feature('outline'))!.params.points[3].length, 2);
     assert.ok(Math.abs((await area()) - before) < 0.01);
@@ -59,6 +68,8 @@ export const checks: BrowserCheck[] = [
   ['a click straight after typing in a field still lands', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('outline');
+    // The Plate section, folded unless it was left open.
+    if (!(await page.locator('#panel [data-act=sec][data-k="outline:plate"]').evaluate((b) => b.closest('.sec')!.classList.contains('open')))) await page.click('#panel [data-act=sec][data-k="outline:plate"]');
     await app.field('thickness').fill('2');
     // No Enter, no Tab: the click itself takes the field's focus away.
     await page.click('[data-act=view][data-view="3d"]');
@@ -90,7 +101,7 @@ export const checks: BrowserCheck[] = [
     await app.tool('outline');
     const n = (await points(app)).length;
     // Choose the last point, add one after it, then undo.
-    await page.locator(`#panel [data-point="${n - 1}"]`).first().focus();
+    await page.click(`#panel .ollist [data-act=olsel][data-i="${n - 1}"]`);
     assert.equal(await selPoint(app), n - 1);
     await page.click('#panel [data-act=addpoint]');
     await app.idle();
@@ -99,7 +110,7 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await points(app)).length, n);
     assert.ok((await selPoint(app)) <= n - 1, 'the chosen point exists');
-    assert.match(await page.locator('#panel [data-act=addpoint]').innerText(), new RegExp(`after point ${n}\\b`));
+    assert.match(await page.locator('#panel .olnav').innerText(), new RegExp(`of ${n}`));
     // And the button still works.
     await page.click('#panel [data-act=addpoint]');
     await app.idle();
@@ -123,14 +134,14 @@ export const checks: BrowserCheck[] = [
     const edge = [pts[wall.from], pts[wall.to]];
     // Add a point early in the outline: every later point moves up one number.
     await app.tool('outline');
-    await page.locator('#panel [data-point="2"]').first().focus();
+    await page.click('#panel .ollist [data-act=olsel][data-i="2"]');
     await page.click('#panel [data-act=addpoint]');
     await app.idle();
     let now = (await app.features('wall'))[0].params, p2 = await points(app);
     assert.deepEqual([now.from, now.to], [wall.from + 1, wall.to + 1]);
     assert.deepEqual([p2[now.from], p2[now.to]], edge, 'still the same two points');
     // Remove it again.
-    await page.click('#panel [data-act=delpoint][data-i="3"]');
+    await page.click('#panel .ollist [data-act=delpoint][data-i="3"]');
     await app.idle();
     now = (await app.features('wall'))[0].params;
     p2 = await points(app);
@@ -256,13 +267,29 @@ export const checks: BrowserCheck[] = [
     };
     await app.tool('outline');
     const before = (await points(app))[8];
-    await drag('#topview [data-drag=point][data-i="8"]', -20, 12);
+    await drag('#topview [data-drag=point][data-i="8"]:not(.mir)', -20, 12);
     const after = (await points(app))[8];
     assert.ok(after[0] < before[0] - 1 && after[1] > before[1] + 0.5, `the point moved (${before} to ${after})`);
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), false, 'one drag is one step to undo');
     await page.click('[data-act=undo]');
     await app.idle();
     assert.deepEqual((await points(app))[8], before);
+    // A press on the outline's edge adds a point right there, on either side.
+    const n = (await points(app)).length;
+    const mid = await page.evaluate(() => {
+      const pts = (window.slotforgeFrame.state.design.chassis.features.find((f: Feature) => f.type === 'outline')!.params as { points: Point[] }).points, a = pts[7], b = pts[8];
+      const p = new DOMPoint((a[0] + b[0]) / 2, -(a[1] + b[1]) / 2).matrixTransform(document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!);
+      return [p.x, p.y, (a[0] + b[0]) / 2];
+    });
+    await page.mouse.move(mid[0], mid[1]);
+    await page.mouse.down();
+    await page.mouse.up();
+    await app.idle();
+    const added = await points(app);
+    assert.equal(added.length, n + 1, 'one point added');
+    assert.ok(Math.abs(added[8][0] - mid[2]) < 1.5, `where the edge was pressed (${added[8]})`);
+    await page.click('[data-act=undo]');
+    await app.idle();
     // The kick-up's fold line, and a body mount.
     await app.tool('shape', 'kickup');
     const fold = (await app.feature('kickup'))!.params.fold;
@@ -677,7 +704,10 @@ export const checks: BrowserCheck[] = [
     assert.equal((await app.design()).car.wheelbase, 76.2);
     assert.equal(await app.field('car.front.tyreD').inputValue(), '0.768', 'the tyre sizes too');
     await app.tool('outline');
-    assert.equal(await page.locator('#panel [data-point="1"]').first().inputValue(), String(Math.round(((await app.feature('outline'))!.params.points[1][0] / 25.4) * 1000) / 1000), 'and the outline points');
+    await page.click('#panel .ollist [data-act=olsel][data-i="1"]');
+    const p1 = (await app.feature('outline'))!.params.points[1];
+    assert.equal(await page.locator('#panel [data-point="1"]').first().inputValue(), String(Math.round((p1[0] / 25.4) * 1000) / 1000), 'and the outline points');
+    assert.equal(await page.locator('#panel [data-point="1"][data-dbl]').inputValue(), String(Math.round(((2 * p1[1]) / 25.4) * 1000) / 1000), 'their full width too');
     // The choice travels with the design, and switching back shows millimetres again.
     await page.reload();
     await app.idle();

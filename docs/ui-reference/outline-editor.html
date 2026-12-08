@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame: shaping the outline (design preview)</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+/* Design preview: a remake of Outline › Draw. Interactive: drag, add and round points on the drawing.
+   The SlotForge Graphite theme stays as it is (theme.css). Colour meanings, as in UI pass 2:
+   RED = the one main action, or a problem; BLUE = what is selected or edited on the drawing;
+   AMBER = to look at; GREEN = passes. Spacing on a 4 px grid; radii 6 for controls, 10 for cards. */
+:root { --part: #6fb6ff; --pod: #e5484d; --r1: 6px; --r2: 10px; --keep: rgba(229, 72, 77, .10); }
+:root[data-tone='light'] { --part: #1f6fd6; --pod: #c92424; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font-ui); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mut { color: var(--muted); }
+.eb { font: 700 11px/1.3 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ttl { font: italic 700 17px/1.1 var(--font-title); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+.b { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r1); background: var(--btn); font-size: 12.5px; white-space: nowrap; }
+.b:hover { background: var(--hover); }
+.b.pri { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.b.q { background: none; color: var(--muted); }
+.b.q:hover { background: var(--quiet-hover); color: var(--ink); }
+.b.line { background: none; border-color: var(--line); }
+.b.sm { height: 26px; padding: 0 8px; font-size: 12px; }
+.b:disabled { opacity: .45; cursor: default; }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* page */
+.intro { max-width: 1240px; margin: 0 auto; padding: 28px 24px 8px; }
+.intro h1 { font: italic 700 30px/1 var(--font-title); text-transform: uppercase; margin: 6px 0 8px; }
+.intro p { max-width: 760px; color: var(--muted); margin: 0; }
+
+/* the app frame */
+.app { max-width: 1240px; margin: 16px auto; border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; background: var(--panel); display: grid; grid-template-columns: 1fr 340px; height: 660px; box-shadow: var(--shadow); }
+.stage { position: relative; background: var(--canvas); overflow: hidden; }
+.stage svg#v { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.vbar { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.vbar > * { pointer-events: auto; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.seg button.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+.sp { flex: 1; }
+.hintbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 14px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.hintbar kbd { font: 600 11px var(--font-mono); padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--ink); background: var(--inset); }
+.tag { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 14px)); padding: 4px 8px; border-radius: 6px; background: var(--part); color: #08131f; font: 600 12px/1.2 var(--font-mono); white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.tag small { font: 500 11px var(--font-ui); opacity: .8; margin-left: 6px; }
+.snap { position: absolute; pointer-events: none; transform: translate(8px, -50%); padding: 2px 7px; border-radius: 999px; background: var(--warn); color: #1d1300; font: 600 11px var(--font-ui); white-space: nowrap; }
+
+/* drawing */
+#v .grid { stroke: var(--grid); stroke-width: .12; }
+#v .cl { stroke: var(--part); stroke-width: .25; stroke-dasharray: 2 1.4; opacity: .7; }
+#v .tyre { fill: color-mix(in srgb, var(--part) 14%, transparent); stroke: var(--part); stroke-width: .45; }
+#v .axle { stroke: var(--part); stroke-width: .6; }
+#v .keep { fill: url(#hatch); stroke: none; }
+#v .keep.hit { fill: url(#hatchR); }
+#v .keepline { stroke: var(--red); stroke-width: .22; stroke-dasharray: 1 .8; opacity: .7; }
+#v .limit { stroke: var(--muted); stroke-width: .22; stroke-dasharray: 2.5 1.5; }
+#v .limt { fill: var(--muted); font: 2.4px var(--font-ui); }
+#v .seat { fill: color-mix(in srgb, var(--pod) 16%, transparent); stroke: var(--pod); stroke-width: .35; }
+#v .motor { fill: color-mix(in srgb, var(--part) 12%, transparent); stroke: var(--part); stroke-width: .4; }
+#v .bracket { fill: #8a8f98; }
+#v .plate { fill: color-mix(in srgb, var(--ink) 16%, transparent); stroke: var(--part); stroke-width: .45; }
+#v .plate.bad { stroke: var(--red); }
+#v .seg-hit { stroke: transparent; stroke-width: 3; fill: none; cursor: copy; }
+#v .ghost { fill: var(--canvas); stroke: var(--part); stroke-width: .35; pointer-events: none; }
+#v .ghostp { stroke: var(--part); stroke-width: .35; pointer-events: none; }
+#v .hd { fill: var(--canvas); stroke: var(--part); stroke-width: .45; cursor: grab; }
+#v .hd.mir { stroke-dasharray: .6 .5; opacity: .85; }
+#v .hd.on { fill: var(--part); }
+#v .hd.end { rx: 50%; }
+#v .rdh { fill: var(--warn); stroke: none; cursor: ew-resize; }
+#v .guide { stroke: var(--warn); stroke-width: .28; }
+#v .dimt { fill: var(--muted); font: 2.6px var(--font-mono); text-anchor: middle; }
+#v .dim { stroke: var(--muted); stroke-width: .2; fill: none; }
+
+/* panel */
+.pan { border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.ph p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.card { border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel-soft); padding: 12px; display: grid; gap: 10px; }
+.card h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.card h3 .sp { flex: 1; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fld { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.inp { display: flex; align-items: center; height: 32px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--inset); padding: 0 8px; }
+.inp:focus-within { border-color: var(--part); box-shadow: 0 0 0 3px color-mix(in srgb, var(--part) 25%, transparent); }
+.inp input { width: 100%; border: 0; background: none; outline: 0; font: 600 13px var(--font-mono); color: var(--ink); }
+.inp span { color: var(--muted); font-size: 11px; }
+.inp select { width: 100%; border: 0; background: none; outline: 0; }
+.rng { display: grid; grid-template-columns: 1fr 64px; gap: 8px; align-items: center; }
+input[type=range] { accent-color: var(--part); width: 100%; }
+.nav { display: flex; gap: 6px; align-items: center; }
+.list { display: grid; gap: 2px; }
+.row { display: grid; grid-template-columns: 22px 1fr 58px 58px 18px; gap: 6px; align-items: center; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.row:hover { background: var(--hover); }
+.row.on { background: color-mix(in srgb, var(--part) 16%, transparent); box-shadow: inset 2px 0 0 var(--part); }
+.row .n { font: 600 11px var(--font-mono); color: var(--muted); text-align: center; }
+.row .v { font: 600 12.5px var(--font-mono); text-align: right; }
+.row.hdr { cursor: default; color: var(--muted); font-size: 11px; padding-top: 0; }
+.row.hdr:hover { background: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--part); }
+.dot.r { border-radius: 2px; background: var(--part); }
+.msg { display: grid; grid-template-columns: 16px 1fr; gap: 8px; padding: 10px; border-radius: var(--r1); font-size: 12.5px; }
+.msg.bad { background: color-mix(in srgb, var(--red) 12%, transparent); border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); }
+.msg.ok { background: color-mix(in srgb, var(--good) 10%, transparent); border: 1px solid color-mix(in srgb, var(--good) 35%, transparent); }
+.msg b { display: block; }
+.msg .b { margin-top: 6px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 12.5px; }
+.kv .mono { font-weight: 600; text-align: right; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r1); overflow: hidden; }
+.stepper button { width: 30px; height: 28px; border: 0; background: var(--btn); }
+.stepper span { padding: 0 10px; font: 600 12px var(--font-mono); }
+
+/* start sheet */
+.sheet { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); display: none; place-items: center; backdrop-filter: blur(2px); }
+.sheet.on { display: grid; }
+.sheet .box { width: min(760px, 92%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; box-shadow: var(--shadow); display: grid; gap: 14px; }
+.starts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.start { text-align: left; border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel-soft); padding: 10px; display: grid; gap: 6px; }
+.start:hover { border-color: var(--part); }
+.start.on { border-color: var(--part); box-shadow: 0 0 0 2px color-mix(in srgb, var(--part) 30%, transparent); }
+.start svg { width: 100%; height: 64px; }
+.start svg path { fill: color-mix(in srgb, var(--ink) 18%, transparent); stroke: var(--part); stroke-width: .8; }
+.start svg rect { fill: none; stroke: var(--muted); stroke-width: .6; }
+.start b { font-size: 13px; }
+.start span { font-size: 12px; color: var(--muted); }
+.start:disabled { opacity: .5; }
+.opts { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+
+/* notes below */
+.notes { max-width: 1240px; margin: 8px auto 48px; padding: 0 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.note { border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); padding: 16px 18px; }
+.note h2 { font: italic 700 18px/1.1 var(--font-title); text-transform: uppercase; margin: 0 0 10px; }
+.note ol, .note ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.note li b { color: var(--ink); }
+.note .was { color: var(--muted); }
+.wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-start" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18v.5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+</svg>
+
+<div class="intro">
+  <span class="eb">Design preview · Outline › Draw, remade</span>
+  <h1>Shape the outline on the drawing</h1>
+  <p>Try it. Hover the chassis edge and click to add a point exactly there, drag any point on either side, and both sides move together. Points snap to the tyres' clearance, the width limit, the motor seat and the axles, and say so. The panel shows the point you're working on in full widths, not half-widths. <b>Start again</b> offers ready shapes, including one that wraps the parts as narrow as they allow.</p>
+</div>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <svg id="v" viewBox="-48 -46 196 92" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <pattern id="hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="1.6" fill="rgba(229,72,77,.05)"/><line x1="0" y1="0" x2="0" y2="1.6" stroke="rgba(229,72,77,.35)" stroke-width=".25"/></pattern>
+        <pattern id="hatchR" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="1.6" fill="rgba(229,72,77,.22)"/><line x1="0" y1="0" x2="0" y2="1.6" stroke="rgba(229,72,77,.8)" stroke-width=".3"/></pattern>
+      </defs>
+      <g id="g-grid"></g><g id="g-car"></g><g id="g-plate"></g><g id="g-parts"></g><g id="g-guides"></g><g id="g-hit"></g><g id="g-hd"></g>
+    </svg>
+    <div class="vbar">
+      <div class="seg"><button class="on">Top</button><button>3D</button></div>
+      <div class="seg"><button class="on" id="t-both">Both sides alike</button></div>
+      <span class="sp"></span>
+      <button class="b line sm" id="undo" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+      <button class="b line sm" id="snapbtn" title="Snapping (hold Alt to drag freely)"><svg class="i"><use href="#i-magnet"/></svg><span>Snapping on</span></button>
+      <button class="b pri sm" id="startbtn"><svg class="i"><use href="#i-start"/></svg>Start again…</button>
+    </div>
+    <div id="tags"></div>
+    <div class="hintbar"><span>Click the edge to <b>add</b> a point</span><span>Drag to move</span><span><kbd>Del</kbd> removes</span><span><kbd>R</kbd> rounds</span><span><kbd>←↑→↓</kbd> nudge</span><span><kbd>Alt</kbd> no snapping</span></div>
+
+    <div class="sheet" id="sheet">
+      <div class="box">
+        <div><span class="eb">Start again</span><h2 class="ttl" style="font-size:22px;margin-top:4px">Pick a shape to start from</h2><p class="mut" style="margin:4px 0 0">It replaces the outline; Undo brings it back. Every shape is points you go on dragging.</p></div>
+        <div class="starts" id="starts"></div>
+        <div class="opts" id="opts"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button class="b q" id="sclose">Cancel</button><button class="b pri" id="sapply">Use this shape</button></div>
+      </div>
+    </div>
+  </div>
+  <aside class="pan" id="pan"></aside>
+</div>
+
+<div class="notes">
+  <div class="note">
+    <h2>What's wrong today</h2>
+    <ol>
+      <li><b>Adding a point is indirect.</b> You pick a row, press <i>Add a point after point N</i>, the point appears halfway to the next one, and then you drag it where you wanted it.</li>
+      <li><b>Half-widths.</b> The list asks for <i>Side, from centre</i>. People think "27 wide", not "13.5 from the centre".</li>
+      <li><b>Only one side can be dragged</b>, and nothing on the drawing says which. The handles are small, and they get smaller as you zoom out.</li>
+      <li><b>The car isn't part of the drawing.</b> Nothing shows how close to a tyre you may go, where the width limit is, or where the motor seat's wall is. To hug the motor you type numbers and check them in 3D.</li>
+      <li><b>Hidden rules.</b> The first and last points stay on the centre line. A curve is on or off, and "bends between the middles of the two lines" is hard to picture.</li>
+      <li><b>No feedback while you drag:</b> no width, no distance to a tyre. A tyre you run into only shows up later in Final check.</li>
+    </ol>
+  </div>
+  <div class="note">
+    <h2>What changes</h2>
+    <ol>
+      <li><b>Click the edge to add a point</b> right where you click, and keep dragging it.</li>
+      <li><b>Drag either side.</b> Both sides move together, the handles stay a fixed size on screen, and the ends slide only along the centre line.</li>
+      <li><b>The car is drawn in.</b> The tyres' clearance is hatched, as are the width limit and the motor seat. A point snaps to them with an amber label that names what it snapped to. Hold <kbd>Alt</kbd> to drag freely.</li>
+      <li><b>A label on the point</b> gives its full width and where it is ("27.0 wide · 45.3 from the front axle"). Where the outline runs into a tyre, that edge turns red and the panel offers to pull it back.</li>
+      <li><b>Round, in millimetres.</b> Each point gets a radius (0 is a corner), set with a slider or the amber handle on the drawing, in place of the on/off curve.</li>
+      <li><b>Points have names:</b> Nose, Front axle, Motor, Rear axle, Tail, taken from where they are, so the list reads like the car.</li>
+      <li><b>Start again</b> offers ready shapes. <i>Wrap the parts</i> draws the narrowest outline round the guide, the axles and the motor seat, with a margin (report #49's open-wheel car in one click). There are also <i>Between the wheels</i>, <i>Cigar</i>, and From body and the library as today.</li>
+      <li><b>Narrower / wider</b> moves every point in or out at once, which is the single width setting you asked about.</li>
+    </ol>
+  </div>
+  <div class="note wide">
+    <h2>How it would be built</h2>
+    <ul>
+      <li><b>1 · On the drawing:</b> click on the edge to add a point, drag both sides, handles a fixed size on screen, the keyboard (Delete, R, arrow keys), and the label on the point. The file doesn't change.</li>
+      <li><b>2 · The car as guides:</b> hatched keep-out areas from the wheels and the rules, snapping with named guides, the red edge and the <i>Pull it back</i> fix.</li>
+      <li><b>3 · The panel:</b> the selected point's card (Along, Width, Round, Moves with), the named list in full widths, Narrower / wider, and the plate settings folded in below.</li>
+      <li><b>4 · Start again:</b> the start shapes, with <i>Wrap the parts</i> worked out from the real parts (guide, front axle uprights, motor seat, rear uprights). It's also offered on a new Blank design.</li>
+      <li><b>5 · Round in mm, and Moves with:</b> a radius for each point in the file, and each point following the front axle, the rear axle or the wheelbase when it changes. Older files open with their curves as they are.</li>
+      <li>Rails, cut-outs and the wing plates use the same point editing afterwards, so every shape in Frame is edited one way.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- the car (a 1/32 inline, FC-130, built in)
+const CAR = { wb: 83.4, gap: 0.8, limit: 64, guide: -19,
+  front: { D: 20, W: 8, io: 24 }, rear: { D: 20.5, W: 10, io: 26 },
+  fa: { spread: 30, len: 6, thick: 3 },
+  motor: { x0: 46.35, x1: 71.45, w: 20.1 }, seat: { x0: 44.05, x1: 73.75, w: 24.7 },
+  bar: { x0: 77.4, x1: 89.4, w: 29 } };
+const keepOuts = [0, CAR.wb].map((x, k) => { const t = k ? CAR.rear : CAR.front; return { x0: x - t.D / 2 - CAR.gap, x1: x + t.D / 2 + CAR.gap, w: t.io - t.W / 2 - CAR.gap, name: k ? 'rear' : 'front' }; });
+
+// The outline: one side, from the nose to the tail; x along the car from the front axle, w the half width, r a radius.
+let P = [[-33.4, 0, 0], [-33.4, 8, 1], [45.3, 13.5, 0], [77.9, 13.1, 0], [110, 8, 1], [125.8, 0, 0]].map(([x, w, r]) => ({ x, w, r }));
+let sel = 2, snapOn = true, hist = [], startPick = 'wrap', margin = 1.5, nose = 'point';
+const $ = (s) => document.querySelector(s), svg = $('#v'), NS = 'http://www.w3.org/2000/svg';
+const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const save = () => { hist.push(JSON.stringify(P)); if (hist.length > 80) hist.shift(); };
+const undo = () => { if (!hist.length) return; P = JSON.parse(hist.pop()); sel = Math.min(sel, P.length - 1); draw(); };
+const isEnd = (i) => i === 0 || i === P.length - 1;
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
+
+// Where a point is, in words.
+function nameOf(i) {
+  const p = P[i];
+  if (i === 0) return 'Nose'; if (i === P.length - 1) return 'Tail';
+  if (Math.abs(p.x) <= 12) return 'Front axle';
+  if (Math.abs(p.x - CAR.wb) <= 12) return 'Rear axle';
+  if (p.x >= CAR.seat.x0 - 6 && p.x <= CAR.seat.x1) return 'Motor';
+  if (p.x < 0) return 'Nose'; if (p.x > CAR.wb) return 'Tail';
+  return 'Between the axles';
+}
+
+// The ring of both sides: the upper side's points (y = −w) nose to tail, then the lower side back.
+function ring() {
+  const n = P.length, out = [];
+  for (let i = 0; i < n; i++) out.push({ i, s: -1 });
+  for (let i = n - 2; i >= 1; i--) out.push({ i, s: 1 });
+  return out;
+}
+const XY = (q) => [P[q.i].x, q.s * P[q.i].w];
+function plateD() {
+  const R = ring(), L = R.length; let d = '';
+  R.forEach((q, j) => {
+    const v = XY(q), a = XY(R[(j - 1 + L) % L]), b = XY(R[(j + 1) % L]), r = P[q.i].r;
+    const la = Math.hypot(a[0] - v[0], a[1] - v[1]), lb = Math.hypot(b[0] - v[0], b[1] - v[1]);
+    const k = Math.min(r, la / 2, lb / 2);
+    if (k < 0.05) { d += (j ? 'L' : 'M') + v[0] + ' ' + v[1]; return; }
+    const p1 = [v[0] + (a[0] - v[0]) * k / la, v[1] + (a[1] - v[1]) * k / la], p2 = [v[0] + (b[0] - v[0]) * k / lb, v[1] + (b[1] - v[1]) * k / lb];
+    d += (j ? 'L' : 'M') + p1[0] + ' ' + p1[1] + 'Q' + v[0] + ' ' + v[1] + ' ' + p2[0] + ' ' + p2[1];
+  });
+  return d + 'Z';
+}
+
+// Does one side's edge run into a tyre's room, or past the width limit?
+function segHitsBox(a, b, k) {
+  // The segment from a to b against the region x0..x1, w ≥ k.w (one side, half widths).
+  const steps = 24;
+  for (let t = 0; t <= steps; t++) { const x = a.x + (b.x - a.x) * t / steps, w = a.w + (b.w - a.w) * t / steps; if (x > k.x0 && x < k.x1 && w > k.w + 0.01) return true; }
+  return false;
+}
+function problems() {
+  const out = [];
+  for (const k of keepOuts) {
+    const hits = []; for (let i = 0; i + 1 < P.length; i++) if (segHitsBox(P[i], P[i + 1], k)) hits.push(i);
+    if (hits.length) { const deep = Math.max(...P.filter((p) => p.x > k.x0 && p.x < k.x1).map((p) => p.w - k.w), 0); out.push({ k, hits, deep }); }
+  }
+  const wide = Math.max(...P.map((p) => p.w)) * 2;
+  return { tyres: out, wide: wide > CAR.limit ? wide : 0 };
+}
+function fixTyres() {
+  save();
+  for (const k of keepOuts) {
+    for (const p of P) if (p.x > k.x0 && p.x < k.x1 && p.w > k.w) p.w = Math.round(k.w * 10) / 10;
+    // An edge that still crosses the room gets a point at each end of it.
+    for (let i = 0; i + 1 < P.length; i++) if (segHitsBox(P[i], P[i + 1], k)) {
+      const a = P[i], b = P[i + 1], ins = [];
+      for (const x of [k.x0, k.x1]) if ((x - a.x) * (x - b.x) < 0) ins.push({ x: Math.round(x * 10) / 10, w: Math.min(k.w, a.w + (b.w - a.w) * (x - a.x) / (b.x - a.x)), r: 0 });
+      P.splice(i + 1, 0, ...ins.sort((p, q) => (a.x < b.x ? p.x - q.x : q.x - p.x))); i += ins.length;
+    }
+  }
+  draw();
+}
+
+// ---------------------------------------------------------------- snapping
+function snapTargets(x) {
+  const ws = [{ w: CAR.limit / 2, n: `Width limit ${CAR.limit}` }, { w: CAR.seat.w / 2, n: 'Motor seat wall' }, { w: CAR.bar.w / 2 + 0.5, n: 'Rear uprights' }, { w: CAR.fa.spread / 2 + CAR.fa.thick / 2 + 0.5, n: 'Front axle uprights' }];
+  for (const k of keepOuts) if (x > k.x0 - 14 && x < k.x1 + 14) ws.push({ w: k.w, n: `Clear of the ${k.name} tyres` });
+  const xs = [{ x: 0, n: 'Front axle' }, { x: CAR.wb, n: 'Rear axle' }, { x: CAR.seat.x0, n: 'Motor seat' }, { x: CAR.seat.x1, n: 'Motor seat' }, ...keepOuts.flatMap((k) => [{ x: k.x0, n: `${k.name[0].toUpperCase() + k.name.slice(1)} tyre` }, { x: k.x1, n: `${k.name[0].toUpperCase() + k.name.slice(1)} tyre` }])];
+  return { ws, xs };
+}
+const unitsPerPx = () => 1 / svg.getScreenCTM().a;
+function snap(i, x, w, free) {
+  const hit = { x: null, w: null };
+  if (!snapOn || free) return { x: Math.round(x * 10) / 10, w: Math.round(w * 10) / 10, hit };
+  const tol = 7 * unitsPerPx(), T = snapTargets(x);
+  for (const q of P) if (q !== P[i]) T.xs.push({ x: q.x, n: 'In line with a point' });
+  let bx = null, bw = null;
+  for (const t of T.xs) if (Math.abs(t.x - x) < tol && (!bx || Math.abs(t.x - x) < Math.abs(bx.x - x))) bx = t;
+  if (!isEnd(i)) for (const t of T.ws) if (Math.abs(t.w - w) < tol && (!bw || Math.abs(t.w - w) < Math.abs(bw.w - w))) bw = t;
+  if (bx) { x = bx.x; hit.x = bx; } else x = Math.round(x * 2) / 2;
+  if (bw) { w = bw.w; hit.w = bw; } else w = Math.round(w * 2) / 2;
+  return { x: Math.round(x * 100) / 100, w: Math.round(w * 100) / 100, hit };
+}
+
+// ---------------------------------------------------------------- drawing
+let hover = null, drag = null, lastHit = { x: null, w: null };
+function drawStatic() {
+  const g = $('#g-grid'); g.innerHTML = '';
+  for (let x = -40; x <= 140; x += 10) el('line', { class: 'grid', x1: x, y1: -46, x2: x, y2: 46 }, g);
+  for (let y = -40; y <= 40; y += 10) el('line', { class: 'grid', x1: -48, y1: y, x2: 148, y2: y }, g);
+  el('line', { class: 'cl', x1: -48, y1: 0, x2: 148, y2: 0 }, g);
+  const c = $('#g-car'); c.innerHTML = '';
+  for (const s of [-1, 1]) { el('line', { class: 'limit', x1: -48, y1: s * CAR.limit / 2, x2: 148, y2: s * CAR.limit / 2 }, c); }
+  el('text', { class: 'limt', x: 146, y: -CAR.limit / 2 - 1, 'text-anchor': 'end' }, c).textContent = `width limit ${CAR.limit}`;
+  for (const k of keepOuts) for (const s of [-1, 1]) {
+    el('rect', { class: 'keep', 'data-k': k.name, x: k.x0, y: s > 0 ? k.w : -40, width: k.x1 - k.x0, height: 40 - k.w }, c);
+    el('line', { class: 'keepline', x1: k.x0, y1: s * k.w, x2: k.x1, y2: s * k.w }, c);
+  }
+  for (const [x, t] of [[0, CAR.front], [CAR.wb, CAR.rear]]) {
+    el('line', { class: 'axle', x1: x, y1: -t.io, x2: x, y2: t.io }, c);
+    for (const s of [-1, 1]) el('rect', { class: 'tyre', x: x - t.D / 2, y: s * t.io - t.W / 2, width: t.D, height: t.W, rx: 2 }, c);
+  }
+  const d = $('#g-parts'); d.innerHTML = '';
+  el('rect', { class: 'seat', x: CAR.seat.x0, y: -CAR.seat.w / 2, width: CAR.seat.x1 - CAR.seat.x0, height: CAR.seat.w, rx: .6 }, d);
+  el('rect', { class: 'motor', x: CAR.motor.x0, y: -CAR.motor.w / 2, width: CAR.motor.x1 - CAR.motor.x0, height: CAR.motor.w, rx: 1.2 }, d);
+  el('rect', { class: 'seat', x: CAR.bar.x0, y: -CAR.bar.w / 2, width: CAR.bar.x1 - CAR.bar.x0, height: CAR.bar.w, rx: .4 }, d);
+  for (const s of [-1, 1]) el('rect', { class: 'bracket', x: -CAR.fa.len / 2, y: s * CAR.fa.spread / 2 - CAR.fa.thick / 2, width: CAR.fa.len, height: CAR.fa.thick, rx: .4 }, d);
+  el('circle', { class: 'motor', cx: CAR.guide, cy: 0, r: 2.2 }, d);
+  el('rect', { class: 'motor', x: CAR.guide - 7, y: -0.9, width: 12, height: 1.8, rx: .5 }, d);
+}
+function draw() {
+  const pr = problems(), badK = new Set(pr.tyres.map((t) => t.k.name));
+  document.querySelectorAll('#g-car .keep').forEach((r) => r.classList.toggle('hit', badK.has(r.dataset.k)));
+  const gp = $('#g-plate'); gp.innerHTML = '';
+  el('path', { class: 'plate' + (pr.tyres.length ? ' bad' : ''), d: plateD() }, gp);
+  // the edge you can click on to add a point
+  const gh = $('#g-hit'); gh.innerHTML = '';
+  const R = ring(), L = R.length;
+  R.forEach((q, j) => { const a = XY(q), b = XY(R[(j + 1) % L]); const s = el('line', { class: 'seg-hit', x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, gh); s.dataset.a = q.i; s.dataset.b = R[(j + 1) % L].i; });
+  drawHandles();
+  drawGuides();
+  renderPanel(pr);
+}
+function drawHandles() {
+  const g = $('#g-hd'); g.innerHTML = ''; const u = unitsPerPx(), h = 5.5 * u;
+  if (hover && !drag) { el('circle', { class: 'ghost', cx: hover.x, cy: hover.y, r: h }, g); el('path', { class: 'ghostp', d: `M${hover.x - h * .55} ${hover.y}H${hover.x + h * .55}M${hover.x} ${hover.y - h * .55}V${hover.y + h * .55}` }, g); }
+  P.forEach((p, i) => {
+    for (const s of isEnd(i) ? [0] : [-1, 1]) {
+      const r = el(isEnd(i) ? 'circle' : 'rect', isEnd(i) ? { cx: p.x, cy: 0, r: h } : { x: p.x - h, y: s * p.w - h, width: 2 * h, height: 2 * h, rx: 1.2 * u }, g);
+      r.setAttribute('class', 'hd' + (i === sel ? ' on' : '') + (s > 0 ? ' mir' : ''));
+      r.dataset.i = i; r.dataset.s = s || -1;
+    }
+  });
+  // the round handle: an amber dot along the edge from the chosen point, as far as its radius
+  const p = P[sel];
+  if (!isEnd(sel)) {
+    const nb = P[sel + 1], dx = nb.x - p.x, dw = nb.w - p.w, l = Math.hypot(dx, dw) || 1, k = Math.max(p.r, 1.5);
+    const c = el('circle', { class: 'rdh', cx: p.x + dx / l * k, cy: -(p.w + dw / l * k), r: 3.4 * u }, g); c.dataset.round = sel;
+  }
+}
+function drawGuides() {
+  const g = $('#g-guides'); g.innerHTML = ''; const tags = $('#tags'); tags.innerHTML = '';
+  const box = $('#stage').getBoundingClientRect(), m = svg.getScreenCTM();
+  const toPx = (x, y) => { const pt = new DOMPoint(x, y).matrixTransform(m); return [pt.x - box.left, pt.y - box.top]; };
+  const p = P[sel];
+  if (drag) {
+    if (lastHit.w) { el('line', { class: 'guide', x1: -48, y1: -lastHit.w.w, x2: 148, y2: -lastHit.w.w }, g); const [px, py] = toPx(p.x, -p.w); const t = document.createElement('div'); t.className = 'snap'; t.style.left = px + 'px'; t.style.top = (py + 18) + 'px'; t.textContent = lastHit.w.n; tags.append(t); }
+    if (lastHit.x) { el('line', { class: 'guide', x1: lastHit.x.x, y1: -46, x2: lastHit.x.x, y2: 46 }, g); const [px] = toPx(lastHit.x.x, 0); const t = document.createElement('div'); t.className = 'snap'; t.style.left = px + 'px'; t.style.top = '58px'; t.textContent = lastHit.x.n; tags.append(t); }
+  }
+  const [px, py] = toPx(p.x, -p.w);
+  const t = document.createElement('div'); t.className = 'tag'; t.style.left = px + 'px'; t.style.top = py + 'px';
+  t.innerHTML = isEnd(sel) ? `${f1(p.x)}<small>${sel ? 'tail' : 'nose'}, from the front axle</small>` : `${f1(p.w * 2)} wide<small>${f1(p.x)} from the front axle</small>`;
+  tags.append(t);
+}
+
+// ---------------------------------------------------------------- pointer
+const at = (ev) => { const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [pt.x, pt.y]; };
+function nearestOnEdge(x, y) {
+  let best = null; const R = ring(), L = R.length;
+  R.forEach((q, j) => {
+    const a = XY(q), b = XY(R[(j + 1) % L]), dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0.08, Math.min(0.92, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)), px = a[0] + dx * t, py = a[1] + dy * t, dd = Math.hypot(px - x, py - y);
+    if (!best || dd < best.d) best = { d: dd, x: px, y: py, a: q.i, b: R[(j + 1) % L].i };
+  });
+  return best;
+}
+svg.addEventListener('pointermove', (ev) => {
+  if (drag) return;
+  const [x, y] = at(ev), onHandle = ev.target.classList.contains('hd') || ev.target.classList.contains('rdh');
+  const n = onHandle ? null : nearestOnEdge(x, y);
+  hover = n && n.d < 6 * unitsPerPx() ? n : null;
+  svg.style.cursor = hover ? 'copy' : '';
+  drawHandles();
+});
+svg.addEventListener('pointerleave', () => { if (!drag) { hover = null; drawHandles(); } });
+svg.addEventListener('pointerdown', (ev) => {
+  const t = ev.target;
+  if (t.dataset.round != null) { startRound(ev, +t.dataset.round); return; }
+  let i, s;
+  if (t.classList.contains('hd')) { i = +t.dataset.i; s = +t.dataset.s; save(); }
+  else if (hover) {
+    save();
+    i = Math.max(hover.a, hover.b); s = hover.y > 0 ? 1 : -1;
+    P.splice(i, 0, { x: Math.round(hover.x * 10) / 10, w: Math.round(Math.abs(hover.y) * 10) / 10, r: 0 });
+    hover = null;
+  } else return;
+  sel = i; drag = { i, s }; svg.setPointerCapture(ev.pointerId); draw();
+});
+svg.addEventListener('pointermove', (ev) => {
+  if (!drag || drag.round != null) return;
+  const [x, y] = at(ev), r = snap(drag.i, x, Math.abs(y), ev.altKey);
+  const p = P[drag.i]; p.x = r.x; if (!isEnd(drag.i)) p.w = Math.max(0, r.w); lastHit = r.hit;
+  draw();
+});
+svg.addEventListener('pointerup', () => { if (drag) { drag = null; lastHit = { x: null, w: null }; draw(); } });
+function startRound(ev, i) {
+  save(); drag = { round: i }; svg.setPointerCapture(ev.pointerId);
+  const mv = (e) => { const [x, y] = at(e), p = P[i]; p.r = Math.round(Math.max(0, Math.min(20, Math.hypot(x - p.x, -y - p.w))) * 2) / 2; draw(); };
+  const up = () => { svg.removeEventListener('pointermove', mv); svg.removeEventListener('pointerup', up); drag = null; draw(); };
+  svg.addEventListener('pointermove', mv); svg.addEventListener('pointerup', up);
+}
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,select')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  const p = P[sel], st = e.shiftKey ? 1 : 0.1;
+  if (e.key === 'Delete' || e.key === 'Backspace') { remove(sel); e.preventDefault(); }
+  else if (e.key.toLowerCase() === 'r' && !isEnd(sel)) { save(); p.r = p.r ? 0 : 4; draw(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { save(); p.x = Math.round((p.x + (e.key === 'ArrowRight' ? st : -st)) * 10) / 10; draw(); e.preventDefault(); }
+  else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !isEnd(sel)) { save(); p.w = Math.max(0, Math.round((p.w + (e.key === 'ArrowUp' ? st : -st) / 2) * 100) / 100); draw(); e.preventDefault(); }
+  else if (e.key === 'Tab') { sel = (sel + (e.shiftKey ? P.length - 1 : 1)) % P.length; draw(); e.preventDefault(); }
+});
+function remove(i) { if (isEnd(i) || P.length <= 3) return; save(); P.splice(i, 1); sel = Math.min(i, P.length - 2); draw(); }
+
+// ---------------------------------------------------------------- panel
+function renderPanel(pr) {
+  const p = P[sel], end = isEnd(sel), wide = Math.max(...P.map((q) => q.w)) * 2, len = P.at(-1).x - P[0].x;
+  const tyreMsg = pr.tyres.map((t) => `<div class="msg bad"><svg class="i" style="color:var(--red)"><use href="#i-warn"/></svg><div><b>The outline runs into the ${t.k.name} tyres' room</b>${t.deep > 0 ? `${f1(t.deep)} mm too far out.` : 'An edge crosses it.'} The tyres need ${CAR.gap} mm round them.<br><button class="b sm line" data-act="fix">Pull it back</button></div></div>`).join('');
+  const wideMsg = pr.wide ? `<div class="msg bad"><svg class="i" style="color:var(--red)"><use href="#i-warn"/></svg><div><b>Wider than your rules allow</b>${f1(pr.wide)} against ${CAR.limit}.</div></div>` : '';
+  $('#pan').innerHTML = `
+    <div class="ph"><span class="eb">Outline</span><h2 class="ttl">Draw the outline</h2><p>Shape it on the drawing. Both sides stay alike.</p></div>
+    ${tyreMsg}${wideMsg}${!tyreMsg && !wideMsg ? `<div class="msg ok"><svg class="i" style="color:var(--good)"><use href="#i-ok"/></svg><div><b>Clear of the tyres and inside the rules</b><span class="mut">${f1(wide)} wide at most · ${f1(len)} long</span></div></div>` : ''}
+    <div class="card">
+      <h3><span class="dot ${end ? '' : 'r'}"></span>${nameOf(sel)} <span class="mut mono" style="font-weight:500">· point ${sel + 1} of ${P.length}</span><span class="sp"></span>
+        <span class="nav"><button class="b q sm" data-act="prev" title="Previous point (Shift+Tab)"><svg class="i"><use href="#i-left"/></svg></button><button class="b q sm" data-act="next" title="Next point (Tab)"><svg class="i"><use href="#i-right"/></svg></button></span></h3>
+      <div class="fields">
+        <label class="fld">Along, from the front axle<span class="inp"><input data-f="x" value="${f1(p.x)}"><span>mm</span></span></label>
+        <label class="fld">Width${end ? ' (on the centre line)' : ''}<span class="inp"><input data-f="w" value="${f1(p.w * 2)}" ${end ? 'disabled' : ''}><span>mm</span></span></label>
+      </div>
+      ${end ? '' : `<label class="fld">Round<span class="rng"><input type="range" min="0" max="20" step="0.5" value="${p.r}" data-f="r"><span class="inp"><input data-f="r" value="${p.r ? f1(p.r) : '0'}"><span>mm</span></span></span><span class="mut" style="font-size:11.5px">${p.r ? `A curve of ${f1(p.r)} mm. Drag the amber dot on the drawing too.` : 'A corner. Press R, or drag the amber dot, to round it.'}</span></label>`}
+      <label class="fld">Moves with<span class="inp"><select><option>The front axle</option><option ${p.x > CAR.wb / 2 ? 'selected' : ''}>The rear axle</option><option>The wheelbase (stretches)</option></select></span></label>
+      <div style="display:flex;gap:6px"><button class="b line sm" data-act="del" ${end || P.length <= 3 ? 'disabled' : ''}><svg class="i"><use href="#i-trash"/></svg>Remove point</button></div>
+    </div>
+    <div class="card">
+      <h3>Points along the car<span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">click the edge to add</span></h3>
+      <div class="list">
+        <div class="row hdr"><span></span><span>Where</span><span style="text-align:right">Along</span><span style="text-align:right">Width</span><span></span></div>
+        ${P.map((q, i) => `<div class="row ${i === sel ? 'on' : ''}" data-row="${i}"><span class="n">${i + 1}</span><span>${nameOf(i)}${q.r ? ' <span class="mut">· round ' + f1(q.r) + '</span>' : ''}</span><span class="v">${f1(q.x)}</span><span class="v">${isEnd(i) ? '–' : f1(q.w * 2)}</span><span class="dot ${isEnd(i) ? '' : 'r'}" style="justify-self:center"></span></div>`).join('')}
+      </div>
+    </div>
+    <div class="card">
+      <h3>The whole outline</h3>
+      <div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><span>Narrower / wider</span><span class="stepper"><button data-act="nar" title="Every point 0.5 mm in on each side">−</button><span>1 mm</span><button data-act="wid" title="Every point 0.5 mm out on each side">+</button></span></div>
+      <div class="kv"><span class="mut">Widest</span><span class="mono">${f1(wide)}</span><span class="mut">Length</span><span class="mono">${f1(len)}</span><span class="mut">Width limit</span><span class="mono">${CAR.limit.toFixed(1)}</span></div>
+    </div>
+    <div class="card"><h3>Plate<span class="sp"></span><span class="mut mono" style="font-weight:500">1.5 thick · bevel 0</span></h3></div>`;
+}
+$('#pan').addEventListener('click', (e) => {
+  const r = e.target.closest('[data-row]'); if (r) { sel = +r.dataset.row; draw(); return; }
+  const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
+  if (a === 'fix') fixTyres();
+  if (a === 'prev') { sel = (sel + P.length - 1) % P.length; draw(); }
+  if (a === 'next') { sel = (sel + 1) % P.length; draw(); }
+  if (a === 'del') remove(sel);
+  if (a === 'nar' || a === 'wid') { save(); for (let i = 1; i < P.length - 1; i++) P[i].w = Math.max(0.5, P[i].w + (a === 'wid' ? 0.5 : -0.5)); draw(); }
+});
+$('#pan').addEventListener('change', (e) => {
+  const f = e.target.dataset.f; if (!f) return; const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return draw();
+  save(); const p = P[sel];
+  if (f === 'x') p.x = v; if (f === 'w') p.w = Math.max(0, v / 2); if (f === 'r') p.r = Math.max(0, Math.min(20, v));
+  draw();
+});
+$('#pan').addEventListener('input', (e) => { if (e.target.type === 'range') { P[sel].r = +e.target.value; draw(); } });
+
+// ---------------------------------------------------------------- start again
+const m = () => margin;
+const SHAPES = {
+  wrap: { t: 'Wrap the parts', d: 'As narrow as the guide, the axle uprights and the motor seat allow, with a margin.', pts: () => [
+      [CAR.guide - 9, 0, 0], [CAR.guide - 9, nose === 'point' ? 2.5 : 5 + m(), nose === 'point' ? 0 : 1.5], [CAR.guide + 4, 7 + m(), 3], [-CAR.fa.len / 2 - m() - 3, CAR.fa.spread / 2 + CAR.fa.thick / 2 + m(), 1], [CAR.fa.len / 2 + m() + 3, CAR.fa.spread / 2 + CAR.fa.thick / 2 + m(), 1],
+      [22, 7 + m(), 2], [CAR.seat.x0 - 3, CAR.seat.w / 2, 1.5], [CAR.bar.x0, CAR.bar.w / 2 + m(), 1], [CAR.bar.x1, CAR.bar.w / 2 + m(), 1], [CAR.bar.x1 + 8, 6 + m(), 2], [CAR.bar.x1 + 16, 0, 0]] },
+  wheels: { t: 'Between the wheels', d: 'Full width wherever the tyres leave room, stepped in at the wheels. For saloons and GT cars.', pts: () => [
+      [-32, 0, 0], [-32, 16, 2], [keepOuts[0].x0, keepOuts[0].w, 0], [keepOuts[0].x1, keepOuts[0].w, 0], [keepOuts[0].x1 + 4, 28, 2], [keepOuts[1].x0 - 4, 28, 2], [keepOuts[1].x0, keepOuts[1].w, 0], [keepOuts[1].x1, keepOuts[1].w, 0], [108, 18, 2], [108, 0, 0]] },
+  cigar: { t: 'Cigar', d: 'One long taper from a pointed nose: a starting point for an open-wheel car.', pts: () => [
+      [-34, 0, 0], [-20, 6, 4], [10, 14, 8], [60, 15, 8], [100, 12, 6], [122, 0, 0]] },
+  body: { t: 'From the body', d: 'Traces the body you loaded, as Outline › From body does today.', off: true },
+  lib: { t: 'From the library', d: 'A chassis you saved, or one shared with you.', off: true },
+};
+function shapeSVG(k) {
+  const s = SHAPES[k]; if (!s.pts) return `<svg viewBox="-48 -34 196 68"><rect x="-40" y="-26" width="180" height="52" rx="6" stroke-dasharray="3 3"/></svg>`;
+  const pts = s.pts(), up = pts.map(([x, w]) => `${x} ${-w}`), dn = pts.slice(1, -1).reverse().map(([x, w]) => `${x} ${w}`);
+  const tyres = [0, CAR.wb].flatMap((x, i) => { const t = i ? CAR.rear : CAR.front; return [-1, 1].map((sg) => `<rect x="${x - t.D / 2}" y="${sg * t.io - t.W / 2}" width="${t.D}" height="${t.W}" rx="2"/>`); }).join('');
+  return `<svg viewBox="-48 -34 196 68">${tyres}<path d="M${[...up, ...dn].join('L')}Z"/></svg>`;
+}
+function renderSheet() {
+  $('#starts').innerHTML = Object.keys(SHAPES).map((k) => `<button class="start ${k === startPick ? 'on' : ''}" data-s="${k}" ${SHAPES[k].off ? 'disabled' : ''}>${shapeSVG(k)}<b>${SHAPES[k].t}</b><span>${SHAPES[k].d}${SHAPES[k].off ? ' <i>(not in this preview)</i>' : ''}</span></button>`).join('');
+  $('#opts').innerHTML = startPick === 'wrap' ? `
+    <label class="fld" style="width:220px">Margin round the parts<span class="rng"><input type="range" min="0" max="4" step="0.5" value="${margin}" id="mg"><span class="inp"><input value="${f1(margin)}" id="mgv"><span>mm</span></span></span></label>
+    <div class="fld">Nose<div class="seg"><button class="${nose === 'point' ? 'on' : ''}" data-n="point">Pointed</button><button class="${nose === 'flat' ? 'on' : ''}" data-n="flat">Flat</button></div></div>
+    <span class="mut" style="font-size:12px;max-width:260px">Follows the real parts: move the motor or the axles and choose it again to fit them.</span>` : '';
+}
+$('#startbtn').onclick = () => { renderSheet(); $('#sheet').classList.add('on'); };
+$('#sclose').onclick = () => $('#sheet').classList.remove('on');
+$('#sheet').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-s]'); if (s && !s.disabled) { startPick = s.dataset.s; renderSheet(); }
+  const n = e.target.closest('[data-n]'); if (n) { nose = n.dataset.n; renderSheet(); }
+  if (e.target === $('#sheet')) $('#sheet').classList.remove('on');
+});
+$('#sheet').addEventListener('input', (e) => { if (e.target.id === 'mg') { margin = +e.target.value; renderSheet(); } });
+$('#sapply').onclick = () => { save(); P = SHAPES[startPick].pts().map(([x, w, r]) => ({ x: Math.round(x * 10) / 10, w: Math.round(w * 100) / 100, r })); sel = Math.min(5, P.length - 2); $('#sheet').classList.remove('on'); draw(); };
+$('#undo').onclick = undo;
+$('#snapbtn').onclick = () => { snapOn = !snapOn; $('#snapbtn span').textContent = snapOn ? 'Snapping on' : 'Snapping off'; $('#snapbtn').classList.toggle('q', !snapOn); };
+addEventListener('resize', draw);
+drawStatic(); draw();
+</script>
+</body>
+</html>

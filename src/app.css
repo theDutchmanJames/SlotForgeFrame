@@ -254,3 +254,49 @@
 #dialog .facts span { font-size: 11px; color: var(--muted); }
 #dialog .facts b { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 #dialog .facts b.fig { font: 500 13px var(--font-mono); }
+
+/* Outline › Draw on the drawing: the tyres' room and the width limit, the outline (red where it runs into a
+   tyre), the guides a dragged point snaps to, handles on both sides, the round handle and the point's label. */
+.olay .olroom { fill: color-mix(in srgb, var(--accent) 7%, transparent); stroke: none; pointer-events: none; }
+.olay .olroom.hit { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.olay .olroomline { stroke: var(--accent); stroke-width: .25; stroke-dasharray: 1 .8; opacity: .75; fill: none; pointer-events: none; }
+.olay .ollimit { stroke: var(--muted); stroke-width: .25; stroke-dasharray: 2.5 1.5; fill: none; pointer-events: none; }
+.olay .live.bad { stroke: var(--accent); stroke-dasharray: none; }
+.olay .olguide { stroke: var(--warn); stroke-width: .3; fill: none; pointer-events: none; }
+.olay .hd.mir { stroke-dasharray: .7 .5; }
+.olay .olround { fill: var(--warn); cursor: ew-resize; }
+.olay .oltag rect { fill: var(--c-sel); }
+.olay .oltag text { fill: #08131f; font-family: var(--font-mono); font-weight: 600; text-anchor: middle; }
+.olay .olsnap rect { fill: var(--warn); }
+.olay .olsnap text { fill: #1d1300; font-weight: 600; text-anchor: middle; }
+.olay .olghost { fill: var(--panel); stroke: var(--c-sel); stroke-width: .4; }
+.olay .olghostp { stroke: var(--c-sel); stroke-width: .4; }
+#topview.oladd { cursor: copy; }
+
+/* Outline › Draw in the panel */
+.olnav { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.olcorner { display: flex; }
+.olcorner button { flex: 1; }
+.olrange { display: grid; grid-template-columns: 1fr 88px; gap: 8px; align-items: center; }
+.olrange input[type=range] { accent-color: var(--c-sel); width: 100%; }
+.ollist .hdr.ol, .ollist .li.ol { grid-template-columns: 18px 1fr 52px 52px 26px; }
+.ollist .hdr.ol span:nth-child(3), .ollist .hdr.ol span:nth-child(4) { text-align: right; }
+.ollist .li.ol { padding: 4px 4px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.ollist .li.ol:hover { background: var(--hover); }
+.ollist .li.ol.sel { background: color-mix(in srgb, var(--c-sel) 16%, transparent); box-shadow: inset 2px 0 0 var(--c-sel); }
+.ollist .li.ol .v { font: 500 12px var(--font-mono); text-align: right; }
+.ollist .li.ol small { color: var(--muted); }
+.olwide { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.olwide .stepper { display: inline-flex; align-items: center; gap: 4px; }
+.olwide .stepper > span { font: 500 12px var(--font-mono); color: var(--muted); }
+.olok { display: flex; gap: 8px; align-items: flex-start; }
+.olok .ico { color: var(--ok); flex: none; margin-top: 2px; }
+.olstarts { display: grid; gap: 8px; }
+.olstartc { display: grid; gap: 4px; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--box); }
+.olstartc:hover { border-color: var(--c-sel); }
+.olstartc.on { border-color: var(--c-sel); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-sel) 30%, transparent); }
+.olstartc svg { width: 100%; height: 56px; }
+.olstartc .olsh { fill: color-mix(in srgb, var(--ink) 16%, transparent); stroke: var(--c-sel); stroke-width: .7; }
+.olstartc .olty { fill: none; stroke: var(--muted); stroke-width: .6; }
+.olstartc b { font-size: 13px; }
+.olstartc span { font-size: 12px; color: var(--muted); }
