@@ -101,3 +101,13 @@ test('the crown gear slot starts inside the pinion, as far in as you set', () =>
   delete raw.drivetrain.slotIn;
   assert.equal(cleanDesign(raw).drivetrain.slotIn, 1.5);
 });
+
+test('in a frame, a rail runs round each clip opening, so the rails it cuts stay joined', () => {
+  const d = newDesign(), g = guide(d);
+  find(d.chassis, 'kickup')!.enabled = false;
+  const top = engine.build(d).top.chassis, rout = Math.hypot(g.clipR + g.clipW / 2, g.clipW / 2);
+  for (const s of [1, -1]) {
+    assert.ok(!inPlate(top, g.along, s * g.clipR), 'the opening');
+    assert.ok(inPlate(top, g.along, s * (rout + 0.8)), 'the rail round it');
+  }
+});

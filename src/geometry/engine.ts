@@ -214,7 +214,7 @@ export function createEngine(wasm: ManifoldToplevel) {
 
     // The guide holder always has plate round it, however narrow the nose; held at the nose, the chassis ends at
     // that ring, with nothing ahead of it. The room its braid clips swing through is cut away below, after the fill.
-    const swing = imp ? null : guideSwing(d), gb = find(c, 'guide');
+    const swing = imp ? null : guideSwing(d), gb = find(c, 'guide'), swingCut = swing ? u2(swing.zones.map(poly)) : null;
     if (!imp && on(gb) && gb.params.holds === 'boss') {
       const R = Math.max(gb.params.padD, gb.params.bossD) / 2;
       if (swing?.nose) plate = K(plate.subtract(rect(-BIG, -BIG, gb.params.along, BIG)));
@@ -403,6 +403,9 @@ export function createEngine(wasm: ManifoldToplevel) {
       const parts = [K(plate.subtract(inner)), ...pads];
       for (const f of shapes('rail')) parts.push(both2(strip(f.params.points, Math.max(d.printer.minWall, f.params.width)), f.params.mirror));
       if (around) parts.push(around);
+      // A rail round each of the braid clips' openings: the rails and struts the opening cuts end on it, and it
+      // joins them to the ring round the guide's post.
+      if (swingCut) parts.push(K(K(swingCut.offset(w, 'Round')).subtract(swingCut)));
       else if (on(opening)) parts.push(K(hole2.offset(w, 'Miter')));
       // The gear's cut-out takes the side rail beside the wheel away. Nothing can pass the gear there,
       // so the tail is tied in behind the pod instead: a rail along the inner edge of the cut-out, from
@@ -460,7 +463,6 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (gearSlot) base = K(base.subtract(gearSlot));
     if (crownCut) base = K(base.subtract(crownCut));
     // The guide's braid clips and their wires swing free: no plate where they go as the guide turns.
-    const swingCut = swing ? u2(swing.zones.map(poly)) : null;
     if (swingCut) {
       const before = base.decompose().length;
       base = K(base.subtract(swingCut));
