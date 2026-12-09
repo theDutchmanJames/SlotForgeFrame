@@ -191,6 +191,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     const sl = Math.hypot(p.shaft.x1 - p.shaft.x0, p.shaft.y1 - p.shaft.y0);
     g.add(cyl(p.shaft.d, sl, (p.shaft.x0 + p.shaft.x1) / 2, (p.shaft.y0 + p.shaft.y1) / 2, p.shaft.z, p.motor.angle));
     g.add(cyl(p.pinion.d, p.pinion.length, p.pinion.x, p.pinion.y, p.pinion.z, p.pinion.angle));
+    if (p.back) g.add(cyl(p.back.d, Math.hypot(p.back.x1 - p.back.x0, p.back.y1 - p.back.y0), (p.back.x0 + p.back.x1) / 2, (p.back.y0 + p.back.y1) / 2, p.back.z, p.motor.angle));
     g.add(cyl(p.gear!.d, p.gear!.width, p.gear!.x, p.gear!.y, p.gear!.z)); // partsLayout always places the gear
     if (p.gearBoss) g.add(cyl(p.gearBoss.d, p.gearBoss.width, p.gearBoss.x, p.gearBoss.y, p.gearBoss.z));
     for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));

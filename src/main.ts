@@ -27,7 +27,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, frontMotor, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -1558,13 +1558,14 @@ function gearPlaceRows(d: Design, f: Feature<'uprights'>) {
 // The motor's shaft as fitted: its length and where it is measured from, and the pinion on it.
 function motorShaft(d: Design) {
   if (d.onePiece || d.pod.imported) return '';
-  const dt = d.drivetrain, m = motorOf(d), wall = find(d.pod, 'motorSeat')?.params.wall ?? 0, tail = shaftTail(d);
+  const dt = d.drivetrain, m = motorOf(d), wall = find(d.pod, 'motorSeat')?.params.wall ?? 0, tail = shaftTail(d), back = backShaft(d);
   const pinion = dt.layout !== 'anglewinder' && !frontMotor(d);
   const btn = (act: string, text: string) => `<button class="btn sm ghost" data-act="${act}">${text}</button>`;
-  return `<div class="g2">${num('Shaft length', 'drivetrain.shaftLen', 'mm', { value: round(shaftMeasured(d), 2), min: 0.5, max: 40 })}${sel('Measured from', 'drivetrain.shaftFrom', { can: 'The can', back: 'The back of the bulkhead' })}
-    ${pinion ? num('Pinion’s middle, from the can', 'drivetrain.pinionOn', 'mm', { value: round(m.pinionAt ?? m.shaftOut - 2.5, 2), min: 0, max: 40 }) : ''}${num('Room round the shaft end', 'drivetrain.tipRoom', 'mm', { min: 0, max: 5 })}</div>
+  return `<div class="g2">${num('Shaft length', 'drivetrain.shaftLen', 'mm', { value: round(shaftMeasured(d), 2), min: 0.5, max: 40 })}${sel('Measured from', 'drivetrain.shaftFrom', { can: 'The motor', back: 'The back of the bulkhead' })}
+    ${pinion ? num('Pinion’s middle, from the can', 'drivetrain.pinionOn', 'mm', { value: round(m.pinionAt ?? m.shaftOut - 2.5, 2), min: 0, max: 40 }) : ''}${num('Room round the shaft end', 'drivetrain.tipRoom', 'mm', { min: 0, max: 5 })}
+    ${shaftFour(d) ? '' : num('Shaft out of the endbell (0: none)', 'drivetrain.backLen', 'mm', { min: 0, max: 40 })}</div>
     ${typeof dt.shaftLen === 'number' || typeof dt.pinionOn === 'number' ? `<div class="row">${typeof dt.shaftLen === 'number' ? btn('libshaft', 'Library length') : ''}${typeof dt.pinionOn === 'number' ? btn('pinend', 'Pinion at the end') : ''}</div>` : ''}
-    ${kv([['Shaft out of the can', f2(m.shaftOut)], ['From the back of the bulkhead', f2(m.shaftOut - wall)], ['The library’s motor', f2(m.libShaft ?? m.shaftOut)], ...(tail ? [['Past the pinion', f2(tail.to - tail.from)]] : [])])}`;
+    ${kv([['Shaft out of the can', f2(m.shaftOut)], ['From the back of the bulkhead', f2(m.shaftOut - wall)], ['The library’s motor', f2(m.libShaft ?? m.shaftOut)], ...(tail ? [['Past the pinion', f2(tail.to - tail.from)]] : []), ...(back ? [['Out of the endbell', f2(back.out)]] : [])])}`;
 }
 function driveSections(d: Design) {
   const dt = d.drivetrain, own = !d.pod.imported && !d.onePiece, fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d), sp = dt.shaft;
@@ -2439,6 +2440,13 @@ function renderStatus() {
 // ------------------------------------------------------------ the top view
 
 const ringPath = (rings: number[][][]) => rings.map((r) => 'M' + r.map((p) => `${round(p[0], 3)} ${round(p[1], 3)}`).join('L') + 'Z').join('');
+// A shaft seen from above, from `skip` along it (inside the can) to its end, at its own diameter.
+function shaftRod(s: { x0: number; y0: number; x1: number; y1: number; d: number }, skip: number) {
+  const L = Math.hypot(s.x1 - s.x0, s.y1 - s.y0) - skip;
+  if (L <= 0) return '';
+  const ux = (s.x1 - s.x0) / (L + skip), uy = (s.y1 - s.y0) / (L + skip), w = Math.max(0.5, s.d);
+  return rotRect(s.x1 - (ux * L) / 2, s.y1 - (uy * L) / 2, L, w, (Math.atan2(uy, ux) * 180) / Math.PI, 'part');
+}
 function rotRect(cx: number, cy: number, w: number, h: number, angle: number, cls: string) {
   return `<rect class="${cls}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${Math.min(2, h / 4)}" transform="rotate(${angle} ${cx} ${cy})"/>`;
 }
@@ -2654,7 +2662,9 @@ function topSVG() {
     for (const a of parts.axles) out.push(a.inner == null ? `<line class="part line" x1="${a.x}" y1="${-a.half}" x2="${a.x}" y2="${a.half}"/>` : [1, -1].map((s) => `<line class="part line" x1="${a.x}" y1="${s * a.inner!}" x2="${a.x}" y2="${s * a.half}"/>`).join(''));
     for (const w of parts.wheels) out.push(`<rect class="part" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"/>`);
     out.push(rotRect(parts.motor.x, parts.motor.y, parts.motor.length, parts.motor.width, parts.motor.angle, 'part'));
-    out.push(`<line class="part line" x1="${parts.shaft.x0}" y1="${parts.shaft.y0}" x2="${parts.shaft.x1}" y2="${parts.shaft.y1}"/>`);
+    // The motor's shafts as rods of their own size, from the can out: the shaft and any second one out of the endbell.
+    out.push(shaftRod(parts.shaft, parts.motor.length / 2));
+    if (parts.back) out.push(shaftRod(parts.back, 0));
     out.push(rotRect(parts.pinion.x, parts.pinion.y, parts.pinion.length, parts.pinion.d, parts.pinion.angle, 'part'));
     out.push(`<rect class="part" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
     for (const b of parts.bushes ?? []) out.push(`<rect class="part" x="${b.x - b.d / 2}" y="${b.y - b.w / 2}" width="${b.d}" height="${b.w}" rx="${Math.min(b.d, b.w) / 2.5}"/>`);

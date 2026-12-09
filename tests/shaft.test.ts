@@ -90,3 +90,50 @@ test('the library has a long-shaft slimline', () => {
   assert.equal(MOTORS.ff050l.confirmed, false);
   assert.equal(MOTORS.ff050l.length, MOTORS.ff050.length);
 });
+
+test('Final check sends the shaft lines to the pod', async () => {
+  const { stepOfCheck, GUIDE_STEPS } = await import('../src/guide.ts');
+  for (const t of ["The motor's shaft runs into the front axle", 'The motor’s shaft sticks out past the chassis', 'The pinion runs off the end of the shaft', 'Motor shaft 16.0 mm out of the can'])
+    assert.equal(GUIDE_STEPS[stepOfCheck(t)].id, 'pod', t);
+});
+
+test('a second shaft out of the endbell: drawn, kept free, measured either way, and checked', async () => {
+  const { backShaft } = await import('../src/model.ts');
+  const d = newDesign('1/24');
+  assert.equal(backShaft(d), null);
+  assert.equal(partsLayout(d).back, undefined);
+  d.drivetrain.backLen = 6;
+  const m = motorOf(d), p = partsLayout(d), b = p.back!;
+  // Inline: it runs forward from the endbell, 6 mm.
+  assert.ok(Math.abs(b.x0 - (p.motor.x - m.length / 2)) < 1e-9 && Math.abs(b.x1 - (b.x0 - 6)) < 1e-9);
+  d.drivetrain.shaftFrom = 'back';
+  assert.ok(Math.abs(backShaft(d)!.out - (6 + find(d.pod, 'motorSeat')!.params.wall)) < 1e-9);
+  d.drivetrain.shaftFrom = 'can';
+  const e = cleanDesign(JSON.parse(JSON.stringify(d)));
+  assert.equal(e.drivetrain.backLen, 6);
+  // Nothing of the pod or the chassis stands in its way.
+  const built = engine.build(d), r = m.shaftD / 2, z = b.z;
+  for (const mesh of [built.pod!, built.chassis!]) assert.ok(!anyIn(mesh, [b.x1 + 0.2, b.y1 - r, z - r, b.x0 - 0.3, b.y1 + r, z + r]), 'the back shaft runs free');
+  // The seat's back wall has a hole round it: corners on the channel's surface, where the wall stands. (On a
+  // motor whose rear boss is smaller than the shaft's room; a larger boss's own hole already lets the shaft through.)
+  const small = newDesign('1/24');
+  small.custom = { ...(small.custom ?? {}), motor: { small: { ...MOTORS.fk180, name: 'Small boss', endD: 1 } } } as Design['custom'];
+  Object.assign(small.drivetrain, { motor: 'small', backLen: 6 });
+  const R = r + d.drivetrain.tipRoom, pos = engine.build(small).pod!.positions;
+  let onSurface = 0;
+  for (let i = 0; i < pos.length; i += 3) if (pos[i] < b.x0 + 0.01 && pos[i] > b.x1 - 1 && Math.abs(Math.hypot(pos[i + 1] - b.y1, pos[i + 2] - z) - R) < 0.05) onSurface++;
+  assert.ok(onSurface > 8, `a hole through the seat's back wall (${onSurface})`);
+  assert.ok(checks(d).some((c) => c.ok && /back shaft 6\.0 mm/.test(c.title)));
+  // Long enough to reach the front axle, which sits level with the shaft.
+  d.drivetrain.backLen = 60;
+  assert.ok(titles(d).some((t) => /back shaft runs into the front axle/.test(t)) || checks(d).some((c) => /back shaft sticks out/.test(c.title)), titles(d).join(' | '));
+  // Sidewinder: away from the gear, towards the far wheel.
+  const s = newDesign('1/24');
+  s.drivetrain.layout = 'sidewinder';
+  s.drivetrain.backLen = 30;
+  assert.ok(titles(s).some((t) => /back shaft reaches the rear wheel/.test(t)), titles(s).join(' | '));
+  // Four-wheel drive by shaft has its own second shaft.
+  const f = newDesign('1/24');
+  Object.assign(f.drivetrain, { driven: 'both', fourBy: 'shaft', backLen: 5 });
+  assert.equal(backShaft(f), null);
+});

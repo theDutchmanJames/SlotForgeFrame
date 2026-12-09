@@ -215,6 +215,8 @@ export interface Drivetrain {
   // motor seat's bulkhead; where the pinion's middle sits on it, from the can (null: 2.5 mm short of the
   // library length's end); and the room kept round the shaft past the pinion.
   shaftLen: number | null; shaftFrom: 'can' | 'back'; pinionOn: number | null; tipRoom: number;
+  // A second shaft out of the endbell, as on a double-shaft motor (0: none), measured the same way.
+  backLen: number;
   // Which wheels the motor drives (front: the pod turned round onto the front axle; both: four-wheel drive, by a
   // belt or by a second shaft), and where the motor sits: in the pod, or up front, driving the rear crown through
   // a long shaft (drive.ts).
@@ -267,6 +269,8 @@ export interface PartsLayout {
   axles: { x: number; z: number; half: number; d: number; inner?: number | null; camber?: number; pivot?: number }[];
   motor: { x: number; y: number; angle: number; z: number; length: number; width: number; height: number };
   shaft: { x0: number; y0: number; x1: number; y1: number; z: number; d: number };
+  // The motor's second shaft, out of its endbell: from the endbell to its end.
+  back?: { x0: number; y0: number; x1: number; y1: number; z: number; d: number };
   pinion: { x: number; y: number; z: number; angle: number; d: number; length: number };
   gear: { x: number; y: number; z: number; d: number; width: number } | null;
   guide: { x: number; y: number; length: number } | null;
@@ -499,6 +503,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       angle: null, // anglewinder: the motor's angle to the rear axle; null follows the gear set
       slotIn: 1.5, slotW: 5.9, slotRoom: 0.8, // inline: the crown gear's slot through the plate
       shaftLen: null, shaftFrom: 'can', pinionOn: null, tipRoom: 0.4, // the motor's shaft as fitted
+      backLen: 0, // a second shaft out of the endbell (0: none)
       driven: 'rear', motorAt: 'pod', fourBy: 'belt',
       shaft: newShaft(scale, wb), belt: newBelt(scale), front4: newFront4(scale),
     },
@@ -1293,7 +1298,23 @@ export function partsLayout(d: Design): PartsLayout {
     out.gearBoss = { x: wb, y: (from + to) / 2, z: z0 + h.axle, d: Math.min(gearShape(g, d.drivetrain.layout).bossD, g.gearD - 1), width: Math.abs(to - from) };
   }
   driveParts(d, out);
+  backParts(d, out);
   return out;
+}
+// The second shaft out of the endbell, pointing away from the main one.
+function backParts(d: Design, out: PartsLayout) {
+  const b = backShaft(d);
+  if (!b) return;
+  const s = out.shaft, L = Math.hypot(s.x1 - s.x0, s.y1 - s.y0) || 1, ux = (s.x1 - s.x0) / L, uy = (s.y1 - s.y0) / L, c = out.motor;
+  out.back = { x0: c.x - ux * b.from, y0: c.y - uy * b.from, x1: c.x - ux * b.to, y1: c.y - uy * b.to, z: s.z, d: s.d };
+}
+// The second shaft along the motor's axis, from its centre: from the endbell to the shaft's end. None on a
+// four-wheel drive by shaft, whose second shaft is the drive's own (Pod › Drivetrain › Front crown and shaft).
+export function backShaft(d: Design) {
+  const dt = d.drivetrain;
+  if (d.onePiece || d.pod.imported || shaftFour(d) || !(dt.backLen > 0)) return null;
+  const m = libraryMotor(d), out = dt.backLen + (dt.shaftFrom === 'back' ? seatWall(d) : 0);
+  return { from: m.length / 2, to: m.length / 2 + out, out };
 }
 
 // ------------------------------------------------------------ drive layouts (drive.ts)
@@ -1479,6 +1500,7 @@ function turnedParts(d: Design): PartsLayout {
     axles: p.axles.map((a) => ({ ...a, x: X(a.x) })),
     motor: { ...turn(p.motor), angle: p.motor.angle + 180 },
     shaft: { ...p.shaft, x0: X(p.shaft.x0), y0: -p.shaft.y0, x1: X(p.shaft.x1), y1: -p.shaft.y1 },
+    ...(p.back ? { back: { ...p.back, x0: X(p.back.x0), y0: -p.back.y0, x1: X(p.back.x1), y1: -p.back.y1 } } : {}),
     pinion: { ...turn(p.pinion), angle: p.pinion.angle + 180 },
     gear: p.gear && turn(p.gear),
     guide: real.guide, shoes: real.shoes,
@@ -1517,6 +1539,25 @@ function shaftChecks(d: Design, s: Summary, add: AddCheck) {
     // Along the car: past the end of the chassis.
     const c = shaftTailInCar(d)!, x = c.x1;
     if (x > s.maxX + 0.01 || x < s.minX - 0.01) add(false, 'The motor’s shaft sticks out past the chassis', `Its end is ${(x > s.maxX ? x - s.maxX : s.minX - x).toFixed(1)} mm past the ${x > s.maxX ? 'back' : 'nose'} of the chassis. Shorten it, or move the motor.`, true);
+  }
+  // A second shaft out of the endbell, pointing the other way.
+  const bs = backShaft(d);
+  if (bs) {
+    const q = podDesign(d), parts = partsLayout(q), hq = heights(q), wb = q.car.wheelbase, room = dt.tipRoom, b = parts.back!;
+    const r = m.shaftD / 2 + room, other = drivenFront(d) ? 'rear' : 'front', wheel = drivenFront(d) ? 'front' : 'rear';
+    if (dt.layout === 'inline' || fm) {
+      const ax = parts.axles[0], fd = ax.d;
+      if (Math.min(b.x0, b.x1) < ax.x + fd / 2 + r && Math.max(b.x0, b.x1) > ax.x - fd / 2 - r) {
+        const gap = Math.abs(hq.frontAxle - hq.shaft) - fd / 2 - m.shaftD / 2;
+        if (gap < room - 1e-6) add(false, `The motor's back shaft runs into the ${other} axle`, `The shaft out of the endbell reaches the ${other} axle and passes only ${gap.toFixed(2)} mm from it (${room} mm wanted). Shorten it (Pod › Drivetrain › Motor and gears).`);
+      }
+    } else {
+      const rear = q.car.rear, inner = rear.inOut - rear.tyreW / 2, near = Math.hypot(b.x1 - wb, hq.shaft - hq.axle) < rear.tyreD / 2;
+      if (near && Math.abs(b.y1) + r > inner - 0.3) add(false, `The motor's back shaft reaches the ${wheel} wheel`, `Its end comes ${(Math.abs(b.y1) - inner).toFixed(1)} mm from the inside of the wheel on the far side from the gear. Shorten it, or move the motor.`);
+    }
+    const c = partsLayout(d).back!, x = c.x1;
+    if (x > s.maxX + 0.01 || x < s.minX - 0.01) add(false, 'The motor’s back shaft sticks out past the chassis', `Its end is ${(x > s.maxX ? x - s.maxX : s.minX - x).toFixed(1)} mm past the ${x > s.maxX ? 'back' : 'nose'} of the chassis. Shorten it, or move the motor.`, true);
+    add(true, `Motor back shaft ${bs.out.toFixed(1)} mm out of the endbell`, `${dt.shaftFrom === 'back' ? `${dt.backLen.toFixed(1)} mm from the back of the bulkhead. ` : ''}It turns in a channel kept free through the pod and the chassis.`);
   }
   if (set) {
     const back = dt.shaftFrom === 'back', wall = find(d.pod, 'motorSeat')?.params.wall ?? 0;
@@ -1974,7 +2015,7 @@ export function cleanDesign(raw: any): Design {
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
   if (raw.car?.openWheels === true) d.car.openWheels = true;
-  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80], slotIn: [-5, 10], slotW: [1, 30], slotRoom: [0, 10], tipRoom: [0, 5] });
+  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80], slotIn: [-5, 10], slotW: [1, 30], slotRoom: [0, 10], tipRoom: [0, 5], backLen: [0, 40] });
   const sl = raw.drivetrain?.shaftLen, po = raw.drivetrain?.pinionOn;
   d.drivetrain.shaftLen = typeof sl === 'number' && Number.isFinite(sl) ? Math.min(40, Math.max(0.5, sl)) : null;
   d.drivetrain.pinionOn = typeof po === 'number' && Number.isFinite(po) ? Math.min(40, Math.max(0, po)) : null;

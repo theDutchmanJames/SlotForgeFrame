@@ -62,3 +62,7 @@ All layouts get the settings, because a long shaft also matters on a sidewinder 
 ## 7. Open question
 
 I read "from the front or rear of the motor support" as where the length is measured from: the face the can sits against, or the bulkhead's far side. If Beardy meant a motor fitted the other way round (bulkhead on the endbell side), the existing **Motor turned end for end** tick covers that, and the plan only needs the measuring choice.
+
+## 8. Added: a shaft out of the endbell
+
+Asked for after the build, for double-shaft motors such as the NSR Shark: **Shaft out of the endbell** (0 for none), measured the same way as the main shaft (from the motor, or from the back of the bulkhead). It is drawn in the top and 3D views, a channel is cut for it through the seat's back wall, the pod and the chassis, and Final check says when it runs into the other axle or a wheel, or sticks out past the chassis. With four-wheel drive by shaft the second shaft is the drive's own, so the setting is hidden there. The top view now draws both shafts as rods of their real diameter, from the can out.

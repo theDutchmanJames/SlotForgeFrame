@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, beltTensioner } from '../model.ts';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
 import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
@@ -948,11 +948,18 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (addD.length) solid = K(solid.add(u3(addD)));
     }
     // The motor's shaft past its pinion turns free: a round channel wherever the chassis stands in its way.
-    const tail = shaftTailInCar(d);
-    if (tail) {
-      const r = tail.d / 2 + d.drivetrain.tipRoom, x1 = tail.x1 + tail.ux * d.drivetrain.tipRoom, y1 = tail.y1 + tail.uy * d.drivetrain.tipRoom;
-      const L = Math.hypot(x1 - tail.x0, y1 - tail.y0);
-      if (L > EPS) solid = K(solid.subtract(K(K(cylX(0, 0, 0, L, r).rotate([0, 0, (Math.atan2(y1 - tail.y0, x1 - tail.x0) * 180) / Math.PI])).translate([tail.x0, tail.y0, tail.z]))));
+    // So does a second shaft out of the endbell.
+    {
+      const room = d.drivetrain.tipRoom, runs: { x0: number; y0: number; x1: number; y1: number; z: number; d: number }[] = [];
+      const tail = shaftTailInCar(d), back = backShaft(d) ? partsLayout(d).back : undefined;
+      if (tail) runs.push(tail);
+      if (back) runs.push(back);
+      const cuts = runs.map((t) => {
+        const L0 = Math.hypot(t.x1 - t.x0, t.y1 - t.y0) || 1, ux = (t.x1 - t.x0) / L0, uy = (t.y1 - t.y0) / L0;
+        const L = L0 + room;
+        return L > EPS ? K(K(cylX(0, 0, 0, L, t.d / 2 + room).rotate([0, 0, (Math.atan2(uy, ux) * 180) / Math.PI])).translate([t.x0, t.y0, t.z])) : none3();
+      });
+      if (cuts.length) solid = K(solid.subtract(u3(cuts)));
     }
 
     // Tyres must not touch the plate.
@@ -1413,6 +1420,9 @@ export function createEngine(wasm: ManifoldToplevel) {
     // The motor's shaft past its pinion turns free.
     const tailP = fm ? null : shaftTail(d);
     if (tailP) cut.push(turn(cylX(0, h.shaft, tailP.from, tailP.to + d.drivetrain.tipRoom, m.shaftD / 2 + d.drivetrain.tipRoom)));
+    // And a second shaft out of the endbell, through the seat's back wall.
+    const backP = fm ? null : backShaft(d);
+    if (backP) cut.push(turn(cylX(0, h.shaft, -backP.to - d.drivetrain.tipRoom, -backP.from + 0.01, m.shaftD / 2 + d.drivetrain.tipRoom)));
     // A belt to the front axle runs past the pod: its pulley and its runs keep their room.
     if (bl) {
       const b = bl.b, y = mirrored ? tyresAt - bl.y : bl.y + tyresAt, y0 = y - b.beltW / 2 - b.room, y1 = y + b.beltW / 2 + b.room, r = (q: { d: number }) => q.d / 2 + b.beltT + b.room;

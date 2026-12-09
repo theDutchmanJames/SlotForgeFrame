@@ -99,6 +99,7 @@ export function goStep(g: GuideState, i: number, how: 'next' | 'back' | 'jump' |
 const CHECK_STEPS: [RegExp, string][] = [
   [/clearance|lowest point|over the rails|axle sits very low|^width /i, 'wheels'],
   [/^length |wheelbase/i, 'size'],
+  [/motor['’]s (back )?shaft|^motor (back )?shaft|pinion runs off|pinion is pressed/i, 'pod'],
   [/guide/i, 'guide'],
   [/body/i, 'mounts'],
   [/tyre touches the chassis|tyres clear/i, 'arches'],
