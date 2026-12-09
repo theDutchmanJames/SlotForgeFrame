@@ -1,6 +1,6 @@
 # Motor shaft length: plan
 
-Status: planned (9 December 2026). Not built.
+Status: built (9 December 2026). One change from the plan: the pinion follows the end of the shaft unless you set it, and on an inline a longer shaft moves the motor forward by as much (Motor face to axle), so the pinion stays on the crown. The wheel check runs only for a shaft or pinion set in the design.
 
 Request (tester Beardy): for inline motors, let me set how long the motor shaft is, and whether that length is measured from the front or the back of the motor support. Slimline motors usually come with a long shaft, just over 14 mm from the can to the end, and so do some S-cans. Some of my chassis take the full length; if I cut the shaft to fit, I can't use the motor anywhere else.
 

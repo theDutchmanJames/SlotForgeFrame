@@ -27,7 +27,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, frontMotor, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -641,9 +641,9 @@ function setPath(path: string, value: unknown) {
 const P = (feat: { id: string }, key: string) => `f.${feat.id}.${key}`;
 // A number field's options: measured along the car from `ax` (see zeroAt), shown negated, counted from 1, a whole
 // number, its limits, a length in another unit, a tag and a link button after its name, disabled.
-interface NumOptions { ax?: number | true; neg?: number | boolean; one?: number | boolean; int?: number | boolean; max?: number; min?: number; len?: number | boolean; link?: string; tag?: string; dis?: boolean }
+interface NumOptions { ax?: number | true; neg?: number | boolean; one?: number | boolean; int?: number | boolean; max?: number; min?: number; len?: number | boolean; link?: string; tag?: string; dis?: boolean; value?: number }
 function num(label: string, path: string, unit = 'mm', o: NumOptions = {}) {
-  let v = getPath(path);
+  let v = o.value ?? getPath(path);
   const ax = rearZero() && o.ax !== undefined ? zeroAt(o.ax) : undefined;
   if (ax !== undefined) { label = zl(label); v = ax - v; o = { ...o, neg: 0 }; }
   const axa = ax !== undefined ? `data-ax="${ax}" ` : '';
@@ -1555,6 +1555,17 @@ function gearPlaceRows(d: Design, f: Feature<'uprights'>) {
 }
 // Pod › Drivetrain: which wheels are driven and where the motor sits, and the settings each brings: the front
 // motor and its drive shaft, the shaft supports, the front crown (four-wheel drive by shaft) and the belt.
+// The motor's shaft as fitted: its length and where it is measured from, and the pinion on it.
+function motorShaft(d: Design) {
+  if (d.onePiece || d.pod.imported) return '';
+  const dt = d.drivetrain, m = motorOf(d), wall = find(d.pod, 'motorSeat')?.params.wall ?? 0, tail = shaftTail(d);
+  const pinion = dt.layout !== 'anglewinder' && !frontMotor(d);
+  const btn = (act: string, text: string) => `<button class="btn sm ghost" data-act="${act}">${text}</button>`;
+  return `<div class="g2">${num('Shaft length', 'drivetrain.shaftLen', 'mm', { value: round(shaftMeasured(d), 2), min: 0.5, max: 40 })}${sel('Measured from', 'drivetrain.shaftFrom', { can: 'The can', back: 'The back of the bulkhead' })}
+    ${pinion ? num('Pinion’s middle, from the can', 'drivetrain.pinionOn', 'mm', { value: round(m.pinionAt ?? m.shaftOut - 2.5, 2), min: 0, max: 40 }) : ''}${num('Room round the shaft end', 'drivetrain.tipRoom', 'mm', { min: 0, max: 5 })}</div>
+    ${typeof dt.shaftLen === 'number' || typeof dt.pinionOn === 'number' ? `<div class="row">${typeof dt.shaftLen === 'number' ? btn('libshaft', 'Library length') : ''}${typeof dt.pinionOn === 'number' ? btn('pinend', 'Pinion at the end') : ''}</div>` : ''}
+    ${kv([['Shaft out of the can', f2(m.shaftOut)], ['From the back of the bulkhead', f2(m.shaftOut - wall)], ['The library’s motor', f2(m.libShaft ?? m.shaftOut)], ...(tail ? [['Past the pinion', f2(tail.to - tail.from)]] : [])])}`;
+}
 function driveSections(d: Design) {
   const dt = d.drivetrain, own = !d.pod.imported && !d.onePiece, fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d), sp = dt.shaft;
   const what = { rear: 'rear wheels', front: 'front wheels', both: 'all four' }[dt.driven];
@@ -1933,7 +1944,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       ['sidewinder', 'Sidewinder', '<rect x="8" y="5" width="16" height="8" rx="2"/><path d="M24 9h4M4 19h26"/>'],
       ['anglewinder', 'Anglewinder', '<rect x="7" y="5" width="16" height="8" rx="2" transform="rotate(-22 15 9)"/><path d="M4 20h26"/>'],
     ], 3)) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: `Right ${wheel} wheel`, left: `Left ${wheel} wheel` }), { open: true }) +
-      S('parts', 'Motor and gears', `${esc(m.name)} · ${g.pinionT}:${g.gearT}`, sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') +
+      S('parts', 'Motor and gears', `${esc(m.name)} · ${g.pinionT}:${g.gearT}`, sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') + motorShaft(d) +
       sel('Gear set', 'drivetrain.gear', choicesFor(d, 'gear')) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button><button class="btn sm ghost" data-act="library" data-kind="gear">${ico('library')}Gear sets</button></div>`, { open: true }) +
       S('place', 'Where they sit', `offset ${f2(dt.offset)} · ${inline ? `face ${f2(dt.faceGap)}` : `centre ${f2(dt.centre)}`}`, `
       <div class="g2">${num('Offset (axle above shaft)', 'drivetrain.offset')}
@@ -3338,6 +3349,8 @@ const ACTIONS = {
   library(el: Acted) { dialogs!.openLibrary(el.dataset.kind || 'pod'); },
   setfix(el: Acted) { setPath(el.dataset.path, +el.dataset.v); commit(); },
   gearangle() { state.design.drivetrain.angle = null; commit(); },
+  libshaft() { state.design.drivetrain.shaftLen = null; afterChange('drivetrain.shaftLen'); commit(); },
+  pinend() { state.design.drivetrain.pinionOn = null; commit(); },
   settings() {
     const box = settingsDialog();
     for (const r of box.querySelectorAll<HTMLInputElement>('[name=starton]')) r.checked = r.value === startOn();
@@ -3704,6 +3717,19 @@ function afterChange(path: string) {
     const was = d.drivetrain.layout, said = startDrive(d);
     if (d.drivetrain.layout !== was) { d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout)); d.drivetrain.angle = null; }
     if (said.length) toast(said.join('; ').replace(/^./, (c) => c.toUpperCase()) + '.');
+  }
+  // An inline motor's pinion sits at its shaft's end: a longer shaft moves the motor forward, so the pinion stays on the crown.
+  // Measured from elsewhere, the same shaft: the length shown changes by the bulkhead's wall.
+  if (path === 'drivetrain.shaftFrom' && typeof d.drivetrain.shaftLen === 'number') {
+    const wall = find(d.pod, 'motorSeat')?.params.wall ?? 0;
+    d.drivetrain.shaftLen = round(Math.max(0.5, d.drivetrain.shaftLen + (d.drivetrain.shaftFrom === 'back' ? -wall : wall)), 2);
+  }
+  if (path === 'drivetrain.shaftLen' && d.drivetrain.layout === 'inline' && d.drivetrain.pinionOn === null && !frontMotor(d) && !d.pod.imported && !d.onePiece) {
+    const was = motorOf(JSON.parse(lastSnap) as Design).shaftOut, now = motorOf(d).shaftOut, by = round(now - was, 2);
+    if (Math.abs(by) > 1e-6) {
+      d.drivetrain.faceGap = round(Math.max(2, d.drivetrain.faceGap + by), 2);
+      toast(`The motor moved ${Math.abs(by)} mm ${by > 0 ? 'forward' : 'back'}, so the pinion stays on the crown.`);
+    }
   }
   if (path === 'drivetrain.layout') d.drivetrain.gear = gearsFor(d)[0].id;
   // New gears bring their own shaft-to-axle distance.

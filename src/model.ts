@@ -49,6 +49,9 @@ export interface Profile {
 export interface Motor {
   name: string; length: number; width: number; height: number; bossD: number; bossL: number; endD: number; endL: number;
   shaftD: number; shaftOut: number; pitch: number; screwTilt: number; confirmed?: boolean;
+  // Filled in by motorOf, never stored: how far the pinion's middle sits from the can, along the shaft, and the
+  // library's own shaft length (shaftOut is then the design's).
+  pinionAt?: number; libShaft?: number;
   // The two solder tabs on the endbell, point-symmetric about the shaft: centre to centre (0: none), the line through
   // them in degrees from level (seen from behind the endbell, + rising to the right), their width, and how far they
   // stick out of the endbell.
@@ -208,6 +211,10 @@ export interface Drivetrain {
   // inline: the slot the crown gear runs in, where it dips through the plate. Its inner edge slotIn inside the
   // pinion's edge (towards the motor's shaft), slotW across, and slotRoom past the gear's rim, front and back.
   slotIn: number; slotW: number; slotRoom: number;
+  // The motor's shaft as fitted: its length (null: the library's), measured from the can or from the back of the
+  // motor seat's bulkhead; where the pinion's middle sits on it, from the can (null: 2.5 mm short of the
+  // library length's end); and the room kept round the shaft past the pinion.
+  shaftLen: number | null; shaftFrom: 'can' | 'back'; pinionOn: number | null; tipRoom: number;
   // Which wheels the motor drives (front: the pod turned round onto the front axle; both: four-wheel drive, by a
   // belt or by a second shaft), and where the motor sits: in the pod, or up front, driving the rear crown through
   // a long shaft (drive.ts).
@@ -491,6 +498,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       drives: 'right', // the side of the car the gear is on: the rear wheel the motor drives
       angle: null, // anglewinder: the motor's angle to the rear axle; null follows the gear set
       slotIn: 1.5, slotW: 5.9, slotRoom: 0.8, // inline: the crown gear's slot through the plate
+      shaftLen: null, shaftFrom: 'can', pinionOn: null, tipRoom: 0.4, // the motor's shaft as fitted
       driven: 'rear', motorAt: 'pod', fourBy: 'belt',
       shaft: newShaft(scale, wb), belt: newBelt(scale), front4: newFront4(scale),
     },
@@ -618,7 +626,7 @@ function onePieceParts(d: Design) {
     ],
     motor: { x, y: 0, angle: 0, z, length: m.length, width: m.width, height: m.height },
     shaft: { x0: x, y0: 0, x1: x + m.length / 2 + m.shaftOut, y1: 0, z, d: m.shaftD },
-    pinion: { x: x + m.length / 2 + m.shaftOut - 2.5, y: 0, z, angle: 0, d: g.pinionD, length: 5 },
+    pinion: { x: x + m.length / 2 + pinOf(m), y: 0, z, angle: 0, d: g.pinionD, length: 5 },
     gear: { x: wb, y: g.pinionD / 2 + 1.9, z: ride + P.rear.height, d: g.gearD, width: 4 },
     guide: { x: at(P.guide.at), y: 0, length: 12 },
     bushes: [],
@@ -858,7 +866,26 @@ export function canGap(m: Motor, across: number, up: number): number {
   const inside = Math.abs(up) <= H && (H >= R ? Math.abs(across) <= R : across * across + up * up <= R * R);
   return inside ? -least : least;
 }
-export const motorOf = (d: Design): Motor => own(d, 'motor', d.drivetrain.motor) ?? (Object.hasOwn(MOTORS, d.drivetrain.motor) ? (MOTORS as Record<string, Motor>)[d.drivetrain.motor] : MOTORS.fc130);
+export const libraryMotor = (d: Design): Motor => own(d, 'motor', d.drivetrain.motor) ?? (Object.hasOwn(MOTORS, d.drivetrain.motor) ? (MOTORS as Record<string, Motor>)[d.drivetrain.motor] : MOTORS.fc130);
+// The motor as fitted: the library's, with this design's shaft length and the pinion where it sits on the shaft.
+export function motorOf(d: Design): Motor {
+  const m = libraryMotor(d), dt = d.drivetrain;
+  if (typeof dt.shaftLen !== 'number' && typeof dt.pinionOn !== 'number') return m;
+  const out = shaftFromCan(d, m);
+  return { ...m, shaftOut: out, pinionAt: dt.pinionOn ?? out - 2.5, libShaft: m.shaftOut };
+}
+// The bulkhead the motor's face sits against.
+const seatWall = (d: Design) => find(d.pod, 'motorSeat')?.params.wall ?? 0;
+// The design's shaft length, out of the can.
+function shaftFromCan(d: Design, m: Motor) {
+  const dt = d.drivetrain;
+  if (typeof dt.shaftLen !== 'number') return m.shaftOut;
+  return dt.shaftLen + (dt.shaftFrom === 'back' ? seatWall(d) : 0);
+}
+// The shaft length as you would measure it: from the can, or from the back of the bulkhead.
+export const shaftMeasured = (d: Design) => motorOf(d).shaftOut - (d.drivetrain.shaftFrom === 'back' ? seatWall(d) : 0);
+// From the can to the pinion's middle.
+const pinOf = (m: Motor) => m.pinionAt ?? m.shaftOut - 2.5;
 // The gear sets a layout can use: the built-in ones, then the design's own.
 export function gearsFor(d: Design, layout: string = d.drivetrain.layout): Gear[] {
   const mine = Object.entries(d.custom?.gear ?? {}).filter(([, g]) => g.layout === layout).map(([id, g]) => ({ id, ...g }));
@@ -1039,7 +1066,7 @@ export function gearShape(g: Gear, layout: string) {
 }
 // How far along its shaft the pinion sits, from the motor's centre. A sidewinder's pinion is out
 // near the shaft's end; an anglewinder's is pressed on close to the can (as on the measured example pod).
-const pinionReach = (m: Motor, layout: string = 'sidewinder') => (layout === 'anglewinder' ? m.length / 2 + 3.5 : m.length / 2 + m.shaftOut - 2.5);
+const pinionReach = (m: Motor, layout: string = 'sidewinder') => (layout === 'anglewinder' ? m.length / 2 + 3.5 : m.length / 2 + pinOf(m));
 
 // Do two convex shapes, each a list of corners, overlap? (Separating-axis test.)
 function shapesOverlap(a: number[][], b: number[][]) {
@@ -1298,7 +1325,7 @@ export function shaftLayout(d: Design) {
   if (!frontMotor(d)) return null;
   const p = d.drivetrain.shaft, m = motorOf(d), h = heights(d), inPod = motorPlace(d);
   // The pinion stays where an inline motor in the pod would put it, so it meshes with the crown as before.
-  const pinX = inPod.x + m.length / 2 + m.shaftOut - 2.5, y = inPod.y;
+  const pinX = inPod.x + m.length / 2 + pinOf(m), y = inPod.y;
   const motor = { x: p.motorX, y }, tip = p.motorX + m.length / 2 + m.shaftOut;
   const coupler = [tip - p.couplerL / 2, tip + p.couplerL / 2], shaft = [tip, pinX + 2.5 + p.overhang];
   const block = p.pinionBlock === 'none' ? null : pinX - 2.5 - p.pinionGap - p.thick / 2;
@@ -1311,7 +1338,7 @@ export function frontShaftLayout(d: Design) {
   if (!shaftFour(d)) return null;
   const dt = d.drivetrain, p = dt.shaft, f = dt.front4, m = motorOf(d), h = heights(d), wb = d.car.wheelbase;
   const fm = shaftLayout(d), inPod = motorPlace(d), mx = fm ? fm.motor.x : inPod.x, y = fm ? fm.y : inPod.y;
-  const rearPin = inPod.x + m.length / 2 + m.shaftOut - 2.5, ahead = wb - rearPin;
+  const rearPin = inPod.x + m.length / 2 + pinOf(m), ahead = wb - rearPin;
   const fa = find(d.chassis, 'frontAxle'), ax = on(fa) ? fa.params.along : 0;
   const g = (f.gear && gearsFor(d, 'inline').find((x) => x.id === f.gear)) || gearOf(d), rg = gearOf(d);
   const pinX = ax + ahead, tip = mx - m.length / 2 - p.backOut;
@@ -1430,6 +1457,19 @@ export function beltTensioner(d: Design) {
   const run = bl.front.z + (bl.rear.z - bl.front.z) * k + (bl.front.d + (bl.rear.d - bl.front.d) * k) / 2 + b.beltT;
   return { x: b.tensAt, z: run + b.tensD / 2 - 0.5 };
 }
+// The motor's shaft past its pinion, along the shaft from the motor's centre (null when there is none, or the
+// motor sits up front and its shaft goes into the coupler).
+export function shaftTail(d: Design) {
+  if (d.onePiece || d.pod.imported || frontMotor(d)) return null;
+  const q = podDesign(d), m = motorOf(q), from = reachOf(q) + 2.5, to = m.length / 2 + m.shaftOut;
+  return to - from > 0.05 ? { from, to } : null;
+}
+// The same in the car: from the pinion's back end to the shaft's end, and how high.
+export function shaftTailInCar(d: Design) {
+  if (!shaftTail(d)) return null;
+  const p = partsLayout(d), dx = p.shaft.x1 - p.shaft.x0, dy = p.shaft.y1 - p.shaft.y0, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  return { x0: p.pinion.x + ux * 2.5, y0: p.pinion.y + uy * 2.5, x1: p.shaft.x1, y1: p.shaft.y1, ux, uy, z: p.shaft.z, d: p.shaft.d };
+}
 // The preview of a front-drive car: the pod's parts worked out with the car turned end for end, and turned back.
 function turnedParts(d: Design): PartsLayout {
   const p = partsLayout(podDesign(d)), wb = d.car.wheelbase, X = (x: number) => wb - x, real = partsLayout({ ...d, drivetrain: { ...d.drivetrain, driven: 'rear', motorAt: 'pod' } });
@@ -1446,6 +1486,47 @@ function turnedParts(d: Design): PartsLayout {
     gearBoss: p.gearBoss && turn(p.gearBoss),
     tabs: p.tabs.map((t) => ({ ...turn(t), angle: t.angle + 180 })),
   };
+}
+
+// The motor's own shaft: the pinion on it, and where its end goes.
+function shaftChecks(d: Design, s: Summary, add: AddCheck) {
+  if (d.onePiece || d.pod.imported) return;
+  const dt = d.drivetrain, m = motorOf(d), pin = m.pinionAt ?? m.shaftOut - 2.5, set = typeof dt.shaftLen === 'number' || typeof dt.pinionOn === 'number';
+  const anglewinder = dt.layout === 'anglewinder';
+  const fm = frontMotor(d);
+  if (!anglewinder && !fm && typeof dt.pinionOn === 'number') {
+    if (pin + 2.5 > m.shaftOut + 0.01) add(false, 'The pinion runs off the end of the shaft', `Its middle sits ${pin.toFixed(1)} mm out on a ${m.shaftOut.toFixed(1)} mm shaft: half the pinion hangs past the end. Move it in, or set a longer shaft (Pod › Drivetrain › Motor and gears).`);
+    else if (pin - 2.5 < m.bossL - 0.01) add(false, 'The pinion is pressed against the motor', `Its back end would sit inside the motor's front boss (${m.bossL} mm proud of the can). Move it out along the shaft (Pod › Drivetrain › Motor and gears).`);
+  }
+  const tail = shaftTail(d);
+  if (tail) {
+    const q = podDesign(d), parts = partsLayout(q), hq = heights(q), wb = q.car.wheelbase, rear = q.car.rear, room = dt.tipRoom;
+    const tip = { x: parts.shaft.x1, y: parts.shaft.y1 }, r = m.shaftD / 2 + room;
+    const wheel = drivenFront(d) ? 'front' : 'rear';
+    // Inline: the shaft runs on under the axle. It needs to pass under it, with its room.
+    if (dt.layout === 'inline' && tip.x > wb - q.car.axleD / 2 - r) {
+      const gap = hq.axle - hq.shaft - q.car.axleD / 2 - m.shaftD / 2;
+      if (gap < room - 1e-6) add(false, `The motor's shaft runs into the ${wheel} axle`, `Its end reaches ${(tip.x - wb).toFixed(1)} mm past the axle's middle, but passes only ${gap.toFixed(2)} mm under it (${room} mm wanted). Shorten the shaft, raise the offset (axle above shaft), or move the motor forward (Motor face to axle).`);
+    }
+    // Across the car: the end must stay inside the wheel it points at.
+    // (Only for a shaft or pinion set here: the library's lengths are as the makers fit them.)
+    if (dt.layout !== 'inline' && set) {
+      const inner = rear.inOut - rear.tyreW / 2, near = Math.hypot(tip.x - wb, hq.shaft - hq.axle) < rear.tyreD / 2;
+      if (near && Math.abs(tip.y) + r > inner - 0.3) add(false, `The motor's shaft reaches the ${wheel} wheel`, `Its end comes ${(Math.abs(tip.y) - inner).toFixed(1)} mm from the inside of the wheel (Car › Wheels). Shorten the shaft, or move the motor away from that side.`);
+    }
+    // Along the car: past the end of the chassis.
+    const c = shaftTailInCar(d)!, x = c.x1;
+    if (x > s.maxX + 0.01 || x < s.minX - 0.01) add(false, 'The motor’s shaft sticks out past the chassis', `Its end is ${(x > s.maxX ? x - s.maxX : s.minX - x).toFixed(1)} mm past the ${x > s.maxX ? 'back' : 'nose'} of the chassis. Shorten it, or move the motor.`, true);
+  }
+  if (set) {
+    const back = dt.shaftFrom === 'back', wall = find(d.pod, 'motorSeat')?.params.wall ?? 0;
+    const past = tail ? tail.to - tail.from : 0;
+    const said = [`The library's motor has ${(m.libShaft ?? m.shaftOut).toFixed(1)} mm.`];
+    if (back) said.unshift(`${(m.shaftOut - wall).toFixed(1)} mm from the back of the ${wall} mm bulkhead.`);
+    if (!anglewinder && !fm) said.push(`The pinion's middle sits ${pin.toFixed(1)} mm out.`);
+    if (past > 0.05) said.push(`The shaft runs ${past.toFixed(1)} mm past the pinion, in a channel kept free for it.`);
+    add(true, `Motor shaft ${m.shaftOut.toFixed(1)} mm out of the can`, said.join(' '));
+  }
 }
 
 // The checks the drive layouts bring.
@@ -1716,6 +1797,7 @@ export function checks(d: Design): Check[] {
   lengthChecks(d, s, add);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   driveChecks(d, add);
+  shaftChecks(d, s, add);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
     // Do the pinion and the gear meet? (Worked out in the pod's own frame: with front drive, the car turned round.)
     const q = podDesign(d);
@@ -1892,7 +1974,11 @@ export function cleanDesign(raw: any): Design {
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
   if (raw.car?.openWheels === true) d.car.openWheels = true;
-  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80], slotIn: [-5, 10], slotW: [1, 30], slotRoom: [0, 10] });
+  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80], slotIn: [-5, 10], slotW: [1, 30], slotRoom: [0, 10], tipRoom: [0, 5] });
+  const sl = raw.drivetrain?.shaftLen, po = raw.drivetrain?.pinionOn;
+  d.drivetrain.shaftLen = typeof sl === 'number' && Number.isFinite(sl) ? Math.min(40, Math.max(0.5, sl)) : null;
+  d.drivetrain.pinionOn = typeof po === 'number' && Number.isFinite(po) ? Math.min(40, Math.max(0, po)) : null;
+  d.drivetrain.shaftFrom = raw.drivetrain?.shaftFrom === 'back' ? 'back' : 'can';
   // The motor angle is a number you set, or nothing (then it follows the gear set).
   d.units = raw.units === 'in' ? 'in' : 'mm';
   d.zero = raw.zero === 'rear' ? 'rear' : 'front';
