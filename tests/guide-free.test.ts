@@ -30,45 +30,49 @@ function boxed(half = 25) {
   return d;
 }
 
-test('a new design keeps the braid clips free, one opening each side of the guide post', () => {
+// Where the feeder's middle is, `r` from the post, turned `deg` (+ to the left of straight ahead).
+const at = (g: ReturnType<typeof guide>, r: number, deg: number) => [g.along - r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)] as const;
+
+test('a new design keeps the braid feeder free: an opening ahead of the guide post, a ring round it', () => {
   const d = boxed(), g = guide(d);
   assert.equal(g.free, 'window');
-  const top = engine.build(d).top.chassis;
-  for (const s of [1, -1]) assert.ok(!inPlate(top, g.along, s * g.clipR), 'no plate where a clip sits');
-  // ...nor where it swings to as the guide turns.
-  const a = ((90 - g.clipTurn) * Math.PI) / 180;
-  assert.ok(!inPlate(top, g.along + g.clipR * Math.cos(a), g.clipR * Math.sin(a)), 'nor where it turns to');
-  assert.ok(inPlate(top, g.along - 3, 0) && inPlate(top, g.along + 3, 0), 'plate ahead of and behind the post');
-  assert.ok(inPlate(top, g.along, g.clipR + 6), 'plate beyond the clips');
+  const top = engine.build(d).top.chassis, mid = g.clipR + g.clipL / 2;
+  for (const deg of [0, g.clipTurn, -g.clipTurn]) assert.ok(!inPlate(top, ...at(g, mid, deg)), `no plate where the feeder goes (${deg}°)`);
+  assert.ok(inPlate(top, ...at(g, g.clipR - 0.6, 0)), 'the ring between the post and the feeder');
+  assert.ok(inPlate(top, g.along + 4, 0) && inPlate(top, g.along, 12), 'plate behind and beside the post');
+  assert.ok(inPlate(top, ...at(g, mid + g.clipL + 2, 0)), 'plate ahead of the opening');
   g.free = 'none';
-  assert.ok(inPlate(engine.build(d).top.chassis, g.along, g.clipR), 'not kept free: the plate as drawn');
+  assert.ok(inPlate(engine.build(d).top.chassis, ...at(g, mid, 0)), 'not kept free: the plate as drawn');
 });
 
 test('held at the nose, the chassis ends at a ring round the guide post', () => {
   const d = boxed(), g = guide(d);
   g.free = 'nose';
   const out = engine.build(d), top = out.top.chassis;
-  assert.ok(!inPlate(top, g.along - 3, 15) && !inPlate(top, -30, 0), 'nothing ahead of the post but the ring');
-  assert.ok(inPlate(top, g.along - 4.5, 0), 'the ring in front of the post');
-  assert.ok(!out.notes.some((n) => n.title.startsWith('The braid clips')), 'the ring is joined on');
+  assert.ok(!inPlate(top, g.along - 4, 15) && !inPlate(top, -30, 0) && !inPlate(top, ...at(g, g.clipR + 1, 0)), 'nothing ahead of the post but the ring');
+  assert.ok(inPlate(top, g.along - g.clipR + 0.6, 0), 'the ring in front of the post');
+  assert.ok(inPlate(top, g.along + 1, 12), 'the plate right behind the post, full width');
+  assert.ok(!out.notes.some((n) => n.title.startsWith('The braid feeder')), 'the ring is joined on, and clear');
 });
 
-test('a narrow nose passes between the clips, and the holder keeps its ring past the outline', () => {
-  const d = boxed(), g = guide(d);
-  find(d.chassis, 'outline')!.params.points = [[-30, 0], [-30, 2.5], [-10, 2.5], [-5, 25], [100, 25], [100, 0]];
-  const out = engine.build(d), top = out.top.chassis;
-  assert.ok(inPlate(top, g.along, 3.5) && !inPlate(top, g.along, g.clipR), 'a ring round the post, wider than the nose; the clips free');
-  assert.ok(!out.notes.some((n) => n.title === 'The braid clips’ room cuts the nose off'));
-  // A nose as wide as the clips, cut across: said so.
-  find(d.chassis, 'outline')!.params.points = [[-30, 0], [-30, 7], [-10, 7], [-5, 25], [100, 25], [100, 0]];
-  g.clipR = 5; g.clipW = 6; g.clipTurn = 90;
-  assert.ok(engine.build(d).notes.some((n) => n.title === 'The braid clips’ room cuts the nose off'));
+test('a narrow nose keeps a ring round the guide post; with an opening, the tip it cuts off is left off, and said so', () => {
+  const d = boxed(), g = guide(d), cut = 'The braid feeder’s room cuts the plate apart';
+  find(d.chassis, 'outline')!.params.points = [[-30, 0], [-30, 1.5], [-10, 1.5], [-5, 25], [100, 25], [100, 0]];
+  const out = engine.build(d);
+  assert.ok(inPlate(out.top.chassis, g.along, g.clipR - 0.6), 'a ring round the post, wider than the nose');
+  assert.ok(!out.notes.some((n) => n.title === cut) && out.notes.some((n) => n.ok && n.title === 'The nose ends at the guide'), 'the tip ahead of the feeder is left off');
+  assert.ok(!inPlate(out.top.chassis, -28, 0), 'no tip');
+  g.free = 'nose';
+  const nose = engine.build(d);
+  assert.ok(!nose.notes.some((n) => n.title === cut) && !inPlate(nose.top.chassis, -28, 0), 'held at the nose: no tip, nothing cut off');
+  g.clipTurn = 90;
+  assert.ok(inPlate(engine.build(d).top.chassis, g.along + 2, 0), 'turned all the way, still joined on behind the post');
 });
 
 test('the outline editor keeps the nose behind a guide held at the nose', () => {
   const d = boxed(), g = guide(d);
   assert.equal(outlineProblems(d).guideAhead, 0);
-  assert.equal(snapPoint(d, 0, -30, 0, 0).x, -30, 'in a window, the nose goes anywhere');
+  assert.equal(snapPoint(d, 0, -30, 0, 0).x, -30, 'with an opening, the nose goes anywhere');
   g.free = 'nose';
   assert.equal(outlineProblems(d).guideAhead, 13);
   const sn = snapPoint(d, 0, -30, 0, 1);
@@ -83,7 +87,7 @@ test('the outline editor keeps the nose behind a guide held at the nose', () => 
 test('old designs keep the clips free; HO cars, with a pin, do not', () => {
   const raw = JSON.parse(JSON.stringify(newDesign()));
   const g = raw.chassis.features.find((f: { type: string }) => f.type === 'guide');
-  for (const k of ['free', 'clipR', 'clipW', 'clipAt', 'clipTurn']) delete g.params[k];
+  for (const k of ['free', 'clipR', 'clipL', 'clipW', 'clipTurn']) delete g.params[k];
   assert.equal(guide(cleanDesign(raw)).free, 'window');
   assert.equal(guide(newDesign('1/64')).free, 'none');
   const d = newDesign();
@@ -102,12 +106,10 @@ test('the crown gear slot starts inside the pinion, as far in as you set', () =>
   assert.equal(cleanDesign(raw).drivetrain.slotIn, 1.5);
 });
 
-test('in a frame, a rail runs round each clip opening, so the rails it cuts stay joined', () => {
+test('in a frame, a rail runs round the feeder opening, so the rails it cuts stay joined', () => {
   const d = newDesign(), g = guide(d);
   find(d.chassis, 'kickup')!.enabled = false;
-  const top = engine.build(d).top.chassis, rout = Math.hypot(g.clipR + g.clipW / 2, g.clipW / 2);
-  for (const s of [1, -1]) {
-    assert.ok(!inPlate(top, g.along, s * g.clipR), 'the opening');
-    assert.ok(inPlate(top, g.along, s * (rout + 0.8)), 'the rail round it');
-  }
+  const top = engine.build(d).top.chassis, far = Math.hypot(g.clipR + g.clipL, g.clipW / 2);
+  assert.ok(!inPlate(top, ...at(g, g.clipR + g.clipL / 2, 0)), 'the opening');
+  assert.ok(inPlate(top, ...at(g, far + 0.8, 0)), 'the rail round it');
 });

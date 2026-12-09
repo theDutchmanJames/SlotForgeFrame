@@ -212,12 +212,17 @@ export function createEngine(wasm: ManifoldToplevel) {
     }).filter(Boolean) as { p: TabParams; edge: number; shape: CrossSection; block: CrossSection }[];
     if (tabs.length) plate = K(plate.add(u2(tabs.map((q) => q.shape))));
 
-    // The guide holder always has plate round it, however narrow the nose; held at the nose, the chassis ends at
-    // that ring, with nothing ahead of it. The room its braid clips swing through is cut away below, after the fill.
+    // The guide holder always has plate round it, however narrow the nose: round, inside the braid feeder's reach.
+    // Held at the nose, the chassis ends at that ring, with nothing ahead of it. The room the feeder sweeps is cut
+    // away below, after the fill.
     const swing = imp ? null : guideSwing(d), gb = find(c, 'guide'), swingCut = swing ? u2(swing.zones.map(poly)) : null;
     if (!imp && on(gb) && gb.params.holds === 'boss') {
-      const R = Math.max(gb.params.padD, gb.params.bossD) / 2;
-      if (swing?.nose) plate = K(plate.subtract(rect(-BIG, -BIG, gb.params.along, BIG)));
+      const R = swing ? swing.ring.r : Math.max(gb.params.padD, gb.params.bossD) / 2;
+      // A nose too narrow to go round the feeder's opening, with a strip as wide as a wall each side, would leave its
+      // tip on its own: it ends at the guide too.
+      const tipOff = !!swingCut && !swing!.nose && K(plate.subtract(K(swingCut.offset(Math.max(d.printer.minWall, 1.2), 'Round')))).decompose().some((q) => K(q).bounds().max[0] < gb.params.along - 0.01);
+      if (tipOff) notes.push({ ok: true, title: 'The nose ends at the guide', text: 'It is too narrow to go round the braid feeder’s opening, so the tip ahead of it is left off. Hold the guide at the nose (Features › Guide holder) to draw it that way, or draw the nose wider.' });
+      if (swing?.nose || tipOff) plate = K(plate.subtract(rect(-BIG, -BIG, gb.params.along, BIG)));
       plate = K(plate.add(disc(gb.params.along, gb.params.side, R)));
     }
 
@@ -273,7 +278,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const margin = fp.pad ?? 1.6;
     const pads = [];
     const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts');
-    if (on(guide)) pads.push(disc(guide.params.along, guide.params.side, guide.params.padD / 2));
+    if (on(guide)) pads.push(disc(guide.params.along, guide.params.side, swing ? swing.ring.r : guide.params.padD / 2));
     // A body plate's mounts stand on solid plate.
     const bp = imp ? null : bodyPlate(d);
     if (bp) for (const [x, y] of bp.mounts) pads.push(disc(x, y, bp.p.mountD / 2 + margin * 0.5));
@@ -403,8 +408,8 @@ export function createEngine(wasm: ManifoldToplevel) {
       const parts = [K(plate.subtract(inner)), ...pads];
       for (const f of shapes('rail')) parts.push(both2(strip(f.params.points, Math.max(d.printer.minWall, f.params.width)), f.params.mirror));
       if (around) parts.push(around);
-      // A rail round each of the braid clips' openings: the rails and struts the opening cuts end on it, and it
-      // joins them to the ring round the guide's post.
+      // A rail round the braid feeder's opening: the rails and struts it cuts end on it, and it joins them to the
+      // ring round the guide's post.
       if (swingCut) parts.push(K(K(swingCut.offset(w, 'Round')).subtract(swingCut)));
       else if (on(opening)) parts.push(K(hole2.offset(w, 'Miter')));
       // The gear's cut-out takes the side rail beside the wheel away. Nothing can pass the gear there,
@@ -462,12 +467,17 @@ export function createEngine(wasm: ManifoldToplevel) {
     base = K(base.subtract(hole2));
     if (gearSlot) base = K(base.subtract(gearSlot));
     if (crownCut) base = K(base.subtract(crownCut));
-    // The guide's braid clips and their wires swing free: no plate where they go as the guide turns.
+    // The guide's braid feeder and the braid swing free: no plate where they go as the guide turns.
     if (swingCut) {
       const before = base.decompose().length;
       base = K(base.subtract(swingCut));
+      // A nose too narrow to go round the opening is cut off ahead of it: that tip holds nothing and goes, and the
+      // chassis ends at the guide, as if it were held at the nose.
+      const lumps = base.decompose().map(K), post = find(c, 'guide')!.params.along;
+      const keep = lumps.filter((q) => q.bounds().max[0] > post - 0.01);
+      if (keep.length && keep.length < lumps.length) base = u2(keep);
       if (base.decompose().length > before)
-        notes.push({ ok: false, title: 'The braid clips’ room cuts the nose off', text: 'Where the guide’s clips swing, the plate is cut away right across: the guide holder is left on a piece of its own. Draw the nose narrower, so it passes between the clips, or wider, so plate goes round them (Features › Guide holder sets the clips).' });
+        notes.push({ ok: false, title: 'The braid feeder’s room cuts the plate apart', text: 'Where the guide’s braid feeder swings, the plate is cut right across, and a piece of it is left on its own. Hold the guide at the nose (Features › Guide holder), so the chassis ends at the guide, or draw the nose wider, so plate goes round the opening.' });
     }
     // What the cuts leave thinner than half a rail is taken away: such slivers do not print and hold nothing.
     if (style === 'frame' || style === 'lattice') {
@@ -542,10 +552,10 @@ export function createEngine(wasm: ManifoldToplevel) {
       add.push(cylZ(p.along, p.side, z0, top + p.bossH, p.bossD / 2));
       cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
       if (swingCut) {
-        if (p.clipR - p.clipW / 2 < p.bossD / 2 + 0.3)
-          notes.push({ ok: false, soft: true, title: 'The braid clips swing into the guide boss', text: `The clips' inner edge is ${(p.clipR - p.clipW / 2).toFixed(1)} mm from the post; the boss is Ø${p.bossD}. Set the clips further out, or the boss thinner.` });
+        if (p.clipR < p.bossD / 2 + 0.2)
+          notes.push({ ok: false, soft: true, title: 'The braid feeder hits the guide boss', text: `The feeder's face is ${p.clipR} mm from the post; the boss reaches ${(p.bossD / 2).toFixed(2)}. Make the boss thinner, or check where your guide's feeder is.` });
         if (on(posts) && postPts.some(([x, y]) => K(swingCut.intersect(disc(x, y, posts.params.padD / 2))).area() > 0.01))
-          notes.push({ ok: false, soft: true, title: 'A body post stands where the braid clips swing', text: 'Move the post (Features › Body mounts) clear of the guide, or the clips catch on it as the guide turns.' });
+          notes.push({ ok: false, soft: true, title: 'A body post stands where the braid feeder swings', text: 'Move the post (Features › Body mounts) clear of the guide, or the feeder catches on it as the guide turns.' });
       }
       if (tongue) {
         // The guide on a sprung tongue: a gap round it, open only at its root, and the tongue thinned from below.

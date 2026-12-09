@@ -1737,14 +1737,15 @@ const PANELS: Record<string, (d: Design) => string> = {
       (gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead! - gp.back, f2)} to ${len(s.guideLead! + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : '')
       : S('boss', 'The boss', `Ø${f2(p.bossD)} × ${f2(p.bossH)} · pad Ø${f2(p.padD)}`, `
       <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`, { open: true });
-    const FREE: Record<string, string> = { window: 'an opening each side', nose: 'held at the nose', none: 'not kept free' };
-    const clipRows = p.holds === 'boss' ? S('clips', 'Braid clips and wires', FREE[p.free ?? 'window'], tiles(P(f, 'free'), [
-        ['window', 'Opening each side', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="17" cy="12" r="2.5"/><path d="M9 7a9 9 0 0 0 0 10M25 7a9 9 0 0 1 0 10"/>'],
-        ['nose', 'Held at the nose', '<path d="M14 5h17v14H14"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6a9 9 0 0 0 0 12M18 6a9 9 0 0 1 0 12"/>'],
-        ['none', 'Not kept free', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="17" cy="12" r="2.5"/>'],
+    const FREE: Record<string, string> = { window: 'an opening round it', nose: 'held at the nose', none: 'not kept free' };
+    const clipRows = p.holds === 'boss' ? S('clips', 'Braid feeder', FREE[p.free ?? 'window'], tiles(P(f, 'free'), [
+        ['window', 'An opening round it', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="20" cy="12" r="2.5"/><path d="M15 6a8 8 0 0 0 0 12"/>'],
+        ['nose', 'Held at the nose', '<path d="M17 5h14v14H17"/><circle cx="17" cy="12" r="3.5"/><path d="M11 6a8 8 0 0 0 0 12"/>'],
+        ['none', 'Not kept free', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="20" cy="12" r="2.5"/>'],
       ], 3) + (p.free === 'none' ? '' : `
-      <div class="g2">${num('Post to a clip’s middle', P(f, 'clipR'), 'mm', { min: 0.5 })}${num('Clip size, with the wire’s end', P(f, 'clipW'), 'mm', { min: 0.3 })}${num('Clips behind straight across', P(f, 'clipAt'), '°', { min: -80, max: 80 })}${num('The guide turns, each way', P(f, 'clipTurn'), '°', { min: 0, max: 90 })}</div>`) + `
-      <div class="hint">${p.free === 'nose' ? 'As on scratch-built chassis: the chassis ends at a ring round the guide’s post, nothing reaches ahead of it, and the braid clips and their wires swing in open air.' : p.free === 'none' ? 'The plate is left as drawn: use it for a guide whose clips sit below the plate.' : 'The plate keeps the room the braid clips and their wires swing through free, one opening each side of the post. A nose narrower than the clips passes between them, with no opening at all.'} The clips sit one each side of the post; the room shown in the Top view is where they go as the guide turns.</div>`) : '';
+      <div class="g2">${num('Post to the feeder’s face', P(f, 'clipR'), 'mm', { min: 0.3 })}${num('Feeder depth, along the car', P(f, 'clipL'), 'mm', { min: 0.3 })}${num('Feeder width, with the braid', P(f, 'clipW'), 'mm', { min: 0.3 })}${num('The guide turns, each way', P(f, 'clipTurn'), '°', { min: 0, max: 90 })}</div>
+      ${kv([['The guide turns, in all', `${f1(2 * (p.clipTurn ?? 40))}°`], ['Ring round the post', `Ø${f2(2 * (guideSwing(d)?.ring.r ?? 0))}`]])}`) + `
+      <div class="hint">The raised braid feeder sits just in front of the guide's post, so the plate round the post is a ring, smaller than the gap between them. ${p.free === 'nose' ? 'Held at the nose, as on most makers’ and scratch-built chassis: the chassis ends at that ring, nothing reaches ahead of it, and the feeder and the braid swing in open air.' : p.free === 'none' ? 'Not kept free: the plate is left as drawn.' : 'The plate ahead of the post keeps the room the feeder sweeps free, with a rail round the opening.'} While you shape the outline, the Top view shows that room in amber.</div>`) : '';
     return head('Features', 'Guide holder', 'Where the guide turns. Every value is yours to set.') + enable(f, 'Use a guide holder') +
       S('guide', 'Guide', `${esc(guideOf(d, p.guide)?.name ?? '')} · hole ${f2(p.hole)}`, sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
       <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}

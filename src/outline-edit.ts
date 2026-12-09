@@ -67,7 +67,7 @@ export const isEnd = (pts: Point[], i: number) => i === 0 || i === pts.length - 
 export const canRemove = (pts: Point[], i: number) => i >= 0 && i < pts.length && pts.length > 3;
 
 // ------------------------------------------------------------ the car round the outline
-// With the guide held at the nose, the chassis ends at its post: nothing of the outline ahead of it.
+// With the guide held at the nose, the chassis ends at the guide's post: nothing of the outline ahead of it.
 export function guideFront(d: Design) {
   const g = guideSwing(d);
   return g?.nose ? g.ring.x : null;
@@ -117,7 +117,7 @@ export function pullBack(d: Design) {
   const gf = guideFront(d);
   if (gf !== null && pts[0][0] < gf - 0.05) {
     while (pts.length > 3 && pts[1][0] <= gf + 0.05) { pts.splice(1, 1); changed++; }
-    pts[0][0] = r1(Math.ceil(gf * 10) / 10);
+    pts[0][0] = gf;
     changed++;
   }
   return changed;
@@ -144,7 +144,7 @@ export function snapPoint(d: Design, i: number, x: number, w: number, tol: numbe
   if (pod) xs.push([r2(pod.x0), 'Front of the pod'], [r2(pod.x1), 'Back of the pod']);
   pts.forEach((q, k) => { if (k !== i) xs.push([q[0], `In line with point ${k + 1}`]); });
   const gd = find(d.chassis, 'guide');
-  if (on(gd)) xs.push([gd.params.along, 'The guide holder']);
+  if (on(gd)) xs.push([gd.params.along, 'The guide post']);
 
   const near = (list: [number, string][], v: number) => list.reduce<[number, string] | null>((b, t) => (Math.abs(t[0] - v) <= tol && (!b || Math.abs(t[0] - v) < Math.abs(b[0] - v)) ? t : b), null);
   // A point near the centre line goes onto it: a pointed nose or tail.

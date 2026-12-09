@@ -98,12 +98,11 @@ export interface GuideParams {
   tongueL: number; tongueW: number; tongueT: number; tongueGap: number;
   holds: 'boss' | 'plate' | 'tongue'; plateL: number; plateW: number; plateT: number; plateSlot: number; plateSlotW: number;
   plateSlotEnd: number; plateScrew: number; plateHoles: number; platePitch: number; plateHoleFrom: number;
-  // The braid clips on top of the guide, one each side of its post, and the room they swing through as the guide
-  // turns: kept free of the plate ('window': an opening each side; 'nose': the chassis also ends at the guide
-  // holder, nothing ahead of it; 'none': nothing kept free). clipR: post to a clip's middle; clipW: a clip's size
-  // with its wire's end; clipAt: the clips sit that many degrees behind straight across; clipTurn: the guide turns
-  // that far each way.
-  free: 'window' | 'nose' | 'none'; clipR: number; clipW: number; clipAt: number; clipTurn: number;
+  // The raised braid feeder on the guide, just in front of its post, and the room it sweeps as the guide turns: kept
+  // free of the plate ('window': an opening round it; 'nose': the chassis ends at a ring round the guide's post,
+  // nothing ahead of it; 'none': nothing kept free). clipR: post to the feeder's near face; clipL: its depth along
+  // the car; clipW: its width across, with the braid's ends; clipTurn: the guide turns that far each way.
+  free: 'window' | 'nose' | 'none'; clipR: number; clipL: number; clipW: number; clipTurn: number;
 }
 export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
@@ -504,7 +503,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // and tongueT thick (thinner than the plate, from below: softer), with tongueGap round it. It bends to let the guide rise.
       tongueL: S(14, 18), tongueW: S(6.5, 8), tongueT: S(1.0, 1.4), tongueGap: 0.8,
       holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5),
-      free: H('none', 'window'), clipR: S(6, 7.5), clipW: S(4, 5), clipAt: 0, clipTurn: 40 }),
+      free: H('none', 'window'), clipR: S(3.6, 4.5), clipL: S(3.5, 4.5), clipW: S(8, 10), clipTurn: 40 }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -771,25 +770,37 @@ export function motorScrews(d: Design): MotorScrews {
   if (p?.screwOwn) return { own: true, pitch: p.screwPitch, line: p.screwLine, hole: p.screwHole, across: p.screwAcross, up: p.screwUp };
   return { own: false, pitch: m.pitch, line: m.screwTilt || 0, hole: p?.screwHole ?? 2.2, across: 0, up: 0 };
 }
-// The guide's braid clips and the room they swing through, kept free of the plate: for a guide held in its boss.
-// `zones`: one ring sector each side of the post, as outlines, a little larger than the clips' exact sweep; `ring`:
-// the plate kept round the post; `nose`: the chassis ends at the ring, nothing ahead of it.
-export function guideSwing(d: Design): { zones: Point[][]; ring: { x: number; y: number; r: number }; nose: boolean } | null {
+// The guide's raised braid feeder, in front of its post, and the room it sweeps as the guide turns: kept free of the
+// plate, for a guide held in its boss. `zones`: that room as an outline; `ring`: the plate round the post, as round
+// as the holder, inside the feeder's reach; `nose`: the chassis ends at that ring, nothing ahead of it.
+export interface GuideSwing { zones: Point[][]; ring: { x: number; y: number; r: number }; nose: boolean }
+export function guideSwing(d: Design): GuideSwing | null {
   const g = find(d.chassis, 'guide');
   if (!on(g) || g.params.holds !== 'boss' || d.chassis.imported) return null;
   const p = g.params, free = p.free ?? 'window';
-  const ring = { x: p.along, y: p.side, r: Math.max(p.padD, p.bossD) / 2 };
   if (free === 'none') return null;
-  const w = Math.max(0.3, p.clipW), rin = Math.max(0, p.clipR - w / 2), rout = Math.hypot(p.clipR + w / 2, w / 2);
-  const half = Math.min(179, (p.clipTurn ?? 40) + (Math.atan2(w / 2, Math.max(0.1, p.clipR)) * 180) / Math.PI);
-  const zones = [1, -1].map((s) => {
-    // Angles from the car's rear (+x), the clip's middle straight across at ±90°, clipAt further back.
-    const mid = s * (90 - (p.clipAt ?? 0)), pts: Point[] = [], n = Math.max(6, Math.ceil(half / 4));
-    for (let k = 0; k <= n; k++) { const a = ((mid - half + (2 * half * k) / n) * Math.PI) / 180; pts.push([p.along + rout * Math.cos(a), p.side + rout * Math.sin(a)]); }
-    for (let k = n; k >= 0; k--) { const a = ((mid - half + (2 * half * k) / n) * Math.PI) / 180; pts.push([p.along + rin * Math.cos(a), p.side + rin * Math.sin(a)]); }
-    return pts;
-  });
-  return { zones, ring, nose: free === 'nose' };
+  // The feeder: clipR from the post to its near face, clipL deep along the car, clipW across.
+  const gap = Math.max(0.3, p.clipR), L = Math.max(0.3, p.clipL ?? 3.5), hw = Math.max(0.3, p.clipW) / 2, turn = ((p.clipTurn ?? 40) * Math.PI) / 180;
+  const ring = { x: p.along, y: p.side, r: Math.max(0.5, Math.min(Math.max(p.padD, p.bossD) / 2, gap - 0.3)) };
+  // At each distance from the post the feeder covers the angles either side of straight ahead up to b(r); turned
+  // each way, b(r) + turn.
+  const rmax = Math.hypot(gap + L, hw), n = 24, side: Point[] = [];
+  for (let k = 0; k <= n; k++) {
+    const r = gap + ((rmax - gap) * k) / n;
+    const b = Math.min(Math.asin(Math.min(1, hw / r)), Math.acos(Math.min(1, gap / r))) + turn;
+    side.push([r, Math.min(Math.PI, b)]);
+  }
+  // The near face's ends lie at angle 0 at the gap itself; start the outline there.
+  const pt = (r: number, a: number): Point => [p.along - r * Math.cos(a), p.side + r * Math.sin(a)];
+  // Out along one side, round the far corners' arc, back along the other.
+  const far = side[n][1], outer: Point[] = [];
+  for (let k = 1; k < 24; k++) outer.push(pt(rmax, far - (2 * far * k) / 24));
+  const zone = [...side.map(([r, a]) => pt(r, a)), ...outer, ...side.slice().reverse().map(([r, a]) => pt(r, -a))];
+  // Round the inner edge: the feeder's near face sweeps an arc at the gap.
+  const inner: Point[] = [];
+  const a0 = side[0][1];
+  for (let k = 1; k < 12; k++) inner.push(pt(gap, -a0 + (2 * a0 * k) / 12));
+  return { zones: [[...zone, ...inner]], ring, nose: free === 'nose' };
 }
 // The inline crown gear's slot through the plate, across the car from the motor's shaft towards the gear: from its
 // inner edge to its outer, and how far it reaches past the gear's rim, front and back. The crown's teeth reach in
@@ -1520,7 +1531,7 @@ const CHOICES: Record<string, string[]> = {
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
-  outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5], clipR: [0.5, 40], clipW: [0.3, 30], clipAt: [-80, 80], clipTurn: [0, 90],
+  outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5], clipR: [0.3, 40], clipL: [0.3, 30], clipW: [0.3, 40], clipTurn: [0, 90],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
