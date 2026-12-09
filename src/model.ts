@@ -22,6 +22,7 @@ import { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS, DESIGN_KINDS, COMPONENT_KIN
 import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.ts';
 import { newWing, cleanWing } from './wings.ts';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.ts';
+import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
 // ------------------------------------------------------------ the shapes of a design
@@ -207,6 +208,11 @@ export interface Drivetrain {
   // inline: the slot the crown gear runs in, where it dips through the plate. Its inner edge slotIn inside the
   // pinion's edge (towards the motor's shaft), slotW across, and slotRoom past the gear's rim, front and back.
   slotIn: number; slotW: number; slotRoom: number;
+  // Which wheels the motor drives (front: the pod turned round onto the front axle; both: four-wheel drive, by a
+  // belt or by a second shaft), and where the motor sits: in the pod, or up front, driving the rear crown through
+  // a long shaft (drive.ts).
+  driven: Driven; motorAt: MotorAt; fourBy: FourBy;
+  shaft: DriveShaft; belt: DriveBelt; front4: DriveFront;
 }
 export type Inserts = ReturnType<typeof newInserts>;
 export type Wing = ReturnType<typeof newWing>;
@@ -262,6 +268,9 @@ export interface PartsLayout {
   gearBoss: { x: number; y: number; z: number; d: number; width: number } | null;
   // The motor's solder tabs, as boxes turned as the motor is (see solderTabs).
   tabs: { x: number; y: number; z: number; length: number; width: number; height: number; angle: number }[];
+  // Round parts along the car (drive shafts, couplers, front pinion, belt runs) and across it (pulleys, front crown).
+  rods?: { x0: number; x1: number; y: number; z: number; d: number }[];
+  discs?: { x: number; y: number; z: number; d: number; w: number }[];
 }
 // The pod's screw points and base (podLayout).
 export interface PodLayout {
@@ -482,6 +491,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
       drives: 'right', // the side of the car the gear is on: the rear wheel the motor drives
       angle: null, // anglewinder: the motor's angle to the rear axle; null follows the gear set
       slotIn: 1.5, slotW: 5.9, slotRoom: 0.8, // inline: the crown gear's slot through the plate
+      driven: 'rear', motorAt: 'pod', fourBy: 'belt',
+      shaft: newShaft(scale, wb), belt: newBelt(scale), front4: newFront4(scale),
     },
     chassis: { features: [] },
     pod: { features: [] },
@@ -1196,6 +1207,7 @@ export function balance(d: Design, built: Built) {
 // Boxes and cylinders in the car frame; `z` values are above the track.
 export function partsLayout(d: Design): PartsLayout {
   if (d.onePiece) return onePieceParts(d);
+  if (drivenFront(d)) return turnedParts(d);
   const h = heights(d), z0 = d.car.clearance, wb = d.car.wheelbase, m = motorOf(d), g = gearOf(d), place = motorPlace(d);
   const guide = find(d.chassis, 'guide'), up = find(d.pod, 'uprights');
   const rad = (place.angle * Math.PI) / 180, ux = Math.cos(rad), uy = Math.sin(rad);
@@ -1253,7 +1265,246 @@ export function partsLayout(d: Design): PartsLayout {
     const s = Math.sign(side.yd - side.y) || 1, from = side.y - (s * side.w) / 2, to = side.yd - (s * side.t) / 2;
     out.gearBoss = { x: wb, y: (from + to) / 2, z: z0 + h.axle, d: Math.min(gearShape(g, d.drivetrain.layout).bossD, g.gearD - 1), width: Math.abs(to - from) };
   }
+  driveParts(d, out);
   return out;
+}
+
+// ------------------------------------------------------------ drive layouts (drive.ts)
+// Which of them a design uses. None works with a one-piece chassis or an imported pod.
+const ownPod = (d: Design) => !d.onePiece && !d.pod.imported;
+// Front-wheel drive: the pod is turned round onto the front axle, the rear wheels roll in the axle bracket.
+export const drivenFront = (d: Design) => ownPod(d) && d.drivetrain.driven === 'front';
+// A motor up front, driving the rear crown through a long shaft.
+export const frontMotor = (d: Design) => ownPod(d) && d.drivetrain.motorAt === 'front' && d.drivetrain.driven !== 'front';
+// Four-wheel drive, by a toothed belt from the rear axle to the front one, or by a second shaft to a front crown.
+export const beltDrive = (d: Design) => ownPod(d) && d.drivetrain.driven === 'both' && d.drivetrain.fourBy === 'belt';
+export const shaftFour = (d: Design) => ownPod(d) && d.drivetrain.driven === 'both' && d.drivetrain.fourBy === 'shaft';
+// A drive shaft runs in line with the car, so these take an inline motor.
+export const needsInline = (d: Design) => (d.drivetrain.motorAt === 'front' && d.drivetrain.driven !== 'front') || (d.drivetrain.driven === 'both' && d.drivetrain.fourBy === 'shaft');
+// The design as the pod sees it. With front drive, the car turned end for end: its front wheels are the pod's,
+// and the axle bracket carries the rear ones. The pod is worked out in that frame (the driven axle at the
+// wheelbase) and turned round onto the front axle (podToCar).
+export function podDesign(d: Design): Design {
+  if (!drivenFront(d)) return d;
+  return { ...d, car: { ...d.car, front: d.car.rear, rear: d.car.front }, drivetrain: { ...d.drivetrain, driven: 'rear', motorAt: 'pod' } };
+}
+// A point of the pod's frame in the car: turned half round about the middle of the wheelbase for front drive.
+export const podToCar = (d: Design, x: number, y: number): [number, number] => (drivenFront(d) ? [d.car.wheelbase - x, -y] : [x, y]);
+// Where the axle bracket stands along the car: at the front axle, or with front drive at the rear one.
+export const bracketX = (d: Design, along: number) => (drivenFront(d) ? d.car.wheelbase - along : along);
+
+// The drive shaft from a motor up front back to the rear pinion. Heights are above the chassis's underside.
+export function shaftLayout(d: Design) {
+  if (!frontMotor(d)) return null;
+  const p = d.drivetrain.shaft, m = motorOf(d), h = heights(d), inPod = motorPlace(d);
+  // The pinion stays where an inline motor in the pod would put it, so it meshes with the crown as before.
+  const pinX = inPod.x + m.length / 2 + m.shaftOut - 2.5, y = inPod.y;
+  const motor = { x: p.motorX, y }, tip = p.motorX + m.length / 2 + m.shaftOut;
+  const coupler = [tip - p.couplerL / 2, tip + p.couplerL / 2], shaft = [tip, pinX + 2.5 + p.overhang];
+  const block = p.pinionBlock === 'none' ? null : pinX - 2.5 - p.pinionGap - p.thick / 2;
+  return { p, motor, pinX, y, z: h.shaft, tip, coupler, shaft, length: shaft[1] - shaft[0], block, blockIn: p.pinionBlock === 'none' ? null : p.pinionBlock, supports: p.supports.slice() };
+}
+// Four-wheel drive by shaft: a second shaft out of the motor's endbell, forward to a pinion and a crown on the
+// front axle. The front pinion sits as far behind the front axle as the rear one sits ahead of the rear axle, and
+// its crown on the other side of the shaft, so the front wheels turn the same way as the rear ones.
+export function frontShaftLayout(d: Design) {
+  if (!shaftFour(d)) return null;
+  const dt = d.drivetrain, p = dt.shaft, f = dt.front4, m = motorOf(d), h = heights(d), wb = d.car.wheelbase;
+  const fm = shaftLayout(d), inPod = motorPlace(d), mx = fm ? fm.motor.x : inPod.x, y = fm ? fm.y : inPod.y;
+  const rearPin = inPod.x + m.length / 2 + m.shaftOut - 2.5, ahead = wb - rearPin;
+  const fa = find(d.chassis, 'frontAxle'), ax = on(fa) ? fa.params.along : 0;
+  const g = (f.gear && gearsFor(d, 'inline').find((x) => x.id === f.gear)) || gearOf(d), rg = gearOf(d);
+  const pinX = ax + ahead, tip = mx - m.length / 2 - p.backOut;
+  const side = (dt.drives === 'left' ? -1 : 1), crownY = y - side * (g.pinionD / 2 + 1.9);
+  const coupler = [tip - p.couplerL / 2, tip + p.couplerL / 2], shaft = [pinX - 2.5 - p.overhang, tip];
+  // The front axle turns this many times for each turn of the rear one.
+  const turns = (rg.gearT / rg.pinionT) / (g.gearT / g.pinionT);
+  return { g, pinX, y, z: h.shaft, tip, coupler, shaft, length: shaft[1] - shaft[0], crown: { x: ax, y: crownY, z: h.frontAxle, d: g.gearD }, offset: h.frontAxle - h.shaft,
+    block: pinX + 2.5 + f.pinionGap + p.thick / 2, supports: f.supports.slice(), turns, over: overdrive(turns, d.car.front.tyreD, d.car.rear.tyreD) };
+}
+// Four-wheel drive by belt: a pulley on each axle, in line down one side of the car, as far out as both wheels allow.
+export function beltLayout(d: Design) {
+  if (!beltDrive(d)) return null;
+  const b = d.drivetrain.belt, h = heights(d), wb = d.car.wheelbase, s = b.side === 'left' ? -1 : 1;
+  const out = (w: Wheel) => w.inOut - w.tyreW / 2 - b.inset - b.pulleyW / 2;
+  const y = s * Math.min(out(d.car.rear), out(d.car.front));
+  const fa = find(d.chassis, 'frontAxle'), ax = on(fa) ? fa.params.along : 0;
+  const rd = pitchD(b.rearTeeth, b.pitch), fd = pitchD(b.frontTeeth, b.pitch);
+  const rear = { x: wb, z: h.axle, d: rd }, front = { x: ax, z: h.frontAxle, d: fd };
+  const c = Math.hypot(rear.x - front.x, rear.z - front.z), length = beltLength(rd, fd, c), need = length / b.pitch;
+  const fit = b.teeth > 0 ? b.teeth : Math.round(need), turns = b.rearTeeth / b.frontTeeth;
+  return { b, y, s, rear, front, c, length, need, fit, off: (fit - need) * b.pitch, turns, over: overdrive(turns, d.car.front.tyreD, d.car.rear.tyreD) };
+}
+
+// Starting values when a drive layout is picked, so that it builds and meshes as it comes. Returns what it did,
+// to tell the user; every value stays a setting.
+export function startDrive(d: Design): string[] {
+  const dt = d.drivetrain, said: string[] = [], fa = find(d.chassis, 'frontAxle');
+  if (needsInline(d) && dt.layout !== 'inline') { dt.layout = 'inline'; dt.gear = gearsFor(d)[0].id; said.push('the motor is inline, for the drive shaft'); }
+  if (!ownPod(d)) return said;
+  // Front drive: the driven front wheels get the bigger tyres, so the motor clears the track.
+  if (drivenFront(d) && d.car.front.tyreD < d.car.rear.tyreD) { [d.car.front, d.car.rear] = [d.car.rear, d.car.front]; said.push('the front and rear wheels swapped sizes, so the driven front ones are the bigger'); }
+  const fm = shaftLayout(d);
+  // A motor back in the pod: the pod is long enough for its seat again.
+  if (!fm) {
+    const dq = podDesign(d), lugs = find(d.pod, 'lugs')!.params, lay = podLayout(dq), sp = find(dq.pod, 'motorSeat')?.params, pl = motorPlace(dq), m = motorOf(d);
+    const back = lay.seatFoot ? Math.min(...lay.seatFoot.map((q) => q[0])) : pl.x - m.length / 2 - (sp?.clear ?? 0.3) - (sp?.wall ?? 2);
+    const need = round(d.car.wheelbase + lugs.rearBehindAxle - back + 3, 1);
+    if (lugs.patternX < need - 0.05) { lugs.patternX = Math.max(need, find(newDesign(d.scale).pod, 'lugs')!.params.patternX); said.push('the pod is long enough for its motor again'); }
+  }
+  if (fm) {
+    // The pod holds only the rear axle and the pinion block: as short as that, so the shaft runs free ahead of it.
+    const p = fm.p, lugs = find(d.pod, 'lugs')!.params, wb = d.car.wheelbase;
+    const podFront = (fm.block !== null && fm.blockIn === 'pod' ? fm.block - p.thick / 2 : fm.pinX - 2.5) - 3;
+    lugs.patternX = round(Math.max(12, wb + lugs.rearBehindAxle - podFront + 3), 1);
+    // Supports spread evenly along the free shaft, no further apart than the shaft stays stiff.
+    const gap = (find(d.chassis, 'podOpening')?.params.gap ?? 0.5) + 2.5, from = fm.coupler[1] + p.thick / 2 + 1, to = podFront - gap - p.thick / 2;
+    const n = to > from ? Math.max(1, Math.ceil((to - from + 1) / (20 * p.shaftD))) : 0;
+    p.supports = Array.from({ length: n }, (_, i) => round(n === 1 ? (from + to) / 2 : from + ((to - from) * i) / (n - 1), 1));
+    said.push(`the pod is shortened to the rear axle and the pinion block, with ${n} shaft support${n === 1 ? '' : 's'} ahead of it`);
+  }
+  const fs = frontShaftLayout(d);
+  if (fs && on(fa)) {
+    fa.params.independent = false;
+    const need = round(dt.offset - fs.offset, 2);
+    if (Math.abs(need) > 0.01) { fa.params.raise = round((fa.params.raise || 0) + need, 2); said.push(`the front axle moved ${Math.abs(need).toFixed(2)} mm ${need > 0 ? 'up' : 'down'} in its mounts, so the front crown meets its pinion`); }
+    const sp = d.drivetrain.shaft, m = motorOf(d), back = (fm ? fm.motor.x : motorPlace(d).x) - m.length / 2;
+    const from = fs.block + sp.thick + 2, to = (fm ? back : podLayout(d).x0) - sp.thick - 3;
+    d.drivetrain.front4.supports = to > from + 10 ? [round((from + to) / 2, 1)] : [];
+  }
+  if (beltLayout(d) && on(fa)) {
+    fa.params.independent = false;
+    const b = d.drivetrain.belt;
+    // The belt goes on the side away from a side gear.
+    const gs = gearSide(d);
+    if (gs && Math.sign(gs.y) === (b.side === 'left' ? -1 : 1)) { b.side = b.side === 'left' ? 'right' : 'left'; said.push('the belt runs on the side away from the gear'); }
+    // The rear pulley stands clear of the pod's uprights (a sidewinder's stand far apart): less inset if need be.
+    const up = find(d.pod, 'uprights');
+    if (on(up)) {
+      const q = beltLayout(d)!, need = uprightSpread(d) / 2 + flangeProud(up.params, 'out') - podShift(d) * Math.sign(q.y) + 0.3;
+      const short = need - (Math.abs(q.y) - b.pulleyW / 2 - b.room);
+      if (short > 0.01 && b.inset > 0) { b.inset = round(Math.max(0, b.inset - short), 2); said.push('the pulleys moved out, clear of the pod’s uprights'); }
+    }
+    // The front mounts stand clear of the front pulley.
+    const bl = beltLayout(d)!, t = fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick, edge = Math.abs(bl.y) - b.pulleyW / 2 - b.room - 0.3;
+    if (fa.params.spread / 2 + t / 2 > edge) { fa.params.spread = round(Math.max(8, 2 * (edge - t / 2)), 1); said.push('the front axle mounts moved in, to make room for the pulley'); }
+    b.tensAt = round(d.car.wheelbase / 2, 1);
+    // The front pulley that runs the front wheels the least faster than the rear ones.
+    for (let n = 60; n >= 6; n--) if (overdrive(b.rearTeeth / n, d.car.front.tyreD, d.car.rear.tyreD) >= 0) { if (n !== b.frontTeeth) { b.frontTeeth = n; said.push(`a ${n}-tooth front pulley runs the front ${overdrive(b.rearTeeth / n, d.car.front.tyreD, d.car.rear.tyreD).toFixed(1)} % faster than the rear`); } break; }
+  }
+  return said;
+}
+
+// The drive layouts' parts in the preview: the motor moved up front, its shafts, the front crown, the pulleys and the belt.
+function driveParts(d: Design, out: PartsLayout) {
+  const z0 = d.car.clearance, m = motorOf(d), rods: NonNullable<PartsLayout['rods']> = [], discs: NonNullable<PartsLayout['discs']> = [];
+  const fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d);
+  if (fm) {
+    const z = z0 + fm.z;
+    out.motor = { ...out.motor, x: fm.motor.x, y: fm.y, angle: 0 };
+    out.shaft = { x0: fm.motor.x, y0: fm.y, x1: fm.tip, y1: fm.y, z, d: m.shaftD };
+    out.tabs = tabBoxes(d, out.motor, m, false);
+    rods.push({ x0: fm.shaft[0], x1: fm.shaft[1], y: fm.y, z, d: fm.p.shaftD }, { x0: fm.coupler[0], x1: fm.coupler[1], y: fm.y, z, d: fm.p.couplerD });
+  }
+  if (fs) {
+    const z = z0 + fs.z, p = d.drivetrain.shaft;
+    rods.push({ x0: fs.shaft[0], x1: fs.shaft[1], y: fs.y, z, d: p.shaftD }, { x0: fs.coupler[0], x1: fs.coupler[1], y: fs.y, z, d: p.couplerD }, { x0: fs.pinX - 2.5, x1: fs.pinX + 2.5, y: fs.y, z, d: fs.g.pinionD });
+    discs.push({ x: fs.crown.x, y: fs.crown.y, z: z0 + fs.crown.z, d: fs.crown.d, w: 3 });
+  }
+  if (bl) {
+    const b = bl.b;
+    for (const q of [bl.rear, bl.front]) discs.push({ x: q.x, y: bl.y, z: z0 + q.z, d: q.d + 2 * b.flange, w: b.pulleyW });
+    // The belt's two runs, top and bottom, from pulley to pulley.
+    for (const sgn of [1, -1]) rods.push({ x0: bl.front.x, x1: bl.rear.x, y: bl.y, z: z0 + (bl.front.z + bl.rear.z) / 2 + sgn * ((bl.front.d + bl.rear.d) / 4 + b.beltT / 2), d: b.beltT });
+    const t = beltTensioner(d);
+    if (t) discs.push({ x: t.x, y: bl.y, z: z0 + t.z, d: b.tensD, w: b.beltW + 0.6 });
+  }
+  if (rods.length) out.rods = rods;
+  if (discs.length) out.discs = discs;
+}
+// A tensioner: a roller pressing 0.5 mm down onto the belt's upper run, on a pin across the car held by a post beside the belt.
+export function beltTensioner(d: Design) {
+  const bl = beltLayout(d);
+  if (!bl || !bl.b.tensioner) return null;
+  const b = bl.b, k = (b.tensAt - bl.front.x) / ((bl.rear.x - bl.front.x) || 1);
+  const run = bl.front.z + (bl.rear.z - bl.front.z) * k + (bl.front.d + (bl.rear.d - bl.front.d) * k) / 2 + b.beltT;
+  return { x: b.tensAt, z: run + b.tensD / 2 - 0.5 };
+}
+// The preview of a front-drive car: the pod's parts worked out with the car turned end for end, and turned back.
+function turnedParts(d: Design): PartsLayout {
+  const p = partsLayout(podDesign(d)), wb = d.car.wheelbase, X = (x: number) => wb - x, real = partsLayout({ ...d, drivetrain: { ...d.drivetrain, driven: 'rear', motorAt: 'pod' } });
+  const turn = <T extends { x: number; y: number }>(q: T) => ({ ...q, x: X(q.x), y: -q.y });
+  return {
+    wheels: p.wheels.map((w) => ({ ...turn(w), ...(w.tilt ? { tilt: -w.tilt, py: -w.py! } : {}) })),
+    axles: p.axles.map((a) => ({ ...a, x: X(a.x) })),
+    motor: { ...turn(p.motor), angle: p.motor.angle + 180 },
+    shaft: { ...p.shaft, x0: X(p.shaft.x0), y0: -p.shaft.y0, x1: X(p.shaft.x1), y1: -p.shaft.y1 },
+    pinion: { ...turn(p.pinion), angle: p.pinion.angle + 180 },
+    gear: p.gear && turn(p.gear),
+    guide: real.guide, shoes: real.shoes,
+    bushes: p.bushes.map((b) => ({ ...turn(b), ...(b.tilt ? { tilt: -b.tilt, py: -b.py! } : {}) })),
+    gearBoss: p.gearBoss && turn(p.gearBoss),
+    tabs: p.tabs.map((t) => ({ ...turn(t), angle: t.angle + 180 })),
+  };
+}
+
+// The checks the drive layouts bring.
+function driveChecks(d: Design, add: AddCheck) {
+  const dt = d.drivetrain, wb = d.car.wheelbase, m = motorOf(d), guide = find(d.chassis, 'guide'), fa = find(d.chassis, 'frontAxle');
+  if (!ownPod(d)) {
+    if (!d.onePiece && (dt.driven !== 'rear' || dt.motorAt !== 'pod')) out_soft(add, 'The drive settings are not used', 'An imported pod drives the rear wheels from its own motor: the front motor, front drive and four-wheel drive need a pod Frame builds.');
+    return;
+  }
+  // The span of the front axle's mounts along the car, for the motor and the guide to clear.
+  const axleReach = on(fa) ? (fa.params.mount === 'bearing' ? holderSize(fa.params) / 2 + fa.params.wall : fa.params.width / 2) : 0;
+  const fm = shaftLayout(d);
+  if (fm) {
+    const p = fm.p, front = fm.motor.x - m.length / 2, back = fm.motor.x + m.length / 2;
+    if (on(fa) && front < fa.params.along + axleReach + 0.5 && back > fa.params.along - axleReach - 0.5)
+      add(false, 'The front motor runs into the front axle', `The can reaches from ${front.toFixed(1)} to ${back.toFixed(1)} mm along the car; the front axle's mounts stand at ${fa.params.along.toFixed(1)} mm. Move the motor back (Pod › Drivetrain › Front motor).`);
+    if (on(guide) && front < guide.params.along + guide.params.bossD / 2 + 0.5)
+      add(false, 'The front motor runs into the guide holder', 'Move the motor back, or the guide forward.');
+    if (fm.pinX - 2.5 < fm.tip + p.couplerL / 2 + 2) add(false, 'No room for the drive shaft', 'The motor sits too close to the rear pinion: move it forward (Pod › Drivetrain › Front motor), or put it in the pod.');
+    // Every place that holds the shaft, front to back: the motor's face, the supports, the pinion block.
+    const holds = [fm.tip - m.shaftOut, ...fm.supports.filter((x) => x > fm.coupler[1] + p.thick / 2 && x < fm.pinX - 2.5 - p.thick / 2).sort((a, b) => a - b), ...(fm.block !== null ? [fm.block] : [fm.pinX])];
+    const off = fm.supports.filter((x) => !(x > fm.coupler[1] + p.thick / 2 && x < fm.pinX - 2.5 - p.thick / 2));
+    if (off.length) add(false, `${off.length === 1 ? 'A shaft support stands' : `${off.length} shaft supports stand`} off the drive shaft`, `The shaft runs free from ${(fm.coupler[1] + p.thick / 2).toFixed(1)} to ${(fm.pinX - 2.5 - p.thick / 2).toFixed(1)} mm along the car (past the coupler, short of the pinion). Move ${off.length === 1 ? 'it' : 'them'} there.`);
+    const span = Math.max(...holds.slice(1).map((x, i) => x - holds[i]));
+    const most = 25 * p.shaftD;
+    if (span > most) out_soft(add, `The drive shaft runs ${span.toFixed(0)} mm without support`, `A Ø${p.shaftD} shaft that long can whip and lift the pinion off the crown: about ${most.toFixed(0)} mm is the most. Add a support (Pod › Drivetrain › Shaft supports).`);
+    if (fm.block === null) out_soft(add, 'Nothing holds the pinion in mesh', 'Without a support just ahead of the pinion the shaft can bend away from the crown. Put the pinion block in the pod or on the chassis.');
+    add(true, `Drive shaft ${fm.length.toFixed(1)} mm`, `Ø${p.shaftD} rod, from the coupler to ${p.overhang} mm past the pinion; ${holds.length - 1} support${holds.length === 2 ? '' : 's'} besides the motor.`);
+    if (fm.motor.x < wb * 0.45) out_soft(add, 'The motor’s weight is on the front wheels', 'Far from the driven rear wheels: magnets hide this, but for racing without magnets put weight behind the rear axle (Shape › Magnet / ballast holder).');
+  }
+  const fs = frontShaftLayout(d);
+  if (fs) {
+    if (Math.abs(fs.offset - dt.offset) > 0.3) add(false, 'The front crown does not meet its pinion', `The front axle sits ${fs.offset.toFixed(2)} mm above the shaft; the crown asks for ${dt.offset.toFixed(2)}, as at the rear. Raise or lower the front axle in its mounts (Features › Front axle bracket), or change the front tyres.`);
+    else add(true, 'The front crown meets its pinion', `The front axle sits ${fs.offset.toFixed(2)} mm above the shaft, as the rear one does.`);
+    if (on(fa) && fa.params.independent) add(false, 'A driven front axle needs to run through', 'The front crown sits on the axle: use one through axle, not a stub per wheel (Features › Front axle bracket).');
+    if (on(fa) && Math.abs(fs.crown.y) + 1.5 > fa.params.spread / 2 - (fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick) / 2) add(false, 'The front crown runs into an axle mount', 'Spread the front axle mounts further apart.');
+    out_soft(add, 'The motor needs a shaft out of its endbell', `The front shaft is driven from a second shaft ${dt.shaft.backOut} mm out of the endbell. Few motors have one: check yours, or set its length (Pod › Drivetrain › Four-wheel drive).`);
+    add(true, `Front runs ${fs.over >= 0 ? '+' : ''}${fs.over.toFixed(1)} %`, `Front ${fs.g.pinionT}:${fs.g.gearT}, rear ${gearOf(d).pinionT}:${gearOf(d).gearT}, with the tyres: how much faster the front wheels run over the ground than the rear ones. Racers run the front slightly faster (a few percent), so it pulls rather than drags.`);
+  }
+  const bl = beltLayout(d);
+  if (bl) {
+    if (on(fa) && fa.params.independent) add(false, 'A belt-driven front axle needs to run through', 'The front pulley sits on the axle: use one through axle, not a stub per wheel (Features › Front axle bracket).');
+    const half = bl.b.pulleyW / 2 + bl.b.room, edge = Math.abs(bl.y) - half;
+    if (on(fa)) { const t = fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick; if (fa.params.spread / 2 + t / 2 > edge) add(false, 'The front pulley runs into an axle mount', `The pulley needs the mount's outer face at ${edge.toFixed(1)} mm from the centre line; it is at ${(fa.params.spread / 2 + t / 2).toFixed(1)}. Bring the mounts closer together (Features › Front axle bracket), or the pulley out (less inset).`); }
+    const up = find(d.pod, 'uprights');
+    if (on(up) && uprightSpread(d) / 2 + flangeProud(up.params, 'out') > edge + podShift(d) * -Math.sign(bl.y)) add(false, 'The rear pulley runs into an axle upright', 'Bring the uprights closer together (Pod › Axle uprights), the pulley out (less inset), or use a narrower pulley. A sidewinder’s uprights stand far apart: an anglewinder or inline motor leaves more room.');
+    const gs = gearSide(d);
+    if (gs && Math.sign(gs.y) === Math.sign(bl.y) && Math.abs(gs.y) + gs.w / 2 > edge) add(false, 'The rear pulley runs into the gear', 'Put the belt on the other side of the car (Pod › Drivetrain › Four-wheel drive).');
+    if (bl.b.teeth > 0 && Math.abs(bl.off) > 0.6) add(false, `The belt is ${Math.abs(bl.off).toFixed(1)} mm too ${bl.off > 0 ? 'long' : 'short'}`, `A ${bl.b.teeth}-tooth belt is ${(bl.b.teeth * bl.b.pitch).toFixed(1)} mm; these pulleys ${bl.c.toFixed(1)} mm apart need ${bl.length.toFixed(1)} mm (${bl.need.toFixed(1)} teeth). Change the wheelbase, a pulley${bl.off > 0 ? ', or add a tensioner' : ''}.`);
+    else add(true, `Belt of ${bl.fit} teeth`, `${bl.length.toFixed(1)} mm round pulleys of ${bl.b.rearTeeth} and ${bl.b.frontTeeth} teeth, ${bl.c.toFixed(1)} mm apart (${bl.need.toFixed(1)} teeth at ${bl.b.pitch} mm).`);
+    add(true, `Front runs ${bl.over >= 0 ? '+' : ''}${bl.over.toFixed(1)} %`, 'How much faster the front wheels run over the ground than the rear ones. Racers run the front slightly faster (a smaller front pulley), so it pulls rather than drags; one-way front hubs stop it braking.');
+  }
+  if (drivenFront(d)) {
+    const lay = podLayout(podDesign(d)), gap = find(d.chassis, 'podOpening')?.params.gap ?? 0.5;
+    if (on(guide) && guide.params.along + (guide.params.holds === 'boss' ? Math.max(guide.params.bossD, guide.params.padD) / 2 : 3) > wb - lay.x1 - gap - 0.5)
+      add(false, 'The guide holder runs into the pod', `The pod reaches ${(lay.x1 - wb).toFixed(1)} mm ahead of the front axle. Move the guide forward, or the pod's rear screws (Pod › Mount lugs) nearer the axle.`);
+    if (on(find(d.chassis, 'frontEnd'))) add(false, 'No sliding front end with front drive', 'The front axle is in the pod: switch off Shape › Sliding front end.');
+    out_soft(add, 'Front drive: keep the power modest', 'Front-drive slot cars run out of grip early, and too much front grip into a turn can lift the guide. The motor’s weight sits on the driven wheels, which helps.');
+  }
 }
 
 export function summary(d: Design): Summary {
@@ -1305,6 +1556,8 @@ export function unconfirmed(d: Design): string[] {
 // How far to move the pod sideways so that the gear runs free of the rear tyre: away from the gear,
 // no further than the other side has room for. 0 when nothing is needed (or for an inline motor).
 export function podSideways(d: Design) {
+  // (With front drive the pod's own wheels are the front ones: see podDesign.)
+  d = podDesign(d);
   const c = unshifted(d), gs = gearSide(c);
   if (!gs || d.pod.imported) return 0;
   const rear = d.car.rear, tyre = rear.inOut - rear.tyreW / 2, wall = d.printer.minWall;
@@ -1425,7 +1678,7 @@ function widthCheck(d: Design, s: ReturnType<typeof summary>, add: (ok: boolean,
   else add(ok, `Width ${s.width.toFixed(1)} mm`, `Limit: ${d.rules.maxWidth} mm.`);
 }
 export function checks(d: Design): Check[] {
-  const s = summary(d), h = heights(d), g = gearOf(d), out: Check[] = [];
+  const s = summary(d), h = heights(podDesign(d)), g = gearOf(d), out: Check[] = [];
   const add = (ok: boolean, title: string, text: string, soft = false) => out.push(soft ? { ok, title, text, soft } : { ok, title, text });
   add(true, `Gear ratio ${(g.gearT / g.pinionT).toFixed(2)} : 1`, `${g.gearT} / ${g.pinionT} · gear Ø${g.gearD} with pinion Ø${g.pinionD}`);
   // A one-piece chassis is checked by its own rules (onepiece.ts, with the build); the car's limits still apply.
@@ -1440,7 +1693,7 @@ export function checks(d: Design): Check[] {
   const under = h.motorBottom! + podRide(d), flush = under >= -0.1;
   add(flush, flush ? 'Motor clears the track side' : 'Motor hangs below the pod', flush
     ? (under < 0.1 ? 'The motor is flush with the chassis underside.' : `The motor sits ${under.toFixed(2)} mm above the chassis underside.`)
-    : `The motor would sit ${(-under).toFixed(2)} mm below the underside. Use bigger rear tyres, less clearance or less offset.`);
+    : `The motor would sit ${(-under).toFixed(2)} mm below the underside. Use bigger ${drivenFront(d) ? 'front' : 'rear'} tyres, less clearance or less offset.`);
   const low = rideClearance(d) + (flush ? 0 : under);
   add(low >= d.rules.minClearance, `Ground clearance ${low.toFixed(2)} mm`, `Limit for this rule set: ${d.rules.minClearance} mm.`);
   // With pickup shoes the rails stand proud of the track (HO): the underside, and a magnet open underneath, pass over them.
@@ -1462,17 +1715,19 @@ export function checks(d: Design): Check[] {
   widthCheck(d, s, add);
   lengthChecks(d, s, add);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
+  driveChecks(d, add);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
-    // Do the pinion and the gear meet?
+    // Do the pinion and the gear meet? (Worked out in the pod's own frame: with front drive, the car turned round.)
+    const q = podDesign(d);
     if (d.drivetrain.layout === 'anglewinder' && Math.abs(motorAngle(d) - gearAngle(d)) > 0.5)
       add(false, 'Motor angle differs from the gears', `The motor is set at ${round(motorAngle(d), 1)}° to the axle; these gears are cut for ${gearAngle(d)}°. They will not mesh cleanly unless the gears match the angle.`);
-    const parts = partsLayout(d), want = meshCentre(g, d.drivetrain.layout);
-    const got = d.car.wheelbase - parts.pinion.x, off = Math.abs(got - want);
+    const parts = partsLayout(q), want = meshCentre(g, d.drivetrain.layout);
+    const got = q.car.wheelbase - parts.pinion.x, off = Math.abs(got - want);
     add(off <= 0.6, off <= 0.6 ? 'Pinion meets the gear' : 'Pinion does not meet the gear',
       `These gears ask for the pinion ${want.toFixed(2)} mm ahead of the axle; it sits at ${got.toFixed(2)} mm.`);
     // A sidewinder's can lies along the axle with its round side towards it, as close as the gears put it.
     if (d.drivetrain.layout === 'sidewinder') {
-      const ax = parts.axles[1], gap = canGap(motorOf(d), ax.x - parts.motor.x, ax.z - parts.motor.z) - ax.d / 2;
+      const ax = parts.axles[1], gap = canGap(motorOf(q), ax.x - parts.motor.x, ax.z - parts.motor.z) - ax.d / 2;
       // Real cans and gears are a few tenths off their drawings: a little over on paper may still just clear.
       if (gap >= 0) add(true, `The motor clears the rear axle by ${gap.toFixed(2)} mm`, gap < 0.2 ? 'About as close as on Slot.it’s own sidewinder pods (about 0.05 mm): make sure the axle turns freely.' : 'From the can’s round side to the axle.');
       else if (gap > -0.3) add(false, 'The motor may touch the rear axle', `On paper the can's round side reaches ${(-gap).toFixed(2)} mm into the axle. Real cans and gears are a few tenths off their drawings, so it may just clear: make sure the axle turns freely, or raise the axle a little above the shaft (Pod › Drivetrain › Offset).`, true);
@@ -1651,6 +1906,14 @@ export function cleanDesign(raw: any): Design {
   }
   d.drivetrain.drives = raw.drivetrain?.drives === 'left' ? 'left' : 'right';
   d.drivetrain.reverse = raw.drivetrain?.reverse === true;
+  // Older files drive the rear wheels from a motor in the pod.
+  const rdt = raw.drivetrain ?? {};
+  d.drivetrain.driven = rdt.driven === 'front' || rdt.driven === 'both' ? rdt.driven : 'rear';
+  d.drivetrain.motorAt = rdt.motorAt === 'front' ? 'front' : 'pod';
+  d.drivetrain.fourBy = rdt.fourBy === 'shaft' ? 'shaft' : 'belt';
+  d.drivetrain.shaft = cleanShaft(rdt.shaft, newShaft(scale, d.car.wheelbase));
+  d.drivetrain.belt = cleanBelt(rdt.belt, newBelt(scale));
+  d.drivetrain.front4 = cleanFront4(rdt.front4, newFront4(scale));
   const angle = raw.drivetrain?.angle;
   d.drivetrain.angle = typeof angle === 'number' && Number.isFinite(angle) ? Math.min(45, Math.max(0, angle)) : null;
   // The design's own components: at most 20 of a kind, each checked, none hiding a built-in one.
@@ -1665,8 +1928,11 @@ export function cleanDesign(raw: any): Design {
   if (Object.hasOwn(GEARS, raw.drivetrain?.layout)) d.drivetrain.layout = raw.drivetrain.layout;
   const motor = raw.drivetrain?.motor;
   if (Object.hasOwn(MOTORS, motor ?? '') || own(d, 'motor', motor)) d.drivetrain.motor = motor;
+  // A drive shaft runs in line with the car: a motor up front, or four-wheel drive by shaft, is inline.
+  if (needsInline(d)) d.drivetrain.layout = 'inline';
   const gears = gearsFor(d);
   d.drivetrain.gear = gears.some((g) => g.id === raw.drivetrain?.gear) ? raw.drivetrain.gear : gears[0].id;
+  if (d.drivetrain.front4.gear && !gearsFor(d, 'inline').some((g) => g.id === d.drivetrain.front4.gear)) d.drivetrain.front4.gear = '';
   // Positions in the default design follow its own wheelbase; the file's features replace them.
   const defaults = { guide: find(d.chassis, 'guide')!.params.guide, bearing: find(d.pod, 'uprights')!.params.bearing };
   // The shaping features a new design starts with (a 1/64 one's magnets and clip tabs) come from the file only.

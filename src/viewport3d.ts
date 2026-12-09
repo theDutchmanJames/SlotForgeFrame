@@ -194,6 +194,9 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     g.add(cyl(p.gear!.d, p.gear!.width, p.gear!.x, p.gear!.y, p.gear!.z)); // partsLayout always places the gear
     if (p.gearBoss) g.add(cyl(p.gearBoss.d, p.gearBoss.width, p.gearBoss.x, p.gearBoss.y, p.gearBoss.z));
     for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));
+    // Drive shafts, couplers and belt runs along the car; pulleys and a front crown across it.
+    for (const r of p.rods ?? []) g.add(cyl(r.d, Math.abs(r.x1 - r.x0), (r.x0 + r.x1) / 2, r.y, r.z, 0));
+    for (const q of p.discs ?? []) g.add(cyl(q.d, q.w, q.x, q.y, q.z));
     if (p.guide) {
       // A guide pin (HO) goes straight down into the slot; a blade reaches back along it.
       const pin = p.guide.length <= 3;

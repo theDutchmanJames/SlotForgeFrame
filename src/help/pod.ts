@@ -5,8 +5,8 @@ export default [
     id: 'drivetrain',
     tool: 'drivetrain',
     title: 'Drivetrain',
-    note: 'Sets where the motor and the rear axle sit. The pod and its holders are built round them.',
-    words: 'drivetrain crown slot gear slot rubbing mesh motor gear gears gear set pinion crown spur ratio inline sidewinder anglewinder angle offset mesh endbell reverse can short-can long-can slim-can',
+    note: 'Which wheels the motor drives, where it sits, and its gears. The pod and its holders are built round them.',
+    words: 'drivetrain front motor front engine drive shaft driveshaft propshaft coupler spring tube shaft support bushing front wheel drive fwd front drive mini four wheel drive 4wd awd belt pulley toothed belt tensioner overdrive one-way scaleauto birdcage crown slot gear slot rubbing mesh motor gear gears gear set pinion crown spur ratio inline sidewinder anglewinder angle offset mesh endbell reverse can short-can long-can slim-can',
     related: ['motorSeat', 'uprights', 'base', 'wheels'],
     body: `<p>Start the pod here. Pick how the motor lies and which motor and gears you race with; Frame places the motor so that the pinion meets the gear. The blue preview shows the axle, wheels, motor, pinion and gear in place, in the top view and in 3D.</p>
     <ul class="help-list">
@@ -17,6 +17,28 @@ export default [
       <li><b>Move motor along</b> and <b>Move motor sideways</b> shift the motor from where the gears put it.</li>
       <li><b>Motor angle to the rear axle</b> (anglewinder only), in degrees.</li>
     </ul>
+    <h4>Driven wheels</h4>
+    <p>The first section says which wheels the motor drives and where it sits. Picking one moves what it needs to (a short pod, the front axle's height, the front mounts), and a note says what moved. Every value stays yours to change.</p>
+    <ul class="help-list">
+      <li><b>Rear</b>, motor <b>In the pod</b>: the usual podded car.</li>
+      <li><b>Rear</b>, motor <b>Up front</b>: a front-motor car, as Fly, MRRC and Scalextric make them, or a 1/24 Maserati Birdcage with a detailed cockpit. The motor sits on the chassis (most builders put it just behind the front axle) and drives the rear crown through a long shaft. Its seat is the pod's own (Pod › Motor seat), built on the plate. The pod keeps only the rear axle and the <b>pinion block</b>, the support that holds the pinion in mesh.</li>
+      <li><b>Front</b>: front-wheel drive, as on TTS's 1/24 Mini and Abarth. The pod is turned round onto the front axle, its motor facing back into the car, and the axle bracket (Features › Front axle bracket) carries the rear wheels. Build it as a separate pod or into the chassis (Pod › Base plate). The guide stays ahead of the front axle. Front drive runs out of grip early, and too much front grip into a turn can lift the guide: keep the power modest.</li>
+      <li><b>All four</b>, by <b>A belt</b>: the rear axle driven as usual, and a toothed belt from a pulley on it to one on the front axle, down one side of the car, as on Scaleauto, Slot.it and Avant 4WD cars. The front axle runs through, in bearings.</li>
+      <li><b>All four</b>, by <b>A shaft</b>: a second shaft out of the motor's endbell runs forward to a pinion and a crown on the front axle (as on SCX rally cars). The motor needs a shaft at its endbell.</li>
+    </ul>
+    <h4>Front motor and drive shaft</h4>
+    <ul class="help-list">
+      <li><b>Motor's middle, along the car</b>: where the motor sits. The pinion stays where an inline motor in the pod would put it, so it meshes as before.</li>
+      <li><b>Drive shaft Ø</b> (2 mm steel rod on most front-motor cars), <b>Shaft past the pinion</b>, and <b>Room round the shaft</b> kept free through the chassis and the pod.</li>
+      <li><b>Coupler</b>: a spring coupler, a silicone or rubber tube, or a solid sleeve, with its diameter and length. A spring or a tube forgives a little misalignment.</li>
+      <li><b>The pinion block</b>: in the pod (with the crown, the truest mesh), on the chassis, or none, and how far ahead of the pinion it stands.</li>
+    </ul>
+    <h4>Shaft supports</h4>
+    <p>Blocks on the chassis, each with a seat for a bushing or a small bearing round the shaft: where they stand along the car, the seat, the block's thickness and wall, and a closed or snap-in seat. A Ø2 shaft wants holding at least every 50 mm, or it whips and lifts the pinion off the crown: Final check says when a span is longer, or a support stands off the shaft.</p>
+    <h4>Front crown and shaft</h4>
+    <p>Four-wheel drive by shaft: the front gear set (the same as the rear unless you pick another), how far the second shaft comes out of the endbell, and the front pinion's block. The front axle has to sit as far above the shaft as the rear one does; Frame sets the front axle's height in its mounts to that when you pick it. Gear the front a few percent faster than the rear, so it pulls rather than drags.</p>
+    <h4>Belt</h4>
+    <p>The side the belt runs on, the pulleys' teeth, the belt's tooth pitch, the pulleys' width and flange, how far in from the tyre they sit, the belt's width and thickness, and the room kept round them. Frame works out the belt's length and the nearest number of teeth; enter <b>Your belt's teeth</b> and it says when that belt is too long or too short. A <b>tensioner</b> is a post beside the belt with a pin across for a roller that presses its upper run down. The front runs faster by the percentage shown: a smaller front pulley does that, and one-way front hubs (Slot.it) stop the front braking. Scaleauto's pulleys come in 11 to 17 teeth for a 1.8 mm belt; Slot.it's in 16 to 18. These sizes come from parts listings: measure yours.</p>
     <h4>Crown gear slot</h4>
     <p>Inline only. Where the crown gear dips below the plate it runs in a slot, in the pod's floor and in the chassis behind it. The crown's teeth reach in past the pinion's edge as deep as they mesh, so the slot starts inside it. Measured across the car from the motor's shaft towards the gear:</p>
     <ul class="help-list">

@@ -27,7 +27,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -253,6 +253,15 @@ const call = (method: string, args: unknown) => new Promise<Reply>((resolve, rej
   worker.postMessage({ id, method, args });
 });
 
+// The motor as a box, for the body's fit check: a motor up front has to fit under the bonnet.
+function motorBox(d: Design) {
+  const m = partsLayout(d).motor, a = (m.angle * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a), positions: number[] = [];
+  for (const [i, j, k] of [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) {
+    const u = (i * m.length) / 2, v = (j * m.width) / 2;
+    positions.push(m.x + c * u - sn * v, m.y + sn * u + c * v, m.z + (k * m.height) / 2);
+  }
+  return { positions: new Float32Array(positions), indices: new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]) };
+}
 let buildToken = 0, buildTimer = 0;
 function rebuild(delay = 60) {
   invalidateInspection();
@@ -266,7 +275,7 @@ function rebuild(delay = 60) {
       if (token !== buildToken) return;
       // With a body loaded: does it run into the chassis or the pod anywhere, in 3D?
       const shell = bodyPlaced().placed;
-      const clash = shell ? await call('bodyClash', { body: { positions: shell.positions, indices: shell.indices }, parts: [value.chassis, value.pod] }).catch(() => null) : null;
+      const clash = shell ? await call('bodyClash', { body: { positions: shell.positions, indices: shell.indices }, parts: [value.chassis, value.pod, motorBox(state.design)] }).catch(() => null) : null;
       if (token !== buildToken) return;
       state.built = value;
       state.clash = clash;
@@ -1544,6 +1553,75 @@ function gearPlaceRows(d: Design, f: Feature<'uprights'>) {
     : '<div class="note">The motor\'s screw holes and the openings for its bosses become slots across the bulkheads, as far as the places reach. Loosen the screws, slide the motor to the gears you fit, and tighten them.</div>';
   return h;
 }
+// Pod › Drivetrain: which wheels are driven and where the motor sits, and the settings each brings: the front
+// motor and its drive shaft, the shaft supports, the front crown (four-wheel drive by shaft) and the belt.
+function driveSections(d: Design) {
+  const dt = d.drivetrain, own = !d.pod.imported && !d.onePiece, fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d), sp = dt.shaft;
+  const what = { rear: 'rear wheels', front: 'front wheels', both: 'all four' }[dt.driven];
+  let body = tiles('drivetrain.driven', [
+    ['rear', 'Rear', '<rect x="3" y="9" width="28" height="6" rx="2"/><path d="M25 3v18" stroke-width="3"/><path d="M9 5v14"/>'],
+    ['front', 'Front', '<rect x="3" y="9" width="28" height="6" rx="2"/><path d="M9 3v18" stroke-width="3"/><path d="M25 5v14"/>'],
+    ['both', 'All four', '<rect x="3" y="9" width="28" height="6" rx="2"/><path d="M9 3v18M25 3v18" stroke-width="3"/>'],
+  ], 3);
+  if (!own) body += '<div class="note warn">An imported pod drives the rear wheels from its own motor: these choices need a pod Frame builds.</div>';
+  if (dt.driven !== 'front') body += '<label class="f">Where the motor sits</label>' + tiles('drivetrain.motorAt', [
+    ['pod', 'In the pod', '<rect x="3" y="9" width="28" height="6" rx="2"/><rect x="18" y="7" width="8" height="10" rx="1"/>'],
+    ['front', 'Up front', '<rect x="3" y="9" width="28" height="6" rx="2"/><rect x="7" y="7" width="8" height="10" rx="1"/><path d="M15 12h12"/>'],
+  ], 3);
+  if (dt.driven === 'both') body += '<label class="f">The front wheels are driven by</label>' + tiles('drivetrain.fourBy', [
+    ['belt', 'A belt', '<circle cx="8" cy="12" r="4"/><circle cx="26" cy="12" r="4"/><path d="M8 8h18M8 16h18"/>'],
+    ['shaft', 'A shaft', '<path d="M6 12h22" stroke-width="2"/><path d="M6 6v12M28 6v12"/>'],
+  ], 3);
+  if (dt.driven === 'front') body += `<div class="note">The pod is turned round onto the front axle, its motor facing back into the car; the axle bracket (Features › Front axle bracket) carries the rear wheels. Build it as a separate pod or into the chassis (Pod › Base plate). The guide stays ahead of the front axle.</div>`;
+  if (fm) body += '<div class="note">The motor sits up front and drives the rear crown through a long shaft, as on Fly, MRRC and Scalextric front-motor cars. The pod keeps only the rear axle and the pinion block.</div>';
+  let out = S('drive', 'Driven wheels', `${what}${fm ? ' · motor up front' : ''}${dt.driven === 'both' ? ` · by ${dt.fourBy}` : ''}`, body, { open: true });
+  if (fm) {
+    out += S('front', 'Front motor and drive shaft', `motor ${f1(fm.motor.x)} along · shaft ${f1(fm.length)} × Ø${f2(sp.shaftD)}`, `
+      <div class="g2">${num('Motor’s middle, along the car', 'drivetrain.shaft.motorX', 'mm', { ax: true })}${num('Drive shaft Ø', 'drivetrain.shaft.shaftD', 'mm', { min: 0.5 })}
+        ${num('Shaft past the pinion', 'drivetrain.shaft.overhang', 'mm', { min: 0 })}${num('Room round the shaft', 'drivetrain.shaft.room', 'mm', { min: 0 })}</div>
+      ${sel('Coupler, motor shaft to drive shaft', 'drivetrain.shaft.coupler', { spring: 'Spring coupler', tube: 'Silicone or rubber tube', solid: 'Solid sleeve' })}
+      <div class="g2">${num('Coupler Ø', 'drivetrain.shaft.couplerD', 'mm', { min: 0.5 })}${num('Coupler length', 'drivetrain.shaft.couplerL', 'mm', { min: 0 })}</div>
+      ${sel('The pinion block, that keeps the pinion in mesh', 'drivetrain.shaft.pinionBlock', { pod: 'In the pod, with the crown', chassis: 'On the chassis', none: 'None' })}
+      ${sp.pinionBlock === 'none' ? '' : `<div class="g2">${num('From the pinion to the block', 'drivetrain.shaft.pinionGap', 'mm', { min: 0 })}</div>`}
+      ${kv([['Drive shaft', `${f1(fm.length)} mm`], ['Pinion, along the car', f1(fm.pinX)], ['Shaft above underside', f2(fm.z)]])}
+      <div class="hint">The motor's seat is the pod's own (Pod › Motor seat), built on the chassis where the motor is. The pinion stays where an inline motor in the pod puts it, so it meshes with the crown as before (Where they sit). Most builders put the motor just behind the front axle, so the shaft is short and runs under the cockpit floor.</div>`);
+  }
+  if (fm || fs) {
+    const row = (path: string, list: number[]) => list.map((x, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${path}.${i}" ${axf(x)}><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${path}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('');
+    out += S('supports', 'Shaft supports', `${(fm?.supports.length ?? 0) + (fs?.supports.length ?? 0)} · seat Ø${f2(sp.seat)}`, `
+      ${fm ? `<div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>${zl('Rear shaft: along, from front axle')}</span><span></span></div>${row('drivetrain.shaft.supports', sp.supports)}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addsupport" data-v="shaft">${ico('plus')}Support</button></div>` : ''}
+      ${fs ? `<div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>${zl('Front shaft: along, from front axle')}</span><span></span></div>${row('drivetrain.front4.supports', dt.front4.supports)}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addsupport" data-v="front4">${ico('plus')}Support</button></div>` : ''}
+      <div class="g2">${num('Seat Ø (bushing or bearing)', 'drivetrain.shaft.seat', 'mm', { min: 0.5 })}${num('Thickness along the shaft', 'drivetrain.shaft.thick', 'mm', { min: 0.5 })}${num('Wall round the seat', 'drivetrain.shaft.wall', 'mm', { min: 0.3 })}</div>
+      ${sel('Seat', 'drivetrain.shaft.holder', { closed: 'Closed (ream to fit, glue or press)', snap: 'Snap-in, open at the top' })}
+      <div class="hint">Each support is a block on the chassis with a seat for a bushing or a small bearing round the shaft. A Ø2 shaft wants holding at least every 50 mm, or it whips and lifts the pinion off the crown.</div>`);
+  }
+  if (fs) {
+    const g = fs.g;
+    out += S('four', 'Front crown and shaft', `${g.pinionT}:${g.gearT} · front ${fs.over >= 0 ? '+' : ''}${fs.over.toFixed(1)} %`, `
+      ${sel('Front gear set', 'drivetrain.front4.gear', { '': 'The same as the rear', ...Object.fromEntries(Object.entries(choicesFor({ ...d, drivetrain: { ...dt, layout: 'inline' } }, 'gear'))) })}
+      <div class="g2">${num('Shaft out of the endbell', 'drivetrain.shaft.backOut', 'mm', { min: 0 })}${num('From the front pinion to its block', 'drivetrain.front4.pinionGap', 'mm', { min: 0 })}</div>
+      ${kv([['Front shaft', `${f1(fs.length)} mm`], ['Front axle above the shaft', f2(fs.offset)], ['The crown asks for', f2(dt.offset)], ['Front runs faster by', `${fs.over.toFixed(1)} %`]])}
+      <div class="hint">A second shaft out of the motor's endbell runs forward to a pinion and a crown on the front axle (as on SCX rally cars). The front axle has to sit as far above the shaft as the rear one: set it with the front axle's height in its mounts (Features › Front axle bracket). Gear the front a few percent faster than the rear, so it pulls rather than drags.</div>`);
+  }
+  if (bl) {
+    const b = bl.b;
+    out += S('belt', 'Belt', `${b.rearTeeth}t / ${b.frontTeeth}t · ${bl.fit}t belt · front ${bl.over >= 0 ? '+' : ''}${bl.over.toFixed(1)} %`, `
+      ${sel('The belt runs on the', 'drivetrain.belt.side', { left: 'Left side', right: 'Right side' })}
+      <div class="g2">${num('Rear pulley teeth', 'drivetrain.belt.rearTeeth', '', { int: true, min: 6 })}${num('Front pulley teeth', 'drivetrain.belt.frontTeeth', '', { int: true, min: 6 })}
+        ${num('Tooth pitch', 'drivetrain.belt.pitch', 'mm', { min: 0.3 })}${num('Pulley width', 'drivetrain.belt.pulleyW', 'mm', { min: 0.5 })}
+        ${num('Flange past the belt', 'drivetrain.belt.flange', 'mm', { min: 0 })}${num('Pulley in from the tyre', 'drivetrain.belt.inset', 'mm', { min: 0 })}
+        ${num('Belt width', 'drivetrain.belt.beltW', 'mm', { min: 0.3 })}${num('Belt thickness', 'drivetrain.belt.beltT', 'mm', { min: 0.2 })}
+        ${num('Your belt’s teeth (0: worked out)', 'drivetrain.belt.teeth', '', { int: true, min: 0 })}${num('Room round the belt', 'drivetrain.belt.room', 'mm', { min: 0 })}</div>
+      ${chk('A tensioner on the belt', 'drivetrain.belt.tensioner')}
+      ${b.tensioner ? `<div class="g2">${num('Tensioner, along the car', 'drivetrain.belt.tensAt', 'mm', { ax: true })}${num('Roller Ø', 'drivetrain.belt.tensD', 'mm', { min: 1 })}</div>` : ''}
+      ${kv([['Belt needed', `${f1(bl.length)} mm · ${bl.need.toFixed(1)} teeth`], ['Pulleys apart', f1(bl.c)], ['Front runs faster by', `${bl.over.toFixed(1)} %`], ['Pulleys from the centre line', f2(Math.abs(bl.y))]])}
+      <div class="hint">A pulley on each axle and a toothed belt between them, on one side of the car, as on Scaleauto, Slot.it and Avant 4WD cars. Scaleauto's pulleys come in 11 to 17 teeth for a 1.8 mm belt; Slot.it's in 16 to 18. A smaller front pulley runs the front a little faster, so it pulls rather than drags; one-way front hubs (Slot.it) stop it braking. The front axle runs through, in bearings. These sizes are from parts listings: measure yours.</div>`);
+  }
+  return out;
+}
+
 const PANELS: Record<string, (d: Design) => string> = {
   wing: PANEL_WING,
   wingPlates: PANEL_WING_PLATES,
@@ -1776,7 +1854,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         '<div class="note">Not published for any HO car: the shoe and spring sizes start from an Aurora T-Jet (a 3/8" step, a coil about 2.5 mm across) and the rail spacing is your track’s. Measure your own shoes and springs.</div>');
   },
   frontAxle(d) {
-    const f = find(d.chassis, 'frontAxle')!, h = heights(d), p = f.params;
+    const f = find(d.chassis, 'frontAxle')!, h = heights(podDesign(d)), p = f.params;
     const kind = `<label class="f">The axle runs</label>` + tiles(P(f, 'mount'), [
       ['bracket', 'In the uprights', '<rect x="6" y="6" width="5" height="12"/><rect x="23" y="6" width="5" height="12"/><path d="M3 10h28"/>'],
       ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
@@ -1786,7 +1864,7 @@ const PANELS: Record<string, (d: Design) => string> = {
     if (p.mount === 'bearing') {
       // The same seats as the rear uprights.
       const b = bearingOf(d, p.bearing), ball = p.form === 'sphere';
-      return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind +
+      return head('Features', 'Front axle', 'Two uprights with a bearing or bushing each, as on metal chassis. They take every seat the rear uprights do.') + enable(f, 'Use front axle uprights') + kind + (drivenFront(d) ? '<div class="note">Front drive: the pod carries the front axle, so these carry the <b>rear</b> wheels, at the rear axle (Pod › Drivetrain).</div>' : '') +
         S('place', 'Place', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · spread ${f2(p.spread)}`, `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${frontTube(p) ? '' : num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>
         ${frontTube(p) ? kv([['Spread, centre to centre (set by the tube)', f2(p.spread)]]) : ''}`, { open: true }) +
         S('seat', 'Seat', ball ? `spherical Ø${f2(p.ballD)}` : `${esc(b?.name ?? '')} · ${p.holder}`, `<label class="f">Seat</label>` + tiles(P(f, 'form'), SEAT_TILES, 2) +
@@ -1806,7 +1884,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}` +
         about('<div class="note">The axle stands at the middle of the front tyres. Plafit’s front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>');
     }
-    return head('Features', 'Front axle bracket', 'Two uprights that carry the front axle.') + enable(f, 'Use front axle brackets') + kind +
+    return head('Features', 'Front axle bracket', 'Two uprights that carry the front axle.') + enable(f, 'Use front axle brackets') + kind + (drivenFront(d) ? '<div class="note">Front drive: the pod carries the front axle, so these carry the <b>rear</b> wheels, at the rear axle (Pod › Drivetrain).</div>' : '') +
       S('brackets', 'Uprights', `spread ${f2(p.spread)} · ${f2(p.width)} × ${f2(p.thick)}`, `
       <div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}${num('Upright length', P(f, 'width'), 'mm', { min: 2 })}${num('Upright thickness', P(f, 'thick'), 'mm', { min: 1 })}${num('Grub screw hole', P(f, 'grub'), 'mm', { min: 0 })}</div>`, { open: true }) +
       S('axle', 'Axle', `${p.slot ? 'open slot' : 'closed'} · travel ${f2(p.travel)}${p.independent ? ' · stub axles' : ''}`, `
@@ -1845,14 +1923,16 @@ const PANELS: Record<string, (d: Design) => string> = {
       <div class="note">The gap lets the pod float. More gap gives more movement.</div>`;
   },
   drivetrain(d) {
-    const h = heights(d), dt = d.drivetrain, g = gearOf(d), m = motorOf(d);
-    const inline = dt.layout === 'inline';
-    return head('Pod', 'Drivetrain', 'Sets where the motor and rear axle sit. The pod is built around them.') +
-      S('layout', 'Layout', `${dt.layout} · drives ${dt.drives}`, tiles('drivetrain.layout', [
+    const h = heights(podDesign(d)), dt = d.drivetrain, g = gearOf(d), m = motorOf(d);
+    const inline = dt.layout === 'inline', fwd = drivenFront(d), forced = needsInline(d) && !d.pod.imported;
+    const wheel = fwd ? 'front' : 'rear';
+    return head('Pod', 'Drivetrain', 'Which wheels the motor drives, where it sits, and its gears. The pod is built around them.') +
+      driveSections(d) +
+      S('layout', 'Layout', `${dt.layout} · drives ${dt.drives}`, (forced ? '<div class="note">Inline: the drive shaft runs along the car, so the motor and its pinion lie in line with it.</div>' : tiles('drivetrain.layout', [
       ['inline', 'Inline', '<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M19 12h6M27 3v18"/>'],
       ['sidewinder', 'Sidewinder', '<rect x="8" y="5" width="16" height="8" rx="2"/><path d="M24 9h4M4 19h26"/>'],
       ['anglewinder', 'Anglewinder', '<rect x="7" y="5" width="16" height="8" rx="2" transform="rotate(-22 15 9)"/><path d="M4 20h26"/>'],
-    ], 3) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: 'Right rear wheel', left: 'Left rear wheel' }), { open: true }) +
+    ], 3)) + sel(inline ? 'Gear beside the pinion, on the' : 'The motor drives the', 'drivetrain.drives', inline ? { right: 'Right', left: 'Left' } : { right: `Right ${wheel} wheel`, left: `Left ${wheel} wheel` }), { open: true }) +
       S('parts', 'Motor and gears', `${esc(m.name)} · ${g.pinionT}:${g.gearT}`, sel('Motor', 'drivetrain.motor', choicesFor(d, 'motor')) + chk('Motor turned end for end: the shaft comes out of its endbell', 'drivetrain.reverse') +
       sel('Gear set', 'drivetrain.gear', choicesFor(d, 'gear')) + `<div class="row"><button class="btn sm ghost" data-act="library" data-kind="motor">${ico('library')}Motors in the library</button><button class="btn sm ghost" data-act="library" data-kind="gear">${ico('library')}Gear sets</button></div>`, { open: true }) +
       S('place', 'Where they sit', `offset ${f2(dt.offset)} · ${inline ? `face ${f2(dt.faceGap)}` : `centre ${f2(dt.centre)}`}`, `
@@ -1866,7 +1946,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       <div class="g2">${num('Starts inside the pinion’s edge', 'drivetrain.slotIn', 'mm', { min: -5, max: 10 })}${num('Slot width', 'drivetrain.slotW', 'mm', { min: 1 })}${num('Room past the gear’s rim', 'drivetrain.slotRoom', 'mm', { min: 0 })}</div>
       ${kv([['Inner edge, from the motor’s shaft', f2(crownSlot(d).from)], ['Outer edge', f2(crownSlot(d).to)]])}
       <div class="hint">Where the crown gear dips below the plate it runs in a slot, in the pod's floor and in the chassis behind it. The crown's teeth reach in past the pinion's edge as deep as they mesh, so the slot starts inside it: if the teeth rub on the slot's inner edge and will not mesh fully, start it further in. Measured across the car from the motor's shaft towards the gear.</div>`) : '') + `
-      ${kv([['Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}`;
+      ${kv([[fwd ? 'Front axle above underside' : 'Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}`;
   },
   base(d) {
     const f = find(d.pod, 'base')!, lay = podLayout(d), p = f.params;
@@ -2432,7 +2512,9 @@ function topSVG() {
   const minX = s.minX, maxX = s.maxX, half = Math.max(s.width / 2, s.plateWidth / 2);
   const vb = [minX - 16, -half - 20, maxX - minX + 32, 2 * half + 40];
   const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts'), fill = find(c, 'fill');
-  const up = find(d.pod, 'uprights'), lugs = find(d.pod, 'lugs'), lay = podLayout(d), parts = partsLayout(d);
+  // The pod is drawn where it is in the car: with front drive, turned round onto the front axle.
+  const up = find(d.pod, 'uprights'), lugs = find(d.pod, 'lugs'), lay0 = podLayout(podDesign(d)), parts = partsLayout(d);
+  const lay = { ...lay0, points: lay0.points.map(([x, y]) => podToCar(d, x, y)) };
   const wb = d.car.wheelbase;
   const out = [];
 
@@ -2471,13 +2553,20 @@ function topSVG() {
     const p = axle.params;
     for (const sg of [1, -1]) {
       const bear = p.mount === 'bearing', w = bear ? holderSize(p) + 2 * p.wall : p.width, t = bear ? p.bThick : p.thick;
-      out.push(`<rect data-pick="frontAxle" class="pad" x="${p.along - w / 2}" y="${(sg * p.spread) / 2 - t / 2}" width="${w}" height="${t}" rx=".5"/>`);
-      if (tool === 'frontAxle') out.push(`<rect class="selmark" x="${p.along - w / 2 - 0.8}" y="${(sg * p.spread) / 2 - t / 2 - 0.8}" width="${w + 1.6}" height="${t + 1.6}" rx=".8"/>`);
+      const ax = bracketX(d, p.along);
+      out.push(`<rect data-pick="frontAxle" class="pad" x="${ax - w / 2}" y="${(sg * p.spread) / 2 - t / 2}" width="${w}" height="${t}" rx=".5"/>`);
+      if (tool === 'frontAxle') out.push(`<rect class="selmark" x="${ax - w / 2 - 0.8}" y="${(sg * p.spread) / 2 - t / 2 - 0.8}" width="${w + 1.6}" height="${t + 1.6}" rx=".8"/>`);
     }
   }
   if (on(posts)) for (const q of posts.params.posts) for (const sg of Math.abs(q.side) > 0.01 ? [1, -1] : [1]) {
     out.push(`<g data-pick="bodyMounts"><circle class="pad" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.padD / 2}"/><circle class="hole" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.hole / 2}"/></g>`);
     if (tool === 'bodyMounts') out.push(`<circle class="selmark" cx="${q.along}" cy="${sg * q.side}" r="${posts.params.padD / 2 + 0.9}"/>`);
+  }
+  // The drive shafts' supports on the chassis.
+  {
+    const fmL = shaftLayout(d), fsL = frontShaftLayout(d), sp = d.drivetrain.shaft;
+    const at = [...(fmL ? [...fmL.supports, ...(fmL.blockIn === 'chassis' && fmL.block !== null ? [fmL.block] : [])].map((x) => [x, fmL.y]) : []), ...(fsL ? [...fsL.supports, fsL.block].map((x) => [x, fsL.y]) : [])];
+    for (const [x, y] of at) out.push(`<rect data-pick="drivetrain" class="pad" x="${x - sp.thick / 2}" y="${y - sp.seat / 2 - sp.wall}" width="${sp.thick}" height="${sp.seat + 2 * sp.wall}" rx=".4"/>`);
   }
   if (on(mounts)) for (const [x, y] of lay.points) {
     out.push(`<circle data-pick="podMounts" class="hole" cx="${x}" cy="${y}" r="${mounts.params.hole / 2}"/>`);
@@ -2538,9 +2627,9 @@ function topSVG() {
   if (built) out.push(`<path data-pick="base" class="pod shape" d="${ringPath(built.pod)}"/><path data-pick="motorSeat" class="podwin" d="${ringPath(built.window)}"/>`);
   if (podIn) for (const [x, y] of lay.points) out.push(`<circle data-pick="lugs" class="hole" cx="${x}" cy="${y}" r="${podIn.holeD / 2}"/>`);
   if (on(up) && !podIn) for (const sg of [1, -1]) {
-    const p = up.params, hw = p.seat / 2 + p.wall, y0 = (sg > 0 ? p.spread / 2 - p.thick : -p.spread / 2) + podShift(d);
-    out.push(`<rect data-pick="uprights" class="pod solid" x="${wb - hw}" y="${y0}" width="${2 * hw}" height="${p.thick}" rx=".5"/>`);
-    if (tool === 'uprights') out.push(`<rect class="selmark" x="${wb - hw - 0.8}" y="${y0 - 0.8}" width="${2 * hw + 1.6}" height="${p.thick + 1.6}" rx=".8"/>`);
+    const p = up.params, hw = p.seat / 2 + p.wall, [ux, uy] = podToCar(d, wb, (sg > 0 ? p.spread / 2 - p.thick / 2 : -p.spread / 2 + p.thick / 2) + podShift(d)), y0 = uy - p.thick / 2;
+    out.push(`<rect data-pick="uprights" class="pod solid" x="${ux - hw}" y="${y0}" width="${2 * hw}" height="${p.thick}" rx=".5"/>`);
+    if (tool === 'uprights') out.push(`<rect class="selmark" x="${ux - hw - 0.8}" y="${y0 - 0.8}" width="${2 * hw + 1.6}" height="${p.thick + 1.6}" rx=".8"/>`);
   }
   if (on(lugs) && !podIn) for (const [x, y] of lay.points) {
     out.push(`<circle data-pick="lugs" class="hole" cx="${x}" cy="${y}" r="${lugs.params.hole / 2}"/>`);
@@ -2558,6 +2647,9 @@ function topSVG() {
     out.push(rotRect(parts.pinion.x, parts.pinion.y, parts.pinion.length, parts.pinion.d, parts.pinion.angle, 'part'));
     out.push(`<rect class="part" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
     for (const b of parts.bushes ?? []) out.push(`<rect class="part" x="${b.x - b.d / 2}" y="${b.y - b.w / 2}" width="${b.d}" height="${b.w}" rx="${Math.min(b.d, b.w) / 2.5}"/>`);
+    // Drive shafts, couplers and belt runs along the car; pulleys and the front crown across it.
+    for (const r of parts.rods ?? []) out.push(`<rect class="part" x="${Math.min(r.x0, r.x1)}" y="${r.y - Math.max(0.3, r.d) / 2}" width="${Math.abs(r.x1 - r.x0)}" height="${Math.max(0.3, r.d)}" rx="${Math.max(0.3, r.d) / 2.5}"/>`);
+    for (const q of parts.discs ?? []) out.push(`<rect class="part" x="${q.x - q.d / 2}" y="${q.y - q.w / 2}" width="${q.d}" height="${q.w}" rx=".6"/>`);
     if (parts.gearBoss) out.push(`<rect class="part" x="${parts.gearBoss.x - parts.gearBoss.d / 2}" y="${parts.gearBoss.y - parts.gearBoss.width / 2}" width="${parts.gearBoss.d}" height="${parts.gearBoss.width}" rx=".4"/>`);
     // A guide pin (HO) is a dot at its hole; a blade reaches back along the slot.
     if (parts.guide) out.push(parts.guide.length <= 3 ? `<circle class="part" cx="${parts.guide.x}" cy="${parts.guide.y}" r="${parts.guide.length / 2}"/>` : `<rect class="part" x="${parts.guide.x - parts.guide.length / 2 - 2}" y="${parts.guide.y - 0.9}" width="${parts.guide.length}" height="1.8" rx=".5"/>`);
@@ -3584,6 +3676,14 @@ const ACTIONS = {
   addoffset(el: Acted) { const p = find(state.design.pod, 'uprights')!.params; p.offsets.push(el.dataset.v !== undefined ? +el.dataset.v : round((p.offsets.at(-1) ?? 0) + 6)); commit(); },
   addplatepost() { const p = find(state.design.chassis, 'bodyPlate')!.params; p.posts.push({ along: round(p.along), side: round(Math.max(0, p.width / 2 - p.sideW / 2), 1) }); commit(); },
   addpost() { find(state.design.chassis, 'bodyMounts')!.params.posts.push({ along: round(state.design.car.wheelbase / 2), side: 20 }); commit(); },
+  // A drive shaft support: past the last one, or halfway along the shaft.
+  addsupport(el: Acted) {
+    const d = state.design, front = el.dataset.v === 'front4', list = front ? d.drivetrain.front4.supports : d.drivetrain.shaft.supports;
+    const run = front ? frontShaftLayout(d) : shaftLayout(d);
+    if (!run) return;
+    list.push(round(list.length ? list.at(-1)! + (front ? -10 : 10) : (run.shaft[0] + run.shaft[1]) / 2, 1));
+    commit();
+  },
 };
 
 // Edge walls name outline points by number; keep them on the same points when one is added or removed.
@@ -3599,6 +3699,12 @@ function shiftWalls(at: number, by: number) {
 // Choices that bring other values with them.
 function afterChange(path: string) {
   const d = state.design;
+  // A drive layout picked: it starts from values that build and mesh (startDrive), and says what it moved.
+  if (path === 'drivetrain.driven' || path === 'drivetrain.motorAt' || path === 'drivetrain.fourBy') {
+    const was = d.drivetrain.layout, said = startDrive(d);
+    if (d.drivetrain.layout !== was) { d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout)); d.drivetrain.angle = null; }
+    if (said.length) toast(said.join('; ').replace(/^./, (c) => c.toUpperCase()) + '.');
+  }
   if (path === 'drivetrain.layout') d.drivetrain.gear = gearsFor(d)[0].id;
   // New gears bring their own shaft-to-axle distance.
   if (path === 'drivetrain.layout' || path === 'drivetrain.gear') {

@@ -1,6 +1,6 @@
 # Front motor, front drive and 4WD — plan
 
-Status: **plan, for agreement**. No design preview and no code yet (plan → design preview → code).
+Status: **built** (9 December 2026; no design preview, as asked). Decisions in section 8.
 Asked for by Dangermouse (a 1/24 Maserati Birdcage with a detailed cockpit, front motor), then widened to front-wheel drive and four-wheel drive.
 
 ## 1. What we are adding
@@ -138,8 +138,18 @@ Up front forces the inline layout at the axle it drives; front drive and belt 4W
 
 Each step ends with unit tests on built shapes, the browser checks and a look in the app, as now.
 
-## 8. Questions for you
+## 8. Decisions (9 December 2026)
 
-1. Should the front motor's pinion block sit in the pod (one printed piece with the crown, best mesh) or on the chassis (pod stays a standard rear pod)? Plan: in the pod by default, chassis as a choice.
-2. For front drive, is turning the whole pod round the right idea, or should front drive be built into the chassis (no pod)?
-3. A real 1/24 front-motor car or a Scaleauto 4WD kit measured with calipers would let us confirm the defaults. Can Dangermouse or anyone send measurements?
+1. The front motor's pinion block sits **in the pod** by default; on the chassis, or none, is a choice.
+2. Front drive comes **both ways**: the pod turned round onto the front axle, or built into the chassis (Pod › Base plate).
+3. No measurements yet: every size is a setting, the defaults come from parts listings and are marked so in the help.
+
+## 9. What was built
+
+- Pod › Drivetrain › **Driven wheels**: rear, front or all four; the motor in the pod or up front; four-wheel drive by a belt or a shaft. Picking one sets starting values that build and mesh (`startDrive`) and says what moved.
+- Front motor: the pod's motor seat built on the chassis, a drive shaft with a coupler, shaft supports, the pinion block, the shaft's room cut through chassis and pod.
+- Front drive: the pod worked out with the car turned end for end and turned onto the front axle (`podDesign`, `podToCar`); the axle bracket carries the rear wheels.
+- 4WD belt: pulleys, the belt's room through chassis and pod, belt length and the nearest belt, front overdrive, a tensioner.
+- 4WD shaft: a second shaft from the endbell, a front pinion and crown, the front axle set to meet it.
+- Checks for each (section 5), the parts in the top and 3D views, the motor in the body fit check, help.
+- Not built: universal joints, differentials, one-piece and imported pods (they keep rear drive).
