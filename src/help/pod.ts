@@ -6,7 +6,7 @@ export default [
     tool: 'drivetrain',
     title: 'Drivetrain',
     note: 'Sets where the motor and the rear axle sit. The pod and its holders are built round them.',
-    words: 'drivetrain motor gear gears gear set pinion crown spur ratio inline sidewinder anglewinder angle offset mesh endbell reverse can short-can long-can slim-can',
+    words: 'drivetrain crown slot gear slot rubbing mesh motor gear gears gear set pinion crown spur ratio inline sidewinder anglewinder angle offset mesh endbell reverse can short-can long-can slim-can',
     related: ['motorSeat', 'uprights', 'base', 'wheels'],
     body: `<p>Start the pod here. Pick how the motor lies and which motor and gears you race with; Frame places the motor so that the pinion meets the gear. The blue preview shows the axle, wheels, motor, pinion and gear in place, in the top view and in 3D.</p>
     <ul class="help-list">
@@ -16,6 +16,12 @@ export default [
       <li><b>Motor face to axle</b> (inline), <b>Shaft to axle</b> (sidewinder) or <b>Pinion ahead of the axle</b> (anglewinder): the distance the gears need.</li>
       <li><b>Move motor along</b> and <b>Move motor sideways</b> shift the motor from where the gears put it.</li>
       <li><b>Motor angle to the rear axle</b> (anglewinder only), in degrees.</li>
+    </ul>
+    <h4>Crown gear slot</h4>
+    <p>Inline only. Where the crown gear dips below the plate it runs in a slot, in the pod's floor and in the chassis behind it. The crown's teeth reach in past the pinion's edge as deep as they mesh, so the slot starts inside it. Measured across the car from the motor's shaft towards the gear:</p>
+    <ul class="help-list">
+      <li><b>Starts inside the pinion's edge</b>: if the crown's teeth rub on the slot's inner edge and will not mesh fully, make this larger.</li>
+      <li><b>Slot width</b> and <b>Room past the gear's rim</b>, front and back.</li>
     </ul>
     <p>Below the settings Frame shows the axle and shaft heights above the underside, the gear ratio, and what the gears ask for. If an anglewinder's angle differs from the angle its gears are cut for, a warning says so: <b>Follow the gears</b> sets the motor to it.</p>
     <p>The motor-face and shaft-to-axle distances are marked <b>unconfirmed</b>: no maker publishes them. Measure a real pod if you can, and test-fit before racing.</p>
@@ -51,7 +57,7 @@ export default [
     tool: 'motorSeat',
     title: 'Motor seat',
     note: 'Two bulkheads that hold the motor by its bosses, room for its solder tabs, and an optional strap screwed down over the motor.',
-    words: 'motor seat bulkhead bulkheads motor mount boss screws play clearance strap clamp hold down motor strap ears solder tabs terminals wires endbell slots open end',
+    words: 'motor seat bulkhead bulkheads motor mount boss screws screw holes screw line tilt slimline play clearance strap clamp hold down motor strap ears solder tabs terminals wires endbell slots open end',
     related: ['drivetrain', 'uprights', 'base', 'printer'],
     body: `<p>The motor seat holds the motor in the pod. The bulkhead on the shaft side takes the motor's screws; the other holds its back boss. Untick <b>Build the motor seat</b> to leave it off.</p>
     <h4>Bulkheads</h4>
@@ -59,7 +65,14 @@ export default [
       <li><b>Wall thickness</b> of each bulkhead.</li>
       <li><b>Play around the motor</b>: the room left round the can.</li>
     </ul>
-    <p>Below them Frame shows the motor, its screw spacing (and the angle of the screw line, where it has one) and the size of its front boss, all from the library.</p>
+    <h4>Motor screw holes</h4>
+    <p>The two screw holes in the shaft-side bulkhead, looking at the motor's face (the end the shaft comes out of). They are the motor's own, from the library: on the 20 mm cans level, on the slimlines on a line falling 30° to the right, so the left screw is the higher one. Press <b>Set them here</b> to set them for this design, starting from the motor's:</p>
+    <ul class="help-list">
+      <li><b>Screws apart, centre to centre</b> (0: no screw holes).</li>
+      <li><b>Line through them, from level</b>: + rising to the right, − falling to the right.</li>
+      <li><b>Middle, across from the shaft</b> (+ to the right) and <b>Middle, up from the shaft</b>: for a motor whose holes do not sit round its shaft.</li>
+    </ul>
+    <p><b>Screw hole</b> sets the holes' size either way. <b>Use the motor's screw holes again</b> goes back. The holes stay true to the motor however it sits: with the gear on the left, or the motor turned end for end. To fix a motor for every design, change it in the library (<b>Screw spacing</b> and <b>Screw line, from level</b>).</p>
     <h4>Endbell end</h4>
     <p>The motor's two solder tabs stick out of its endbell, and the motor drops into the seat from above. What the seat does at that end:</p>
     <ul class="help-list">

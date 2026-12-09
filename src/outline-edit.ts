@@ -1,7 +1,7 @@
 // Shaping the outline on the drawing: where a click on the edge adds a point, what a dragged point snaps to,
 // where the tyres need their room, and the shapes to start again from. Pure: the app draws and stores.
 import type { Design, Point } from './model.ts';
-import { find, on, uprightSpread, holderSize } from './model.ts';
+import { find, on, uprightSpread, holderSize, guideSwing } from './model.ts';
 import { tyreInner, plateSize } from './guide.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 
@@ -67,6 +67,12 @@ export const isEnd = (pts: Point[], i: number) => i === 0 || i === pts.length - 
 export const canRemove = (pts: Point[], i: number) => i >= 0 && i < pts.length && pts.length > 3;
 
 // ------------------------------------------------------------ the car round the outline
+// With the guide held at the nose, the chassis ends at its post: nothing of the outline ahead of it.
+export function guideFront(d: Design) {
+  const g = guideSwing(d);
+  return g?.nose ? g.ring.x : null;
+}
+
 // Where an edge of one side runs into a tyre's room, or the outline past the width limit.
 export function outlineProblems(d: Design) {
   const pts = outlineOf(d), ring = outlineRing(pts), rooms = tyreRooms(d), hits: { room: Room; deep: number }[] = [];
@@ -82,7 +88,8 @@ export function outlineProblems(d: Design) {
     if (deep > 0) hits.push({ room, deep: r2(deep) });
   }
   const widest = r2(2 * Math.max(...ring.map((p) => Math.abs(p[1])))), limit = d.rules.maxWidth;
-  return { tyres: hits, widest, tooWide: widest > limit + 0.01 ? widest : 0 };
+  const gf = guideFront(d), first = Math.min(...pts.map((p) => p[0]));
+  return { tyres: hits, widest, tooWide: widest > limit + 0.01 ? widest : 0, guideAhead: gf !== null && first < gf - 0.05 ? r2(gf - first) : 0 };
 }
 // Pull it back: points in a tyre's room come in to its edge, an edge that still crosses it gets a point at each
 // end of the room, and nothing stays wider than the rules allow. Returns how many points moved or came.
@@ -106,6 +113,13 @@ export function pullBack(d: Design) {
     }
   }
   for (const p of pts) if (p[1] > limit) { p[1] = r1(Math.floor(limit * 10) / 10); changed++; }
+  // The nose comes back to the guide's post; points ahead of it go, as long as three are left.
+  const gf = guideFront(d);
+  if (gf !== null && pts[0][0] < gf - 0.05) {
+    while (pts.length > 3 && pts[1][0] <= gf + 0.05) { pts.splice(1, 1); changed++; }
+    pts[0][0] = r1(Math.ceil(gf * 10) / 10);
+    changed++;
+  }
   return changed;
 }
 
@@ -115,6 +129,9 @@ export interface Snap { x: number; y: number; to: { x?: string; w?: string; atX?
 // axle uprights) and places along the car (the axles, the tyres, the pod's ends, the other points). Otherwise
 // it lands on a tenth of a millimetre.
 export function snapPoint(d: Design, i: number, x: number, w: number, tol: number, podTop?: number[][][] | null): Snap {
+  // Held at the nose, nothing reaches past the guide's post, snapped or not.
+  const gf = guideFront(d);
+  if (gf !== null && x < gf) { const sn = snapPoint(d, i, gf, w, tol, podTop); return { ...sn, x: gf, to: { ...sn.to, x: 'The guide holder', atX: gf } }; }
   const pts = outlineOf(d), ws: [number, string][] = [[d.rules.maxWidth / 2, `Width limit ${r1(d.rules.maxWidth)}`]];
   for (const room of tyreRooms(d)) if (x > room.x0 - 12 && x < room.x1 + 12) ws.push([room.w, `Clear of the ${room.wheel} tyres`]);
   const pod = podExtent(podTop);
@@ -126,6 +143,9 @@ export function snapPoint(d: Design, i: number, x: number, w: number, tol: numbe
   for (const room of tyreRooms(d)) xs.push([room.x0, `Ahead of the ${room.wheel} tyres`], [room.x1, `Behind the ${room.wheel} tyres`]);
   if (pod) xs.push([r2(pod.x0), 'Front of the pod'], [r2(pod.x1), 'Back of the pod']);
   pts.forEach((q, k) => { if (k !== i) xs.push([q[0], `In line with point ${k + 1}`]); });
+  const gd = find(d.chassis, 'guide');
+  if (on(gd)) xs.push([gd.params.along, 'The guide holder']);
+
   const near = (list: [number, string][], v: number) => list.reduce<[number, string] | null>((b, t) => (Math.abs(t[0] - v) <= tol && (!b || Math.abs(t[0] - v) < Math.abs(b[0] - v)) ? t : b), null);
   // A point near the centre line goes onto it: a pointed nose or tail.
   if (w < tol) ws.push([0, 'The centre line']);

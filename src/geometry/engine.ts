@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, frontAxleD, solderTabs, partsLayout } from '../model.ts';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, guideSwing, frontAxleD, solderTabs, partsLayout } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
 import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
@@ -212,6 +212,15 @@ export function createEngine(wasm: ManifoldToplevel) {
     }).filter(Boolean) as { p: TabParams; edge: number; shape: CrossSection; block: CrossSection }[];
     if (tabs.length) plate = K(plate.add(u2(tabs.map((q) => q.shape))));
 
+    // The guide holder always has plate round it, however narrow the nose; held at the nose, the chassis ends at
+    // that ring, with nothing ahead of it. The room its braid clips swing through is cut away below, after the fill.
+    const swing = imp ? null : guideSwing(d), gb = find(c, 'guide');
+    if (!imp && on(gb) && gb.params.holds === 'boss') {
+      const R = Math.max(gb.params.padD, gb.params.bossD) / 2;
+      if (swing?.nose) plate = K(plate.subtract(rect(-BIG, -BIG, gb.params.along, BIG)));
+      plate = K(plate.add(disc(gb.params.along, gb.params.side, R)));
+    }
+
     // Free cut-outs: any closed shape, through the plate or sunk into it.
     const freeShape = (f: Feature<'cutout'>) => {
       const pts = f.params.points.slice();
@@ -320,8 +329,8 @@ export function createEngine(wasm: ManifoldToplevel) {
     // cut free for it there. (The same slot the pod has in its floor.)
     const crown = !gs && !imp && d.drivetrain.layout === 'inline' ? gearOf(d) : null;
     const crownCut = crown && d.car.rear.tyreD / 2 + rearRaise(d) - crown.gearD / 2 < top + 0.3 ? (() => {
-      const R = crown.gearD / 2 + 0.8, side = d.drivetrain.drives === 'left' ? -1 : 1, o = podShift(d);
-      const a = o + side * (crown.pinionD / 2 - 0.6), b = o + side * (crown.pinionD / 2 - 0.6 + 5);
+      const cs = crownSlot(d), R = crown.gearD / 2 + cs.room, side = d.drivetrain.drives === 'left' ? -1 : 1, o = podShift(d);
+      const a = o + side * cs.from, b = o + side * cs.to;
       return rect(d.car.wheelbase + axleAt.lo - R, Math.min(a, b), d.car.wheelbase + axleAt.hi + R, Math.max(a, b));
     })() : null;
 
@@ -450,6 +459,14 @@ export function createEngine(wasm: ManifoldToplevel) {
     base = K(base.subtract(hole2));
     if (gearSlot) base = K(base.subtract(gearSlot));
     if (crownCut) base = K(base.subtract(crownCut));
+    // The guide's braid clips and their wires swing free: no plate where they go as the guide turns.
+    const swingCut = swing ? u2(swing.zones.map(poly)) : null;
+    if (swingCut) {
+      const before = base.decompose().length;
+      base = K(base.subtract(swingCut));
+      if (base.decompose().length > before)
+        notes.push({ ok: false, title: 'The braid clips’ room cuts the nose off', text: 'Where the guide’s clips swing, the plate is cut away right across: the guide holder is left on a piece of its own. Draw the nose narrower, so it passes between the clips, or wider, so plate goes round them (Features › Guide holder sets the clips).' });
+    }
     // What the cuts leave thinner than half a rail is taken away: such slivers do not print and hold nothing.
     if (style === 'frame' || style === 'lattice') {
       const thin = Math.min(Math.max(d.printer.minWall, fp.railWidth!) * 0.25, d.printer.minWall * 0.4);
@@ -522,6 +539,12 @@ export function createEngine(wasm: ManifoldToplevel) {
       const p = guide.params;
       add.push(cylZ(p.along, p.side, z0, top + p.bossH, p.bossD / 2));
       cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
+      if (swingCut) {
+        if (p.clipR - p.clipW / 2 < p.bossD / 2 + 0.3)
+          notes.push({ ok: false, soft: true, title: 'The braid clips swing into the guide boss', text: `The clips' inner edge is ${(p.clipR - p.clipW / 2).toFixed(1)} mm from the post; the boss is Ø${p.bossD}. Set the clips further out, or the boss thinner.` });
+        if (on(posts) && postPts.some(([x, y]) => K(swingCut.intersect(disc(x, y, posts.params.padD / 2))).area() > 0.01))
+          notes.push({ ok: false, soft: true, title: 'A body post stands where the braid clips swing', text: 'Move the post (Features › Body mounts) clear of the guide, or the clips catch on it as the guide turns.' });
+      }
       if (tongue) {
         // The guide on a sprung tongue: a gap round it, open only at its root, and the tongue thinned from below.
         const gap = Math.max(0.2, p.tongueGap);
@@ -671,6 +694,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       // A taller outer rail: the frame's edge stands up to outerH from the plate's underside, except on a kick-up.
       if (rim && fp.outerH! > t + 0.05) {
         let r = rim;
+        if (swingCut) r = K(r.subtract(swingCut));
         for (const { f, front } of activeKicks(d)) r = K(r.subtract(front ? rect(-BIG, -BIG, f.params.fold, BIG) : rect(f.params.fold, -BIG, BIG, BIG)));
         // Beside the pod it stays at the plate's height, so the pod drops in past it.
         if (on(opening) && hole2) r = K(r.subtract(K(hole2.offset(ringW + 1.5, 'Round'))));
@@ -1089,10 +1113,9 @@ export function createEngine(wasm: ManifoldToplevel) {
 
     // The gear needs a slot through the base and the brace.
     const upP = up?.params, seatD = upP?.seat ?? 4.75;
-    const gearR = g.gearD / 2 + 0.8;
+    const cs = crownSlot(d), gearR = g.gearD / 2 + cs.room;
     // An inline crown runs between the bearing holders and needs a slot; other gears sit outside the pod.
-    const gy0 = g.pinionD / 2 - 0.6;
-    const gearSlot = d.drivetrain.layout === 'inline' && h.axle - gearR < base.thickness + 0.2 ? box(wb + ax.lo - gearR, gy0, z0 - 1, wb + ax.hi + gearR, gy0 + 5, z0 + h.axle) : null;
+    const gearSlot = d.drivetrain.layout === 'inline' && h.axle - g.gearD / 2 - 0.8 < base.thickness + 0.2 ? box(wb + ax.lo - gearR, cs.from, z0 - 1, wb + ax.hi + gearR, cs.to, z0 + h.axle) : null;
 
     let solid = ext(base2, base.thickness, z0);
     const add: Manifold[] = [], cut: Manifold[] = [];
@@ -1106,10 +1129,14 @@ export function createEngine(wasm: ManifoldToplevel) {
       const rev = d.drivetrain.reverse === true, fD = rev ? m.endD : m.bossD, rD = rev ? m.bossD : m.endD;
       const fh = h.shaft + fD / 2 + 2, rh = h.shaft + rD / 2 + 2;
       // The two screw holes in the motor's face, on a line through the shaft: level on the 20 mm cans,
-      // tilted (30°) on the slimlines.
-      const tilt = ((m.screwTilt || 0) * Math.PI) / 180, sy = (m.pitch / 2) * Math.cos(tilt), sz = (m.pitch / 2) * Math.sin(tilt);
+      // tilted (30°) on the slimlines; or where the design sets them. Looking at the face, its right is +y here, or
+      // −y on a motor turned end for end; a pod built right-handed and mirrored is set the other way first, so the
+      // holes stay where the motor's own are.
+      const sc = motorScrews(d), flipY = (rev ? -1 : 1) * (mirrored ? -1 : 1);
+      const tilt = (sc.line * Math.PI) / 180, sy = (sc.pitch / 2) * Math.cos(tilt), sz = (sc.pitch / 2) * Math.sin(tilt), sr = sc.hole / 2 + bfix / 2;
+      const scr = (a: number, u: number, x0: number, x1: number) => across(flipY * (sc.across + a), h.shaft + sc.up + u, x0, x1, sr);
       // A motor without screw holes (pitch 0) is held by the seat alone.
-      const screws = (x0: number, x1: number) => (!(m.pitch > 0) ? [] : [across(sy, h.shaft + sz, x0, x1, 1.1 + bfix / 2), across(-sy, h.shaft - sz, x0, x1, 1.1 + bfix / 2)]);
+      const screws = (x0: number, x1: number) => (!(sc.pitch > 0) ? [] : [scr(sy, sz, x0, x1), scr(-sy, -sz, x0, x1)]);
       // Shaft-side bulkhead, endbell-side bulkhead and two low side rails, in the motor's own frame.
       const front = K(box(L, -W - wall + ya, 0, L + wall, W + wall + yb, fh)
         .subtract(u3([across(0, h.shaft, L - 1, L + wall + 1, (fD + bfix + 0.1) / 2), box(L - 1, -(fD + bfix + 0.1) / 2 + ya, h.shaft, L + wall + 1, (fD + bfix + 0.1) / 2 + yb, fh + 1),
@@ -1147,7 +1174,7 @@ export function createEngine(wasm: ManifoldToplevel) {
           const e = m.length / 2, reach = tabs.out + tabs.play, y = tabY(a);
           cut.push(turn(box(rev ? e - 0.01 : -e - reach, y - tabs.w / 2 - tabs.play + ya, -1, rev ? e + reach : -e + 0.01, y + tabs.w / 2 + tabs.play + yb, h.shaft + u + tabs.h / 2 + tabs.play)));
         }
-      if (tabs.mode === 'open' && !(m.pitch > 0) && !seat.params.strap)
+      if (tabs.mode === 'open' && !(sc.pitch > 0) && !seat.params.strap)
         notes.push({ ok: false, soft: true, title: 'Nothing holds the motor at its endbell', text: 'The endbell end is open and this motor has no screw holes: put a strap over it (Pod › Motor seat), or close the endbell end.' });
       add.push(turn(u3([shaftEnd, ...(tabs.mode === 'open' ? [] : [bell]), box(-L - wall, W + yb, 0, L + wall, W + wall + yb, railH), box(-L - wall, -W - wall + ya, 0, L + wall, -W + ya, railH)])));
       if (places?.mode === 'motor') notes.push({ ok: true, title: `The motor slides ${(sl.hi - sl.lo).toFixed(2)} mm for other gear sets`, text: 'Its screw holes and the openings for its bosses are slots across the bulkheads: loosen the screws, slide the motor to the gears you fit, and tighten them.' });

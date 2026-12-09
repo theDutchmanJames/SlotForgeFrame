@@ -27,7 +27,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -1577,7 +1577,8 @@ const PANELS: Record<string, (d: Design) => string> = {
     if (state.olStart) return outlineStartPanel(d);
     const i = Math.min(state.selPoint, n - 1), q = pts[i], end = q[1] < 1e-6, pr = outlineProblems(d), podTop = state.built?.top?.pod, kind = cornerKind(q);
     const problems = pr.tyres.map((t) => `<div class="note bad"><b>The outline runs into the ${t.room.wheel} tyres' room</b> ${len(t.deep, f1)} ${lenUnit()} too far out: the tyres need 1 mm round them. <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>`).join('')
-      + (pr.tooWide ? `<div class="note bad"><b>Wider than your rules allow</b> ${len(pr.tooWide, f1)} against ${len(d.rules.maxWidth, f1)}. <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>` : '');
+      + (pr.tooWide ? `<div class="note bad"><b>Wider than your rules allow</b> ${len(pr.tooWide, f1)} against ${len(d.rules.maxWidth, f1)}. <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>` : '')
+      + (pr.guideAhead ? `<div class="note bad"><b>The nose reaches past the guide holder</b> by ${len(pr.guideAhead, f1)} ${lenUnit()}: the guide is held at the nose, so the chassis ends at its post (Features › Guide holder). <button class="btn sm ghost" data-act="olpull">Pull it back</button></div>` : '');
     const corner = end ? '' : `
       <label class="f">The corner</label>
       <div class="seg olcorner" role="group" aria-label="The corner">${([['corner', 'Corner'], ['round', 'Round'], ['curve', 'Curve']] as const).map(([k, t]) => `<button class="${kind === k ? 'on' : ''}" data-act="olcorner" data-v="${k}" aria-pressed="${kind === k}">${t}</button>`).join('')}</div>
@@ -1736,6 +1737,14 @@ const PANELS: Record<string, (d: Design) => string> = {
       (gp ? kv([['Slides back', len(gp.back, f2)], ['Slides forward', len(gp.forward, f2)], ['Guide lead it can be set to', gp.fits ? `${len(s.guideLead! - gp.back, f2)} to ${len(s.guideLead! + gp.forward, f2)} ${lenUnit()}` : 'the screw misses the holes']]) : '')
       : S('boss', 'The boss', `Ø${f2(p.bossD)} × ${f2(p.bossH)} · pad Ø${f2(p.padD)}`, `
       <div class="g2">${num('Boss diameter', P(f, 'bossD'), 'mm', { min: 2 })}${num('Boss height', P(f, 'bossH'), 'mm', { min: 0 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>`, { open: true });
+    const FREE: Record<string, string> = { window: 'an opening each side', nose: 'held at the nose', none: 'not kept free' };
+    const clipRows = p.holds === 'boss' ? S('clips', 'Braid clips and wires', FREE[p.free ?? 'window'], tiles(P(f, 'free'), [
+        ['window', 'Opening each side', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="17" cy="12" r="2.5"/><path d="M9 7a9 9 0 0 0 0 10M25 7a9 9 0 0 1 0 10"/>'],
+        ['nose', 'Held at the nose', '<path d="M14 5h17v14H14"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6a9 9 0 0 0 0 12M18 6a9 9 0 0 1 0 12"/>'],
+        ['none', 'Not kept free', '<rect x="3" y="5" width="28" height="14" rx="2"/><circle cx="17" cy="12" r="2.5"/>'],
+      ], 3) + (p.free === 'none' ? '' : `
+      <div class="g2">${num('Post to a clip’s middle', P(f, 'clipR'), 'mm', { min: 0.5 })}${num('Clip size, with the wire’s end', P(f, 'clipW'), 'mm', { min: 0.3 })}${num('Clips behind straight across', P(f, 'clipAt'), '°', { min: -80, max: 80 })}${num('The guide turns, each way', P(f, 'clipTurn'), '°', { min: 0, max: 90 })}</div>`) + `
+      <div class="hint">${p.free === 'nose' ? 'As on scratch-built chassis: the chassis ends at a ring round the guide’s post, nothing reaches ahead of it, and the braid clips and their wires swing in open air.' : p.free === 'none' ? 'The plate is left as drawn: use it for a guide whose clips sit below the plate.' : 'The plate keeps the room the braid clips and their wires swing through free, one opening each side of the post. A nose narrower than the clips passes between them, with no opening at all.'} The clips sit one each side of the post; the room shown in the Top view is where they go as the guide turns.</div>`) : '';
     return head('Features', 'Guide holder', 'Where the guide turns. Every value is yours to set.') + enable(f, 'Use a guide holder') +
       S('guide', 'Guide', `${esc(guideOf(d, p.guide)?.name ?? '')} · hole ${f2(p.hole)}`, sel('Guide', P(f, 'guide'), choicesFor(d, 'guide')) + `
       <div class="g2">${num('Ahead of the front axle', P(f, 'along'), 'mm', { neg: 1, ax: true })}${num('Side, from centre', P(f, 'side'))}
@@ -1744,7 +1753,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         ['boss', 'A boss', '<rect x="3" y="15" width="28" height="4"/><rect x="13" y="7" width="8" height="8"/><path d="M17 4v16"/>'],
         ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
         ['tongue', 'A sprung tongue', '<path d="M3 17h28"/><path d="M8 17c0-6 4-6 6-6h12"/><rect x="11" y="7" width="6" height="6" rx="1"/><path d="M14 4v12"/>'],
-      ], 3), { open: true }) + plateRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
+      ], 3), { open: true }) + plateRows + clipRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
       <div class="g2">${num('Length, guide to root', P(f, 'tongueL'), 'mm', { min: 3 })}${num('Width', P(f, 'tongueW'), 'mm', { min: 1 })}${num('Thickness', P(f, 'tongueT'), 'mm', { min: 0.3 })}${num('Gap round it', P(f, 'tongueGap'), 'mm', { min: 0.2 })}</div>
       <div class="note">The boss sits on a tongue joined to the plate behind it, with a gap all round, so the guide can rise over a bump in the track without lifting the car. Thinner than the plate, from below, it bends more easily. Final check says how far it rises for a light push.</div>`, { open: true }) : '') + `
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
@@ -1851,7 +1860,11 @@ const PANELS: Record<string, (d: Design) => string> = {
         ${num('Move motor along', 'drivetrain.shiftX')}${num('Move motor sideways', 'drivetrain.shiftY')}
         ${dt.layout === 'anglewinder' ? `<label class="fx">Motor angle to the rear axle<span class="num"><input data-path="drivetrain.angle" data-min="0" data-max="45" value="${f2(motorAngle(d))}" inputmode="decimal" spellcheck="false"><small>°</small></span></label>` : ''}</div>
       ${dt.layout === 'anglewinder' && Math.abs(motorAngle(d) - gearAngle(d)) > 0.5 ? `<div class="note warn">These gears are cut for <b>${gearAngle(d)}°</b>; the motor is set at ${f2(motorAngle(d))}°. <button class="btn sm ghost" data-act="gearangle">Follow the gears</button></div>` : ''}
-      <div class="note warn">${inline ? 'The motor-face distance' : 'The shaft-to-axle distance'} is <b>unconfirmed</b>: no maker publishes it. Measure a real pod if you can, and test-fit before racing.</div>`) + `
+      <div class="note warn">${inline ? 'The motor-face distance' : 'The shaft-to-axle distance'} is <b>unconfirmed</b>: no maker publishes it. Measure a real pod if you can, and test-fit before racing.</div>`) +
+      (inline ? S('slot', 'Crown gear slot', `from ${f2(crownSlot(d).from)} to ${f2(crownSlot(d).to)} off the shaft`, `
+      <div class="g2">${num('Starts inside the pinion’s edge', 'drivetrain.slotIn', 'mm', { min: -5, max: 10 })}${num('Slot width', 'drivetrain.slotW', 'mm', { min: 1 })}${num('Room past the gear’s rim', 'drivetrain.slotRoom', 'mm', { min: 0 })}</div>
+      ${kv([['Inner edge, from the motor’s shaft', f2(crownSlot(d).from)], ['Outer edge', f2(crownSlot(d).to)]])}
+      <div class="hint">Where the crown gear dips below the plate it runs in a slot, in the pod's floor and in the chassis behind it. The crown's teeth reach in past the pinion's edge as deep as they mesh, so the slot starts inside it: if the teeth rub on the slot's inner edge and will not mesh fully, start it further in. Measured across the car from the motor's shaft towards the gear.</div>`) : '') + `
       ${kv([['Rear axle above underside', f2(h.axle)], ['Motor shaft above underside', f2(h.shaft)], ['Motor above underside', f2(h.motorBottom)], ['Gear ratio', `${(g.gearT / g.pinionT).toFixed(2)} : 1`], ['Pinion Ø + gear Ø', f2(g.pinionD + g.gearD)], ...(inline ? [] : [['These gears ask for', f2(meshCentre(g, dt.layout))]]), ...(dt.layout === 'anglewinder' ? [['Angle the gears are cut for', gearAngle(d) + '°'], ['Pinion on the shaft, from the can', f2(pinionOut(d))]] : [])])}`;
   },
   base(d) {
@@ -1888,6 +1901,10 @@ const PANELS: Record<string, (d: Design) => string> = {
   motorSeat(d) {
     const f = find(d.pod, 'motorSeat')!, m = motorOf(d), p = f.params, t = solderTabs(d);
     const END: Record<string, string> = { slots: 'tab slots', open: 'open', closed: 'closed' };
+    const sc = motorScrews(d);
+    const screwFields = sc.own
+      ? `<div class="g2">${num('Screws apart, centre to centre (0: none)', P(f, 'screwPitch'), 'mm', { min: 0 })}${num('Line through them, from level', P(f, 'screwLine'), '°', { min: -90, max: 90 })}${num('Screw hole', P(f, 'screwHole'), 'mm', { min: 0.3 })}${num('Middle, across from the shaft', P(f, 'screwAcross'), 'mm')}${num('Middle, up from the shaft', P(f, 'screwUp'), 'mm')}</div>`
+      : `${kv([['Screws apart', sc.pitch > 0 ? f2(sc.pitch) : 'none'], ['Line through them', `${f2(sc.line)}° ${sc.line > 0 ? '(rising to the right)' : sc.line < 0 ? '(falling to the right)' : '(level)'}`]])}<div class="g2">${num('Screw hole', P(f, 'screwHole'), 'mm', { min: 0.3 })}</div>`;
     const at = (i: number) => (t.at[i] ? `${f2(t.at[i][0])} across, ${f2(t.at[i][1])} up` : 'none');
     const tabFields = t.own
       ? `<div class="g2">${num('Tab 1 across', P(f, 'tabA1'))}${num('Tab 1 up', P(f, 'tabU1'))}${num('Tab 2 across', P(f, 'tabA2'))}${num('Tab 2 up', P(f, 'tabU2'))}${num('Tab width', P(f, 'tabW'), 'mm', { min: 0.2 })}${num('Tab height', P(f, 'tabH'), 'mm', { min: 0.2 })}${num('Sticks out of the endbell', P(f, 'tabOut'), 'mm', { min: 0 })}</div>`
@@ -1903,11 +1920,14 @@ const PANELS: Record<string, (d: Design) => string> = {
       ${p.endbell === 'slots' ? `<div class="g2">${num('Room round the tabs', P(f, 'tabPlay'), 'mm', { min: 0 })}</div>` : ''}
       <div class="hint">Each tab's middle from the shaft, looking at the endbell from behind the motor: across, + to the right; up, + above the shaft. ${t.own ? 'Set here for this design.' : 'They are the motor’s, and estimates for the built-in motors: measure yours, and set them here.'}</div>
       <div class="row"><button class="btn sm ghost" data-act="tabsown">${ico('link')}${t.own ? 'Use the motor’s tabs again' : 'Set them here'}</button></div>`) +
+      S('screws', 'Motor screw holes', sc.pitch > 0 ? `${sc.own ? 'set here' : 'the motor’s'} · ${f2(sc.pitch)} apart${sc.line ? ` · line ${f2(sc.line)}°` : ''} · Ø${f2(sc.hole)}` : 'none', `${screwFields}
+      <div class="hint">Looking at the motor's face, the end the shaft comes out of: the line through the two holes, from level, + rising to the right (a slimline's falls 30° to the right, so its left screw is the higher one); the middle of the pair, moved from the shaft across (+ to the right) and up. ${sc.own ? 'Set here for this design.' : 'They are the motor’s: if yours differs, set them here, or change the motor in the library.'}</div>
+      <div class="row"><button class="btn sm ghost" data-act="screwsown">${ico('link')}${sc.own ? 'Use the motor’s screw holes again' : 'Set them here'}</button></div>`) +
       S('strap', 'Strap over the motor', p.strap ? `${f2(p.strapW)} × ${f2(p.strapT)} · gap ${f2(p.strapClear)}` : 'none', `
       ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
       ${p.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
       <div class="hint">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}`) + `
-      ${kv([['Motor', m.name], ['Screw spacing', `${f2(m.pitch)}${m.screwTilt ? `, on a line at ${f2(m.screwTilt)}°` : ''}`], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
+      ${kv([['Motor', m.name], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
   },
   uprights(d) {
     const f = find(d.pod, 'uprights')!, p = f.params, b = bearingOf(d, p.bearing);
@@ -2367,7 +2387,13 @@ function outlineOverlay(d: Design, pts: Point[]) {
   }
   const L = d.rules.maxWidth / 2;
   out.push(`<path class="ollimit" d="M${-BIGX} ${L}H${BIGX}M${-BIGX} ${-L}H${BIGX}"/>`);
-  out.push(`<path class="live${pr.tyres.length || pr.tooWide ? ' bad' : ''}" d="${ringPath([outlineRing(pts)])}"/>`);
+  // The room the guide's braid clips swing through, and with the guide at the nose, the line the chassis ends at.
+  const sw = guideSwing(d);
+  if (sw) {
+    for (const z of sw.zones) out.push(`<path class="olclip" d="M${z.map((p) => `${p[0]} ${p[1]}`).join('L')}Z"><title>The braid clips swing here</title></path>`);
+    if (sw.nose) out.push(`<path class="olnose" d="M${sw.ring.x} ${-BIGX}V${BIGX}"/>`);
+  }
+  out.push(`<path class="live${pr.tyres.length || pr.tooWide || pr.guideAhead ? ' bad' : ''}" d="${ringPath([outlineRing(pts)])}"/>`);
   const sn = state.olSnap, q = pts[sel];
   if (sn?.atW !== undefined) out.push(`<path class="olguide" d="M${-BIGX} ${sn.atW}H${BIGX}M${-BIGX} ${-sn.atW}H${BIGX}"/>`);
   if (sn?.atX !== undefined) out.push(`<path class="olguide" d="M${sn.atX} ${-BIGX}V${BIGX}"/>`);
@@ -3142,6 +3168,17 @@ const ACTIONS = {
       Object.assign(p, { tabA1: a1, tabU1: u1, tabA2: a2, tabU2: u2, tabW: t.w, tabH: t.h, tabOut: t.out || 3 });
     }
     p.tabOwn = !p.tabOwn;
+    commit();
+  },
+  // The motor's screw holes: set in this design, starting from the motor's, or the motor's own again.
+  screwsown() {
+    const p = find(state.design.pod, 'motorSeat')?.params;
+    if (!p) return;
+    if (!p.screwOwn) {
+      const m = motorOf(state.design);
+      Object.assign(p, { screwPitch: m.pitch, screwLine: m.screwTilt || 0, screwAcross: 0, screwUp: 0 });
+    }
+    p.screwOwn = !p.screwOwn;
     commit();
   },
   oplink(el: Acted) {

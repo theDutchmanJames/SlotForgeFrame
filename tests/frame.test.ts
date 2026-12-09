@@ -731,6 +731,8 @@ test('outline points can be curved: the outline bends past them and never reache
   const d = newDesign(), o = find(d.chassis, 'outline')!.params;
   find(d.chassis, 'fill')!.params.style = 'closed';
   find(d.chassis, 'kickup')!.enabled = false;
+  // The guide holder keeps plate round it past the outline: off here, where only the outline counts.
+  find(d.chassis, 'guide')!.enabled = false;
   o.round = 0;
   // A plain box of a plate: 120 long, 50 wide.
   o.points = [[-20, 0], [-20, 25], [100, 25], [100, 0]];

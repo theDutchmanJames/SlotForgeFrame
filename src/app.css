@@ -261,6 +261,8 @@
 .olay .olroom.hit { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
 .olay .olroomline { stroke: var(--accent); stroke-width: .25; stroke-dasharray: 1 .8; opacity: .75; fill: none; pointer-events: none; }
 .olay .ollimit { stroke: var(--muted); stroke-width: .25; stroke-dasharray: 2.5 1.5; fill: none; pointer-events: none; }
+.olay .olclip { fill: color-mix(in srgb, var(--warn) 18%, transparent); stroke: var(--warn); stroke-width: .25; stroke-dasharray: 1 .8; pointer-events: none; }
+.olay .olnose { stroke: var(--warn); stroke-width: .3; stroke-dasharray: 2 1.2; fill: none; pointer-events: none; }
 .olay .live.bad { stroke: var(--accent); stroke-dasharray: none; }
 .olay .olguide { stroke: var(--warn); stroke-width: .3; fill: none; pointer-events: none; }
 .olay .hd.mir { stroke-dasharray: .7 .5; }

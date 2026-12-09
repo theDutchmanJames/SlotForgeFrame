@@ -6,7 +6,7 @@ export default [
     tool: 'guide',
     title: 'Guide holder',
     note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, or on a sprung tongue that lets it rise over bumps.',
-    words: 'guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot',
+    words: 'guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid clips eyelets wires swing opening free',
     related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
     body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
     <h4>Guide</h4>
@@ -17,7 +17,15 @@ export default [
       <li><b>The guide is held in</b>: <b>A boss</b>, <b>A guide plate</b> or <b>A sprung tongue</b>.</li>
     </ul>
     <h4>A boss</h4>
-    <p>A round post on a pad. Set its <b>Boss diameter</b>, <b>Boss height</b> and <b>Pad diameter</b>.</p>
+    <p>A round post on a pad. Set its <b>Boss diameter</b>, <b>Boss height</b> and <b>Pad diameter</b>. The pad is always there, even where the outline is narrower than it: the chassis keeps a ring round the guide's post.</p>
+    <h4>Braid clips and wires</h4>
+    <p>On top of the guide, one each side of its post, sit the clips that hold the braid and the wires to the motor. They swing with the guide, so the plate has to leave them room. With a guide in a boss, choose:</p>
+    <ul class="help-list">
+      <li><b>Opening each side</b> (the default): the plate keeps the room the clips swing through free, one opening each side of the post. A nose narrower than the clips passes between them and needs no opening at all.</li>
+      <li><b>Held at the nose</b>: as on scratch-built chassis, the chassis ends at a ring round the guide's post and nothing reaches ahead of it; the clips and wires swing in open air. The outline editor stops the nose at the guide holder, and an outline drawn past it is marked red: <b>Pull it back</b> brings it in.</li>
+      <li><b>Not kept free</b>: the plate as drawn, for a guide whose clips sit below the plate.</li>
+    </ul>
+    <p>Set the clips to your guide: <b>Post to a clip's middle</b>, <b>Clip size, with the wire's end</b>, <b>Clips behind straight across</b> (in degrees; 0 is straight beside the post) and <b>The guide turns, each way</b>. While you shape the outline, the Top view shows the room in amber. Final check says when the room cuts the nose off from the chassis, when the clips would hit the boss, and when a body post stands in their way.</p>
     <h4>A guide plate</h4>
     <p>A slotted plate of its own lies on the chassis with the guide through its front end. One screw through its slot goes into a row of holes in the chassis. Loosen it and slide the guide to change the guide lead without reprinting.</p>
     <ul class="help-list">

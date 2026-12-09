@@ -98,6 +98,12 @@ export interface GuideParams {
   tongueL: number; tongueW: number; tongueT: number; tongueGap: number;
   holds: 'boss' | 'plate' | 'tongue'; plateL: number; plateW: number; plateT: number; plateSlot: number; plateSlotW: number;
   plateSlotEnd: number; plateScrew: number; plateHoles: number; platePitch: number; plateHoleFrom: number;
+  // The braid clips on top of the guide, one each side of its post, and the room they swing through as the guide
+  // turns: kept free of the plate ('window': an opening each side; 'nose': the chassis also ends at the guide
+  // holder, nothing ahead of it; 'none': nothing kept free). clipR: post to a clip's middle; clipW: a clip's size
+  // with its wire's end; clipAt: the clips sit that many degrees behind straight across; clipTurn: the guide turns
+  // that far each way.
+  free: 'window' | 'nose' | 'none'; clipR: number; clipW: number; clipAt: number; clipTurn: number;
 }
 export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
@@ -133,6 +139,10 @@ export interface MotorSeatParams {
   // The solder tabs: the motor's own (tabOwn false), or set here: each one's place from the shaft (across, + to the
   // right seen from behind the endbell; up), its size, how far it sticks out, and the room round it.
   tabOwn: boolean; tabA1: number; tabU1: number; tabA2: number; tabU2: number; tabW: number; tabH: number; tabOut: number; tabPlay: number;
+  // The motor's two screw holes: the motor's own (screwOwn false), or set here: centre to centre, the line through
+  // them in degrees from level (looking at the motor's face, + rising to the right), the hole, and the pattern's
+  // middle moved from the shaft (across, + to the right looking at the face; up).
+  screwOwn: boolean; screwPitch: number; screwLine: number; screwHole: number; screwAcross: number; screwUp: number;
 }
 export interface UprightsParams extends SeatParams {
   spread: number; buttress: boolean;
@@ -195,6 +205,9 @@ export interface Track { rail: number; railH: number }
 export interface Drivetrain {
   layout: Layout; motor: string; gear: string; offset: number; faceGap: number; centre: number; shiftX: number; shiftY: number;
   reverse: boolean; drives: 'left' | 'right'; angle: number | null;
+  // inline: the slot the crown gear runs in, where it dips through the plate. Its inner edge slotIn inside the
+  // pinion's edge (towards the motor's shaft), slotW across, and slotRoom past the gear's rim, front and back.
+  slotIn: number; slotW: number; slotRoom: number;
 }
 export type Inserts = ReturnType<typeof newInserts>;
 export type Wing = ReturnType<typeof newWing>;
@@ -469,6 +482,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       reverse: false, // the motor turned end for end: the shaft comes out of its endbell
       drives: 'right', // the side of the car the gear is on: the rear wheel the motor drives
       angle: null, // anglewinder: the motor's angle to the rear axle; null follows the gear set
+      slotIn: 1.5, slotW: 5.9, slotRoom: 0.8, // inline: the crown gear's slot through the plate
     },
     chassis: { features: [] },
     pod: { features: [] },
@@ -489,7 +503,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // 'tongue': the boss on a tongue in an opening of its own, joined to the plate tongueL behind the guide, tongueW wide
       // and tongueT thick (thinner than the plate, from below: softer), with tongueGap round it. It bends to let the guide rise.
       tongueL: S(14, 18), tongueW: S(6.5, 8), tongueT: S(1.0, 1.4), tongueGap: 0.8,
-      holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5) }),
+      holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5),
+      free: H('none', 'window'), clipR: S(6, 7.5), clipW: S(4, 5), clipAt: 0, clipTurn: 40 }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -549,7 +564,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // motor at strapAt from its middle, strapT thick, strapClear above the motor, with an ear each side reaching
     // strapEar past the seat's wall, screwed (strapHole) into a block on the pod drilled strapScrew.
     feature('motorSeat', { wall: 2.0, clear: 0.3, strap: false, strapAt: 0, strapW: 6, strapT: 1.6, strapClear: 0.2, strapEar: 4.5, strapHole: 2.2, strapScrew: 1.8,
-      endbell: 'slots', tabOwn: false, tabA1: 5.73, tabU1: 4.02, tabA2: -5.73, tabU2: -4.02, tabW: 2, tabH: 2, tabOut: 3, tabPlay: 0.8 }),
+      endbell: 'slots', tabOwn: false, tabA1: 5.73, tabU1: 4.02, tabA2: -5.73, tabU2: -4.02, tabW: 2, tabH: 2, tabOut: 3, tabPlay: 0.8,
+      screwOwn: false, screwPitch: 12.4, screwLine: 0, screwHole: 2.2, screwAcross: 0, screwUp: 0 }),
     // form: a straight seat for a bearing or bushing, or a round socket for a spherical bushing (a ball with flat sides,
     // ballD x ballW) that snaps in past a lip (`opening`) and can tilt; `slits` let the lip give.
     // tube: one axle tube through both uprights (tubeLen end to end): its length sets how far apart they stand.
@@ -745,6 +761,42 @@ export function motorTabsOf(m: Motor): Pick<SolderTabs, 'at' | 'w' | 'h' | 'out'
   const r = m.tabSpan / 2, a = (m.tabAngle * Math.PI) / 180;
   const at: [number, number][] = r > 0 ? [[round(r * Math.cos(a)), round(r * Math.sin(a))], [round(-r * Math.cos(a)), round(-r * Math.sin(a))]] : [];
   return { at, w: m.tabW, h: m.tabW, out: m.tabOut };
+}
+// The motor's two screw holes in the seat's shaft-side bulkhead, looking at the motor's face: centre to centre
+// (0: none), the line through them in degrees from level (+ rising to the right), the hole, and the pattern's middle
+// from the shaft (across, + to the right; up). The motor's own unless the design sets its own in the seat.
+export interface MotorScrews { own: boolean; pitch: number; line: number; hole: number; across: number; up: number }
+export function motorScrews(d: Design): MotorScrews {
+  const p = find(d.pod, 'motorSeat')?.params, m = motorOf(d);
+  if (p?.screwOwn) return { own: true, pitch: p.screwPitch, line: p.screwLine, hole: p.screwHole, across: p.screwAcross, up: p.screwUp };
+  return { own: false, pitch: m.pitch, line: m.screwTilt || 0, hole: p?.screwHole ?? 2.2, across: 0, up: 0 };
+}
+// The guide's braid clips and the room they swing through, kept free of the plate: for a guide held in its boss.
+// `zones`: one ring sector each side of the post, as outlines, a little larger than the clips' exact sweep; `ring`:
+// the plate kept round the post; `nose`: the chassis ends at the ring, nothing ahead of it.
+export function guideSwing(d: Design): { zones: Point[][]; ring: { x: number; y: number; r: number }; nose: boolean } | null {
+  const g = find(d.chassis, 'guide');
+  if (!on(g) || g.params.holds !== 'boss' || d.chassis.imported) return null;
+  const p = g.params, free = p.free ?? 'window';
+  const ring = { x: p.along, y: p.side, r: Math.max(p.padD, p.bossD) / 2 };
+  if (free === 'none') return null;
+  const w = Math.max(0.3, p.clipW), rin = Math.max(0, p.clipR - w / 2), rout = Math.hypot(p.clipR + w / 2, w / 2);
+  const half = Math.min(179, (p.clipTurn ?? 40) + (Math.atan2(w / 2, Math.max(0.1, p.clipR)) * 180) / Math.PI);
+  const zones = [1, -1].map((s) => {
+    // Angles from the car's rear (+x), the clip's middle straight across at ±90°, clipAt further back.
+    const mid = s * (90 - (p.clipAt ?? 0)), pts: Point[] = [], n = Math.max(6, Math.ceil(half / 4));
+    for (let k = 0; k <= n; k++) { const a = ((mid - half + (2 * half * k) / n) * Math.PI) / 180; pts.push([p.along + rout * Math.cos(a), p.side + rout * Math.sin(a)]); }
+    for (let k = n; k >= 0; k--) { const a = ((mid - half + (2 * half * k) / n) * Math.PI) / 180; pts.push([p.along + rin * Math.cos(a), p.side + rin * Math.sin(a)]); }
+    return pts;
+  });
+  return { zones, ring, nose: free === 'nose' };
+}
+// The inline crown gear's slot through the plate, across the car from the motor's shaft towards the gear: from its
+// inner edge to its outer, and how far it reaches past the gear's rim, front and back. The crown's teeth reach in
+// past the pinion's edge as deep as they mesh, so the slot starts inside it.
+export function crownSlot(d: Design): { from: number; to: number; room: number } {
+  const g = gearOf(d), dt = d.drivetrain, from = g.pinionD / 2 - (dt.slotIn ?? 1.5);
+  return { from, to: from + (dt.slotW ?? 5.9), room: dt.slotRoom ?? 0.8 };
 }
 export function solderTabs(d: Design): SolderTabs {
   const p = find(d.pod, 'motorSeat')?.params, mine = motorTabsOf(motorOf(d));
@@ -1462,12 +1514,13 @@ export function decodeProject(text: string): Design {
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
   style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
-  outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5],
+  screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
+  outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5], clipR: [0.5, 40], clipW: [0.3, 30], clipAt: [-80, 80], clipTurn: [0, 90],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
@@ -1573,7 +1626,7 @@ export function cleanDesign(raw: any): Design {
   section(d.car.front, raw.car?.front, tyre);
   section(d.car.rear, raw.car?.rear, tyre);
   if (raw.car?.openWheels === true) d.car.openWheels = true;
-  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80] });
+  section(d.drivetrain, raw.drivetrain, { offset: [-5, 5], faceGap: [2, 80], centre: [2, 80], shiftX: [-80, 80], shiftY: [-80, 80], slotIn: [-5, 10], slotW: [1, 30], slotRoom: [0, 10] });
   // The motor angle is a number you set, or nothing (then it follows the gear set).
   d.units = raw.units === 'in' ? 'in' : 'mm';
   d.zero = raw.zero === 'rear' ? 'rear' : 'front';
