@@ -88,6 +88,7 @@ The user picks motor, orientation (inline, sidewinder, anglewinder), gear pair a
 - Sidewinder: motor parallel, centre distance from the gear set.
 - Anglewinder: angle taken from the gear family (it is not a free value).
 - Every derived value can be overridden by hand, because several are not reliably published.
+- Planned: a front motor driving the rear axle through a shaft, front-wheel drive, and 4WD by belt or shaft. See [docs/drive-layouts-plan.md](docs/drive-layouts-plan.md).
 
 ### 3.3 Bearing holders
 
