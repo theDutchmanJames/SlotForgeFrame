@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'A <b>motor up front</b>, driving the rear axle through a shaft (Pod › Drivetrain)',
-  '<b>Front-wheel drive</b>: the pod turned round onto the front axle',
-  '<b>Four-wheel drive</b> by a toothed belt or by a second shaft',
+  'Set the <b>motor shaft’s length</b>, measured from the can or the back of the bulkhead (Pod › Drivetrain)',
+  'A <b>second shaft out of the endbell</b>, for double-shaft motors',
+  'A <b>long-shaft slimline</b> in the motor library',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());

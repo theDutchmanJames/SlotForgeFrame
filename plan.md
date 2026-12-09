@@ -263,7 +263,7 @@ Each milestone ends with tests on real shapes, including the seven example parts
 | `npm run test:ui` | 28 checks of the built app in a real browser (Edge or Chrome, headless, offline): editing, dragging, undo, export, library, import, the Anvil link, themes. Run `npm run build` first |
 | `npm run test:desktop` | Opens the desktop app and checks that it starts, builds and opens its library file |
 
-**Where the build stands (0.20.0)**
+**Where the build stands (0.20.1)**
 
 | Milestone | State |
 |---|---|
@@ -272,7 +272,7 @@ Each milestone ends with tests on real shapes, including the seven example parts
 | M2 Geometry core | Done: outline to plate, holes, mirror. The outline is edited as points; the full sketcher (arcs, curves) is not built |
 | M3 Chassis features | Done: guide holder, front axle bracket, body mounts, pod mounts, pod opening. Pockets, wire channels and free cut-outs are not built |
 | M3b Shaping | Done: kick-up (rear and front; full width, centre only or sides only) with strakes, side profile, ribs and strakes, edge walls, tunnels, upright panels, levels and pockets, windows, free rails, plate edge bevel, split part with dovetail keys; closed, frame and lattice fill. Not built: rounding of rib roots and other 3D edges |
-| M4 Pod | Done for all three layouts: drivetrain, motor seat, axle uprights (closed, snap-in, clamp), lugs. The anglewinder motor is placed from the measured 25° example pod; its angle to the rear axle can be set by hand, and shallower angles move the pinion further out on the shaft so the can clears the bearing holders. Placement at angles other than 25° is worked out, not measured. Also built: a motor up front driving the rear axle through a shaft, front-wheel drive (the pod turned round, or built in), and four-wheel drive by belt or shaft (docs/drive-layouts-plan.md) |
+| M4 Pod | Done for all three layouts: drivetrain, motor seat, axle uprights (closed, snap-in, clamp), lugs. The anglewinder motor is placed from the measured 25° example pod; its angle to the rear axle can be set by hand, and shallower angles move the pinion further out on the shaft so the can clears the bearing holders. Placement at angles other than 25° is worked out, not measured. Also built: a motor up front driving the rear axle through a shaft, front-wheel drive (the pod turned round, or built in), and four-wheel drive by belt or shaft (docs/drive-layouts-plan.md). The motor's shaft length, the pinion's place on it, and a second shaft out of the endbell can be set (docs/shaft-length-plan.md) |
 | M5 Preview and checks | Partly: parts preview in both views; checks for clearance, width, guide lead, tyre contact, pod fit, loose pieces. Not built: pod-tilt collision, body clearance, printability checks |
 | M6 Import | Done for pods and chassis: STL read, stand-up and turn, screw holes found, pod opening from the pod's shape, imported chassis as a fixed base. Not built: axle and motor line detection, tracing an import into an editable chassis |
 | M7 Library and printers | Mostly done: the library file (SQLite on disk); chassis and pods; components (motors, gear sets, bearings, guides) and setup (printers, rule sets, car presets) with built-in entries and your own, each marked confirmed or unconfirmed; share files (.framelib) in and out. A design carries a copy of the own components it uses. The calibration coupon (Print menu) tests every hole size of the design and sets two fixes: one for upright holes, one for sideways holes. Not built: wheels, tyres, axles and screws as components |
