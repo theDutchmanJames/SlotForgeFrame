@@ -54,7 +54,7 @@ test('the picture holds the plate, the pod and four wheels, and none without a b
 test('Home: names are written safely, the open design is shown once, and a design not yet named is called after what it is', () => {
   const open = { id: 'o', name: '<b>Mine</b>', scale: '1/32', updated: Date.now(), info: { kind: 'Chassis + pod', detail: 'Inline', everSaved: false }, thumb: null };
   const other = { id: 'x', name: 'New chassis', scale: '1/24', updated: Date.now() - 1000, info: { kind: 'Chassis + pod', detail: 'Sidewinder · Long can' }, thumb: null };
-  const view = { open, list: [open, other], filter: { scale: 'all', query: '', sort: 'latest' }, menu: 'x', version: '0.19.2', library: { rows: [] }, printer: { name: 'P', line: '' } };
+  const view = { open, list: [open, other], filter: { scale: 'all', query: '', sort: 'latest' }, menu: 'x', version: '0.20.0', library: { rows: [] }, printer: { name: 'P', line: '' } };
   const html = renderHome(view);
   assert.ok(!html.includes('<b>Mine</b>'));
   assert.ok(html.includes('&lt;b&gt;Mine&lt;/b&gt;'));
@@ -75,6 +75,6 @@ test('Home: names are written safely, the open design is shown once, and a desig
   const alone = renderHome({ ...view, list: [open] });
   assert.ok(alone.includes('class="way big"') && alone.includes('First time? Start here'), 'the first-time card while there is nothing else');
   assert.match(picked, /class="sc on"[^>]*data-scale="1\/43"/);
-  assert.match(html, /New in 0\.19/);
+  assert.match(html, /New in 0\.20/);
   assert.ok(!renderHome({ ...view, newsSeen: true }).includes('class="hnews"'), 'the news, once put away, stays away');
 });
