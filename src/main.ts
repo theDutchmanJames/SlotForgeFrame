@@ -27,7 +27,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -3367,7 +3367,7 @@ const ACTIONS = {
   setfix(el: Acted) { setPath(el.dataset.path, +el.dataset.v); commit(); },
   gearangle() { state.design.drivetrain.angle = null; commit(); },
   libshaft() { state.design.drivetrain.shaftLen = null; afterChange('drivetrain.shaftLen'); commit(); },
-  pinend() { state.design.drivetrain.pinionOn = null; commit(); },
+  pinend() { state.design.drivetrain.pinionOn = null; afterChange('drivetrain.pinionOn'); commit(); },
   settings() {
     const box = settingsDialog();
     for (const r of box.querySelectorAll<HTMLInputElement>('[name=starton]')) r.checked = r.value === startOn();
@@ -3741,12 +3741,16 @@ function afterChange(path: string) {
     const wall = find(d.pod, 'motorSeat')?.params.wall ?? 0;
     d.drivetrain.shaftLen = round(Math.max(0.5, d.drivetrain.shaftLen + (d.drivetrain.shaftFrom === 'back' ? -wall : wall)), 2);
   }
-  if (path === 'drivetrain.shaftLen' && d.drivetrain.layout === 'inline' && d.drivetrain.pinionOn === null && !frontMotor(d) && !d.pod.imported && !d.onePiece) {
-    const was = motorOf(JSON.parse(lastSnap) as Design).shaftOut, now = motorOf(d).shaftOut, by = round(now - was, 2);
+  // The pinion has to stay on the crown: when it moves along the shaft (a longer or shorter shaft with the pinion at its end,
+  // a pinion set further out, another motor), the motor moves the other way by as much.
+  if (['drivetrain.shaftLen', 'drivetrain.pinionOn', 'drivetrain.motor'].includes(path) && d.drivetrain.layout === 'inline' && !frontMotor(d) && !d.pod.imported && !d.onePiece) {
+    const old = JSON.parse(lastSnap) as Design;
+    const by = old.drivetrain.layout === 'inline' ? round(pinionFromCan(d) - pinionFromCan(old), 2) : 0;
     if (Math.abs(by) > 1e-6) {
       d.drivetrain.faceGap = round(Math.max(2, d.drivetrain.faceGap + by), 2);
       toast(`The motor moved ${Math.abs(by)} mm ${by > 0 ? 'forward' : 'back'}, so the pinion stays on the crown.`);
-    }
+    } else if (path === 'drivetrain.shaftLen' && typeof d.drivetrain.pinionOn === 'number')
+      toast('The pinion stays where you set it on the shaft, so the motor stays too; the shaft’s end moves. Pinion at the end lets the motor follow the shaft.');
   }
   if (path === 'drivetrain.layout') d.drivetrain.gear = gearsFor(d)[0].id;
   // New gears bring their own shaft-to-axle distance.

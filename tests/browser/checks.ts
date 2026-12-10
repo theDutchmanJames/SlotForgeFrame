@@ -893,6 +893,30 @@ export const checks: BrowserCheck[] = [
     assert.ok((await app.state(() => window.slotforgeFrame.state.error)) === null);
   }],
 
+  ['an inline motor moves to keep its pinion on the crown', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.tool('pod', 'drivetrain');
+    await app.unfold();
+    const gap = async () => (await app.design()).drivetrain.faceGap;
+    assert.equal(await gap(), 12);
+    await app.set('drivetrain.shaftLen', 12.4);
+    assert.equal(await gap(), 15, 'a shaft 3 mm longer, the pinion at its end: the motor 3 mm forward');
+    await app.set('drivetrain.pinionOn', 8.9);
+    assert.equal(await gap(), 14, 'the pinion set 1 mm nearer the can: the motor 1 mm back');
+    await app.set('drivetrain.shaftLen', 14);
+    assert.equal(await gap(), 14, 'the pinion set: a longer shaft leaves the motor where it is');
+    assert.ok((await app.toasts()).some((t) => t.includes('The pinion stays where you set it')), 'and says why');
+    await page.click('#panel [data-act=pinend]');
+    await app.idle();
+    assert.equal(await gap(), 16.6, 'the pinion back at the end of the 14 mm shaft');
+    await page.click('#panel [data-act=libshaft]');
+    await app.idle();
+    assert.equal(await gap(), 12, 'the library shaft: back where it started');
+    await page.locator('#panel [data-path="drivetrain.motor"]').selectOption('ff130');
+    await app.idle();
+    assert.equal(await gap(), 14.15, 'another motor with a longer shaft moves too');
+  }],
+
   ['the anglewinder angle is set in the Drivetrain panel', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     await app.tool('pod', 'drivetrain');

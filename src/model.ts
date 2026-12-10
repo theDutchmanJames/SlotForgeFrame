@@ -897,6 +897,8 @@ function shaftFromCan(d: Design, m: Motor) {
 export const shaftMeasured = (d: Design) => motorOf(d).shaftOut - (d.drivetrain.shaftFrom === 'back' ? seatWall(d) : 0);
 // From the can to the pinion's middle.
 const pinOf = (m: Motor) => m.pinionAt ?? m.shaftOut - 2.5;
+// Where the pinion's middle sits on the shaft, from the can: set, or 2.5 mm short of the shaft's end.
+export const pinionFromCan = (d: Design) => pinOf(motorOf(d));
 // The gear sets a layout can use: the built-in ones, then the design's own.
 export function gearsFor(d: Design, layout: string = d.drivetrain.layout): Gear[] {
   const mine = Object.entries(d.custom?.gear ?? {}).filter(([, g]) => g.layout === layout).map(([id, g]) => ({ id, ...g }));
