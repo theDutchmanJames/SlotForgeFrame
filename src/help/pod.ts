@@ -145,6 +145,7 @@ export default [
     <p><b>Spare axle holes</b> puts the same seat again further back (+) or nearer the motor (−), as <b>Separate holes</b> or <b>A slot with spacers</b>, printed for each place. <b>Motor slides</b> (sidewinder only) turns the motor's screw holes into slots. <b>Add a place</b>, or add one for a gear set from the library; the panel lists the gear sets that fit each place.</p>
     <h4>Extras</h4>
     <p><b>Cross brace under the axle</b>, <b>Buttress on the motor side</b> and <b>Lube hole under each seat</b>.</p>
+    <p>The brace's <b>top, above the floor</b> is worked out when left at 0: 1.2 mm under the axle, 5 mm at most. Set your own height and <b>width, along the car</b> to make it stiffer or lower. On an inline the crown gear turns over the brace with its hub towards the upright, so the brace is cut away under the crown and its hub, with <b>Room round the gear and its hub</b> round them, whatever its height.</p>
     <p class="help-tip"><b>Tip:</b> the printer's fix for sideways holes is added to the seat. Print the calibration coupon to find it. Sizes marked unconfirmed are worth measuring.</p>`,
   },
   {

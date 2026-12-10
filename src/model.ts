@@ -85,6 +85,9 @@ export interface FeatureEditor {
 // The seat settings an axle's bearing holders share, at the rear (uprights) and in front (frontAxle).
 export interface SeatParams {
   bearing: string; seat: number; holder: SeatHolder; wall: number; thick: number; brace: boolean; lube: boolean;
+  // The cross brace under the axle: its top above the floor (0: worked out), its width along the car, and the room
+  // it leaves round the gear and the gear's hub where they turn over it.
+  braceH: number; braceW: number; braceRoom: number;
   form: SeatForm; ballD: number; ballW: number; opening: number; slits: number; slitW: number;
   tube: boolean; tubeLen: number; tubeD: number;
   flange: boolean; flangeD: number; flangeT: number; flangeAt: FlangeAt; flangeRecess: boolean;
@@ -536,7 +539,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     feature('frontAxle', { along: 0, spread: S(34.5, 46), width: 5, thick: 3, slot: true, grub: 1.6, travel: 0, grubTop: false, independent: false,
       mount: 'bracket', bearing: p.bearing, seat: BEARINGS[p.bearing].seat, bThick: S(4, 6, 3), wall: 1.5, flange: false, flangeD: 6.0, flangeT: 0.6,
       flangeAt: 'out', flangeRecess: true, holder: 'closed', form: 'straight', ballD: 3.8, ballW: 2.0, opening: 3.2, slits: 4, slitW: 0.6,
-      ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0,
+      ecc: 0, eccMark: true, shoulder: false, lube: false, brace: false, braceH: 0, braceW: 2.4, braceRoom: 0.5, tube: false, tubeLen: S(38.5, 52), tubeD: 3.0,
       // In bearings with a stub axle per wheel (BRM S-411k/a), each stub is stubLen long from the outside of its wheel
       // (BRM S-416: 15.5, 17.5, 20 mm), and its seat may lean by `camber` degrees: negative leans the wheel's top in.
       camber: 0, stubLen: S(15.5, 17.5),
@@ -594,7 +597,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // tube: one axle tube through both uprights (tubeLen end to end): its length sets how far apart they stand.
     // flange: a flanged bearing or bushing (flangeD x flangeT) whose flange rests against the wheel side or the
     // motor side of each upright (flangeAt), sunk into a recess or standing proud of the face (flangeRecess).
-    feature('uprights', { bearing: p.bearing, seat: BEARINGS[p.bearing].seat, holder: 'closed', spread: S(29, 36), wall: 2.0, thick: 3.0, brace: true, buttress: true, lube: false,
+    feature('uprights', { bearing: p.bearing, seat: BEARINGS[p.bearing].seat, holder: 'closed', spread: S(29, 36), wall: 2.0, thick: 3.0, brace: true, braceH: 0, braceW: 2.4, braceRoom: 0.5, buttress: true, lube: false,
       form: 'straight', ballD: 3.8, ballW: 2.0, opening: 3.2, slits: 4, slitW: 0.6, tube: false, tubeLen: 29, tubeD: 3.0,
       flange: false, flangeD: 6.0, flangeT: 0.6, flangeAt: 'out', flangeRecess: true,
       // ecc: an eccentric bushing's offset (it turns in its seat to set the axle's height), with a mark on the
@@ -829,6 +832,9 @@ export function guideSwing(d: Design): GuideSwing | null {
 // The inline crown gear's slot through the plate, across the car from the motor's shaft towards the gear: from its
 // inner edge to its outer, and how far it reaches past the gear's rim, front and back. The crown's teeth reach in
 // past the pinion's edge as deep as they mesh, so the slot starts inside it.
+// How high the cross brace under an axle stands above the floor, worked out: 1.2 mm under the axle (or the tube
+// round it), 5 mm at most, and never below the floor's own top.
+export const braceAuto = (floor: number, axle: number, between: number) => Math.max(floor, Math.min(axle - between / 2 - 1.2, 5));
 export function crownSlot(d: Design): { from: number; to: number; room: number } {
   const g = gearOf(d), dt = d.drivetrain, from = g.pinionD / 2 - (dt.slotIn ?? 1.5);
   return { from, to: from + (dt.slotW ?? 5.9), room: dt.slotRoom ?? 0.8 };
@@ -1915,6 +1921,7 @@ const RANGE: Record<string, number[]> = {
   strakes: [0, 40], strakeT: [0.2, 10], angle: [0, 80], windows: [0, 20], bar: [0.2, 20], lean: [-45, 60],
   hole: [0.3, 20], bossD: [1, 40], bossH: [0, 40], padD: [1, 40], grub: [0, 10], recessD: [0, 40], recessDepth: [0, 20],
   wall: [0.2, 20], thick: [0.2, 20], bThick: [0.5, 20], seat: [1, 20], ballD: [1.5, 12], ballW: [0.5, 10], opening: [0.5, 12], slits: [0, 8], slitW: [0.2, 2], tubeLen: [8, 80], tubeD: [0.5, 12], camber: [-10, 10], stubLen: [3, 60], raise: [-5, 5], flangeD: [1, 30], flangeT: [0.1, 5], ecc: [0, 2], spread: [4, 200], lugD: [1, 30], lugT: [0.4, 20], clear: [0, 5],
+  braceH: [0, 30], braceW: [0.5, 10], braceRoom: [0, 3],
   root: [0, 5], deep: [0.2, 20], floor: [0, 5], mass: [0, 200], reach: [0, 20], rise: [0, 30], sink: [0, 20], d: [1, 40], travel: [0, 6], float: [0, 2], sideways: [-15, 15], rest: [0, 10], drop: [-10, 10], gap: [0, 10], holeFix: [-0.5, 1], zoneHalf: [0.5, 200], bevelTop: [0, 1.5], bevelBottom: [0, 1.5], tabs: [1, 8], depth: [1, 20], armSide: [1, 100], armW: [1, 30], armT: [0.4, 20], armLen: [4, 150], armRoot: [0.5, 40], slotLen: [1, 140], slotW: [0.5, 10], slotEnd: [0.4, 20], screw: [0.3, 10], holes: [1, 12], pitch: [0.5, 60], holeFrom: [-50, 150], channel: [0, 10], plateL: [4, 120], plateW: [2, 40], plateT: [0.6, 20], plateSlot: [1, 110], plateSlotW: [0.5, 10], plateSlotEnd: [0.4, 20], plateScrew: [0.3, 10], plateHoles: [1, 12], platePitch: [0.5, 60], plateHoleFrom: [-60, 120], sideW: [1, 100], crossW: [0, 100], crossAt: [-300, 400], mountX: [0, 300], mountY: [0, 200], mountD: [1, 30], mountH: [0, 40], mountHole: [0.3, 10], plateHole: [0.3, 20], washerOD: [1, 30], washerID: [0.3, 20], washerT: [0.2, 10], pocketL: [0, 200], pocketW: [0, 60], pocketDeep: [0, 20], postD: [1, 30], postH: [0, 60], postHole: [0, 10], bracketL: [1, 200], bracketH: [0.5, 60], bracketT: [0.4, 10], pinD: [0, 10], pinEnd: [0, 100], pinDown: [0, 60], mouldWall: [0.8, 20], mouldPlay: [0, 2], strapAt: [-60, 60], strapW: [1, 40], strapT: [0.4, 10], strapClear: [0, 5], strapEar: [1, 30], strapHole: [0.3, 10], strapScrew: [0.3, 10], spacerPlay: [0, 1], neck: [1, 30], head: [1, 30], play: [0, 1], patternX: [5, 300], patternY: [2, 200], h0: [0, 60], h1: [0, 60], height: [0, 80], width: [0.2, 300], offset: [-20, 40],
 };
 const numIn = (v: unknown, def: number, key?: string) => {

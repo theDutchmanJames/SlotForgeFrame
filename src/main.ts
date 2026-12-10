@@ -1892,7 +1892,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         <div class="note">As BRM's camber holders (S-411k, S-411a) with their stub axles (S-416: 15.5, 17.5 or 20 mm): each wheel turns on its own stub in its own bearing, so the two can run at different speeds. With camber the seat leans about the middle of the upright, and the wheel with it. BRM doesn't publish the angle; 1 to 2° is a common start.</div>`
         : `${chk('One axle tube through both uprights', P(f, 'tube'))}
         ${p.tube ? `<div class="g2">${num('Tube length', P(f, 'tubeLen'), 'mm', { min: 8, tag: ' ' + srcTag(false) })}${num('Tube diameter', P(f, 'tubeD'), 'mm', { min: 0.5, tag: ' ' + srcTag(false) })}</div>${tubeNote(ball, true)}` : ''}`}
-        ${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) + height + `
+        ${chk('Cross brace under the axle', P(f, 'brace'))}${p.brace ? braceRows(f, false) : ''}${chk('Lube hole under each seat', P(f, 'lube'))}`) + height + `
         ${kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)], ['Bearing', ball ? 'spherical bushing' : b ? `${b.name}` : '–']])}` +
         about('<div class="note">The axle stands at the middle of the front tyres. Plafit’s front holder is a 9 × 9 × 6 mm block round a 6 mm bearing for a 3 mm axle; the starting sizes follow it.</div>');
     }
@@ -2043,7 +2043,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)}`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>
       <div class="${Math.abs(p.raise || 0) > 1e-9 ? 'note' : 'hint'}">${Math.abs(p.raise || 0) > 1e-9 ? `The hole, and the motor with it, is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the rear tyres put it, so the rear of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the rear wheels move instead.` : 'Moving the hole sets the rear ride height: up lowers the rear of the chassis, down lifts it. The motor moves with the axle, so the gears still mesh.'}</div>`) +
       S('gears', 'Room for other gear sets', p.gearMove === 'none' ? 'none' : `${p.gearMove === 'axle' ? (p.axleForm === 'slot' ? 'axle slot' : 'spare holes') : 'motor slides'} · ${p.offsets.length} place${p.offsets.length === 1 ? '' : 's'}`, gearPlaceRows(d, f)) +
-      S('extras', 'Extras', [p.brace && 'brace', p.buttress && 'buttress', p.lube && 'lube holes'].filter(Boolean).join(' · ') || 'none', `${chk('Cross brace under the axle', P(f, 'brace'))}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) +
+      S('extras', 'Extras', [p.brace && 'brace', p.buttress && 'buttress', p.lube && 'lube holes'].filter(Boolean).join(' · ') || 'none', `${chk('Cross brace under the axle', P(f, 'brace'))}${p.brace ? braceRows(f, true) : ''}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}`) +
       about(`<div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>`);
   },
   lugs(d) {
@@ -2446,6 +2446,13 @@ function shaftRod(s: { x0: number; y0: number; x1: number; y1: number; d: number
   if (L <= 0) return '';
   const ux = (s.x1 - s.x0) / (L + skip), uy = (s.y1 - s.y0) / (L + skip), w = Math.max(0.5, s.d);
   return rotRect(s.x1 - (ux * L) / 2, s.y1 - (uy * L) / 2, L, w, (Math.atan2(uy, ux) * 180) / Math.PI, 'part');
+}
+// The cross brace under an axle: its height (0: worked out), width, and at the rear the room round the gear.
+function braceRows(f: { id: string }, rear: boolean) {
+  const P = (k: string) => `f.${f.id}.${k}`;
+  return `<div class="g2">${num('Brace top, above the floor (0: automatic)', P('braceH'), 'mm', { min: 0, max: 30 })}${num('Brace width, along the car', P('braceW'), 'mm', { min: 0.5, max: 10 })}
+    ${rear ? num('Room round the gear and its hub', P('braceRoom'), 'mm', { min: 0, max: 3 }) : ''}</div>
+    ${rear ? '<div class="hint">An inline crown turns over the brace: the brace is cut away under the crown and its hub, with this room round them, whatever its height.</div>' : ''}`;
 }
 function rotRect(cx: number, cy: number, w: number, h: number, angle: number, cls: string) {
   return `<rect class="${cls}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${Math.min(2, h / 4)}" transform="rotate(${angle} ${cx} ${cy})"/>`;

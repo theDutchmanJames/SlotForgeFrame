@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner } from '../model.ts';
+import { builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
 import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
@@ -599,7 +599,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         add.push(box(x - R, s * yc - half, z0, x + R, s * yc + half, zc), cylY(x, zc, s * yc - half, s * yc + half, R));
         if (p.lube) cut.push(cylZ(x, s * yc, z0 - 1, zc, 0.6));
       }
-      if (p.brace) add.push(box(x - 1.2, -yi, z0, x + 1.2, yi, Math.max(top, Math.min(zc - between / 2 - 1.2, z0 + 5))));
+      if (p.brace) { const bw = (p.braceW || 2.4) / 2; add.push(box(x - bw, -yi, z0, x + bw, yi, p.braceH > 0 ? z0 + p.braceH : Math.max(top, Math.min(zc - between / 2 - 1.2, z0 + 5)))); }
       if (ball) {
         for (const s of [1, -1]) cut.push(...socket(x, s * yc, zc, s, p, half, bfix));
         if (p.bThick < p.ballW + 0.4) notes.push({ ok: false, title: 'The front uprights are too thin for the ball', text: `A ball ${p.ballW} mm wide needs uprights at least ${(p.ballW + 0.4).toFixed(1)} mm thick, so that a lip is left on both sides of it.` });
@@ -1323,8 +1323,15 @@ export function createEngine(wasm: ManifoldToplevel) {
       // What runs between the uprights: the axle, or an axle tube round it.
       const between = p.tube ? p.tubeD : d.car.axleD;
       if (p.brace) {
-        const bz = z0 + Math.max(base.thickness, Math.min(h.axle - between / 2 - 1.2, 5));
-        add.push(box(wb - 1.2, -yi, z0, wb + 1.2, yi, bz));
+        const bw = (p.braceW || 2.4) / 2, bz = z0 + (p.braceH > 0 ? p.braceH : braceAuto(base.thickness, h.axle, between));
+        let brace = box(wb - bw, -yi, z0, wb + bw, yi, bz);
+        // An inline crown turns over the brace, its hub towards the upright: the brace keeps clear of both.
+        if (d.drivetrain.layout === 'inline') {
+          const room = p.braceRoom ?? 0.5, hubR = gearShape(g, 'inline').bossD / 2;
+          brace = K(brace.subtract(u3([cylY(wb, zc, cs.from - room, cs.to + room, g.gearD / 2 + room), cylY(wb, zc, cs.from - room, yi + 1, hubR + room)])));
+          if (p.braceH > 0 && bz > zc - hubR - room + 0.01) notes.push({ ok: true, title: 'The brace is cut away under the gear', text: `At ${p.braceH} mm it would reach the crown's hub, so it is lowered where the gear turns over it (${(zc - hubR - room - z0).toFixed(2)} mm there).` });
+        }
+        add.push(brace);
       }
       const sr = holeR(sd - drillUnder(d), bfix);
       if (zc - sr < z0 + 0.6) notes.push({ ok: false, title: 'The axle sits too low in the pod', text: 'The bearing seat reaches the pod\'s floor. Raise the motor and axle in the pod (Pod › Base plate), or use larger rear tyres.' });
