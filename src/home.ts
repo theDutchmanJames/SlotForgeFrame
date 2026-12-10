@@ -37,8 +37,8 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'The <b>brace between the rear uprights</b> keeps clear of an inline crown and its hub',
-  'Set the brace’s <b>height, width and room</b> (Pod › Axle uprights › Extras)',
+  'An <b>inline motor moves</b> to keep its pinion on the crown when you pick another motor or set the pinion',
+  'From 0.20.2: the <b>brace between the rear uprights</b> keeps clear of the crown’s hub',
   'From 0.20.1: the <b>motor shaft’s length</b> and a <b>second shaft out of the endbell</b>',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
