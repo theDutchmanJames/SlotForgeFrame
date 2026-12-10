@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'Set the <b>motor shaft’s length</b>, measured from the can or the back of the bulkhead (Pod › Drivetrain)',
-  'A <b>second shaft out of the endbell</b>, for double-shaft motors',
-  'A <b>long-shaft slimline</b> in the motor library',
+  'The <b>brace between the rear uprights</b> keeps clear of an inline crown and its hub',
+  'Set the brace’s <b>height, width and room</b> (Pod › Axle uprights › Extras)',
+  'From 0.20.1: the <b>motor shaft’s length</b> and a <b>second shaft out of the endbell</b>',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
