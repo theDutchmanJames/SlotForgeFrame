@@ -124,7 +124,7 @@
         "deb"
       ],
       "category": "Graphics",
-      "icon": "desktop/build/icon.png",
+      "icon": "desktop/build/icons",
       "maintainer": "theDutchmanJames",
       "synopsis": "Design printable slotcar chassis and motor pods",
       "artifactName": "SlotForgeFrame-${version}-linux-${arch}.${ext}"
