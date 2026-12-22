@@ -1,4 +1,4 @@
-// SlotForge Frame: the workspace. Layout and look follow docs/ui-reference/workspace.html.
+// SlotForge Frame: the workspace.
 import './editor-tools.css';
 import { referencePanel, arrangePanel, inspectPanel } from './editor-panel.ts';
 import { featureRegions } from './feature-regions.ts';

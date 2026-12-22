@@ -1,5 +1,5 @@
 // Home: where Frame opens. Carry on with the design you had open, start a new one, or pick one of yours.
-// Laid out after Foundry's Home; the design reference is docs/ui-reference/home.html.
+// Laid out after Foundry's Home.
 //
 // "Your designs" is a list Frame keeps of every design worked on: each as its project text, with a picture of its
 // outline and a few facts for its card. In the desktop app it lives in the library's SQLite file (a table of its

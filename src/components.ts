@@ -1,7 +1,7 @@
 // Components: the bought parts and settings a design is built around.
 // Motors, gear sets, bearings and guides; printer profiles, rule sets and car presets.
 //
-// Each kind has built-in entries (from research.md and parts-data.md) and can have your own,
+// Each kind has built-in entries (from makers', retailers' and designers' figures) and can have your own,
 // kept in the library. `confirmed: false` marks a value nobody has published or measured yet.
 // A design that uses one of your own components carries a copy of it, so the design still
 // builds on a computer that does not have your library.
@@ -74,7 +74,7 @@ export const GEARS: Record<string, Gear[]> = {
 
 // Bearings and bushings for the axles. `flanges`: 1, or 2 for one with a flange on each side of the upright.
 // `ecc`: an eccentric bushing's offset, how far its bore sits off its centre (it turns to set the axle's height).
-// The flanged ball bearings are NSK's catalogue sizes; Sloting Plus gives the holes its parts need (parts-data.md).
+// The flanged ball bearings are NSK's catalogue sizes; Sloting Plus gives the holes its parts need.
 const bearing = (b: Omit<Bearing, 'flanges' | 'ecc'> & Partial<Bearing>): Bearing => ({ flanges: 1, ecc: 0, ...b });
 export const BEARINGS: Record<string, Bearing> = {
   ball: bearing({ name: 'Ball bearing 3/32" · seat Ø4.75', seat: 4.75, width: 2.4, flangeD: 0, flangeT: 0, confirmed: true }),
@@ -143,7 +143,7 @@ export const RULESETS: Record<string, RuleSet> = {
 
 // Wheelbases of well-known cars, to start a chassis from, and their other sizes where the maker publishes
 // them: length, width, track (tyre centre to tyre centre), tyres (diameter × width) and weight. 0: not known.
-// Designer's, retailer's and makers' figures (parts-data.md).
+// Designer's, retailer's and makers' figures.
 export const CAR_SIZES = ['length', 'width', 'trackF', 'trackR', 'tyreFD', 'tyreFW', 'tyreRD', 'tyreRW', 'weight'];
 const sized = (cars: Record<string, Partial<CarPreset>>) => Object.fromEntries(Object.entries(cars).map(([id, c]) => [id, { ...Object.fromEntries(CAR_SIZES.map((k) => [k, 0])), ...c }])) as Record<string, CarPreset>;
 export const CARS = sized({

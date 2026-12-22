@@ -10,6 +10,13 @@ dist/
 *.frame
 # Local agent workspace
 .claude/
+# Internal notes and design previews: kept on this computer only
+/plan.md
+/research.md
+/parts-data.md
+/docs/*-plan.md
+/docs/ui-reference/
+/docs/icon-concepts/
 # OS files
 Thumbs.db
 desktop.ini

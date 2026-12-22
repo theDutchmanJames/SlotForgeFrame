@@ -1,4 +1,4 @@
-/* Home (docs/ui-reference/home.html). While it shows, the workspace is hidden but stays as it was. */
+/* Home. While it shows, the workspace is hidden but stays as it was. */
 #app.at-home { grid-template-rows: auto minmax(0, 1fr); }
 #app.at-home > .ws, #app.at-home > #status { display: none !important; }
 #home { overflow: auto; min-height: 0; background: var(--bg); }

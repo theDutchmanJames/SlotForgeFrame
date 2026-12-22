@@ -2,7 +2,7 @@
 
 ## Run it
 
-Needs Node.js 24 or newer: Node runs the TypeScript files directly (see [typescript-plan.md](typescript-plan.md)). Install once; this also fetches the Electron desktop runtime:
+Needs Node.js 24 or newer: Node runs the TypeScript files directly. Install once; this also fetches the Electron desktop runtime:
 
 ```
 npm install
@@ -56,7 +56,3 @@ The Light / Dark theme is `src/app-theme.ts`, also from Foundry. It is saved und
 ## Test parts
 
 Bought or downloaded chassis, pods and bodies used for testing are never added to this project or to a build. The tests make their own simple shapes. `tests/anvil.test.ts` uses SlotForge Anvil's own code when its project folder lies beside this one, and skips those checks otherwise.
-
-## Planning documents
-
-[plan.md](../plan.md), which also lists every milestone and where the build stands, [research.md](../research.md) and [parts-data.md](../parts-data.md).
