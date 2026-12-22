@@ -2,10 +2,11 @@
 // Build first (npm run build). To choose another Chromium browser, set SLOTFORGE_BROWSER.
 // Run one check by name: node tests/browser.ts "undo"
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, rmSync } from 'node:fs';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium, type BrowserContext, type Download } from 'playwright-core';
 import type { Check, Feature } from '../src/model.ts';
 import type { App, SavedFile } from './browser/app.ts';
@@ -27,6 +28,18 @@ const executablePath = process.env.SLOTFORGE_BROWSER || [...(browserPaths[proces
 if (!executablePath) throw Error('Install a Chromium browser (Edge or Chrome), or set SLOTFORGE_BROWSER to its executable.');
 
 const testDir = await mkdtemp(join(tmpdir(), 'slotforge-frame-ui-'));
+// The test's own folder goes when the test ends, also when it fails. Windows can hold a file for a moment after the browser closes.
+function remove(folder: string) {
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  } catch (e) {
+    console.warn(`This test folder could not be removed: ${folder} (${(e as Error).message})`);
+  }
+}
+process.on('exit', () => remove(testDir));
+// Pictures of failed checks. They stay until the next run.
+const failures = fileURLToPath(new URL('../test-results/', import.meta.url));
+remove(failures);
 const only = process.argv[2]?.toLowerCase();
 let context: BrowserContext | undefined, failed = 0, ran = 0;
 try {
@@ -128,13 +141,12 @@ try {
     } catch (e) {
       failed++;
       console.log(`✖ ${name}\n    ${String((e as Error).message).split('\n').join('\n    ')}`);
-      await page.screenshot({ path: join(process.cwd(), `browser-test-failure-${failed}.png`) }).catch(() => {});
+      await page.screenshot({ path: join(failures, `browser-test-failure-${failed}.png`) }).catch(() => {});
     }
   }
   assert.deepEqual(externalRequests, [], 'the app asked for nothing over the network');
 } finally {
   await context?.close().catch(() => {});
-  await rm(testDir, { recursive: true, force: true }).catch(() => {});
 }
 console.log(`\n${ran - failed} of ${ran} browser checks passed.`);
 if (failed || !ran) process.exit(1);

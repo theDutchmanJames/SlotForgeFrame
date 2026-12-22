@@ -45,16 +45,25 @@ test('bad parts are refused and odd values are tamed', () => {
 
 test('the library is a file that is still there after reopening', () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'slotforge-frame-lib-'));
+  const open: { close(): void }[] = [];
   try {
     const a = new Library(folder);
+    open.push(a);
     a.put(item());
     a.close();
     assert.ok(fs.existsSync(path.join(folder, 'library.sqlite')));
     const b = new Library(folder);
+    open.push(b);
     assert.equal(b.get('i1')!.name, 'Inline pod');
     b.close();
   } finally {
-    fs.rmSync(folder, { recursive: true, force: true });
+    // After a failure a library is still open, and Windows keeps an open file: close it first.
+    for (const lib of open) try { lib.close(); } catch {}
+    try {
+      fs.rmSync(folder, { recursive: true, force: true });
+    } catch (e) {
+      console.warn(`The test folder could not be removed: ${folder} (${(e as Error).message})`);
+    }
   }
 });
 

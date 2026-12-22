@@ -8,6 +8,14 @@ const path: typeof import('node:path') = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'slotforge-frame-smoke-'));
+// The test's own folder goes when the test ends, also when it fails. Windows can hold a file for a moment after the app closes.
+process.on('exit', () => {
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  } catch (e) {
+    console.warn(`The test folder could not be removed: ${tmp} (${(e as Error).message})`);
+  }
+});
 const report = path.join(tmp, 'report.json');
 // SLOTFORGE_APP names a packaged copy to test in place of the code in this folder.
 // SLOTFORGE_ELECTRON_ARGS adds Chromium switches, such as software WebGL on a CI machine.
@@ -26,7 +34,6 @@ let data: any = null;
 try {
   data = JSON.parse(fs.readFileSync(report, 'utf8'));
 } catch {}
-fs.rmSync(tmp, { recursive: true, force: true });
 
 const problems: string[] = [];
 // The desktop app ships dist/index.html and nothing else of the page.
