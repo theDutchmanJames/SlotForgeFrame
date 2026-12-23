@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  'An <b>inline motor moves</b> to keep its pinion on the crown when you pick another motor or set the pinion',
+  'The <b>app’s icon</b> comes in the sizes Linux desktops look for',
+  'From 0.20.3: an <b>inline motor moves</b> to keep its pinion on the crown when you pick another motor or set the pinion',
   'From 0.20.2: the <b>brace between the rear uprights</b> keeps clear of the crown’s hub',
-  'From 0.20.1: the <b>motor shaft’s length</b> and a <b>second shaft out of the endbell</b>',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
