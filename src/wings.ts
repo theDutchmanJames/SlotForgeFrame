@@ -125,7 +125,16 @@ function atScale(w: Wing, scale: string): Wing {
 export function wingPreset(name: string, scale = '1/32'): Wing {
   const p = WING_PRESETS[name];
   if (!p) throw Error('Not a wing this app knows.');
-  return atScale({ ...BASE, ...p }, scale);
+  const w = atScale({ ...BASE, ...p }, scale);
+  if (scaleOf(scale) >= 1) return w;
+  // Scaled down to 1/43 and 1/64, the thin parts would be thinner than a 0.4 mm nozzle prints: these stay thick enough.
+  const least = { plateT: 0.7, gurneyT: 0.45, legW: 0.9, pinD: 0.8, slotH: 0.45, gap: 0.45, trayT: 0.9, rimW: 0.9 } as const;
+  for (const [k, v] of Object.entries(least) as [keyof typeof least, number][]) w[k] = Math.max(w[k], v);
+  w.slotGap = Math.max(w.slotGap, w.slotH + 0.5);
+  if (w.legs === 'plates') w.plateT = Math.max(w.plateT, 0.9);
+  if (scale === '1/43') w.span = Math.min(w.span, round(46 - 2 * w.plateT, 1)); // the width most 1/43 rules allow
+  w.thick = Math.min(30, Math.max(w.thick, Math.ceil(85 / (w.chord * Math.min(1, w.taper / 100)))));
+  return w;
 }
 /** A new design's wing. It is there to work on; the car has none until you say so. */
 export const newWing = (scale = '1/32'): Wing => ({ ...wingPreset('GT3 swan neck', scale), on: false });

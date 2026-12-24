@@ -125,7 +125,7 @@ function rearSheet(w: Wing, sc: WingScene, hd: Handle): Sheet {
     const tz = tip.main.pts[0][1], mz = wingSide(w, 0).main.pts[0][1];
     if (sc.tool === 'wing' || sc.tool === 'wingShape') out.push(hd('span', half, tz, 'Span'));
     if (sc.tool === 'wingShape') {
-      if (w.stations) w.stations.forEach((q, i) => out.push(hd('stUp', (q.at / 100) * half * 0.97, wingSide(w, (q.at / 100) * half).main.pts[0][1], 'How high the wing is here', i)));
+      if (w.stations) w.stations.forEach((q, i) => out.push(hd('stUp', (q.at / 100) * half * 0.94, wingSide(w, (q.at / 100) * half).main.pts[0][1], 'How high the wing is here', i)));
       else out.push(hd('arch', -half * 0.94, tz, 'Tips higher or lower'), hd('dip', 0, mz, 'The middle deeper or higher'));
     }
     if (sc.tool === 'wingLegs' && w.legs !== 'plates') {
@@ -197,9 +197,13 @@ export function wingDrawing(sc: WingScene, held?: WingLayout): { layout: WingLay
   const cp = carSheet(w, sc, none), right = total + gap, width = right + (side.x1 - side.x0) * kSide, kCar = held?.at[3].k ?? Math.min(1.1, width / (cp.x1 - cp.x0)), car = carSheet(w, sc, handles(kCar));
   // Labels stand above each drawing.
   const head = fs * 3.1, place = (s: Sheet, k: number, x: number, y: number) => { sheets.push({ s, ...(held?.at[sheets.length] ?? { k, x: x - s.x0 * k, y: y + head - s.y0 * k }) }); return y + head + (s.y1 - s.y0) * k; };
-  const y1 = place(rear, 1, 0, fs * 1.6), y2 = place(top, 1, 0, y1 + fs * 0.6), y3 = place(side, kSide, right, fs * 1.6), bottom = place(car, kCar, 0, Math.max(y2, y3) + fs * 0.6);
+  const y1 = place(rear, 1, 0, fs * 3.4), y2 = place(top, 1, 0, y1 + fs * 0.6), y3 = place(side, kSide, right, fs * 3.4), bottom = place(car, kCar, 0, Math.max(y2, y3) + fs * 0.6);
   const html = sheets.map(({ s, k, x, y }) => `<g id="${s.id}" transform="translate(${round(x, 3)} ${round(y, 3)}) scale(${round(k, 4)})">${s.body}</g>
-    <text class="ins-lbl" style="font-size:${fs * 0.74}px" x="${x + s.x0 * k}" y="${y + s.y0 * k - fs * 1.75}">${s.title}</text><text class="ins-dimt wg-dim" style="font-size:${fs * 0.86}px" x="${x + s.x0 * k}" y="${y + s.y0 * k - fs * 0.55}">${s.dim}</text>`).join('');
+    <text class="ins-lbl" style="font-size:${fs * 0.74}px" x="${x + s.x0 * k}" y="${y + s.y0 * k - fs * 1.75}">${s.title}</text><text class="ins-dimt wg-dim" style="font-size:${fs * 0.86}px" x="${x + s.x0 * k}" y="${y + s.y0 * k - fs * 0.55}">${s.dim}</text>`).join('').replace(/class="(wg-(?:wing|plate|leg|pin|glue|hole))"/g, (_, c: string) => {
+    // A click on a part opens its settings.
+    const tool = c === 'wg-wing' ? 'wingShape' : c === 'wg-plate' ? 'wingPlates' : 'wingLegs';
+    return `class="${c}" ${sc.tool === tool ? '' : `data-act="tool" data-tool="${tool}"`}`;
+  });
   return { layout: held ?? { viewBox: [-fs, -fs * 0.4, width + 2 * fs, bottom + fs * 1.2], total, at: sheets.map(({ k, x, y }) => ({ k, x, y })) }, html };
 }
 

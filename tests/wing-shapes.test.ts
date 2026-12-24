@@ -59,6 +59,14 @@ test('every starting wing prints in every way, and each part is its own file', (
   }
 });
 
+test('the starting wings are thick enough to print in 1/43 and 1/64', () => {
+  for (const scale of ['1/43', '1/64']) for (const name of Object.keys(W.WING_PRESETS)) {
+    const out = build(W.wingPreset(name, scale));
+    assert.equal(out.pieces, 1, `${name} ${scale}`);
+    assert.deepEqual(out.notes.filter((c: Check) => !c.ok).map((c: Check) => c.title), [], `${name} ${scale}`);
+  }
+});
+
 test('the wing follows its shape across the car', () => {
   const w: Wing = { ...W.wingPreset('GT3 swan neck'), plate: 'none', count: 1, taper: 60, sweep: 4, arch: 3, twist: 5 }, mid = W.wingSide(w, 0), tip = W.wingSide(w, w.span / 2);
   const long = (s: W.Section) => Math.hypot(s.te[0] - s.pts[0][0], s.te[1] - s.pts[0][1]);

@@ -163,11 +163,14 @@ Frame opens on **Home**. The design you had open waits in a large **Carry on** c
 
 ### Rear wings
 
-- **A wing for the body:** span, chord, an upside-down wing profile with its thickness and camber, the angle, a Gurney flap and an optional second element, as on the real cars. Give it a flat underside or a flat top, and it prints lying flat. Six to start from, for 1/32 or 1/24: GT3 swan neck, GT3 on posts, LMP, DTM with two elements, Group C and a classic flat wing.
-- **Endplates:** GT3, square, rounded or a tall LMP shape, sized round the wing, or your own: start from one of them and drag its points, or import an SVG.
-- **Legs and mounting:** swan necks from above or posts from below, one or two, as far apart and as tall as you set. Each leg ends in pins that go through the body: melted over from inside into a small head (with a collar that sets the height), or glued on a flat foot, with or without short pins to locate it. The body's wall and slope are taken into account.
-- **Print:** in one piece, as a kit with the legs apart, or all apart with the endplates flat and pockets that the wing fits into (a wing with a flat side lies flat on it). A drilling template puts the holes in the body where the pins go.
-- **Checks:** a wing, a trailing edge, legs, endplates or pins too thin to print, legs that miss the wing or stand outside it, endplates that reach into the body, and a wing wider than your rules allow. The weight is shown.
+- **Sixteen to start from**, sized for your scale: GT3 (swan neck, curved, on posts), GT4, LMP, Hypercar, DTM, Group C (two), a high wing, a touring car, a Taco, a biplane, a classic flat wing, a ducktail and a whale tail. The sizes are typical for each class. Trying another keeps its place on the car, its fixing and how it prints.
+- **On the car:** drag the wing to where it goes. With a body loaded, Frame reads the height, the slope and the wall there and shapes the feet, or a tail's whole underside, to it. The wing shows on the car in 3D.
+- **Shape:** span, chord, angle, thickness, camber and profile (a race wing, a flat plate or your own SVG); tapered, swept, arched, twisted, with a deeper middle or rounded tips, or set place by place across the car. Up to two flaps, a Gurney flap, and an upper wing. Most of it can be dragged in the drawings: from behind, from above, from the side and on the car.
+- **Endplates:** ready-made shapes, each corner by itself, or your own points or SVG, with slots and louvres, a cut-out, softer edges, lean and a foot along the lower edge.
+- **Legs and fixing:** one to four swan necks, posts or bent posts, or the endplates down to the body, with a pad where they hold the wing. Pins melted over inside, glue, metal pins, a screw from inside or push-in pegs, and a plate for inside the body.
+- **Print:** in one piece, with the legs apart, all apart, standing on an endplate or split in the middle, as one file or a file for each part; with spare legs, a test piece to try the fit, and a drilling template that can be shaped to the body. The wing and its legs can have a material of their own, TPU included.
+- **Checks:** what is too thin to print, does not hold, reaches into the body or a tyre, or is outside your rules, most with a button that puts it right. The weight is shown.
+- **Kept wings:** a design holds up to twelve more, such as a sprint wing and a spare.
 
 ### Bought and shared parts
 
