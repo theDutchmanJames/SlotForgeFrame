@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, cleanDesign, encodeProject, decodeProject, cleanPart } from '../src/model.ts';
-import { WING_PRESETS, wingPreset, newWing, cleanWing, wingSide, pinsOf, legYs, wingChecks, deckZ } from '../src/wings.ts';
+import { WING_PRESETS, wingPreset, newWing, cleanWing, wingSide, pinsOf, legYs, wingChecks, deckZ, isTail } from '../src/wings.ts';
 import { cleanItem } from '../src/library-core.ts';
 import type { Check } from '../src/model.ts';
 import type { Wing, XZ } from '../src/wings.ts';
@@ -37,10 +37,12 @@ test('every ready-made wing builds as one clean piece, in both scales', () => {
 
 test('the wing prints in one piece, as a kit with the legs apart, or all apart', () => {
   for (const name of Object.keys(WING_PRESETS)) {
-    const w = wingPreset(name), legs = legYs(w).length, flap = w.element2 ? 1 : 0;
+    if (isTail(wingPreset(name))) continue; // a tail has no legs or endplates to take apart
+    // Endplates that reach the body are its legs; supports join the flap to the wing.
+    const w = wingPreset(name), legs = w.legs === 'plates' ? 0 : legYs(w).length, flap = (w.element2 && !w.ribs ? 1 : 0) + (w.kind === 'biplane' ? 1 : 0), plates = w.plate === 'none' ? 0 : 2;
     assert.equal(engine.wingPrint({ wing: { ...w, printAs: 'one' } }).pieces, 1, name);
     assert.equal(engine.wingPrint({ wing: { ...w, printAs: 'kit' } }).pieces, 1 + legs, name);
-    assert.equal(engine.wingPrint({ wing: { ...w, printAs: 'parts' } }).pieces, 1 + flap + 2 + legs, name);
+    assert.equal(engine.wingPrint({ wing: { ...w, printAs: 'parts' } }).pieces, 1 + flap + plates + legs, name);
   }
 });
 

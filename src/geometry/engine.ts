@@ -14,7 +14,8 @@ import { MESHES, STEP } from './jivko-meshes.js';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.ts';
 import { outlineRing } from '../outline-ring.ts';
 import { base64ToBytes } from '../library-core.ts';
-import { wingSide, legYs, pinsOf, wingChecks, deckZ } from '../wings.ts';
+import { wingSide, legYs, pinsOf, wingChecks, deckZ, isPlain, type Ground } from '../wings.ts';
+import { createWingSolids } from './wing-solids.ts';
 import type { TriMesh } from './stl-read.ts';
 
 // A part printed on its own (a guide plate, a body plate, a mould, axle spacers); `show: false` keeps it off the car.
@@ -2075,6 +2076,8 @@ export function createEngine(wasm: ManifoldToplevel) {
   }
 
   // ---------- rear wings
+  // A wing with anything that came with 0.21 is built by wing-solids.ts; the plain ones here, as they always were.
+  const solids = createWingSolids(wasm, { K, poly, box, cylZ, u3, meshOf, pieceCount });
   // Built as it stands on the car: x along the car, y across it, z up from the body's surface under the
   // wing's leading edge. A side-view outline (x, z) is pushed across the car from y0 for `len`.
   const across = (cs: CrossSection, y0: number, len: number) => (len <= EPS || cs.area() <= EPS ? none3() : K(K(cs.extrude(len)).transform([1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, y0, 0, 1])));
@@ -2105,22 +2108,24 @@ export function createEngine(wasm: ManifoldToplevel) {
   }
   const freeBin = () => { for (const o of bin) try { o.delete(); } catch { /* already freed */ } bin = []; };
   // The wing as it stands on the car, for the views: its mesh, weight, pieces, notes and side outline.
-  function wing(args: { wing: Wing; nozzle: number; maxWidth: number }) {
+  function wing(args: { wing: Wing; nozzle: number; maxWidth: number; ground?: Ground | null }) {
     bin = [];
     try {
+      if (args.ground || !isPlain(args.wing)) return solids.stand(args.wing, args.ground ?? null, wingChecks(args.wing, { nozzle: args.nozzle, maxWidth: args.maxWidth }));
       const w = args.wing, { wing: top, legs } = wingParts(w), all = u3([top, legs]);
       if (all.status() !== 'NoError' || all.isEmpty()) throw Error('The wing could not be built. Check its sizes.');
-      const pieces = pieceCount(all), notes = wingChecks(w, { nozzle: args.nozzle, maxWidth: args.maxWidth });
+      const pieces = pieceCount(all), legVolume = legs.volume(), notes = wingChecks(w, { nozzle: args.nozzle, maxWidth: args.maxWidth });
       if (pieces > 1) notes.push({ ok: false, title: 'The legs do not reach the wing', text: 'Some part stands on its own. Move where the legs hold the wing, or the legs themselves.' });
       const sideView = K(K(all.rotate([90, 0, 0])).project());
-      return { mesh: meshOf(all), volume: all.volume(), pieces, notes, side: polysOf(sideView).map((r) => r.map(([x, y]) => [x, y])) };
+      return { mesh: meshOf(all), volume: all.volume(), legVolume, pieces, notes, side: polysOf(sideView).map((r) => r.map(([x, y]) => [x, y])) };
     } finally { freeBin(); }
   }
   // The wing laid out to print. In one piece it lies upside down, the top of the wing towards the bed.
   // As a kit the legs come apart: they lie on their side, and the wing has sockets they fit into.
-  function wingPrint(args: { wing: Wing }) {
+  function wingPrint(args: { wing: Wing; ground?: Ground | null; test?: boolean }): { mesh: ReturnType<typeof meshOf>; pieces: number; files?: { name: string; mesh: ReturnType<typeof meshOf> }[] } {
     bin = [];
     try {
+      if (args.ground || args.test || !isPlain(args.wing)) return solids.print(args.wing, args.ground ?? null, !!args.test);
       const w = args.wing, { wing: top, legs } = wingParts(w);
       const flip = (solid: Manifold) => { const t = K(solid.rotate([180, 0, 0])); return K(t.translate([0, 0, -t.boundingBox().min[2]])); };
       if (w.printAs === 'one') {
@@ -2174,9 +2179,10 @@ export function createEngine(wasm: ManifoldToplevel) {
   }
   // A drilling template: a thin strip with a hole for every pin, to lay on the body and drill through,
   // with a notch on the car's centre line at the front edge.
-  function wingTemplate(args: { wing: Wing }) {
+  function wingTemplate(args: { wing: Wing; ground?: Ground | null }) {
     bin = [];
     try {
+      if (args.ground || !isPlain(args.wing)) return solids.template(args.wing, args.ground ?? null);
       const w = args.wing, sd = wingSide(w), pins = pinsOf(w, sd), ys = legYs(w), t = 0.8;
       // With no pins (glued), the template marks where each leg's foot goes instead: one small hole each.
       const xs = pins.length ? pins.map((p) => p.x) : [sd.leg.foot[0]], x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, y0 = Math.min(...ys) - 5, y1 = Math.max(...ys) + 5;

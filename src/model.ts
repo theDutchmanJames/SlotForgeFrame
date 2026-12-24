@@ -259,7 +259,8 @@ export interface Design {
 export interface BuiltMesh { positions: Float32Array; indices: Uint32Array; volume?: number }
 export interface Built { chassis?: BuiltMesh | null; pod?: BuiltMesh | null }
 // One line of the checks list.
-export interface Check { ok: boolean; title: string; text: string; soft?: boolean }
+// `fix`: what one click can set to put it right (a path in the design and its value).
+export interface Check { ok: boolean; title: string; text: string; soft?: boolean; fix?: { label: string; path: string; value: number | string | boolean } }
 // Heights above the chassis underside (heights).
 export interface Heights { axle: number; shaft: number; frontAxle: number; motorBottom?: number }
 // Where a side gear runs (gearSide): y and w for the whole gear, yd and t for its disc, r its radius.
