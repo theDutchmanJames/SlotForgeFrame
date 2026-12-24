@@ -113,11 +113,11 @@ export function stepOfCheck(title: string) {
 }
 // Each step's mark: 'b' something to fix, 'w' something to look at, '' nothing. Steps not reached yet stay
 // unmarked: they are still to come.
-export function guideMarks(rows: Pick<Check, 'ok' | 'soft' | 'title'>[], furthest: number) {
+export function guideMarks(rows: Pick<Check, 'ok' | 'soft' | 'title' | 'tool'>[], furthest: number) {
   const marks = GUIDE_STEPS.map(() => '' as '' | 'w' | 'b');
   for (const r of rows) {
     if (r.ok) continue;
-    const i = stepOfCheck(r.title);
+    const i = r.tool ? LAST : stepOfCheck(r.title); // a tool the guide has no step for
     if (i > furthest) continue;
     if (!r.soft) marks[i] = 'b';
     else if (!marks[i]) marks[i] = 'w';

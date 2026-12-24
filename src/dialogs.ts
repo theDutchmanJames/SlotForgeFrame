@@ -4,7 +4,7 @@ import { cleanItem, encodeShare, decodeShare, packMesh, unpackMesh, thumbOf, new
 import { readSTL, orient, guessOrientation, UPS } from './geometry/stl-read.ts';
 import { pickMounts } from './geometry/mesh-measure.ts';
 import { cleanInsert, LAYER_NAMES, MODELS, MODEL_IDS, modelOf, modelInsert } from './inserts.ts';
-import { cleanWing, ENDPLATES } from './wings.ts';
+import { cleanWing, ENDPLATES, FIXINGS, isTail, KINDS, LEG_KINDS, legYs, swapWing } from './wings.ts';
 import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, useFrontBearing, FEATURE_NAMES } from './model.ts';
 import { KINDS as COMPONENTS, COMPONENT_KINDS, builtins } from './components.ts';
 import { newOnePiece, outlineOf, changedFromPeter, PETER, fitCradle } from './onepiece.ts';
@@ -31,6 +31,7 @@ interface DialogsContext {
   download(bytes: BlobPart, name: string, type?: string): void;
   useMesh(key: string, mesh: MeshArrays): Promise<void>;
   insertKey(): 'front' | 'rear';
+  wingKey(): string;
   newOnePieceDesign(): Design;
 }
 type Insert = Design['inserts']['rear'];
@@ -162,7 +163,7 @@ export function createDialogs(ctx: DialogsContext) {
     const d = item.data as PartData, rows: [string, unknown][] = [['Kind', KIND_NAME[item.kind]], ...(item.builtin ? [] : [['Scale', item.scale] as [string, unknown]]), ['Source', item.builtin ? 'Built in' : item.source === 'imported' ? 'Imported STL' : 'Made here']];
     if (item.kind === 'wing') {
       const w = d.wing!;
-      rows.push(['Size', `${f2(w.span)} × ${f2(w.chord)}, ${f2(w.angle)}°`], ['Endplates', ENDPLATES[w.plate]], ['Legs', `${w.count} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'}, ${w.fix === 'melt' ? 'melted pins' : 'glued'}`]);
+      rows.push(['Kind of wing', KINDS[w.kind ?? 'wing']], ['Size', `${f2(w.span)} × ${f2(w.chord)}${isTail(w) ? '' : `, ${f2(w.angle)}°`}`], ...(isTail(w) ? [] : [['Endplates', ENDPLATES[w.plate]], ['Legs', w.legs === 'plates' ? LEG_KINDS.plates : `${legYs(w).length} × ${LEG_KINDS[w.legs].toLowerCase()}`]] as [string, unknown][]), ['Fixed with', FIXINGS[w.fix]]);
     } else if (item.kind === 'insert' && modelOf(d.insert)) {
       const b = d.insert!.base, m = modelOf(d.insert)!;
       rows.push(['Design', `${m.name}, by Jivko`], ['Size', `Ø${f2(b.od)} × ${f2(b.depth)}`], ['Face', `${f2(m.faceDepth)} deep, as drawn`], ['Axle hole', b.hole > 0 ? `Ø${f2(b.hole)}` : 'none'], ['Turns one way', m.directional ? 'yes: mirrored for the other side' : 'no']);
@@ -217,7 +218,7 @@ export function createDialogs(ctx: DialogsContext) {
       : `<div><span class="eyebrow">${KIND_NAME[cur.kind]}${cur.builtin ? ' · built in' : ''}</span>
             ${cur.builtin ? `<div class="cond">${esc(cur.name)}</div>` : `<input class="name" data-d="rename" value="${esc(cur.name)}" aria-label="Name" spellcheck="false" style="font: italic 700 20px/1.1 var(--font-title); text-transform: uppercase; width: 100%; background: none; border: 0; border-bottom: 1px dashed var(--line); color: var(--ink); padding: 2px 0">`}</div>
           <div class="facts">${details(cur)}</div>
-          ${cur.kind === 'wing' ? '<div class="note">Using this wing replaces the design\'s rear wing. The chassis, the pod and the inserts stay.</div>' : cur.kind === 'insert' && cur.builtin ? `<div class="note">Designed by Jivko, and included with the designer's permission. Using it replaces the ${ctx.insertKey()} insert; your wheel, the diameter and the axle hole stay, and you set the depth in Inserts. Built-in entries cannot be changed: <b>This design's ${ctx.insertKey()} insert</b> keeps your version in the library.</div>` : cur.kind === 'insert' ? `<div class="note">Using this insert replaces the one you are editing in Inserts (the ${ctx.insertKey()} insert). The chassis and the pod stay.</div>` : cur.kind === 'chassis' && cur.data.onePiece ? `<div class="note">${cur.builtin ? "Designed by Peter (SlotForum), included with the designer's permission. " : ''}A one-piece 1/43 chassis: the motor sits in the chassis, so there is no pod. Using it makes the design 1/43 and replaces the chassis and the car's sizes; the inserts, the wing and the printer stay.</div>` : cur.kind === 'chassis' ? `<div class="note">Using this chassis replaces the current chassis and the car's sizes. The pod stays.</div>` : `<div class="note">Using this pod replaces the current pod${cur.data.imported ? '' : ' and drivetrain'}. The chassis follows it.</div>`}
+          ${cur.kind === 'wing' ? '<div class="note">Using this wing replaces the design\'s rear wing and puts it on the car, in the same place. The chassis, the pod, the inserts and the wings kept in this design stay.</div>' : cur.kind === 'insert' && cur.builtin ? `<div class="note">Designed by Jivko, and included with the designer's permission. Using it replaces the ${ctx.insertKey()} insert; your wheel, the diameter and the axle hole stay, and you set the depth in Inserts. Built-in entries cannot be changed: <b>This design's ${ctx.insertKey()} insert</b> keeps your version in the library.</div>` : cur.kind === 'insert' ? `<div class="note">Using this insert replaces the one you are editing in Inserts (the ${ctx.insertKey()} insert). The chassis and the pod stay.</div>` : cur.kind === 'chassis' && cur.data.onePiece ? `<div class="note">${cur.builtin ? "Designed by Peter (SlotForum), included with the designer's permission. " : ''}A one-piece 1/43 chassis: the motor sits in the chassis, so there is no pod. Using it makes the design 1/43 and replaces the chassis and the car's sizes; the inserts, the wing and the printer stay.</div>` : cur.kind === 'chassis' ? `<div class="note">Using this chassis replaces the current chassis and the car's sizes. The pod stays.</div>` : `<div class="note">Using this pod replaces the current pod${cur.data.imported ? '' : ' and drivetrain'}. The chassis follows it.</div>`}
           ${!cur.builtin && cur.scale !== design.scale ? `<div class="note warn">This part is ${esc(cur.scale)}; the design is ${esc(design.scale)}.</div>` : ''}`;
     const own = cur && !cur.builtin;
     host.innerHTML = `<div class="scrim" data-d="scrim"><div class="win" role="dialog" aria-label="Library">
@@ -264,7 +265,7 @@ export function createDialogs(ctx: DialogsContext) {
   function itemFromDesign(kind: string) {
     const { design, built, meshes } = ctx.state;
     if (kind === 'wing') {
-      const built = ctx.state.wingBuilt, side = built?.key === JSON.stringify([design.wing, design.printer.nozzle, design.rules.maxWidth]) ? built.data?.side : null;
+      const built = ctx.state.wingBuilt, side = built?.key === ctx.wingKey() ? built.data?.side : null;
       return cleanItem({ kind, name: `${design.name} rear wing`, scale: design.scale, updated: Date.now(), thumb: side?.length ? thumbOf(side) : null, data: { wing: design.wing } }, cleanPart);
     }
     if (kind === 'insert') {
@@ -296,7 +297,7 @@ export function createDialogs(ctx: DialogsContext) {
     for (const [kind, set] of Object.entries(data.custom ?? {})) for (const [cid, c] of Object.entries(set)) adopt(d, kind, cid, c);
     if (item.kind === 'chassis' && data.onePiece) return useOnePiece(data.onePiece, item.name);
     if (item.kind === 'pod' && d.onePiece) throw Error('This design is a one-piece chassis: its motor sits in the chassis, so it takes no pod. Start a 1/32 or 1/24 design (New) to use a pod.');
-    if (item.kind === 'wing') d.wing = cleanWing(data.wing, d.scale);
+    if (item.kind === 'wing') d.wing = { ...swapWing(d.wing, cleanWing(data.wing, d.scale), ['seat', 'px', 'py', 'pz', 'skipAbove', 'maxPast', 'wall', 'deck', 'crown']), on: true };
     else if (item.kind === 'insert') d.inserts[ctx.insertKey()] = cleanInsert(data.insert, d.scale);
     else if (item.kind === 'pod') {
       if (data.imported) d.pod.imported = { ...(data.imported as ImportedPod), mesh: key! };

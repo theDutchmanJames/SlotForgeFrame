@@ -26,7 +26,7 @@ interface ViewportEvents {
   onOutline?: OutlineEvents;
 }
 type ViewportTools = ReturnType<typeof installViewportTools>;
-type ShowOptions = { chassis?: boolean; pod?: boolean; parts?: boolean; track?: boolean; body?: boolean; solid?: boolean };
+type ShowOptions = { chassis?: boolean; pod?: boolean; parts?: boolean; track?: boolean; body?: boolean; solid?: boolean; wing?: boolean };
 // What createViewport hands the app.
 export interface Viewport {
   canvas: HTMLCanvasElement;
@@ -38,6 +38,7 @@ export interface Viewport {
   setWheels(list: CarWheel[] | null | undefined): void;
   showWheels(on: boolean): void;
   setInsert(mesh: MeshData | null | undefined): void;
+  setWing(mesh: MeshData | null | undefined, at?: number[]): void;
   mode(m: string): void;
   frame(r: number, c: number[]): void;
   colours(): void;
@@ -103,7 +104,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     // The rubber tyre round the wheel: dark and matte, a little sheen on the tread.
     tyre: new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.86, metalness: 0, side: THREE.DoubleSide }),
   };
-  const groups = { chassis: new THREE.Group(), pod: new THREE.Group(), parts: new THREE.Group(), body: new THREE.Group(), track: new THREE.Group(), insert: new THREE.Group(), wheels: new THREE.Group() };
+  const groups = { chassis: new THREE.Group(), pod: new THREE.Group(), parts: new THREE.Group(), body: new THREE.Group(), track: new THREE.Group(), insert: new THREE.Group(), wheels: new THREE.Group(), wing: new THREE.Group() };
   for (const g of Object.values(groups)) scene.add(g);
   let grid: THREE.GridHelper | null = null;
   let shown = 'car', saved: { pos: THREE.Vector3; target: THREE.Vector3; vis: Record<string, boolean> } | null = null;
@@ -298,7 +299,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       setMesh(groups.body, mesh, mats.body);
       draw();
     },
-    show({ chassis = true, pod = true, parts = true, track = true, body = true, solid = false }: ShowOptions) {
+    show({ chassis = true, pod = true, parts = true, track = true, body = true, solid = false, wing = true }: ShowOptions) {
       groups.body.visible = body;
       // The body as a see-through ghost, or solid, to judge how chassis and body fit.
       if (mats.body.transparent === solid) {
@@ -309,6 +310,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       groups.pod.visible = pod;
       groups.parts.visible = parts;
       groups.track.visible = track;
+      groups.wing.visible = wing;
       draw();
     },
     setWheels,
@@ -316,6 +318,12 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     // A wheel insert, shown on its own (mode 'insert') with the camera close in; 'car' brings the car back.
     setInsert(mesh: MeshData | null | undefined) {
       setMesh(groups.insert, mesh, mats.insert);
+      draw();
+    },
+    // The rear wing where it stands on the car.
+    setWing(mesh: MeshData | null | undefined, at: number[] = [0, 0, 0]) {
+      setMesh(groups.wing, mesh, mats.insert);
+      groups.wing.position.set(at[0], at[1], at[2]);
       draw();
     },
     mode(m: string) {

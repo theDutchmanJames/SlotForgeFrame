@@ -1339,22 +1339,53 @@ export const checks: BrowserCheck[] = [
   ['rear wings: a wing is picked, changed, given its own endplate, shown in 3D and exported with its template', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     const wing = () => page.evaluate(() => JSON.parse(JSON.stringify(window.slotforgeFrame.state.design.wing)));
-    const built = () => page.waitForFunction(() => { const s = window.slotforgeFrame.state, b = s.wingBuilt; return b?.data && b.key === JSON.stringify([s.design.wing, s.design.printer.nozzle, s.design.rules.maxWidth]); }, null, { timeout: 30000 });
+    const built = () => page.waitForFunction(() => { const f = window.slotforgeFrame, b = f.state.wingBuilt; return b?.data && b.key === f.wingKey(); }, null, { timeout: 30000 });
     await app.state(() => { window.builtBefore = window.slotforgeFrame.state.built; });
     await app.tool('wings', 'wing');
     await built();
-    // Both views are drawn, and the parts are listed on the right.
-    assert.ok(await page.locator('#topview #wgside').count(), 'the side view');
-    assert.equal(await page.locator('#steps .sp').count(), 4);
+    // The four drawings, and the steps; a new design's car has no wing yet.
+    for (const id of ['wgrear', 'wgtop', 'wgside', 'wgcar']) assert.equal(await page.locator(`#topview #${id}`).count(), 1, id);
+    assert.equal(await page.locator('#steps .sp').count(), 5);
+    assert.equal((await wing()).on, false);
     // A ready-made wing, then a size of your own; the chassis is not built again for it.
     await page.click('#panel [data-act=wingpreset][data-p="LMP"]');
     await built();
     assert.equal((await wing()).count, 1);
+    assert.equal((await wing()).on, true, 'a picked wing is on the car');
+    await page.click('#sub [data-act=tool][data-tool=wingShape]');
     await app.set('wing.span', 50);
     await built();
     assert.equal((await wing()).span, 50);
     assert.ok(await app.state(() => window.slotforgeFrame.state.built === window.builtBefore), 'the chassis was not rebuilt');
     assert.equal(await app.state(() => window.slotforgeFrame.state.wingBuilt.data.pieces), 1);
+    // Dragging: what is dragged stays under the mouse, though the drawing is laid out again after it.
+    const drag = async (sel: string, dx: number, dy: number) => {
+      const b = (await page.locator(sel).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 5 });
+      const now = (await page.locator(sel).boundingBox())!;
+      await page.mouse.up();
+      await built();
+      return [now.x + now.width / 2 - x - dx, now.y + now.height / 2 - y - dy];
+    };
+    const off = await drag('#topview [data-h=span]', -30, 0);
+    assert.ok((await wing()).span < 50, 'narrower');
+    assert.ok(Math.abs(off[0]) < 6, `the handle is ${off[0]} px from the mouse`);
+    const high = (await wing()).height;
+    await drag('#topview [data-h=height]', 0, -25);
+    assert.ok((await wing()).height > high, 'higher');
+    // Across the car: from a named shape to stations, one more, and back.
+    await app.set('wing.dip', 1.5);
+    await page.click('#panel [data-act=wingston]');
+    const n = (await wing()).stations.length;
+    await page.click('#panel [data-act=wingstadd]');
+    assert.equal((await wing()).stations.length, n + 1);
+    await built();
+    await drag('#topview [data-h=stUp][data-i="0"]', 0, -12);
+    assert.ok((await wing()).stations[0].up > -1.5, 'the middle went up');
+    await page.click('#panel [data-act=wingstoff]');
+    assert.equal((await wing()).stations, null);
     // Your own endplate: start from the shape, then drag one of its points in the side view.
     await page.click('#sub [data-act=tool][data-tool=wingPlates]');
     await app.unfold();
@@ -1377,6 +1408,26 @@ export const checks: BrowserCheck[] = [
     await page.click('#viewbar [data-act=view][data-view="3d"]');
     assert.ok(await page.locator('#gl canvas').isVisible());
     await page.click('#viewbar [data-act=view][data-view=top]');
+    // Kept wings: a copy stays, another wing goes on, and the two change places.
+    await page.click('#sub [data-act=tool][data-tool=wing]');
+    await app.unfold();
+    await page.click('#panel [data-act=wingkeep]');
+    await page.click('#panel [data-act=wingpreset][data-p="Ducktail"]');
+    await built();
+    assert.equal((await wing()).kind, 'duck');
+    await page.click('#panel [data-act=wingswap][data-i="0"]');
+    await built();
+    assert.equal((await wing()).plate, 'own');
+    assert.equal(await app.state(() => window.slotforgeFrame.state.design.wings[0].wing.kind), 'duck');
+    // Metal pins, a foot too thin for its hole: the button beside the note puts it right.
+    await page.click('#sub [data-act=tool][data-tool=wingLegs]');
+    await page.click('#panel [data-act=tile][data-path="wing.fix"][data-v=screw]');
+    await app.set('wing.bossD', 1.2);
+    await built();
+    await page.click('#panel .wg-look [data-act=wingfix]');
+    await built();
+    assert.ok((await wing()).bossD > 1.2, 'a wider boss');
+    await page.click('#panel [data-act=tile][data-path="wing.fix"][data-v=glue]');
     // All apart: the wing, its endplates and the leg come out as one file, with the drilling template beside it.
     await page.click('#sub [data-act=tool][data-tool=wingPrint]');
     await page.click('#panel [data-act=tile][data-path="wing.printAs"][data-v=parts]');
@@ -1384,8 +1435,53 @@ export const checks: BrowserCheck[] = [
     assert.equal(file.name, 'New chassis rear wing.stl');
     assert.ok(stlTriangles(file.bytes) > 500);
     assert.ok((await app.toasts()).some((t) => /in 4 parts/.test(t)), 'wing, two endplates and one leg');
+    const [piece] = await app.downloads(() => page.click('#panel [data-act=exportwingtest]'));
+    assert.equal(piece.name, 'New chassis wing test piece.stl');
+    // The same parts as files of their own; the endplates differ, being each other's mirror image.
+    await page.click('#panel [data-path="wing.apartFiles"]');
+    const apart = await app.downloads(() => page.click('#panel [data-act=exportwing]'), 4);
+    assert.equal(new Set(apart.map((f) => f.name)).size, 4, apart.map((f) => f.name).join('; '));
     const [template] = await app.downloads(() => page.click('#panel [data-act=exportwingtemplate]'));
     assert.equal(template.name, 'New chassis wing drilling template.stl');
+  }],
+
+  ['rear wings: on a body the wing takes its height, slope and wall, and Final check looks at it', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    // A shell 150 long, sloping down to the tail, with an inside 1 mm under the outside.
+    const L = 150, v: number[][] = [], tris: number[][] = [], top = (x: number) => 40 - x * 0.12;
+    for (const t of [0, 1]) for (const x of [0, L]) for (const y of [-31, 31]) v.push([x, y, top(x) - t]);
+    for (const o of [0, 4]) tris.push([o, o + 2, o + 3], [o, o + 3, o + 1]);
+    v.push([0, -31, 0], [0, 31, 0]);
+    tris.push([0, 8, 9]);
+    const stl = Buffer.alloc(84 + tris.length * 50);
+    stl.writeUInt32LE(tris.length, 80);
+    tris.forEach((t, i) => t.forEach((p, k) => v[p].forEach((c, a) => stl.writeFloatLE(c, 84 + i * 50 + 12 + k * 12 + a * 4))));
+    await app.tool('body', 'body');
+    await page.setInputFiles('#bodyfile', await app.tempFile('Slope.stl', stl));
+    await page.waitForFunction(() => !!window.slotforgeFrame.state.design.body);
+    await app.idle();
+    await app.tool('wings', 'wing');
+    await page.click('#panel [data-act=wingpreset][data-p="GT3 on posts"]');
+    const built = () => page.waitForFunction(() => { const f = window.slotforgeFrame, b = f.state.wingBuilt; return b?.data && b.key === f.wingKey(); }, null, { timeout: 30000 });
+    await built();
+    const panel = await page.locator('#panel').innerText();
+    assert.match(panel, /Slope there\s*6\.8°/);
+    assert.match(panel, /Wall there\s*(0\.99|1) mm/);
+    // Dragged along the car.
+    const px = await app.state(() => window.slotforgeFrame.state.design.wing.px), h = (await page.locator('#topview [data-h=move]').boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 - 40, h.y + h.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await built();
+    assert.ok(await app.state(() => window.slotforgeFrame.state.design.wing.px) < px, 'further forward');
+    // Final check knows the wing; off the car it says nothing about it.
+    await page.click('#chk');
+    assert.match(await page.locator('#panel').innerText(), /The rear wing is [\d.]+ mm above the track/);
+    await app.state(() => { window.slotforgeFrame.state.design.wing.on = false; });
+    await app.tool('wings', 'wing');
+    await page.click('#chk');
+    assert.doesNotMatch(await page.locator('#panel').innerText(), /rear wing/i);
   }],
 
   ['every tool opens its panel and every shaping tool adds a feature that builds', async (app) => {

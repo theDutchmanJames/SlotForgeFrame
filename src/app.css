@@ -118,8 +118,27 @@
 .wg-body { fill: color-mix(in srgb, var(--ink) 22%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 35%, var(--canvas)); stroke-width: .05; }
 .ins-lbl { fill: var(--muted); font-family: var(--font-ui); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .wg-presets { grid-template-columns: repeat(3, 1fr); }
-.wg-presets .ins-pre svg { max-width: 76px; aspect-ratio: 1.4; }
-.wg-presets .ins-pre .wg-body { display: none; }
+.wg-presets .ins-pre svg { max-width: 92px; height: 48px; aspect-ratio: auto; }
+.wp-top { fill: color-mix(in srgb, var(--c-plate) 82%, #fff); }
+.wp-top.hi { fill: color-mix(in srgb, var(--c-plate) 60%, #fff); }
+.wp-face { fill: color-mix(in srgb, var(--c-plate) 60%, #000); }
+.wp-plate { fill: color-mix(in srgb, var(--c-plate) 55%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 70%, var(--canvas)); stroke-width: .35; stroke-linejoin: round; }
+.wp-line { fill: none; stroke: color-mix(in srgb, var(--ink) 70%, var(--canvas)); stroke-width: .35; }
+.wp-leg { fill: var(--accent); }
+.wp-deck { fill: color-mix(in srgb, var(--ink) 16%, var(--canvas)); }
+.wg-hole { fill: var(--canvas); stroke: var(--accent); stroke-width: .1; }
+.wg-car { fill: color-mix(in srgb, var(--ink) 14%, var(--canvas)); stroke: color-mix(in srgb, var(--ink) 40%, var(--canvas)); stroke-width: .25; }
+.wg-chassis { fill: color-mix(in srgb, var(--c-plate) 60%, var(--canvas)); }
+.wg-tyre { fill: color-mix(in srgb, var(--ink) 34%, var(--canvas)); }
+.wg-road { fill: none; stroke: var(--line); stroke-width: .5; }
+.wg-dim { text-anchor: start; }
+.wgh { cursor: grab; }
+.wg-look { margin-bottom: 10px; }
+.wg-st { width: 100%; border-collapse: collapse; }
+.wg-st th { color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; padding: 0 3px 3px 0; }
+.wg-st td { padding: 0 3px 4px 0; }
+.wg-st input { width: 100%; min-width: 0; padding: 5px 4px; }
+.wg-spare b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* One-piece chassis: the part chosen in the panel, marked on the drawing. */
 .op-sel { fill: color-mix(in srgb, var(--c-sel) 28%, transparent); stroke: var(--c-sel); stroke-width: .35; pointer-events: none; }

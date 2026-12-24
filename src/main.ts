@@ -36,8 +36,9 @@ import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
-import type { Wing } from './wings.ts';
-import { WING_PRESETS, ENDPLATES, FLAT_SIDES, wingPreset, wingSide, legYs, pinsOf, deckZ } from './wings.ts';
+import { TPU, cleanWing, isTail, legMaterialOf, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
+import type { Seat, XZ } from './wings.ts';
+import { WING_TOOLS, createWingPanels, dragWing, wingDrawing, wingLine } from './wing-ui.ts';
 import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.ts';
 // The pages of a one-piece chassis: the main settings first, then each part with all of its own.
 const OP_PAGES: string[] = ['main', ...ONE_PIECE_PARTS], OP_NAMES: Record<string, string> = { main: 'Chassis', ...ONE_PIECE_NAMES };
@@ -96,7 +97,7 @@ interface AppState {
   tool: string;
   view: string;
   focus: string;
-  show: { parts: boolean; track: boolean; body: boolean; solid: boolean; inserts: boolean };
+  show: { parts: boolean; track: boolean; body: boolean; solid: boolean; inserts: boolean; wing: boolean };
   tab: 'chassis' | 'pod';
   insSel: number;
   insPt: number | null;
@@ -104,7 +105,7 @@ interface AppState {
   insLib: LibItem[] | null;
   insLibBusy?: boolean;
   secs: Record<string, boolean>;
-  insView: { wedge: boolean; wheel: boolean; car: boolean };
+  insView: { wedge: boolean; wheel: boolean; car: boolean; wingCar: boolean };
   insBuilt: PartBuilt | null;
   wingBuilt: PartBuilt | null;
   wingPt: number | null;
@@ -128,7 +129,7 @@ interface AppState {
   sel: Record<string, string>;
   coupon: { key?: string; asked?: string; data?: Reply; error?: string } | null;
   measure: { on: boolean; a: number[] | null; b: number[] | null };
-  ui: { trace: { mode: string; extend: number; edge: number; gap: number; band: number; wellSide: number; wellEnd: number; headroom: number }; insZone?: { centre: number; ring: number } };
+  ui: { trace: { mode: string; extend: number; edge: number; gap: number; band: number; wellSide: number; wellEnd: number; headroom: number }; insZone?: { centre: number; ring: number }; wingReal: { span: number; chord: number; height: number } };
   tracing: boolean;
   theme: ReturnType<typeof loadTheme>;
   home: boolean;
@@ -157,14 +158,14 @@ const state: AppState = {
   tool: 'fill',
   view: 'top',
   focus: 'both',
-  show: { parts: true, track: true, body: true, solid: false, inserts: true },
+  show: { parts: true, track: true, body: true, solid: false, inserts: true, wing: true },
   tab: 'chassis',
   insSel: 0, // the chosen layer of the insert being edited
   insPt: null, // the chosen point of a drawn layer
   insFolder: null, // the gallery folder shown in the insert panel: 'pat', 'jiv' or 'lib' (null: as the insert is)
   insLib: null, // the inserts in the library, for that gallery
   secs: {}, // which folding sections of the panels are open: { key: true/false }
-  insView: { wedge: false, wheel: true, car: false },
+  insView: { wedge: false, wheel: true, car: false, wingCar: false },
   insBuilt: null, // the insert as built: { key, data } or { key, error }
   wingBuilt: null, // the rear wing as built: { key, data } or { key, error }
   wingPt: null, // the chosen point of your own endplate
@@ -184,7 +185,7 @@ const state: AppState = {
   sel: {}, // the chosen one of each shaping feature: { rib: id, … }
   coupon: null, // the calibration coupon for this design, once built: { key, data }
   measure: { on: false, a: null, b: null }, // the measuring tool in the top view: two points
-  ui: { trace: { mode: 'inside', extend: 0.5, edge: 1.5, gap: 1.5, band: 6, wellSide: 1, wellEnd: 1.5, headroom: 1 } }, // settings of tools that are not part of the design
+  ui: { trace: { mode: 'inside', extend: 0.5, edge: 1.5, gap: 1.5, band: 6, wellSide: 1, wellEnd: 1.5, headroom: 1 }, wingReal: { span: 1800, chord: 300, height: 290 } }, // settings of tools that are not part of the design
   tracing: false,
   theme: loadTheme(),
   // Home: shown or not; the design's place in Your designs; and the page's own choices.
@@ -217,7 +218,7 @@ const MENUS = [
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], ({ main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' } as Record<string, string>)[part]])],
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
   ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
-  ['wings', 'Wings', 'wing', [['wing', 'Wing', 'wing'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and mounting', 'lug'], ['wingPrint', 'Print', 'print']]],
+  ['wings', 'Wings', 'wing', [['wing', 'Start and place', 'wing'], ['wingShape', 'Shape', 'profile'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and fixing', 'lug'], ['wingPrint', 'Print', 'print']]],
   ['print', 'Print', 'print', [['printer', 'Printer', 'print'], ['coupon', 'Calibration coupon', 'coupon'], ['inspect', 'Clearance inspection', 'ruler']]],
 ] as Menu[];
 const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs']);
@@ -373,7 +374,7 @@ function dropUnusedMeshes() {
 }
 
 // The design less its inserts: when only an insert changed, the chassis and the pod need no new build.
-const carPart = (d: Design) => JSON.stringify({ ...d, inserts: null, wing: null, guide: null });
+const carPart = (d: Design) => JSON.stringify({ ...d, inserts: null, wing: null, wings: null, guide: null });
 function commit() {
   syncReferences(state.design);
   const before = carPart(JSON.parse(lastSnap));
@@ -435,7 +436,7 @@ function replaceDesign(design: Design, from: { id?: string; saved?: boolean; eve
 
 // What a card in Your designs says about the open design.
 function designInfo() {
-  const d = state.design, bad = [...checks(d), ...(state.built?.notes ?? []), ...bodyNotes()].filter((r) => !r.ok && !r.soft).length;
+  const d = state.design, bad = checkRows().filter((r) => !r.ok && !r.soft).length;
   return {
     kind: d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
     detail: detailOf(d),
@@ -1348,157 +1349,133 @@ const PANEL_RING = (d: Design) => {
 // in the view, its parts in the list on the right, and the wing alone in 3D.
 const wingMode = () => state.menu === 'wings';
 const partMode = () => insMode() || wingMode();
-const wingKey = () => JSON.stringify([state.design.wing, state.design.printer.nozzle, state.design.rules.maxWidth]);
-let wingToken = 0, wingTimer = 0;
+// Where the wing sits: on the body where there is one, with what was read from it. Worked out again only when
+// the wing, the body or the wheelbase changed.
+let seatCache: { key: string; seat: Seat } | null = null;
+function wingSeat(): Seat {
+  const d = state.design, body = bodyPlaced(), key = JSON.stringify([d.wing, body.key, d.car.wheelbase]);
+  if (seatCache?.key !== key) seatCache = { key, seat: seatWing(d.wing, body.placed, d.car.wheelbase) };
+  return seatCache.seat;
+}
+const wingKey = () => JSON.stringify([state.design.wing, state.design.printer.nozzle, state.design.rules.maxWidth, bodyPlaced().key, state.design.car.wheelbase]);
+// Its checks: how it is built, and how it sits on the car.
+function wingNotes(): Check[] {
+  const d = state.design, c = state.wingBuilt, s = summary(d), rear = d.car.rear, inside = tyreInner(d, 'rear');
+  const built: Check[] = c?.error ? [{ ok: false, title: 'The rear wing could not be built', text: c.error }] : c?.data?.notes ?? [];
+  const nose = Math.min(s.minX, ...bodyPlaced().hull.map((p) => p[0]));
+  return [...built, ...(d.wing.on ? wingCarChecks(d.wing, wingSeat(), { rear: d.car.wheelbase, tyreD: rear.tyreD, tyreIn: inside, tyreOut: inside + rear.tyreW, maxHeight: d.rules.maxHeight, maxLength: d.rules.maxLength, front: nose }) : [])];
+}
+let wingToken = 0, wingTimer = 0, wingAsked = '';
 function rebuildWing(delay = 40) {
-  if (!wingMode()) return;
+  if (!wingMode() && !state.design.wing.on) return;
   clearTimeout(wingTimer);
   wingTimer = setTimeout(async () => {
     const token = ++wingToken, key = wingKey();
     if (state.wingBuilt?.key !== key) {
+      wingAsked = key;
+      const seat = wingSeat();
       try {
-        const data = await call('wing', { wing: state.design.wing, nozzle: state.design.printer.nozzle, maxWidth: state.design.rules.maxWidth });
+        const data = await call('wing', { wing: seat.wing, ground: seat.ground, nozzle: state.design.printer.nozzle, maxWidth: state.design.rules.maxWidth });
         if (token !== wingToken) return;
         state.wingBuilt = { key, data };
       } catch (e) {
         if (token !== wingToken) return;
         state.wingBuilt = { key, error: (e as Error).message };
       }
+      wingAsked = '';
     }
-    syncViewport();
+    syncWing();
     renderStatus();
+    renderCheckChip();
+    // The notes in the panel come from the build. A field being typed in keeps its panel until it is left.
+    if ((wingMode() || state.tool === 'check' || state.tool === 'g-check') && !pointerDown && !document.activeElement?.closest('#panel input, #panel select')) renderPanel();
   }, delay);
 }
-// Side-view points (x, z) as an SVG path, up on screen being up.
-const sidePath = (pts: number[][], dx = 0) => 'M' + pts.map(([x, z]) => `${round(x + dx, 3)} ${round(-z, 3)}`).join('L') + 'Z';
-// The wing from the side, starting at `dx`: body, endplate, wing, flap, Gurney flap, one leg and its pins.
-function wingSideSVG(w: Wing, dx = 0, o: { bare?: boolean } = {}) {
-  const sd = wingSide(w), b = sd.box, out = [], f = sd.leg.foot[0];
-  const x0 = Math.min(b.x0, f - w.legD) - 2, x1 = Math.max(b.x1, f + w.legD) + 2;
-  if (!o.bare) out.push(`<path class="wg-body" d="${sidePath([[x0, deckZ(w, x0)], [x1, deckZ(w, x1)], [x1, deckZ(w, x1) - w.wall], [x0, deckZ(w, x0) - w.wall]], dx)}"/>`);
-  out.push(`<path class="wg-plate" d="${sidePath(sd.plate, dx)}"/>`);
-  for (const sh of [sd.main.pts, sd.flap?.pts, sd.gurney]) if (sh) out.push(`<path class="wg-wing" d="${sidePath(sh, dx)}"/>`);
-  out.push(`<path class="wg-leg" d="${sidePath(sd.leg.outline, dx)}"/>`);
-  if (!o.bare) {
-    for (const p of pinsOf(w, sd)) {
-      out.push(`<rect class="wg-pin" x="${p.x - w.pinD / 2 + dx}" y="${-p.z}" width="${w.pinD}" height="${p.below}"/>`);
-      if (w.fix === 'melt') out.push(`<ellipse class="wg-stake" cx="${p.x + dx}" cy="${-p.z + w.wall + w.pinD * 0.3}" rx="${w.pinD * 0.95}" ry="${w.pinD * 0.38}"/>`);
-    }
-    if ((w.fix === 'melt' && w.collar) || w.fix === 'glue') {
-      const h = w.legD / 2 + (w.fix === 'glue' ? 0.6 : 0.5);
-      out.push(`<path class="${w.fix === 'glue' ? 'wg-glue' : 'wg-leg'}" d="${sidePath([[f - h, deckZ(w, f - h)], [f + h, deckZ(w, f + h)], [f + h, deckZ(w, f + h) + 0.4], [f - h, deckZ(w, f - h) + 0.4]], dx)}"/>`);
-    }
-  }
-  const low = Math.min(deckZ(w, x0), deckZ(w, x1)) - w.wall - w.pinD - 1;
-  return { body: out.join(''), x0: x0 + dx, x1: x1 + dx, z0: o.bare ? Math.min(b.z0, deckZ(w, f)) - 0.5 : low, z1: Math.max(b.z1, sd.leg.top) + 1, sd };
+// The built wing in 3D: alone in Wings, or where it stands on the car.
+function syncWing() {
+  const d = state.design, mesh = state.wingBuilt?.data?.mesh ?? null;
+  if (wingMode()) viewport!.setInsert(mesh);
+  viewport!.setWing(d.wing.on || (wingMode() && state.insView.wingCar) ? mesh : null, [d.car.wheelbase + d.wing.px, d.wing.py, wingSeat().z]);
 }
-// The wing from behind: the span, the endplates, the legs and their pins under the body's skin.
-function wingRearSVG(w: Wing, dx = 0) {
-  const sd = wingSide(w), half = w.span / 2, T = w.plateT, out = [], fz = sd.leg.foot[1];
-  const zs = (pts: number[][]) => [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
-  const W = half + T + 3;
-  out.push(`<rect class="wg-body" x="${-W + dx}" y="${-fz}" width="${2 * W}" height="${w.wall}"/>`);
-  for (const sh of [sd.main.pts, sd.flap?.pts, sd.gurney]) if (sh) { const [a, b] = zs(sh); out.push(`<rect class="wg-wing" x="${-half + dx}" y="${-b}" width="${w.span}" height="${b - a}"/>`); }
-  const [p0, p1] = zs(sd.plate);
-  for (const s of [1, -1]) out.push(`<rect class="wg-plate" x="${(s > 0 ? half : -half - T) + dx}" y="${-p1}" width="${T}" height="${p1 - p0}"/>`);
-  const legTop = w.legs === 'swan' ? sd.leg.top : sd.leg.att[1];
-  for (const y of legYs(w)) {
-    out.push(`<rect class="wg-leg" x="${y - w.legW / 2 + dx}" y="${-legTop}" width="${w.legW}" height="${legTop - fz}"/>`);
-    if (w.pins > 0) out.push(`<rect class="wg-pin" x="${y - w.pinD / 2 + dx}" y="${-fz}" width="${w.pinD}" height="${w.fix === 'melt' ? w.wall + w.pinD : Math.max(0.3, w.wall * 0.7)}"/>`);
-    if (w.fix === 'glue') { const h = w.legW / 2 + 0.5; out.push(`<rect class="wg-glue" x="${y - h + dx}" y="${-fz - 0.4}" width="${2 * h}" height="0.4"/>`); }
-    if (w.fix === 'melt' && w.pins > 0) out.push(`<ellipse class="wg-stake" cx="${y + dx}" cy="${-fz + w.wall + w.pinD * 0.3}" rx="${w.pinD * 0.95}" ry="${w.pinD * 0.38}"/>`);
+// The body from the side, as an outline: its highest and lowest place at every millimetre along the car.
+let bodyLine: { key: string | null; line: XZ[] } = { key: null, line: [] };
+function bodySide(): XZ[] {
+  const { placed, key } = bodyPlaced();
+  if (!placed) return [];
+  if (bodyLine.key === key) return bodyLine.line;
+  const p = placed.positions, t = placed.indices, hi = new Map<number, number>(), lo = new Map<number, number>();
+  const see = (x: number, z: number) => { const k = Math.round(x); if (!(z <= hi.get(k)!)) hi.set(k, z); if (!(z >= lo.get(k)!)) lo.set(k, z); };
+  for (let i = 0; i < t.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = t[i + e] * 3, b = t[i + ((e + 1) % 3)] * 3, n = Math.max(1, Math.ceil(Math.abs(p[b] - p[a])));
+    for (let q = 0; q <= n; q++) see(p[a] + ((p[b] - p[a]) * q) / n, p[a + 2] + ((p[b + 2] - p[a + 2]) * q) / n);
   }
-  return { body: out.join(''), x0: -W + dx, x1: W + dx, z0: fz - w.wall - w.pinD - 1, z1: Math.max(p1, legTop) + 1, sd, half, p1 };
+  const xs = [...hi.keys()].sort((a, b) => a - b);
+  bodyLine = { key, line: [...xs.map((x): XZ => [x, hi.get(x)!]), ...xs.reverse().map((x): XZ => [x, lo.get(x)!])] };
+  return bodyLine.line;
 }
+// While something is dragged the drawing keeps its scale, so that what is dragged stays under the mouse.
+let wingHold: { layout: ReturnType<typeof wingDrawing>['layout']; handle: string } | null = null;
 function wingSVG() {
-  const w = state.design.wing, svg = $('#topview');
-  // From behind at the left, full size; from the side at the right, drawn larger (a wing is wide and shallow).
-  const rear = wingRearSVG(w, 0), side = wingSideSVG(w, 0), rw = rear.x1 - rear.x0, sw = side.x1 - side.x0;
-  const k = Math.min(4, Math.max(1, (rw * 0.55) / sw)), gap = rw * 0.1, ox = rear.x1 + gap - side.x0 * k;
-  const yTop = Math.min(-rear.z1, -side.z1 * k), yBot = Math.max(-rear.z0, -side.z0 * k), H = yBot - yTop, Wd = ox + side.x1 * k - rear.x0;
-  const fs = Math.max(H, Wd * 0.3) * 0.04, m = fs * 3;
-  placeView(svg, [rear.x0 - m, yTop - m, Wd + 2 * m, H + 2 * m]);
-  const sd = side.sd, b = sd.box, out = [rear.body];
-  const ty = -rear.z1 - fs * 0.6;
-  out.push(`<path class="ins-dim" d="M${-rear.half} ${ty}H${rear.half}" style="stroke-width:${fs * 0.06}"/><text class="ins-dimt" style="font-size:${fs}px" x="0" y="${ty - fs * 0.35}">span ${f1(w.span)} · ${f1(w.span + 2 * w.plateT)} over the endplates</text>`);
-  out.push(`<text class="ins-lbl" style="font-size:${fs * 0.8}px" x="${rear.x0}" y="${-rear.z0 + fs * 1.2}">From behind</text>`);
-  // The side view in a group of its own scale; the handles of your own endplate are in it, so that dragging reads its coordinates.
-  const g = [side.body], fk = fs / k;
-  g.push(`<text class="ins-dimt" style="font-size:${fk}px" x="${(side.x0 + side.x1) / 2}" y="${-side.z1 - fk * 0.4}">chord ${f1(w.chord)} · ${f1(w.angle)}° · ${f1(w.height)} above the body</text>`);
-  g.push(`<text class="ins-lbl" style="font-size:${fk * 0.8}px" x="${side.x0}" y="${-side.z0 + fk * 1.2}">From the side, through a leg · ×${f1(k)}</text>`);
-  if (state.tool === 'wingPlates' && w.plate === 'own' && w.plateOwn) {
-    const hs = fk * 0.3, L = b.x1 - b.x0, Hb = b.z1 - b.z0;
-    w.plateOwn.forEach(([u, v], i) => { const x = b.x0 + u * L, z = b.z0 + v * Hb; g.push(`<rect class="hd ${i === state.wingPt ? 'on' : ''}" data-drag="wpt" data-i="${i}" x="${x - hs}" y="${-z - hs}" width="${2 * hs}" height="${2 * hs}" style="stroke-width:${hs * 0.25}"/>`); });
-  }
-  out.push(`<g id="wgside" transform="translate(${ox} 0) scale(${k})">${g.join('')}</g>`);
-  svg.innerHTML = out.join('');
+  const d = state.design, svg = $('#topview'), s = summary(d), r = (w: 'front' | 'rear') => d.car[w].tyreD / 2;
+  const drawn = wingDrawing({
+    seat: wingSeat(), tool: state.tool, point: state.wingPt, drag: wingHold?.handle ?? null,
+    car: { rear: d.car.wheelbase, clearance: d.car.clearance, wheels: [{ x: 0, r: r('front') }, { x: d.car.wheelbase, r: r('rear') }], plate: [s.minX, s.maxX], body: bodySide() },
+  }, wingHold?.layout);
+  if (!wingHold) placeView(svg, drawn.layout.viewBox);
+  svg.innerHTML = drawn.html;
+  return drawn.layout;
+}
+// Its weight, in the material of each part.
+function wingGrams() {
+  const c = state.wingBuilt?.data, d = state.design;
+  if (!c) return null;
+  const of = (id: string) => (id === 'tpu' ? TPU : (MATERIALS as Record<string, { name: string; density: number }>)[id]) ?? TPU, g = (v: number, id: string) => `${((v / 1000) * of(id).density).toFixed(2)} g in ${of(id).name}`;
+  const body = wingMaterial(d.wing, d.printer.material), leg = legMaterialOf(d.wing, d.printer.material), legs = c.legVolume ?? 0;
+  return { wing: g(c.volume - legs, body), legs: g(legs, leg), total: ((c.volume - legs) / 1000) * of(body).density + (legs / 1000) * of(leg).density };
 }
 function wingLights() {
-  const c = state.wingBuilt, notes: Check[] = c?.data?.notes ?? [];
+  const c = state.wingBuilt, notes = wingNotes();
   if (c?.error) return `<span><i class="dot bad"></i>${esc(c.error)}</span>`;
   const bad = notes.filter((n) => !n.ok && !n.soft).length, soft = notes.filter((n) => !n.ok && n.soft).length, shown = notes.filter((n) => !n.ok).slice(0, 2);
   return (shown.length ? shown : notes.slice(0, 1)).map((n) => `<span><i class="dot ${n.ok ? 'ok' : n.soft ? 'w' : 'bad'}"></i>${esc(n.title)}</span>`).join('') +
-    `<span><i class="dot ${bad ? 'bad' : soft ? 'w' : 'ok'}"></i>${c?.data ? (bad ? `${bad} problem${bad > 1 ? 's' : ''}` : `${((c.data.volume / 1000) * MATERIALS[state.design.printer.material].density).toFixed(2)} g`) : 'Building…'}</span>`;
-}
-const WING_TOOLS = [['wing', 'Wing'], ['wingPlates', 'Endplates'], ['wingLegs', 'Legs and mounting'], ['wingPrint', 'Print']];
-function wingLine(tool: string, w: Wing) {
-  if (tool === 'wing') return `${f1(w.span)} × ${f1(w.chord)} · ${f1(w.angle)}°${w.element2 ? ' · two elements' : ''}${w.gurney > 0 ? ' · Gurney' : ''}`;
-  if (tool === 'wingPlates') return `${ENDPLATES[w.plate]} · ${f1(w.plateT)} thick`;
-  if (tool === 'wingLegs') return `${w.count === 1 ? 'one' : 'two'} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'} · ${w.fix === 'melt' ? 'pins melted inside' : 'glued'}`;
-  return ({ one: 'one piece', kit: 'kit: legs apart', parts: 'all apart' } as Record<string, string>)[w.printAs];
+    `<span><i class="dot ${bad ? 'bad' : soft ? 'w' : 'ok'}"></i>${c?.data ? (bad ? `${bad} problem${bad > 1 ? 's' : ''}` : `${wingGrams()!.total.toFixed(2)} g`) : 'Building…'}</span>`;
 }
 function wingSteps() {
   const w = state.design.wing;
-  $('#tabs').innerHTML = `<button class="on">Rear wing · ${WING_TOOLS.length} parts</button>`;
+  $('#tabs').innerHTML = `<button class="on">Rear wing · ${WING_TOOLS.length} steps</button>`;
   $('#steps').innerHTML = WING_TOOLS.map(([t, name], i) => `<div class="sp ${state.tool === t ? 'cur' : ''}" data-act="tool" data-tool="${t}"><span class="n">${i + 1}</span><span class="t">${name}<small>${esc(wingLine(t, w))}</small></span><span></span><span></span></div>`).join('');
 }
-const W = (k: string) => `wing.${k}`;
-const PANEL_WING = (d: Design) => {
-  const w = d.wing;
-  return head('Wings', 'Rear wing', 'A wing for the body, printed apart and fixed to it with pins through the body. Start from a wing, then make it yours.') +
-    S('start', 'Start from a wing', esc(d.scale), `
-    <div class="ins-presets wg-presets">${Object.keys(WING_PRESETS).map((n) => { const p = wingPreset(n, d.scale), s = wingSideSVG(p, 0, { bare: true }); return `<button class="ins-pre" data-act="wingpreset" data-p="${esc(n)}"><svg viewBox="${s.x0} ${-s.z1} ${s.x1 - s.x0} ${s.z1 - s.z0}">${s.body}</svg>${esc(n)}</button>`; }).join('')}</div>`, { open: true }) +
-    S('wing', 'The wing', `${f1(w.span)} × ${f1(w.chord)} · ${f1(w.angle)}°${w.gurney > 0 ? ' · Gurney' : ''}`, `<div class="g2">${num('Span (between the endplates)', W('span'), 'mm', { min: 5 })}${num('Chord (front to back)', W('chord'), 'mm', { min: 1 })}${num('Thickness', W('thick'), '% chord', { min: 2, max: 30 })}${num('Camber', W('camber'), '% chord', { min: 0, max: 15 })}${num('Angle', W('angle'), '°', { min: -10, max: 45 })}${num('Gurney flap', W('gurney'), 'mm', { min: 0 })}${num('Thinnest edge', W('edge'), 'mm', { min: 0.1 })}</div>
-    <div class="hint">Gurney flap 0: none. The thinnest edge keeps the trailing edge thick enough to print.</div>
-    <label class="f">Flat side <span class="muted">(to print the wing lying flat)</span></label><div class="seg wide">${Object.entries(FLAT_SIDES).map(([v, t]) => segBtn(W('flat'), v, t)).join('')}</div>`, { open: true }) +
-    S('flap', 'Flap', w.element2 ? `${f1(w.chord2)} · ${f1(w.angle2)}° · gap ${f2(w.gap)}` : 'none', `
-    ${chk('A second element behind it (a flap)', W('element2'))}
-    ${w.element2 ? `<div class="g2">${num('Flap chord', W('chord2'), 'mm', { min: 0.5 })}${num('Flap angle', W('angle2'), '°', { min: -10, max: 70 })}${num('Gap to the wing', W('gap'), 'mm', { min: 0 })}</div>` : ''}`) +
-    about('<div class="note">The section is a wing profile turned upside down, as on the real cars. At this scale it does nothing for grip: the angle and the flaps are there for the look.</div>');
-};
-const PLATE_ICONS: Record<string, string> = { gt3: '<path d="M7 18l4 2h16V5H10L7 8z"/>', rect: '<path d="M7 5h20v15H7z"/>', round: '<rect x="7" y="5" width="20" height="15" rx="4"/>', tall: '<path d="M7 21h20V4H14L7 7z"/>', own: '<path d="M7 19c3-12 9-16 20-14l-2 15z"/>' };
-const PANEL_WING_PLATES = (d: Design) => {
-  const w = d.wing;
-  return head('Wings', 'Endplates', 'The plates at the ends of the wing. Choose a shape and size it round the wing.') +
-    S('shape', 'Shape and size', `${ENDPLATES[w.plate]} · ${f1(w.plateT)} thick`, tiles(W('plate'), Object.entries(ENDPLATES).filter(([k]) => k !== 'own' || w.plateOwn).map(([k, n]) => [k, n, PLATE_ICONS[k]]), 3) +
-    `<div class="g2">${num('Thickness', W('plateT'), 'mm', { min: 0.2 })}${num('Above the wing', W('above'), 'mm', { min: 0 })}${num('Below the wing', W('below'), 'mm', { min: 0 })}${num('Ahead of the wing', W('fwd'), 'mm', { min: 0 })}${num('Behind the wing', W('aft'), 'mm', { min: 0 })}</div>`, { open: true }) +
-    S('own', 'Your own shape', w.plate === 'own' ? `${w.plateOwn!.length} points` : 'not used', `
-    <div class="row"><button class="btn sm ghost" data-act="wingownfrom">${ico('pen')}Start from this shape</button><button class="btn sm ghost" data-act="wingsvg">${ico('import')}Import SVG…</button></div>
-    ${w.plate === 'own' ? `<div class="row">${state.wingPt != null ? `<span class="muted">Point ${state.wingPt + 1}</span>` : ''}<button class="btn sm ghost" data-act="wptadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="wptdel" ${w.plateOwn!.length > 3 ? '' : 'disabled'}>${ico('trash')}Remove point</button></div>
-      <div class="hint">Drag the points in the side view. The shape follows the wing: it stretches with the sizes above.</div>` : '<div class="hint">Start from one of the shapes above and change it point by point, or bring in an outline drawn elsewhere as an SVG.</div>'}`, { open: w.plate === 'own' });
-};
-const PANEL_WING_LEGS = (d: Design) => {
-  const w = d.wing;
-  return head('Wings', 'Legs and mounting', 'How the wing stands on the body, and how it is fixed to it.') +
-    S('legs', 'Legs', `${w.count === 1 ? 'one' : 'two'} ${w.legs === 'swan' ? 'swan neck' : 'post'}${w.count === 1 ? '' : 's'} · ${f1(w.height)} high`, tiles(W('legs'), [['swan', 'Swan neck', '<path d="M6 8h16M22 8c4 0 4 2 4 5v8M6 8v3"/>'], ['posts', 'Posts below', '<path d="M5 7h24M12 7v14M22 7v14"/>']], 3) +
-    `<div class="g2">${num('Legs', W('count'), '', { min: 1, max: 2, int: true })}${w.count === 2 ? num('Apart, centre to centre', W('spacing'), 'mm', { min: 0 }) : ''}${num('Height above the body', W('height'), 'mm', { min: 0.5 })}${num('Leg width (from behind)', W('legW'), 'mm', { min: 0.2 })}${num('Leg depth (from the side)', W('legD'), 'mm', { min: 0.5 })}${w.legs === 'posts' ? num('Lean', W('lean'), '°', { min: -45, max: 45 }) : ''}${num('Holds the wing at', W('attach'), '% chord', { min: 5, max: 95 })}</div>`, { open: true }) +
-    S('fix', 'Fixed to the body', `${w.fix === 'melt' ? 'pins melted inside' : 'glued'} · ${w.pins} pin${w.pins === 1 ? '' : 's'} per leg`, tiles(W('fix'), [['melt', 'Pins, melted inside', '<path d="M17 3v12M11 21c2-4 10-4 12 0"/>'], ['glue', 'Glued', '<path d="M8 15h18M12 15v-6h10v6"/><circle cx="17" cy="20" r="1.5"/>']], 3) +
-    `<div class="g2">${num('Pin diameter', W('pinD'), 'mm', { min: 0.3 })}${num('Pins per leg', W('pins'), '', { min: 0, max: 2, int: true })}${num('Body wall', W('wall'), 'mm', { min: 0.1, tag: ' ' + srcTag(false) })}${num('Body slope', W('deck'), '°', { min: -30, max: 30 })}</div>
-    ${w.fix === 'melt' ? chk('A collar on the body, so the wing always stands at the same height', W('collar')) + `<div class="hint">Each pin is as long as the wall and its own diameter (${f2(w.wall + w.pinD)} mm). Push the pins through, then melt the ends over from inside with a soldering iron: each becomes a small head that holds.</div>`
-      : `<div class="hint">${w.pins ? 'Short pins locate the wing; a' : 'No pins: a'} flat foot under each leg takes the glue. Thin CA glue on a printed or hard plastic body, a canopy glue on Lexan.</div>`}`, { open: true }) +
-    about('<div class="note">Measure the body’s wall where the wing goes: a hard plastic body is about 1 mm, Lexan much less. The slope is how steeply the body falls away towards the tail there. Pins per leg 0: none.</div>');
-};
-const PANEL_WING_PRINT = (d: Design) => {
-  const w = d.wing, c = state.wingBuilt?.data;
-  return head('Wings', 'Print', 'In one piece, or in parts that fit together.') +
-    tiles(W('printAs'), [['one', 'One piece', '<path d="M5 8h24M10 8v10M24 8v10M5 5v6M29 5v6"/>'], ['kit', 'Kit: legs apart', '<path d="M5 8h24M5 5v6M29 5v6M10 13v8M24 13v8"/>'], ['parts', 'All apart', '<path d="M9 8h16M4 5v6M30 5v6M11 14v8M23 14v8"/>']], 3) +
-    `<div class="note">${({ one: 'In one piece the wing prints upside down, the top of the wing towards the bed and the legs pointing up. It is the strongest; the space under the wing needs supports.',
-      kit: 'As a kit the legs print lying on their side, which makes them strong, and the wing has a socket for each. Glue them in.',
-      parts: `All apart, the wing, both endplates and the legs print on their own. The endplates lie flat with a pocket the wing's end fits into, so their faces come out clean. ${w.flat === 'none' ? 'The wing is curved all round, so it prints upside down on its edges: give it a flat side (Wing › Flat side) to print it lying flat.' : `The wing lies on its flat ${w.flat === 'under' ? 'underside' : 'top'}.`} Glue it together; you can paint the parts first.` } as Record<string, string>)[w.printAs]}</div>
-    ${c ? kv([['Weight', `${((c.volume / 1000) * MATERIALS[d.printer.material].density).toFixed(2)} g in ${MATERIALS[d.printer.material].name}`], ['Over the endplates', `${f1(w.span + 2 * w.plateT)} mm`]]) : ''}
-    <div class="row"><button class="btn primary" data-act="exportwing">${ico('export')}Export the wing</button><button class="btn sm ghost" data-act="exportwingtemplate">${ico('ruler')}Drilling template</button><button class="btn sm ghost" data-act="library" data-kind="wing">${ico('library')}Library</button></div>
-    <div class="note">The <b>drilling template</b> is a thin strip with a hole for every pin and a notch on the car's centre line. Lay it on the body, notch to the front, and drill through.</div>`;
-};
+const wingPanels = createWingPanels({ esc, ico, f1, f2, num, chk, sel, tiles, segBtn: (...a) => segBtn(...a), S, about, head, kv });
+const wingPanel = (tool: string) => (d: Design) => wingPanels[tool](d, { notes: wingNotes(), seat: wingSeat(), grams: wingGrams(), scale: d.scale, printer: d.printer.material, point: state.wingPt, spares: d.wings, hasBody: !!bodyPlaced().placed, real: state.ui.wingReal });
+// Picks an SVG drawing and hands over its outline.
+function pickOutline(use: (pts: number[][], name: string) => void) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.svg,image/svg+xml' });
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try { use(svgOutline(await file.text()), file.name); } catch (e) { toast((e as Error).message, true); }
+  };
+  input.click();
+}
+async function saveWing(test = false) {
+  const { wing, ground } = wingSeat(), base = `${fileBase()} ${test ? 'wing test piece' : 'rear wing'}`;
+  try {
+    const p = await call('wingPrint', { wing, ground, test });
+    if (test) {
+      download(encodeSTL(layFlat(p.mesh), 'SlotForge Frame wing test piece'), `${base}.stl`, 'model/stl');
+      return toast('Exported a test piece: one leg, and the piece of the wing it goes into.');
+    }
+    if (wing.apartFiles && p.files.length > 1) {
+      // Every part once, with how often to print it in its name.
+      const files: { name: string; mesh: Mesh; n: number }[] = [], same = (a: Mesh, b: Mesh) => a.positions.length === b.positions.length && a.positions.every((v, i) => Math.abs(v - b.positions[i]) < 0.002);
+      for (const f of p.files as { name: string; mesh: Mesh }[]) { const twin = files.find((q) => same(q.mesh, f.mesh)); if (twin) twin.n += wing.copies; else files.push({ ...f, n: wing.copies }); }
+      for (const f of files) download(encodeSTL(f.mesh, `SlotForge Frame ${f.name}`), `${base}, ${f.name}${f.n > 1 ? ` (print ${f.n})` : ''}.stl`, 'model/stl');
+      return toast(`Exported the rear wing as ${files.length} files.`);
+    }
+    download(encodeSTL(layFlat(p.mesh), 'SlotForge Frame rear wing'), `${base}.stl`, 'model/stl');
+    toast(p.pieces > 1 ? `Exported the rear wing in ${p.pieces} parts, laid out for printing.` : isTail(wing) ? 'Exported the tail in one piece, lying on its underside.' : 'Exported the rear wing in one piece, upside down for printing.');
+  } catch (e) { toast((e as Error).message, true); }
+}
 
 // The seat settings the rear uprights and the front bearing uprights share. `th` is the key of the upright's thickness.
 // A flanged bearing or bushing: any bearing can have one, set here or in the library.
@@ -1635,10 +1612,11 @@ function driveSections(d: Design) {
 }
 
 const PANELS: Record<string, (d: Design) => string> = {
-  wing: PANEL_WING,
-  wingPlates: PANEL_WING_PLATES,
-  wingLegs: PANEL_WING_LEGS,
-  wingPrint: PANEL_WING_PRINT,
+  wing: wingPanel('wing'),
+  wingShape: wingPanel('wingShape'),
+  wingPlates: wingPanel('wingPlates'),
+  wingLegs: wingPanel('wingLegs'),
+  wingPrint: wingPanel('wingPrint'),
   ...Object.fromEntries(OP_PAGES.map((part) => [`op-${part}`, PANEL_ONEPIECE])),
   insertRear: PANEL_INSERT,
   insertFront: PANEL_INSERT,
@@ -2251,6 +2229,7 @@ function checkPanel(d: Design, inGuide: boolean) {
   const one = builtIn(d) || !!d.onePiece;
   const verdict = state.error ? 'Cannot be built' : bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''} to fix` : 'Ready to print';
   const go = (r: Check) => {
+    if (r.tool) return (r.fix ? `<button class="btn sm ghost gfix" data-act="wingfix" data-path="${r.fix.path}" data-v="${esc(JSON.stringify(r.fix.value))}">${esc(r.fix.label)}</button>` : '') + (inGuide ? '' : `<button class="btn sm ghost gfix" data-act="tool" data-tool="${r.tool}">Go to Wings</button>`);
     const i = stepOfCheck(r.title);
     if (i >= GLAST) return '';
     if (inGuide) return `<button class="btn sm ghost gfix" data-act="gstep" data-i="${i}">Go to step ${i + 1}: ${GUIDE_STEPS[i].name}</button>`;
@@ -2736,10 +2715,10 @@ function renderView() {
   else viewport!.resize();
   $('#insec').hidden = !((insMode() || opMode()) && top);
   // In Inserts the 3D view shows the insert alone, or the car with the inserts in its wheels.
-  const onCar = insMode() && state.insView.car;
+  const onCar = (insMode() && state.insView.car) || (wingMode() && state.insView.wingCar);
   viewport!.mode(partMode() && !onCar ? 'insert' : 'car');
   // The camera frames the part shown: an insert close in, a wing from further away.
-  const part = insMode() && !onCar ? 'insert' : wingMode() ? 'wing' : null;
+  const part = onCar ? null : insMode() ? 'insert' : wingMode() ? 'wing' : null;
   if (part !== state.framed) {
     state.framed = part;
     if (part === 'insert') viewport!.frame(6, [0, 0, 0.6]);
@@ -2747,14 +2726,14 @@ function renderView() {
   }
   syncEditorViewport();
   viewport!.showWheels(state.show.inserts);
-  if (onCar) viewport!.show({ chassis: true, pod: true, parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid });
-  if (partMode()) return insViewbar(top);
-  viewport!.show({ chassis: state.focus !== 'pod', pod: state.focus !== 'chassis', parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid });
+  if (onCar) viewport!.show({ chassis: true, pod: true, parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid, wing: wingMode() || state.show.wing });
   const placedBody = bodyPlaced();
   if (viewport!.bodyKey !== placedBody.key) {
     viewport!.bodyKey = placedBody.key;
     viewport!.setBody(placedBody.placed);
   }
+  if (partMode()) return insViewbar(top);
+  viewport!.show({ chassis: state.focus !== 'pod', pod: state.focus !== 'chassis', parts: state.show.parts, track: state.show.track, body: state.show.body, solid: state.show.solid, wing: state.show.wing });
   function insViewbar(top: boolean) {
     const v = state.insView;
     $('#viewbar').innerHTML = `
@@ -2762,9 +2741,10 @@ function renderView() {
     ${top && insMode() ? `<div class="seg"><button class="${v.wedge ? '' : 'on'}" data-act="insview" data-k="wedge" data-v="">Whole face</button><button class="${v.wedge ? 'on' : ''}" data-act="insview" data-k="wedge" data-v="1">One segment</button></div>
     <div class="seg"><button class="${v.wheel ? 'on' : ''}" data-act="insview" data-k="wheel" data-v="1">In the wheel</button><button class="${v.wheel ? '' : 'on'}" data-act="insview" data-k="wheel" data-v="">Insert alone</button></div>` : ''}
     ${!top && insMode() ? `<div class="seg"><button class="${v.car ? '' : 'on'}" data-act="insview" data-k="car" data-v="">Insert alone</button><button class="${v.car ? 'on' : ''}" data-act="insview" data-k="car" data-v="1">On the car</button></div>` : ''}
+    ${!top && wingMode() ? `<div class="seg"><button class="${v.wingCar ? '' : 'on'}" data-act="insview" data-k="wingCar" data-v="">Wing alone</button><button class="${v.wingCar ? 'on' : ''}" data-act="insview" data-k="wingCar" data-v="1">On the car</button></div>` : ''}
     <span class="gap"></span>
     ${top ? fitButton() : ''}
-    ${!top && insMode() && v.car && state.design.body ? `<div class="seg"><button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}</div>` : ''}`;
+    ${!top && (insMode() ? v.car : v.wingCar) && state.design.body ? `<div class="seg"><button class="${state.show.body ? 'on' : ''}" data-act="show" data-show="body">Body</button>${state.show.body ? `<button class="${state.show.solid ? 'on' : ''}" data-act="show" data-show="solid" title="Show the body solid, not see-through">Solid</button>` : ''}</div>` : ''}`;
   }
   $('#viewbar').innerHTML = `
     <div class="seg"><button class="${top ? 'on' : ''}" data-act="view" data-view="top">Top</button><button class="${top ? '' : 'on'}" data-act="view" data-view="3d">${ico('cube')}3D</button></div>
@@ -2779,12 +2759,13 @@ function renderView() {
 // What only 3D can show is there in both, greyed in the top view.
 function showMenu(top: boolean) {
   const item = (k: keyof AppState['show'], label: string, note: string, can = true) => `<button class="tog ${state.show[k] ? 'on' : ''}" data-act="show" data-show="${k}" aria-pressed="${!!state.show[k]}" ${can ? '' : 'disabled'}>${ico('check', 'tick')}${label}<small>${note}</small></button>`;
-  const d = state.design, n = [state.show.parts, d.body && state.show.body, !top && state.show.inserts, !top && state.show.track].filter(Boolean).length;
+  const d = state.design, n = [state.show.parts, d.body && state.show.body, !top && state.show.inserts, !top && d.wing.on && state.show.wing, !top && state.show.track].filter(Boolean).length;
   return `<span class="pop"><button class="btn quiet sm showbtn" data-act="pop" data-pop="show">${ico('eye')}Show<small class="ct">${n}</small>${ico('chev', 'cv')}</button>${state.pop === 'show' ? `<div class="popmenu showmenu">
     ${item('parts', 'Parts', 'wheels, axles, motor and guide')}
     ${d.body ? item('body', 'Body', 'the body over the chassis') : ''}
     ${d.body && !top && state.show.body ? item('solid', 'Solid body', 'not see-through') : ''}
     ${item('inserts', 'Wheel inserts', top ? 'in 3D' : 'in the wheels', !top)}
+    ${d.wing.on ? item('wing', 'Rear wing', top ? 'in 3D' : 'where it stands', !top) : ''}
     ${item('track', 'Track', top ? 'in 3D' : 'the slot and the rails', !top)}</div>` : ''}</span>`;
 }
 // What the measuring tool has, in words.
@@ -2796,6 +2777,7 @@ function measuredText() {
 }
 function syncViewport() {
   viewport!.setInsert((insMode() ? state.insBuilt?.data?.mesh : wingMode() ? state.wingBuilt?.data?.mesh : null) ?? null);
+  syncWing();
   if (!state.built) return;
   viewport!.set({ chassis: state.built.chassis, pod: state.built.pod, parts: partsLayout(state.design), target: state.design.car.wheelbase / 2 });
   carWheels();
@@ -2833,7 +2815,7 @@ function carWheels() {
 }
 
 function render() {
-  if (wingMode() && state.wingBuilt?.key !== wingKey()) rebuildWing(0);
+  if ((wingMode() || state.design.wing.on) && state.wingBuilt?.key !== wingKey() && wingAsked !== wingKey()) rebuildWing(0);
   if (insMode()) {
     const n = insCur().layers.length;
     state.insSel = Math.max(0, Math.min(state.insSel, n - 1));
@@ -2931,7 +2913,7 @@ function applyTool(tool: string) {
 
 const guided = () => !!state.design.guide?.on && !state.design.onePiece;
 let wasGuided = false; // the last drawing was of the guide
-const checkRows = (): Check[] => [...checks(state.design), ...(state.built?.notes ?? []), ...bodyNotes()];
+const checkRows = (): Check[] => [...checks(state.design), ...(state.built?.notes ?? []), ...bodyNotes(), ...(state.design.wing.on ? wingNotes().map((n) => ({ ...n, tool: 'wing' })) : [])];
 // The step's tool: the one last used there, or its first.
 function placeGuideTool() {
   const g = state.design.guide!, s = GUIDE_STEPS[g.step];
@@ -3059,11 +3041,67 @@ const ACTIONS = {
     if(token===i.reset){i.busy=false;syncEditorViewport();renderPanel();}
   },
   wingpreset(el: Acted) {
-    const d = state.design, keep = { wall: d.wing.wall, deck: d.wing.deck, fix: d.wing.fix, pins: d.wing.pins, printAs: d.wing.printAs, flat: d.wing.flat };
-    // A new wing keeps what belongs to the body and the printing: its wall, its slope, the fixing and how it prints.
-    d.wing = { ...wingPreset(el.dataset.p, d.scale), ...keep, plateOwn: d.wing.plateOwn };
-    if (d.wing.plate === 'own' && !d.wing.plateOwn) d.wing.plate = 'gt3';
+    const d = state.design;
+    const wasTail = isTail(d.wing);
+    d.wing = { ...swapWing(d.wing, wingPreset(el.dataset.p, d.scale)), on: true };
+    // A tail goes to the very back of the body, where there is one.
+    const end = wingSeat().tail;
+    if (isTail(d.wing) && !wasTail && end != null) d.wing.px = round(end - d.car.wheelbase - d.wing.chord - 0.5, 1);
+    state.wingPt = null;
     commit();
+  },
+  wingfix(el: Acted) { setPath(el.dataset.path, JSON.parse(el.dataset.v)); afterChange(el.dataset.path); commit(); },
+  wingreal() {
+    const d = state.design, k = +d.scale.slice(2), q = state.ui.wingReal;
+    Object.assign(d.wing, { span: round(q.span / k, 1), chord: round(q.chord / k, 1), ...(q.height > 0 && !isTail(d.wing) ? { height: round(q.height / k, 1) } : {}) });
+    afterChange('wing.span');
+    commit();
+  },
+  wingston() { const w = state.design.wing; w.stations = stationsOf(w); afterChange('wing.stations'); commit(); },
+  wingstoff() { state.design.wing.stations = null; commit(); },
+  wingstadd() {
+    const st = state.design.wing.stations;
+    if (!st) return;
+    // In the middle of the widest gap, on the line between its neighbours.
+    let i = 0;
+    for (let j = 0; j < st.length - 1; j++) if (st[j + 1].at - st[j].at > st[i + 1].at - st[i].at) i = j;
+    const a = st[i], b = st[i + 1], mid = (k: 'at' | 'chord' | 'angle' | 'up' | 'back') => round((a[k] + b[k]) / 2, 2);
+    st.splice(i + 1, 0, { at: mid('at'), chord: mid('chord'), angle: mid('angle'), up: mid('up'), back: mid('back') });
+    commit();
+  },
+  wingstdel(el: Acted) { const st = state.design.wing.stations, i = +el.dataset.i; if (!st || i < 1 || i >= st.length - 1) return; st.splice(i, 1); commit(); },
+  wingkeep() {
+    const d = state.design;
+    if (d.wings.length >= 12) return;
+    let n = d.wings.length + 1;
+    while (d.wings.some((q) => q.name === `Wing ${n}`)) n++;
+    d.wings.push({ name: `Wing ${n}`, wing: structuredClone(d.wing) });
+    commit();
+    toast(`Kept a copy of this wing as Wing ${n}.`);
+  },
+  // The kept wing goes on the car, and the one that was there takes its place in the list.
+  wingswap(el: Acted) {
+    const d = state.design, q = d.wings[+el.dataset.i];
+    if (!q) return;
+    const was = d.wing;
+    d.wing = { ...q.wing, on: true };
+    q.wing = was;
+    state.wingPt = null;
+    commit();
+    toast(`${q.name} is on the car. The wing that was there is kept in its place.`);
+  },
+  wingdrop(el: Acted) { state.design.wings.splice(+el.dataset.i, 1); commit(); toast('Removed the kept wing. Undo brings it back.'); },
+  wingprofile() {
+    pickOutline((pts, name) => {
+      const xs = pts.map((p) => p[0]), x0 = Math.min(...xs), W = Math.max(...xs) - x0 || 1, nose = pts[xs.indexOf(x0)][1];
+      // Along the chord from 0 to 1, up from the front edge; an SVG's y runs down.
+      const w = state.design.wing;
+      w.profileOwn = pts.map(([x, y]) => [round((x - x0) / W, 4), round((nose - y) / W, 4)]);
+      w.profile = 'own';
+      afterChange('wing.profileOwn');
+      commit();
+      toast(`Imported the profile from ${name}. Its left end is the front of the wing.`);
+    });
   },
   wingownfrom() {
     const w = state.design.wing, sd = wingSide(w), b = sd.box;
@@ -3073,24 +3111,15 @@ const ACTIONS = {
     commit();
   },
   wingsvg() {
-    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.svg,image/svg+xml' });
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      try {
-        const pts = svgOutline(await file.text()), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-        // Fitted to the endplate's box; an SVG's y runs down, the endplate's up.
-        state.design.wing.plateOwn = pts.map(([x, y]) => [round((x - x0) / (x1 - x0 || 1), 4), round((y1 - y) / (y1 - y0 || 1), 4)]);
-        state.design.wing.plate = 'own';
-        state.wingPt = null;
-        commit();
-        toast(`Imported the endplate from ${file.name}: ${pts.length} points.`);
-      } catch (e) {
-        toast((e as Error).message, true);
-      }
-    };
-    input.click();
+    pickOutline((pts, name) => {
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      // Fitted to the endplate's box; an SVG's y runs down, the endplate's up.
+      state.design.wing.plateOwn = pts.map(([x, y]) => [round((x - x0) / (x1 - x0 || 1), 4), round((y1 - y) / (y1 - y0 || 1), 4)]);
+      state.design.wing.plate = 'own';
+      state.wingPt = null;
+      commit();
+      toast(`Imported the endplate from ${name}: ${pts.length} points.`);
+    });
   },
   wptadd() {
     const pts = state.design.wing.plateOwn;
@@ -3110,19 +3139,18 @@ const ACTIONS = {
   exportwing() {
     state.pop = null;
     renderTop();
-    call('wingPrint', { wing: state.design.wing }).then((p) => {
-      download(encodeSTL(layFlat(p.mesh), 'SlotForge Frame rear wing'), `${fileBase()} rear wing.stl`, 'model/stl');
-      toast(p.pieces === 1 ? 'Exported the rear wing in one piece, upside down for printing.' : `Exported the rear wing in ${p.pieces} parts, laid out for printing.`);
-    }, (e) => toast(e.message, true));
+    void saveWing();
   },
+  exportwingtest() { void saveWing(true); },
   exportwingtemplate() {
-    call('wingTemplate', { wing: state.design.wing }).then((t) => {
+    const { wing, ground } = wingSeat();
+    call('wingTemplate', { wing, ground }).then((t) => {
       download(encodeSTL(layFlat(t.mesh), 'SlotForge Frame wing drilling template'), `${fileBase()} wing drilling template.stl`, 'model/stl');
       toast('Exported the drilling template: a strip with a hole for every pin.');
     }, (e) => toast(e.message, true));
   },
   inssel(el: Acted) { state.insSel = +el.dataset.i; state.insPt = null; render(); },
-  insview(el: Acted) { state.insView[el.dataset.k as 'wedge' | 'wheel' | 'car'] = !!el.dataset.v; renderView(); if (el.dataset.k === 'car') syncViewport(); },
+  insview(el: Acted) { state.insView[el.dataset.k as 'wedge' | 'wheel' | 'car' | 'wingCar'] = !!el.dataset.v; renderView(); if (el.dataset.k === 'car' || el.dataset.k === 'wingCar') syncViewport(); },
   insadd(el: Acted) {
     const ins = insCur();
     ins.layers.push(newLayer(el.dataset.t, ins.base.od / 2));
@@ -3811,6 +3839,8 @@ function afterChange(path: string) {
     else ins.faceDown = ins.base.form === 'cup';
   }
   if (path === 'wing.fix') d.wing.pins = d.wing.fix === 'glue' ? 0 : Math.max(1, d.wing.pins);
+  if (path === 'wing.kind' && isTail(d.wing) && !['one', 'split'].includes(d.wing.printAs)) d.wing.printAs = 'one';
+  if (path.startsWith('wing.')) d.wing = cleanWing(d.wing, d.scale); // kept in range, and the stations in order
   if (path === 'inserts.same' && !d.inserts.same && JSON.stringify(d.inserts.front) === JSON.stringify(newInserts(d.scale).front))
     d.inserts.front = cleanInsert(JSON.parse(JSON.stringify(d.inserts.rear)), d.scale);
   // The rear of the car moves with the rear axle.
@@ -4012,13 +4042,18 @@ function startDrag(e: PointerEvent, el: Acted) {
   if (kind === 'ipt') { state.insPt = i; renderPanel(); }
   if (kind === 'wpt') { state.wingPt = i; renderPanel(); }
   let moved = false;
+  // In Wings: the drawing's own millimetres, as they were when the drag began.
+  const sheet = kind === 'wh' || kind === 'wpt' ? (el as unknown as Element).closest<SVGGElement>('g[id]')! : null, inv = sheet?.getScreenCTM()!.inverse(), wasWing = sheet ? structuredClone(d.wing) : null;
+  const inSheet = (ev: PointerEvent): XZ => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv); return [p.x, sheet!.id === 'wgtop' ? p.y : -p.y]; };
+  const from = sheet ? inSheet(e) : null;
+  if (sheet) wingHold = { layout: wingSVG(), handle: el.dataset.h ?? '' };
   const move = (ev: PointerEvent) => {
     const [x, y] = at(ev);
     moved = true;
-    if (kind === 'wpt') {
-      // In the side view's own coordinates (it is drawn at a scale of its own).
-      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform($<SVGGElement>('#wgside').getScreenCTM()!.inverse()), w = state.design.wing, b = wingSide(w).box;
-      if (w.plateOwn) w.plateOwn[i] = [round((p.x - b.x0) / (b.x1 - b.x0), 4), round((-p.y - b.z0) / (b.z1 - b.z0), 4)];
+    if (kind === 'wh') dragWing(d.wing, el.dataset.h, i, inSheet(ev), wasWing!, from!, ev.altKey, wingSeat());
+    else if (kind === 'wpt') {
+      const p = inSheet(ev), w = d.wing, b = wingSide(w).box;
+      if (w.plateOwn) w.plateOwn[i] = [round((p[0] - b.x0) / (b.x1 - b.x0), 4), round((p[1] - b.z0) / (b.z1 - b.z0), 4)];
     } else if (kind === 'ipt') {
       const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
       const L = insCur().layers[state.insSel];
@@ -4053,6 +4088,8 @@ function startDrag(e: PointerEvent, el: Acted) {
     removeEventListener('pointerup', up);
     olDragging = false;
     state.olSnap = null;
+    wingHold = null;
+    if (sheet && moved) afterChange('wing.drag');
     if (moved || el.dataset.added) commit();
     else topSVG();
   };
@@ -4253,7 +4290,7 @@ applyThemeState(state.theme);
 // The tab's icon, from the picture built into the page (a link in index.html would leave a loose file).
 document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: iconUrl }));
 skeleton();
-dialogs = createDialogs({ state, call, commit, toast, download, useMesh, insertKey: insKey, newOnePieceDesign });
+dialogs = createDialogs({ state, call, commit, toast, download, useMesh, insertKey: insKey, wingKey, newOnePieceDesign });
 globalThis.UpdateUI?.start({ settings: updatesHolder, say: (message, bad) => toast(message, !!bad), appName: 'Frame', keeps: 'your designs, library and settings stay where they are' });
 wire();
 render();
@@ -4278,4 +4315,4 @@ render();
   rebuild(0);
 })();
 // For the desktop start-up test and for debugging.
-window.slotforgeFrame = { state, ready: () => engineReady, projectPoint: (p: Parameters<Viewport['projectPoint']>[0]) => viewport!.projectPoint(p) };
+window.slotforgeFrame = { state, wingKey, ready: () => engineReady, projectPoint: (p: Parameters<Viewport['projectPoint']>[0]) => viewport!.projectPoint(p) };

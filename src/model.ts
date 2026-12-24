@@ -241,6 +241,7 @@ export interface Design {
   mirror: boolean;
   inserts: Inserts;
   wing: Wing;
+  wings: { name: string; wing: Wing }[]; // kept wings: spares and others for this car
   printer: Printer;
   rules: Rules;
   car: Car;
@@ -260,7 +261,7 @@ export interface BuiltMesh { positions: Float32Array; indices: Uint32Array; volu
 export interface Built { chassis?: BuiltMesh | null; pod?: BuiltMesh | null }
 // One line of the checks list.
 // `fix`: what one click can set to put it right (a path in the design and its value).
-export interface Check { ok: boolean; title: string; text: string; soft?: boolean; fix?: { label: string; path: string; value: number | string | boolean } }
+export interface Check { ok: boolean; title: string; text: string; soft?: boolean; fix?: { label: string; path: string; value: number | string | boolean }; tool?: string }
 // Heights above the chassis underside (heights).
 export interface Heights { axle: number; shaft: number; frontAxle: number; motorBottom?: number }
 // Where a side gear runs (gearSide): y and w for the whole gear, yd and t for its disc, r its radius.
@@ -476,6 +477,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     inserts: newInserts(scale),
     // A rear wing for the body (wings.ts).
     wing: newWing(scale),
+    wings: [],
     printer: { name: 'My printer', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
     rules: { maxWidth: p.maxWidth, maxLength: p.maxLength ?? 0, maxHeight: p.maxHeight ?? 0, maxMagnets: p.maxMagnets ?? 0, guideLeadMax: p.guideLeadMax, minClearance: p.minClearance },
     car: {
@@ -2037,6 +2039,7 @@ export function cleanDesign(raw: any): Design {
   // Files from before the car had its own wheel size: the wheel the insert was made for.
   for (const w of ['front', 'rear'] as const) if (typeof raw.car?.[w]?.wheelD !== 'number') d.car[w].wheelD = insertOf(d, w).base.wheelD;
   d.wing = cleanWing(raw.wing, scale);
+  d.wings = (Array.isArray(raw.wings) ? raw.wings : []).slice(0, 12).filter((q: unknown) => q && typeof q === 'object' && (q as { wing?: unknown }).wing).map((q: { name?: unknown; wing: unknown }, i: number) => ({ name: typeof q.name === 'string' && q.name.trim() ? q.name.trim().slice(0, 60) : `Wing ${i + 1}`, wing: cleanWing(q.wing, scale) }));
   if (raw.onePiece && typeof raw.onePiece === 'object') {
     d.onePiece = cleanOnePiece(raw.onePiece);
     d.car.wheelbase = d.onePiece.rear.wheelbase;

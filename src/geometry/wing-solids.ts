@@ -4,7 +4,7 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d';
 import type { Check, Point } from '../model.ts';
 import type { Ground, Wing, XZ } from '../wings.ts';
-import { groundZ, holesOf, isShaped, isTail, legPose, legWidth, legYs, pinsOf, placeAt, plateOpenings, put, wingElements, wingSide } from '../wings.ts';
+import { groundZ, holesOf, isShaped, isTail, legPose, legWidth, legYs, pinsOf, placeAt, plateOpenings, put, tailPoint, wingElements, wingSide } from '../wings.ts';
 
 type MeshOut = { positions: Float32Array<ArrayBuffer>; indices: Uint32Array<ArrayBuffer>; volume: number };
 interface Kernel {
@@ -187,20 +187,9 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
 
   // ---------- tails that lie on the body
   function tailSolid(w: Wing, g: Ground | null): Manifold {
-    const half = w.span / 2, nv = Math.min(120, Math.max(24, Math.ceil(w.span / 0.6))), nu = Math.min(80, Math.max(20, Math.ceil(w.chord / 0.35))), front = groundZ(w, 0, 0, g), tray = Math.tan(rad(w.angle));
+    const half = w.span / 2, nv = Math.min(120, Math.max(24, Math.ceil(w.span / 0.6))), nu = Math.min(80, Math.max(20, Math.ceil(w.chord / 0.35)));
     const pins: Manifold[] = [], cuts: Manifold[] = [];
-    const solid = patch(nu, nv, (u, v) => {
-      const y = -half + w.span * v, p = placeAt(w, y), L = w.chord * p.k, x = p.back + u * L, floor = groundZ(w, x, y, g);
-      const edge = Math.min(half - Math.abs(y)), fade = w.tailFade > 0 ? Math.min(1, edge / ((half * w.tailFade) / 100)) : 1, soft = fade * fade * (3 - 2 * fade);
-      if (w.kind === 'duck') {
-        const h = Math.max(w.edge, w.edge + (w.tailH - w.edge) * u ** w.tailCurve * soft);
-        return { x, y, lo: floor, hi: floor + h, hx: x + Math.max(-L * 0.3, w.tailOver) * u ** Math.max(1.5, w.tailCurve) * soft };
-      }
-      // A whale tail: a level tray that starts on the body, with a rim round its back and sides.
-      const plane = front + w.edge + x * tray, near = Math.min(edge, (1 - u) * L), r = Math.min(1, Math.max(0, 1 - (near - w.rimW * 0.5) / (w.rimW * 0.5)));
-      const start = Math.min(1, (u * L) / Math.max(0.5, L * 0.35)), rim = w.tailH * (near < w.rimW ? r * r * (3 - 2 * r) : 0) * start, hi = Math.max(plane, floor + w.edge) + rim;
-      return { x, y, lo: w.tailFill ? floor : Math.max(floor, Math.max(plane, floor + w.edge) - w.trayT), hi };
-    });
+    const solid = patch(nu, nv, (u, v) => { const y = -half + w.span * v; return { y, ...tailPoint(w, u, y, g) }; });
     for (const y of legYs(w)) for (const p of pinsOf(w)) { const q = fixing(w, g, p.x, y, p.below, 0); pins.push(...q.add); cuts.push(...q.cut); }
     if (w.fix === 'wire' || w.fix === 'screw') {
       const boss = holesOf(w).map((h) => { const z = groundZ(w, h.x, h.y, g); return cylZ(h.x, h.y, z - 3, z + w.bossH, w.bossD / 2); });

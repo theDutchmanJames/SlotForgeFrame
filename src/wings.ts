@@ -291,7 +291,7 @@ export function placeAt(w: Wing, y: number): Place {
     k = Math.max(0.1, through(w.stations, 'chord', a * 100) / 100); turn = through(w.stations, 'angle', a * 100); up = through(w.stations, 'up', a * 100); back = through(w.stations, 'back', a * 100);
   } else {
     const m = w.dip ? 1 - ease((a - w.dipW / 100) / (w.dipEase / 100)) : 0;
-    k = (1 + (w.taper / 100 - 1) * a) * (1 + (w.dipChord / 100) * m);
+    k = (1 + (w.taper / 100 - 1) * (w.sweepCurve ? a * a : a)) * (1 + (w.dipChord / 100) * m);
     turn = w.twist * a;
     up = -w.arch * a * a - w.dip * m;
     back = w.sweep * (w.sweepCurve ? a * a : a);
@@ -476,6 +476,18 @@ export function groundZ(w: Wing, x: number, y: number, g?: Ground | null): numbe
   const i = Math.min(g.nx - 2, Math.floor(fx)), j = Math.min(g.ny - 2, Math.floor(fy)), u = fx - i, v = fy - j, at = (a: number, b: number) => g.z[b * g.nx + a];
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
+/** A tail that lies on the body, at a share `u` of its length (0 the front) and `y` across: its underside, and its top (which can lean back). */
+export function tailPoint(w: Wing, u: number, y: number, g?: Ground | null): { x: number; hx: number; lo: number; hi: number } {
+  const half = w.span / 2, p = placeAt(w, y), L = w.chord * p.k, x = p.back + u * L, floor = groundZ(w, x, y, g), side = half - Math.abs(y);
+  if (w.kind === 'duck') {
+    const fade = w.tailFade > 0 ? ease(side / ((half * w.tailFade) / 100)) : 1;
+    return { x, lo: floor, hi: floor + Math.max(w.edge, w.edge + (w.tailH - w.edge) * u ** w.tailCurve * fade), hx: x + Math.max(-L * 0.3, w.tailOver) * u ** Math.max(1.5, w.tailCurve) * fade };
+  }
+  // A whale tail: a level tray that starts on the body, with a rim round its back and sides.
+  const plane = Math.max(groundZ(w, 0, 0, g) + w.edge + x * Math.tan(rad(w.angle)), floor + w.edge), near = Math.min(side, (1 - u) * L), start = Math.min(1, (u * L) / Math.max(0.5, L * 0.35));
+  const rim = near < w.rimW ? w.tailH * ease(1 - (near - w.rimW * 0.5) / (w.rimW * 0.5)) * start : 0;
+  return { x, hx: x, lo: w.tailFill ? floor : Math.max(floor, plane - w.trayT), hi: plane + rim };
+}
 /** What was read from the body: the wing with the slope and the wall found there, the surface, and how high it is. */
 export interface Seat { wing: Wing; ground: Ground | null; z: number; read: boolean; missing: number; wall: number | null; tail: number | null; roof: number | null; why: string }
 interface Mesh { positions: ArrayLike<number>; indices: ArrayLike<number> }
@@ -541,6 +553,21 @@ export function seatWing(w: Wing, mesh: Mesh | null, rear: number): Seat {
 
 // ------------------------------------------------------------ checks that need no geometry
 /** What a wing is printed in: like the chassis unless you choose another. */
+/** What belongs to the car, the fixing and the printing: it stays when another wing takes this one's place. */
+export const MOUNTING = ['on', 'seat', 'px', 'py', 'pz', 'skipAbove', 'maxPast', 'wall', 'deck', 'crown', 'fix', 'pins', 'inner', 'innerT', 'printAs', 'flat', 'fit', 'material', 'legMaterial', 'copies', 'spareLegs', 'apartFiles', 'templateShaped', 'plateOwn', 'profileOwn'] as const;
+/** `next` in the place of `now`, on the same car. */
+export function swapWing(now: Wing, next: Wing, keep: readonly (keyof Wing)[] = MOUNTING): Wing {
+  const out: Wing = { ...next };
+  for (const k of keep) (out as unknown as Record<string, unknown>)[k] = now[k];
+  // A tail starts from its own fixing and place: it does not stand where a wing on legs does.
+  if (isTail(now) !== isTail(next)) for (const k of ['fix', 'pins', 'px'] as const) (out as unknown as Record<string, unknown>)[k] = next[k];
+  if (isTail(out) && !['one', 'split'].includes(out.printAs)) out.printAs = 'one';
+  if (out.plate === 'own' && !out.plateOwn) out.plate = 'gt3';
+  if (out.profile === 'own' && !out.profileOwn) out.profile = 'race';
+  return out;
+}
+/** Grams per cm³ of what only a wing is printed in; the rest is the printer's own list. */
+export const TPU = { name: 'TPU', density: 1.21 };
 export const wingMaterial = (w: Wing, printer: string) => w.material || printer;
 export const legMaterialOf = (w: Wing, printer: string) => w.legMaterial || wingMaterial(w, printer);
 export function wingChecks(w: Wing, ctx: { nozzle?: number; maxWidth?: number } = {}) {
@@ -620,7 +647,7 @@ export function wingCarChecks(w: Wing, at: Seat, car: CarRound): Check[] {
   const out: Check[] = [], e = at.wing, tail = isTail(e), side = wingSide(e), X = car.rear + w.px;
   const add = (ok: boolean, title: string, text: string, soft?: boolean, fix?: Check['fix']) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}), ...(fix ? { fix } : {}) });
   if (w.seat && at.why) add(false, 'The rear wing has no body under it', `${at.why} Move the wing along the car, or type the height and the slope yourself.`, true);
-  else if (at.read && at.missing > 0) add(false, 'A foot of the wing is partly over a hole or an edge', 'The body does not reach under the whole foot there. Move the wing or its legs a little.', true);
+  else if (at.read && at.missing > 0) add(false, tail ? 'The tail is partly over a hole or an edge' : 'A foot of the wing is partly over a hole or an edge', `The body does not reach under ${tail ? 'all of the tail' : 'the whole foot'} there. Move the wing${tail ? '' : ' or its legs'} a little.`, true);
   const mids = Array.from({ length: 13 }, (_, i) => (i / 12) * (e.span / 2));
   const top = tail ? groundZ(e, e.chord, 0, at.ground) + e.tailH : Math.max(e.plate === 'none' ? -Infinity : side.box.z1, e.legs === 'swan' ? side.leg.top : -Infinity, ...mids.flatMap((y) => { const s = wingSide(e, y); return [s.main, s.flap, s.flap2, ...s.upper].flatMap((q) => (q ? q.pts.map((p) => p[1]) : [])); }));
   const back = tail ? e.chord + e.tailOver : Math.max(e.plate === 'none' ? -Infinity : side.box.x1, e.legs === 'swan' ? side.leg.foot[0] + e.legD / 2 : -Infinity, side.te[0]);
