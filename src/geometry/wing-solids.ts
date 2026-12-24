@@ -139,7 +139,7 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
     return { add: [minus(u3(add), slot)], cut: [] };
   }
   function legSolid(w: Wing, g: Ground | null, y: number): Leg {
-    const side = wingSide(w, y), leg = side.leg, pose = legPose(w, y, side), W = legWidth(w), half = w.legD / 2, D = 20 + Math.abs(w.crown);
+    const side = wingSide(w, y), leg = side.leg, pose = legPose(w, y, side, g), W = legWidth(w), half = w.legD / 2, D = 20 + Math.abs(w.crown);
     // On past the body's surface, then cut off by it: the foot meets the body all over.
     const f = leg.foot[0], base = poly(leg.outline), down = poly([[f - half, leg.foot[1] + 0.8], [f + half, leg.foot[1] + 0.8], [f + half, leg.foot[1] - D], [f - half, leg.foot[1] - D]]);
     // Only below its lowest corners, so that a leaning or a bent leg keeps its own shape above the body.
@@ -157,7 +157,12 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
     const lay = (m: Manifold) => K(K(K(m.translate([-pose.att[0], -y, -pose.att[1]])).rotate([0, 0, -pose.turn])).rotate([-pose.lean, 0, 0]));
     const size = footSize(w), [fx, fy] = pose.foot, R = Math.max(size.L, size.W, w.bossD) * 0.75 + 3;
     const list = [stand(u3(slabs))], z = groundZ(w, fx, fy, g), under = layer(w, g, fx, fy, R + 2, -D - 30, 0);
+    // A splayed leg goes on sideways past that patch: everything lower than the patch goes too.
+    const wideR = w.splay ? (R + 2) * 2.5 : R + 2, wide = w.splay ? [layer(w, g, fx, fy, wideR, -D - 60, -0.03)] : [];
+    const lowest = Math.min(...[-1, -0.5, 0, 0.5, 1].flatMap((a) => [-1, -0.5, 0, 0.5, 1].map((b) => groundZ(w, fx + a * wideR, fy + b * wideR, g)))), deep = box(fx - 99, fy - 99, lowest - 99, fx + 99, fy + 99, lowest - 0.01);
     if (w.fix === 'glue' || w.collar) list.push(K(upright(plan(size.L, size.W, w.footR), fx, fy, pose.turn, z - 15, z + 15).intersect(layer(w, g, fx, fy, R, -1, w.footT))));
+    // An endplate that prints on its outer face has no foot on that side.
+    if (w.legs === 'plates' && (w.printAs === 'parts' || w.printAs === 'stand') && list.length > 1) { const o = w.span / 2 + w.plateT; list[1] = K(list[1].intersect(box(-999, y > 0 ? -999 : -o, -999, 999, y > 0 ? o : 999, 999))); }
     const cuts: Manifold[] = [], pins: Manifold[] = [];
     for (const p of pose.pins) {
       const pz = groundZ(w, p.x, p.y, g);
@@ -166,7 +171,7 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
       pins.push(...q.add);
       cuts.push(...q.cut);
     }
-    const solid = minus(minus(u3(list), [under]), cuts), grown = K(cs.offset(Math.max(0.001, w.fit), 'Miter'));
+    const solid = minus(minus(u3(list), [under, ...wide, deep]), cuts), grown = K(cs.offset(Math.max(0.001, w.fit), 'Miter'));
     return { y, solid: pins.length ? u3([solid, ...pins]) : solid, socket: stand(across(grown, -W / 2 - w.fit, W + 2 * w.fit)), lay };
   }
   const groundLine = (w: Wing, x: number) => -Math.tan(rad(w.deck)) * x + 0.05;
@@ -199,11 +204,11 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
     return u3([solid, ...pins]);
   }
   // A small plate for inside the body, with the same holes: it spreads the load on a thin body.
-  function innerPlates(w: Wing): Manifold[] {
+  function innerPlates(w: Wing, g: Ground | null): Manifold[] {
     if (!w.inner) return [];
-    const holes = holesOf(w), tail = isTail(w), size = footSize(w), d = w.fix === 'screw' ? w.pinD + 0.3 : w.pinD + 2 * w.fit;
+    const holes = holesOf(w, g), tail = isTail(w), size = footSize(w), d = w.fix === 'screw' ? w.pinD + 0.3 : w.pinD + 2 * w.fit;
     return legYs(w).map((y) => {
-      const pose = tail ? null : legPose(w, y), mine = tail ? holes.filter((h) => h.y === y) : pose!.pins, c = tail ? [w.chord * 0.45, y] : pose!.foot;
+      const pose = tail ? null : legPose(w, y, undefined, g), mine = tail ? holes.filter((h) => h.y === y) : pose!.pins, c = tail ? [w.chord * 0.45, y] : pose!.foot;
       const L = (tail ? w.chord * 0.45 : size.L) + 3, W = (tail ? 5 : size.W) + 3;
       const flat = upright(plan(L, W, 1.2), 0, 0, 0, 0, w.innerT), t = rad(-(pose?.turn ?? 0));
       return minus(flat, mine.map((h) => { const dx = h.x - c[0], dy = h.y - c[1]; return cylZ(dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t), -1, w.innerT + 1, d / 2); }));
@@ -213,7 +218,7 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
   // ---------- together
   // `pocket`: the wing's ends go half way into the endplates, which print apart.
   function make(w: Wing, g: Ground | null, pocket: boolean): Built {
-    if (isTail(w)) return { blades: [], pads: [], plates: [], legs: [], tail: tailSolid(w, g), inner: innerPlates(w) };
+    if (isTail(w)) return { blades: [], pads: [], plates: [], legs: [], tail: tailSolid(w, g), inner: innerPlates(w, g) };
     const T = w.plateT, half = w.span / 2, b = wingSide(w).box, lean = !!(w.plateLean || w.plateToe), none = w.plate === 'none';
     const swing = lean ? Math.abs(Math.tan(rad(w.plateLean))) * (b.z1 - b.z0) + Math.abs(Math.tan(rad(w.plateToe))) * (b.x1 - b.x0) : 0, tip = none ? 0 : pocket ? T / 2 : T * 0.4;
     let blades = bladesOf(w, tip + swing / 2);
@@ -222,8 +227,10 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
       const off = [1, -1].map((s) => tilt(w, s, b)(box(b.x0 - 20, s > 0 ? half + tip : -half - tip - 60, b.z0 - 20, b.x1 + 20, s > 0 ? half + tip + 60 : -half - tip, b.z1 + 20)));
       blades = blades.map((m) => minus(m, off));
     }
-    return { blades, pads: legYs(w).flatMap((y) => padSolid(w, y)), plates: none ? [] : [1, -1].map((s) => tilt(w, s, b)(plateSolid(w, s))), legs: legYs(w).map((y) => legSolid(w, g, y)), tail: null, inner: innerPlates(w) };
+    return { blades, pads: pocket && padOnFlat(w) ? [] : legYs(w).flatMap((y) => padSolid(w, y)), plates: none ? [] : [1, -1].map((s) => tilt(w, s, b)(plateSolid(w, s))), legs: legYs(w).map((y) => legSolid(w, g, y)), tail: null, inner: innerPlates(w, g) };
   }
+  // Printed apart on its flat side, the wing has no pads there: it would stand on them.
+  const padOnFlat = (w: Wing) => w.profile === 'race' && w.flat === (w.legs === 'swan' ? 'top' : 'under');
   const whole = (b: Built) => u3([...b.blades, ...b.pads, ...b.plates, ...b.legs.map((l) => l.solid), ...(b.tail ? [b.tail] : [])]);
   function check(solid: Manifold, what = 'The wing') {
     if (solid.status() !== 'NoError' || solid.isEmpty()) throw Error(`${what} could not be built. Check its sizes.`);
@@ -272,18 +279,25 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
     const fixed = w.legs === 'plates', sockets = fixed ? [] : b.legs.map((l) => l.socket), side = b.legs.map((l) => l.solid);
     const legs = fixed ? [] : b.legs.map((l, i) => ({ name: `leg ${i + 1}`, solid: K(l.lay(l.solid).rotate([90, 0, 0])) })), T = w.plateT, half = w.span / 2;
     if (w.printAs === 'parts') {
-      const body = minus(u3([...b.blades, ...b.pads]), sockets), out: Part[] = [], angles = [w.angle, w.angle2, w.angle3];
+      const body = minus(u3([...b.blades, ...b.pads]), sockets), out: Part[] = [];
+      // Each piece turns by the angle of the largest element in it.
+      const spots = [0, half * 0.5, half * 0.9].map((y) => { const s = wingSide(w, y); return [s.main, s.flap, s.flap2, ...s.upper].filter((q) => !!q); });
+      const angleOf = (p: Manifold) => {
+        const q = p.boundingBox(), size = (s: { lead: XZ; te: XZ }) => Math.hypot(s.te[0] - s.lead[0], s.te[1] - s.lead[1]);
+        const inIt = spots.flat().filter((s) => { const x = (s.lead[0] + s.te[0]) / 2, z = (s.lead[1] + s.te[1]) / 2; return x > q.min[0] && x < q.max[0] && z > q.min[2] - 0.5 && z < q.max[2] + 0.5; });
+        return inIt.sort((a, b) => size(b) - size(a))[0]?.angle ?? w.angle;
+      };
       const pieces = body.decompose().map(K).filter((p) => p.volume() > 0.05).sort((p, q) => p.boundingBox().min[0] - q.boundingBox().min[0]);
       pieces.forEach((p, i) => {
         // On its flat side if it has one, else upside down.
-        const level = w.flat === 'none' ? p : K(p.rotate([0, pieces.length > 1 ? angles[Math.min(i, 2)] : w.angle, 0]));
+        const level = w.flat === 'none' ? p : K(p.rotate([0, pieces.length > 1 ? angleOf(p) : w.angle, 0]));
         out.push({ name: pieces.length === 1 ? 'blade' : `blade ${i + 1}`, solid: w.flat === 'under' ? level : flip(level) });
       });
       const sd = wingSide(w, half), box0 = wingSide(w).box, shapes = [sd.main, ...(w.flapW >= 100 ? [sd.flap, sd.flap2] : []), ...sd.upper.filter((_, i) => !i || w.flapW >= 100)].flatMap((s) => (s ? [poly(s.pts)] : []));
       if (sd.gurney && w.gurneyW >= 100 && (!sd.flap || w.flapW >= 100)) shapes.push(poly(sd.gurney));
       const ends = K(K(wasm.CrossSection.union(shapes)).offset(Math.max(0.001, w.fit), 'Miter'));
       if (w.plate !== 'none') [1, -1].forEach((s, i) => {
-        const cut = across(ends, s > 0 ? half - 0.1 : -half - T / 2 - 0.05, T / 2 + 0.15), plate = tilt(w, s, box0, true)(b.plates[i]), legHere = fixed ? [side[s > 0 ? 1 : 0]] : [];
+        const cut = across(ends, s > 0 ? half - 0.1 : -half - T / 2 - 0.05, T / 2 + 0.15), plate = fixed ? b.plates[i] : tilt(w, s, box0, true)(b.plates[i]), legHere = fixed ? [side[s > 0 ? 1 : 0]] : [];
         // On its outer face: the pocket faces up.
         out.push({ name: s > 0 ? 'endplate right' : 'endplate left', solid: K(u3([minus(plate, [cut]), ...legHere]).rotate([s > 0 ? -90 : 90, 0, 0])) });
       });
@@ -311,12 +325,12 @@ export function createWingSolids(wasm: ManifoldToplevel, { K, poly, box, cylZ, u
   }
   // The strip to drill through: flat, or shaped to the body so that it cannot slide.
   function template(w: Wing, g: Ground | null) {
-    const holes = holesOf(w), feet = isTail(w) ? legYs(w).map((y): [number, number] => [w.chord * 0.45, y]) : legYs(w).map((y) => legPose(w, y).foot);
-    const at = holes.length ? holes.map((h): [number, number] => [h.x, h.y]) : feet, x0 = Math.min(...at.map((p) => p[0])) - 4, x1 = Math.max(...at.map((p) => p[0])) + 4, y0 = Math.min(...at.map((p) => p[1]), 0) - 5, y1 = Math.max(...at.map((p) => p[1]), 0) + 5;
+    const holes = holesOf(w, g), feet = isTail(w) ? legYs(w).map((y): [number, number] => [w.chord * 0.45, y]) : legYs(w).map((y) => legPose(w, y, undefined, g).foot);
+    const at = holes.length ? holes.map((h): [number, number] => [h.x, h.y]) : feet, x0 = Math.min(...at.map((p) => p[0])) - 4, x1 = Math.max(...at.map((p) => p[0])) + 4, y0 = Math.min(...at.map((p) => p[1]), -w.py) - 5, y1 = Math.max(...at.map((p) => p[1]), -w.py) + 5;
     const shaped = w.templateShaped, t = shaped ? 1.2 : 0.8, nx = Math.max(2, Math.ceil((x1 - x0) / 0.5)), ny = Math.max(2, Math.ceil((y1 - y0) / 0.5));
     const base = shaped ? patch(nx, ny, (u, v) => { const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * v, z = groundZ(w, x, y, g); return { x, y, lo: z, hi: z + t }; }) : box(x0, y0, 0, x1, y1, t);
     const q = base.boundingBox(), cut = at.map(([x, y]) => cylZ(x, y, q.min[2] - 1, q.max[2] + 1, holes.length ? holes[0].d / 2 : 0.4));
-    cut.push(K(K(poly([[0, -0.8], [1.4, 0], [0, 0.8]]).extrude(q.max[2] - q.min[2] + 2)).translate([x0 - 0.01, 0, q.min[2] - 1])));
+    cut.push(K(K(poly([[0, -0.8], [1.4, 0], [0, 0.8]]).extrude(q.max[2] - q.min[2] + 2)).translate([x0 - 0.01, -w.py, q.min[2] - 1])));
     return { mesh: meshOf(check(minus(base, cut), 'The template')), size: [x1 - x0, y1 - y0] };
   }
   return { stand, print, template };

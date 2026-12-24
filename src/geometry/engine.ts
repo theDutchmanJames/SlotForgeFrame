@@ -2111,7 +2111,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   function wing(args: { wing: Wing; nozzle: number; maxWidth: number; ground?: Ground | null }) {
     bin = [];
     try {
-      if (args.ground || !isPlain(args.wing)) return solids.stand(args.wing, args.ground ?? null, wingChecks(args.wing, { nozzle: args.nozzle, maxWidth: args.maxWidth }));
+      if (args.ground || !isPlain(args.wing)) return solids.stand(args.wing, args.ground ?? null, wingChecks(args.wing, { nozzle: args.nozzle, maxWidth: args.maxWidth, onBody: !!args.ground }));
       const w = args.wing, { wing: top, legs } = wingParts(w), all = u3([top, legs]);
       if (all.status() !== 'NoError' || all.isEmpty()) throw Error('The wing could not be built. Check its sizes.');
       const pieces = pieceCount(all), legVolume = legs.volume(), notes = wingChecks(w, { nozzle: args.nozzle, maxWidth: args.maxWidth });
@@ -2185,10 +2185,10 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (args.ground || !isPlain(args.wing)) return solids.template(args.wing, args.ground ?? null);
       const w = args.wing, sd = wingSide(w), pins = pinsOf(w, sd), ys = legYs(w), t = 0.8;
       // With no pins (glued), the template marks where each leg's foot goes instead: one small hole each.
-      const xs = pins.length ? pins.map((p) => p.x) : [sd.leg.foot[0]], x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, y0 = Math.min(...ys) - 5, y1 = Math.max(...ys) + 5;
+      const xs = pins.length ? pins.map((p) => p.x) : [sd.leg.foot[0]], x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, y0 = Math.min(...ys, -w.py) - 5, y1 = Math.max(...ys, -w.py) + 5;
       const cut: Manifold[] = [];
       for (const y of ys) for (const x of xs) cut.push(cylZ(x, y, -1, t + 1, pins.length ? (w.pinD + 0.15) / 2 : 0.4));
-      const notch = K(K(poly([[0, -0.8], [1.4, 0], [0, 0.8]]).extrude(t + 2)).translate([x0 - 0.01, 0, -1]));
+      const notch = K(K(poly([[0, -0.8], [1.4, 0], [0, 0.8]]).extrude(t + 2)).translate([x0 - 0.01, -w.py, -1]));
       const strip = K(box(x0, y0, 0, x1, y1, t).subtract(u3([...cut, notch])));
       return { mesh: meshOf(strip), size: [x1 - x0, y1 - y0] };
     } finally { freeBin(); }

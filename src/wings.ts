@@ -39,7 +39,7 @@ export type Wing = WingMore & {
   printAs: string;
 };
 /** A wing section: its outline, its trailing edge, and points on its top and bottom at a share of the chord. */
-export interface Section { pts: XZ[]; te: XZ; top: (f: number) => XZ; bottom: (f: number) => XZ; angle: number }
+export interface Section { pts: XZ[]; lead: XZ; te: XZ; top: (f: number) => XZ; bottom: (f: number) => XZ; angle: number }
 /** One leg from the side: its outline, where its foot meets the body, how high it reaches, where it holds the wing. */
 export interface Leg { outline: XZ[]; foot: XZ; top: number; att: XZ }
 /** The endplate's box, from the side. */
@@ -101,7 +101,7 @@ export const WING_PRESETS: Record<string, Partial<Wing>> = {
   'Hypercar': { ...STRONG, span: 60, chord: 8.5, thick: 12, angle: 7, element2: true, chord2: 3.4, angle2: 24, ribs: 2, plate: 'corners', cornerTF: 5, cornerTR: 1, cornerBR: 3, cornerBF: 2, above: 2.5, below: 7, fwd: 2, aft: 1, height: 11, spacing: 20 },
   'DTM two element': { ...STRONG, span: 54, chord: 7, thick: 14, element2: true, chord2: 4, angle2: 28, plate: 'rect', above: 4, below: 3, legs: 'posts', height: 7, attach: 38, slotN: 3, slotL: 4, slotX: 35, slotZ: 82 },
   'Group C': { ...STRONG, span: 60, chord: 10, thick: 11, element2: true, chord2: 4.5, angle2: 22, plate: 'round', above: 4, below: 4, legs: 'posts', spacing: 18, height: 7.5 },
-  'Group C long tail': { ...STRONG, span: 58, chord: 9, thick: 10, camber: 3, angle: 2, gurney: 0, plate: 'corners', cornerTF: 5, cornerTR: 1.5, cornerBR: 0, cornerBF: 0, above: 2.5, below: 1.5, fwd: 1.5, aft: 1, plateT: 1.4, legs: 'plates', height: 4.5, legD: 8 },
+  'Group C long tail': { ...STRONG, span: 58, chord: 9, thick: 10, camber: 3, angle: 2, gurney: 0, plate: 'corners', cornerTF: 5, cornerTR: 1.5, cornerBR: 0, cornerBF: 0, above: 2.5, below: 1.5, fwd: 1.5, aft: 1, plateT: 1.4, footY: 0.6, legs: 'plates', height: 4.5, legD: 8 },
   'High wing': { ...STRONG, span: 50, chord: 9, thick: 11, camber: 4, angle: 6, gurney: 0, plate: 'rect', above: 1.5, below: 1.5, fwd: 0, aft: 0, legs: 'posts', height: 19, spacing: 34, legW: 1.8, legD: 3.4, legTop: 75, lean: -8 },
   'Touring car': { ...STRONG, span: 40, chord: 6, thick: 14, camber: 5, angle: 5, gurney: 0.4, plate: 'corners', cornerTF: 1.5, cornerTR: 0.8, cornerBR: 0.8, cornerBF: 0.8, above: 1, below: 1, fwd: 0.4, aft: 0.4, legs: 'posts', height: 4.5, spacing: 24, legD: 2.6, attach: 45, padL: 3.4 },
   'Taco': { ...STRONG, span: 42, chord: 8.5, thick: 12, camber: 5, angle: 4, gurney: 0, plate: 'none', tipR: 3.5, arch: 1.2, dip: 0, taper: 88, sweep: 1.5, legs: 'bent', bend: -2.5, height: 5, spacing: 26, legD: 3.6, attach: 45 },
@@ -218,6 +218,8 @@ export function cleanWing(raw: any, scale = '1/32'): Wing {
   if (out.plate === 'own' && !out.plateOwn) out.plate = 'gt3';
   if (out.profile === 'own' && !out.profileOwn) out.profile = 'race';
   if (older) out.on = Object.keys(def).some((k) => k in raw && !(k in MORE) && JSON.stringify(out[k]) !== JSON.stringify((def as unknown as Record<string, unknown>)[k]));
+  // A wing from before 0.21 keeps the slope and the wall that were typed for it, until you stand it on the body.
+  if (older) out.seat = false;
   return out as Wing;
 }
 
@@ -249,7 +251,7 @@ export function section(chord: number, thickPct: number, camberPct: number, angl
   // The top surface at a share of the chord, and the trailing edge.
   const at = (f: number) => { const i = Math.round(Math.acos(1 - 2 * f) / Math.PI * n); return rot(up[Math.min(n, Math.max(0, i))]); };
   const under = (f: number) => { const i = Math.round(Math.acos(1 - 2 * f) / Math.PI * n); return rot(lo[Math.min(n, Math.max(0, i))]); };
-  return { pts, te: rot([chord, 0]), top: at, bottom: under, angle };
+  return { pts, lead, te: rot([chord, 0]), top: at, bottom: under, angle };
 }
 // Any closed outline in a box 0..1 along the chord (`v` in shares of the chord too), as a wing section.
 function sectionOf(shape: XZ[], chord: number, angle: number, lead: XZ): Section {
@@ -268,7 +270,7 @@ function sectionOf(shape: XZ[], chord: number, angle: number, lead: XZ): Section
     return rot([u * chord, (Number.isFinite(v) ? v : 0) * chord]);
   };
   const tail = shape.reduce((m, q) => (q[0] > m[0] ? q : m), shape[0]);
-  return { pts: shape.map(([x, z]) => rot([x * chord, z * chord])), te: rot([tail[0] * chord, tail[1] * chord]), top: (f) => cut(f, true), bottom: (f) => cut(f, false), angle };
+  return { pts: shape.map(([x, z]) => rot([x * chord, z * chord])), lead, te: rot([tail[0] * chord, tail[1] * chord]), top: (f) => cut(f, true), bottom: (f) => cut(f, false), angle };
 }
 // A flat plate bent to the camber, its ends rounded.
 function plateProfile(thickPct: number, camberPct: number): XZ[] {
@@ -320,7 +322,7 @@ export function put(w: { height: number }, p: Place, [x, z]: XZ): XZ {
   const c = Math.cos(rad(p.turn)) * p.k, s = Math.sin(rad(p.turn)) * p.k, dz = z - w.height;
   return [x * c - dz * s + p.back, w.height + p.up + x * s + dz * c];
 }
-const moved = (w: Wing, p: Place, s: Section): Section => ({ pts: s.pts.map((q) => put(w, p, q)), te: put(w, p, s.te), top: (f) => put(w, p, s.top(f)), bottom: (f) => put(w, p, s.bottom(f)), angle: s.angle + p.turn });
+const moved = (w: Wing, p: Place, s: Section): Section => ({ pts: s.pts.map((q) => put(w, p, q)), lead: put(w, p, s.lead), te: put(w, p, s.te), top: (f) => put(w, p, s.top(f)), bottom: (f) => put(w, p, s.bottom(f)), angle: s.angle + p.turn });
 /** The wing's own named shape as stations, to go on from by hand. */
 export function stationsOf(w: Wing): Station[] {
   if (w.stations) return w.stations;
@@ -339,7 +341,7 @@ export function wingElements(w: Wing) {
   // A rib joins two elements over the gap between them: the shape round the back of one and the front of the next.
   const ribs: XZ[][] = [];
   if (w.ribs > 0) for (const [a, b] of [[main, flap], [flap, flap2]] as const) if (a && b) ribs.push([a.bottom(0.7), a.top(0.7), a.top(0.97), a.bottom(0.97), b.top(0.4), b.bottom(0.4), b.bottom(0.15), b.top(0.15)]);
-  const lift = (s: Section): Section => { const f = ([x, z]: XZ): XZ => [w.biX + x * (w.biK / 100), w.height + w.biH + (z - w.height) * (w.biK / 100)]; return { pts: s.pts.map(f), te: f(s.te), top: (q) => f(s.top(q)), bottom: (q) => f(s.bottom(q)), angle: s.angle }; };
+  const lift = (s: Section): Section => { const f = ([x, z]: XZ): XZ => [w.biX + x * (w.biK / 100), w.height + w.biH + (z - w.height) * (w.biK / 100)]; return { pts: s.pts.map(f), lead: f(s.lead), te: f(s.te), top: (q) => f(s.top(q)), bottom: (q) => f(s.bottom(q)), angle: s.angle }; };
   const upper = w.kind === 'biplane' ? [main, flap, flap2].filter((s): s is Section => !!s).map(lift) : [];
   return { main, flap, flap2, gurney, ribs, upper, te };
 }
@@ -463,16 +465,18 @@ export function pinsOf(w: Wing, side = wingSide(w)) {
   return xs.map((x) => ({ x, z: deckZ(w, x), below }));
 }
 /** Where a leg stands once it is leaned to the side and turned: how to move it, and its pins on the body [x, y]. */
-export function legPose(w: Wing, y: number, side = wingSide(w, y)) {
+// On a body that curves away sideways a splayed leg lands further out: its foot is where it meets the surface.
+export function legPose(w: Wing, y: number, side = wingSide(w, y), g: Ground | null = null) {
   const s = Math.sign(y), lean = s * w.splay, turn = s * w.toe, att = side.leg.att, a = rad(lean), b = rad(turn);
   const at = (x: number, z: number): [number, number] => { const dx = x - att[0], dy = -(z - att[1]) * Math.sin(a); return [att[0] + dx * Math.cos(b) - dy * Math.sin(b), y + dx * Math.sin(b) + dy * Math.cos(b)]; };
-  return { lean, turn, att, foot: at(side.leg.foot[0], side.leg.foot[1]), pins: pinsOf(w, side).map((p) => { const [x, py] = at(p.x, p.z); return { x, y: py, below: p.below }; }) };
+  const land = (x: number, z: number) => { let q = at(x, z); if (lean) for (let i = 0; i < 12; i++) q = at(x, z + (groundZ(w, q[0], q[1], g) - deckZ(w, q[0]))); return q; };
+  return { lean, turn, att, foot: land(side.leg.foot[0], side.leg.foot[1]), pins: pinsOf(w, side).map((p) => { const [x, py] = land(p.x, p.z); return { x, y: py, below: p.below }; }) };
 }
 /** Every hole in the body: where it is and how wide, for the template and the views. */
-export function holesOf(w: Wing): { x: number; y: number; d: number }[] {
+export function holesOf(w: Wing, g: Ground | null = null): { x: number; y: number; d: number }[] {
   const d = w.fix === 'screw' ? w.pinD + 0.3 : w.pinD + 0.15;
   if (isTail(w)) return legYs(w).flatMap((y) => pinsOf(w).map((p) => ({ x: p.x, y, d })));
-  return legYs(w).flatMap((y) => legPose(w, y).pins.map((p) => ({ x: p.x, y: p.y, d })));
+  return legYs(w).flatMap((y) => legPose(w, y, undefined, g).pins.map((p) => ({ x: p.x, y: p.y, d })));
 }
 
 // ------------------------------------------------------------ the body under the wing
@@ -502,18 +506,37 @@ export interface Seat { wing: Wing; ground: Ground | null; z: number; read: bool
 interface Mesh { positions: ArrayLike<number>; indices: ArrayLike<number> }
 // Sets the wing on the body: `mesh` stands on the car (x from the front axle to the tail, z from the track), and the
 // wing's front edge is `px` behind the rear axle at `rear`. Everything it finds is in the wing's own coordinates.
+const NEAR = new WeakMap<Mesh, { end: number; roof: number; x0: number; x1: number; tri: number[] }>();
+// What the reading depends on: other settings keep it (`reseat` puts them on the seat that was read).
+export function seatKey(w: Wing): string {
+  const s = wingSide(w), foot = isTail(w) ? [] : legYs(w).map((y) => legPose(w, y).foot);
+  return JSON.stringify([w.seat, w.px, w.py, w.pz, w.skipAbove, w.kind, w.span, w.chord, w.plateT, w.legD, s.box.x0, s.box.x1, s.leg.foot[0], foot, w.deck]);
+}
+export const reseat = (at: Seat, w: Wing): Seat => ({ ...at, wing: at.read ? { ...w, deck: at.wing.deck, crown: 0, ...(at.wall ? { wall: at.wall } : {}) } : w });
 export function seatWing(w: Wing, mesh: Mesh | null, rear: number): Seat {
   const typed: Seat = { wing: w, ground: null, z: w.pz, read: false, missing: 0, wall: null, tail: null, roof: null, why: '' };
   if (!mesh?.indices.length) return typed;
   const p = mesh.positions, t = mesh.indices, X = rear + w.px, Y = w.py, tail = isTail(w), side = wingSide(w), step = 0.5;
-  let end = -Infinity, roof = -Infinity;
-  for (let i = 0; i < p.length; i += 3) { if (p[i] > end) end = p[i]; if (p[i + 2] > roof) roof = p[i + 2]; }
-  Object.assign(typed, { tail: end, roof });
+  let near = NEAR.get(mesh);
+  if (!near) {
+    let end = -Infinity, roof = -Infinity;
+    for (let i = 0; i < p.length; i += 3) { if (p[i] > end) end = p[i]; if (p[i + 2] > roof) roof = p[i + 2]; }
+    NEAR.set(mesh, near = { end, roof, x0: Infinity, x1: -Infinity, tri: [] });
+  }
+  Object.assign(typed, { tail: near.end, roof: near.roof });
   if (!w.seat) return typed;
   const cap = w.skipAbove > 0 ? w.skipAbove : Infinity;
   const x0 = Math.min(side.box.x0, side.leg.foot[0] - w.legD) - 4, x1 = Math.max(side.box.x1, side.leg.foot[0] + w.legD) + 4, h = w.span / 2 + w.plateT + 4;
   const nx = Math.ceil((x1 - x0) / step) + 1, ny = Math.ceil((2 * h) / step) + 1, hits: number[][] = Array.from({ length: nx * ny }, () => []);
-  for (let i = 0; i < t.length; i += 3) {
+  // Only the part of the body round the wing is looked through: found once, and again when the wing leaves it.
+  if (X + x0 < near.x0 || X + x1 > near.x1) {
+    near.x0 = X + x0 - 25; near.x1 = X + x1 + 25; near.tri = [];
+    for (let i = 0; i < t.length; i += 3) {
+      const a = p[t[i] * 3], b = p[t[i + 1] * 3], c = p[t[i + 2] * 3];
+      if (Math.max(a, b, c) >= near.x0 && Math.min(a, b, c) <= near.x1) near.tri.push(i);
+    }
+  }
+  for (const i of near.tri) {
     const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3, ax = p[a] - X, ay = p[a + 1] - Y, bx = p[b] - X, by = p[b + 1] - Y, cx = p[c] - X, cy = p[c + 1] - Y;
     const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / step)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / step));
     const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) + h) / step)), j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) + h) / step));
@@ -568,6 +591,8 @@ export const MOUNTING = ['on', 'seat', 'px', 'py', 'pz', 'skipAbove', 'maxPast',
 export function swapWing(now: Wing, next: Wing, keep: readonly (keyof Wing)[] = MOUNTING): Wing {
   const out: Wing = { ...next };
   for (const k of keep) (out as unknown as Record<string, unknown>)[k] = now[k];
+  // The first wing on a car stands on the body, where there is one.
+  if (!now.on) out.seat = next.seat;
   // A tail starts from its own fixing and place: it does not stand where a wing on legs does.
   if (isTail(now) !== isTail(next)) for (const k of ['fix', 'pins', 'px'] as const) (out as unknown as Record<string, unknown>)[k] = next[k];
   if (isTail(out) && !['one', 'split'].includes(out.printAs)) out.printAs = 'one';
@@ -579,13 +604,26 @@ export function swapWing(now: Wing, next: Wing, keep: readonly (keyof Wing)[] = 
 export const TPU = { name: 'TPU', density: 1.21 };
 export const wingMaterial = (w: Wing, printer: string) => w.material || printer;
 export const legMaterialOf = (w: Wing, printer: string) => w.legMaterial || wingMaterial(w, printer);
-export function wingChecks(w: Wing, ctx: { nozzle?: number; maxWidth?: number } = {}) {
+// How wide it is in all, with what leans, turns or points out of the endplates, and the feet.
+export function wingWidth(w: Wing): number {
+  if (isTail(w)) return w.span;
+  let half = w.span / 2;
+  if (w.plate !== 'none') {
+    const b = wingSide(w).box, swing = (Math.abs(Math.tan(rad(w.plateLean))) * (b.z1 - b.z0) + Math.abs(Math.tan(rad(w.plateToe))) * (b.x1 - b.x0)) / 2;
+    half += Math.max(w.plateT, w.plateFootW < 0 ? w.plateT - Math.min(w.plateEdge, w.plateT * 0.9) - w.plateFootW : 0) + swing;
+  }
+  const foot = w.collar || w.fix === 'glue' ? legWidth(w) / 2 + (w.footY || 0.5) : legWidth(w) / 2;
+  if (w.legs !== 'plates') for (const y of legYs(w)) half = Math.max(half, Math.abs(legPose(w, y).foot[1]) + foot);
+  else if (w.printAs !== 'parts' && w.printAs !== 'stand') half = Math.max(half, w.span / 2 + w.plateT / 2 + foot);
+  return round(2 * half, 3);
+}
+export function wingChecks(w: Wing, ctx: { nozzle?: number; maxWidth?: number; onBody?: boolean } = {}) {
   const nozzle = ctx.nozzle ?? 0.4, out: Check[] = [], tail = isTail(w), two = round(2 * nozzle, 2);
   const add = (ok: boolean, title: string, text: string, soft?: boolean, fix?: [string, string, number | string | boolean]) => out.push({ ok, title, text, ...(soft ? { soft: true } : {}), ...(fix ? { fix: { label: fix[0], path: `wing.${fix[1]}`, value: fix[2] } } : {}) });
-  const wide = tail ? w.span : w.span + (w.plate === 'none' ? 0 : 2 * w.plateT);
+  const wide = wingWidth(w), across = wide + 2 * Math.abs(w.py); // to one side, it needs that much more of the rule
   const width = () => {
     const what = tail || w.plate === 'none' ? 'wide' : 'over the endplates';
-    if (ctx.maxWidth && wide > ctx.maxWidth) add(false, 'The wing is wider than the rules allow', `${wide.toFixed(1)} mm ${what}; the rules allow ${ctx.maxWidth} mm for the car.`, false, ['Make it fit', 'span', round(ctx.maxWidth - (wide - w.span), 1)]);
+    if (ctx.maxWidth && round(across, 2) > ctx.maxWidth) add(false, 'The wing is wider than the rules allow', `${wide.toFixed(1)} mm ${what}${w.py ? `, and ${Math.abs(w.py)} mm to one side` : ''}; the rules allow ${ctx.maxWidth} mm for the car.`, false, ctx.maxWidth - (across - w.span) >= 5 ? ['Make it fit', 'span', Math.floor((ctx.maxWidth - (across - w.span)) * 10) / 10] : undefined);
     else add(true, `${wide.toFixed(1)} mm ${what}`, ctx.maxWidth ? `The rules allow ${ctx.maxWidth} mm.` : '');
   };
   const pinRows = () => {
@@ -594,15 +632,17 @@ export function wingChecks(w: Wing, ctx: { nozzle?: number; maxWidth?: number } 
     if (w.fix === 'wire' && w.pins === 0) add(false, 'Metal pins need holes', 'Set the number per leg to 1 or 2, or glue the wing on.', false, ['One pin each', 'pins', 1]);
     if (w.fix === 'melt' && w.pins > 0 && w.pinD < 0.8) add(false, 'The pins are too thin to melt over', `Ø${w.pinD} pins melt away rather than into a head: use at least Ø0.8.`, true, ['Make them Ø0.8', 'pinD', 0.8]);
     if (['melt', 'glue', 'peg'].includes(w.fix) && w.pins > 0 && w.pinD < 2 * nozzle) add(false, 'The pins are thinner than two lines', `Ø${w.pinD} pins do not print well with a ${nozzle} mm nozzle.`, true, [`Make them Ø${two}`, 'pinD', two]);
-    if (w.fix === 'peg' && w.pins > 0 && w.pinD < 4 * nozzle) add(false, 'The pegs are too thin for their slot', `A peg needs a slot down its middle to push in: Ø${w.pinD} leaves less than a line on each side. Make it at least Ø${(4 * nozzle).toFixed(1)}, or print the legs in TPU, which gives without one.`, true, [`Make them Ø${round(4 * nozzle, 1)}`, 'pinD', round(4 * nozzle, 1)]);
+    const four = round(4 * nozzle, 1), legNow = tail ? Infinity : legWidth(w);
+    if (w.fix === 'peg' && w.pins > 0 && w.pinD < 4 * nozzle && (w.legMaterial || w.material) !== 'tpu') add(false, 'The pegs are too thin for their slot', `A peg needs a slot down its middle to push in: Ø${w.pinD} leaves less than a line on each side. Make it at least Ø${(4 * nozzle).toFixed(1)}, or print the legs in TPU, which gives without one.`, true, legNow < four ? [`First make the legs ${four} mm`, w.legs === 'plates' ? 'plateT' : 'legW', four] : [`Make them Ø${four}`, 'pinD', four]);
   };
   const thick = (w.thick / 100) * w.chord;
   if (tail) {
     if (w.edge < nozzle) add(false, 'The front edge is thinner than the nozzle', `${w.edge} mm does not print with a ${nozzle} mm nozzle.`, true, [`Make it ${nozzle} mm`, 'edge', nozzle]);
-    if (w.kind === 'whale' && w.trayT < 2 * nozzle) add(false, 'The tray is thinner than two lines', `${w.trayT} mm is too thin to print well with this nozzle.`, false, [`Make it ${two} mm`, 'trayT', two]);
+    if (w.kind === 'whale' && !w.tailFill && w.trayT < 2 * nozzle) add(false, 'The tray is thinner than two lines', `${w.trayT} mm is too thin to print well with this nozzle.`, false, [`Make it ${two} mm`, 'trayT', two]);
     if (w.kind === 'whale' && w.rimW < 2 * nozzle) add(false, 'The rim is thinner than two lines', `${w.rimW} mm is too thin to print well with this nozzle.`, false, [`Make it ${two} mm`, 'rimW', two]);
     if (w.count > 1 && w.pins > 0 && (w.count === 4 ? Math.max(w.spacing, w.spacing2) : w.spacing) / 2 + w.pinD > w.span / 2) add(false, 'The pins stand outside the tail', 'Put them closer together, or make the tail wider.');
     pinRows();
+    if (w.pins > 0 && ['melt', 'peg', 'glue'].includes(w.fix)) add(false, 'The tail prints standing on its pins', 'With printed pins its underside does not lie on the bed, so it needs supports. Metal pins, a screw, or glue without pins leave it flat.', true, w.fix === 'glue' ? ['Glue without pins', 'pins', 0] : ['Use metal pins', 'fix', 'wire']);
     width();
     return out;
   }
@@ -639,9 +679,11 @@ export function wingChecks(w: Wing, ctx: { nozzle?: number; maxWidth?: number } 
   if (w.pins === 2 && w.legD < 2 * w.pinD + 0.4) add(false, 'Two pins do not fit on the leg', `A leg ${w.legD} mm deep has room for one Ø${w.pinD} pin. Use one pin, or a deeper leg.`, false, ['Use one pin', 'pins', 1]);
   if (w.element2 && w.gap < nozzle) add(false, 'The flap is too close to the wing', `A gap of ${w.gap} mm prints closed with a ${nozzle} mm nozzle: the two elements will be one. That is fine if it is meant to.`, true, [`Make the gap ${nozzle} mm`, 'gap', nozzle]);
   if (w.printAs === 'stand' && w.plate === 'none') add(false, 'There is no endplate to print it on', 'Standing on its tip, the wing has little to hold it to the bed. Print it another way, or add a brim.', true, ['Legs apart', 'printAs', 'kit']);
-  if (w.printAs === 'stand' && (w.plateFootW < 0 || w.plateLean || w.plateToe)) add(false, 'The endplate does not lie flat on the bed', 'A leaning endplate, or one with a foot that points out, needs supports to print standing.', true);
+  const turned = !!(w.plateLean || w.plateToe), ownLegs = w.legs === 'plates', boss = ownLegs && (w.fix === 'wire' || w.fix === 'screw') && w.bossD > w.plateT;
+  if (w.plate !== 'none' && (w.printAs === 'parts' && (w.plateFootW < 0 || boss || (ownLegs && turned)))) add(false, 'The endplates do not lie flat on the bed', boss ? 'The bosses for the pins stand out of their outer face, so they need supports.' : ownLegs && turned ? 'Leaning endplates that reach down to the body need supports.' : 'A foot that points out needs supports.', true, ['Print in one piece', 'printAs', 'one']);
+  if (w.printAs === 'stand' && (w.plateFootW < 0 || turned || boss)) add(false, 'The endplate does not lie flat on the bed', 'A leaning endplate, or one with a foot that points out, needs supports to print standing.', true);
   // The endplates and the wing stay above the body.
-  if (w.plate !== 'none' && w.legs !== 'plates') {
+  if (w.plate !== 'none' && w.legs !== 'plates' && !ctx.onBody) { // on a body, wingCarChecks looks at the body itself
     const side = wingSide(w), low = side.plate.reduce((m, [x, z]) => Math.min(m, z - groundZ(w, x, w.span / 2)), Infinity);
     if (low < 0.3) add(false, 'The endplates reach into the body', `Their lowest point is ${low < 0 ? (-low).toFixed(1) + ' mm below' : low.toFixed(1) + ' mm above'} the body's surface. Raise the wing, or make the endplates shorter below it.`, false, w.below - (0.5 - low) >= 0 ? ['Make them shorter', 'below', round(w.below - (0.5 - low), 1)] : ['Raise the wing', 'height', round(w.height + 0.5 - low, 1)]);
   }
@@ -658,8 +700,9 @@ export function wingCarChecks(w: Wing, at: Seat, car: CarRound): Check[] {
   if (w.seat && at.why) add(false, 'The rear wing has no body under it', `${at.why} Move the wing along the car, or type the height and the slope yourself.`, true);
   else if (at.read && at.missing > 0) add(false, tail ? 'The tail is partly over a hole or an edge' : 'A foot of the wing is partly over a hole or an edge', `The body does not reach under ${tail ? 'all of the tail' : 'the whole foot'} there. Move the wing${tail ? '' : ' or its legs'} a little.`, true);
   const mids = Array.from({ length: 13 }, (_, i) => (i / 12) * (e.span / 2));
-  const top = tail ? groundZ(e, e.chord, 0, at.ground) + e.tailH : Math.max(e.plate === 'none' ? -Infinity : side.box.z1, e.legs === 'swan' ? side.leg.top : -Infinity, ...mids.flatMap((y) => { const s = wingSide(e, y); return [s.main, s.flap, s.flap2, ...s.upper].flatMap((q) => (q ? q.pts.map((p) => p[1]) : [])); }));
-  const back = tail ? e.chord + e.tailOver : Math.max(e.plate === 'none' ? -Infinity : side.box.x1, e.legs === 'swan' ? side.leg.foot[0] + e.legD / 2 : -Infinity, side.te[0]);
+  const rows = tail ? Array.from({ length: 13 }, (_, i) => i / 12).flatMap((v) => Array.from({ length: 13 }, (_, i) => tailPoint(e, i / 12, (v * e.span) / 2, at.ground)).concat(Array.from({ length: 13 }, (_, i) => tailPoint(e, i / 12, (-v * e.span) / 2, at.ground)))) : [];
+  const top = tail ? Math.max(...rows.map((q) => q.hi)) : Math.max(e.plate === 'none' ? -Infinity : side.box.z1, e.legs === 'swan' ? side.leg.top : -Infinity, ...mids.flatMap((y) => { const s = wingSide(e, y); return [s.main, s.flap, s.flap2, ...s.upper].flatMap((q) => (q ? q.pts.map((p) => p[1]) : [])); }));
+  const back = tail ? Math.max(...rows.map((q) => Math.max(q.x, q.hx))) : Math.max(e.plate === 'none' ? -Infinity : side.box.x1, e.legs === 'swan' ? side.leg.foot[0] + e.legD / 2 : -Infinity, ...mids.map((y) => wingSide(e, y).te[0]), ...(side.upper.length ? mids.flatMap((y) => wingSide(e, y).upper.map((u) => u.te[0])) : []));
   const high = at.z + top, end = X + back;
   if (car.maxHeight > 0 && high > car.maxHeight) add(false, 'The rear wing is higher than the rules allow', `Its top is ${high.toFixed(1)} mm above the track; the rules allow ${car.maxHeight} mm.`);
   else add(true, `The rear wing is ${high.toFixed(1)} mm above the track`, at.roof != null ? (high > at.roof ? `${(high - at.roof).toFixed(1)} mm higher than the body.` : `${(at.roof - high).toFixed(1)} mm below the highest point of the body.`) : '');
@@ -680,7 +723,7 @@ export function wingCarChecks(w: Wing, at: Seat, car: CarRound): Check[] {
   }
   // What comes through the body, against the rear tyres.
   const r = car.tyreD / 2, down = (['melt', 'peg', 'glue'].includes(e.fix) ? Math.max(0, ...pinsOf(e, side).map((p) => p.below)) : e.wall + 1) + (e.inner ? e.innerT : 0);
-  const hit = holesOf(e).some((h) => { const x = X + h.x - car.rear, y = Math.abs(h.y + w.py); if (Math.abs(x) > r + e.pinD / 2 || y < car.tyreIn - e.pinD / 2 || y > car.tyreOut + e.pinD / 2) return false; return at.z + groundZ(e, h.x, h.y, at.ground) - down < r + Math.sqrt(Math.max(0, r * r - x * x)) + 0.3; });
+  const hit = holesOf(e, at.ground).some((h) => { const x = X + h.x - car.rear, y = Math.abs(h.y + w.py); if (Math.abs(x) > r + e.pinD / 2 || y < car.tyreIn - e.pinD / 2 || y > car.tyreOut + e.pinD / 2) return false; return at.z + groundZ(e, h.x, h.y, at.ground) - down < r + Math.sqrt(Math.max(0, r * r - x * x)) + 0.3; });
   if (hit && (e.pins > 0 || e.fix === 'screw')) add(false, 'A pin of the rear wing reaches a rear tyre', 'Move the legs closer together or along the car, or glue the wing on without pins.');
   return out;
 }

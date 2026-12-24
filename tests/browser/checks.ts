@@ -1358,6 +1358,16 @@ export const checks: BrowserCheck[] = [
     assert.equal((await wing()).span, 50);
     assert.ok(await app.state(() => window.slotforgeFrame.state.built === window.builtBefore), 'the chassis was not rebuilt');
     assert.equal(await app.state(() => window.slotforgeFrame.state.wingBuilt.data.pieces), 1);
+    // Undone while it is being built: the wing on screen is the one in the design, and stays it.
+    for (const wait of [0, 45, 60, 90]) {
+      await app.set('wing.chord', 12);
+      await page.waitForTimeout(wait);
+      await page.click('[data-act=undo]');
+      await page.waitForTimeout(700);
+      await built();
+      assert.notEqual((await wing()).chord, 12);
+      assert.equal(await page.evaluate(() => JSON.parse(window.slotforgeFrame.state.wingBuilt.key)[0].chord), (await wing()).chord);
+    }
     // Dragging: what is dragged stays under the mouse, though the drawing is laid out again after it.
     const drag = async (sel: string, dx: number, dy: number) => {
       const b = (await page.locator(sel).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;

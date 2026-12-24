@@ -1,7 +1,7 @@
 // The Wings workspace: its drawings (from behind, from above, from the side and on the car), what can be dragged in
 // them, and its panels. The page (main.ts) hands it the small pieces of HTML every panel is made of.
 import type { Check, Design } from './model.ts';
-import { ENDPLATES, FIXINGS, FLAT_SIDES, KINDS, LEG_KINDS, PRINT_WAYS, PROFILES, WING_PRESETS, deckZ, groundZ, holesOf, isShaped, isTail, legPose, legWidth, legYs, pinsOf, placeAt, plateOpenings, round, tailPoint, wingPreset, wingSide } from './wings.ts';
+import { ENDPLATES, FIXINGS, FLAT_SIDES, KINDS, LEG_KINDS, PRINT_WAYS, PROFILES, WING_PRESETS, deckZ, groundZ, holesOf, isShaped, isTail, legPose, legWidth, legYs, pinsOf, placeAt, plateOpenings, round, tailPoint, wingPreset, wingWidth, wingSide } from './wings.ts';
 import type { Seat, Section, Wing, XZ } from './wings.ts';
 
 type NumOptions = { min?: number; max?: number; int?: number | boolean; tag?: string; value?: number };
@@ -60,7 +60,7 @@ function sideSheet(w: Wing, sc: WingScene, hd: Handle): Sheet {
     for (const p of pinsOf(w, sd)) out.push(pin(w, p.x, groundZ(w, p.x, y, g), p.below));
     if (w.fix === 'glue' || w.collar) out.push(`<path class="${w.fix === 'glue' ? 'wg-glue' : 'wg-leg'}" d="${path(up([[f - foot, groundZ(w, f - foot, y, g)], [f + foot, groundZ(w, f + foot, y, g)], [f + foot, groundZ(w, f + foot, y, g) + w.footT], [f - foot, groundZ(w, f - foot, y, g) + w.footT]]))}"/>`);
     top = Math.max(sd.plate.length ? b.z1 : -99, sd.leg.top, ...elements(sd).flatMap((s) => s.pts.map((p) => p[1])));
-    const lead = sd.main.pts[0];
+    const lead = sd.main.lead;
     if (T === 'wing' || T === 'wingShape') out.push(hd('height', lead[0], lead[1], 'Height above the body'), hd('angle', sd.main.te[0], sd.main.te[1], 'Angle and chord'));
     if (T === 'wingShape' && sd.flap) out.push(hd('angle2', sd.flap.te[0], sd.flap.te[1], 'Flap angle and chord'));
     if (T === 'wingPlates' && sd.plate.length) {
@@ -96,7 +96,7 @@ function rearSheet(w: Wing, sc: WingScene, hd: Handle): Sheet {
     for (const y of legYs(w)) for (const p of pinsOf(w)) out.push(pin(w, y, groundZ(w, p.x, y, g), p.below));
   } else {
     const at = ys.map((y) => ({ y, s: wingSide(w, y) })), tip = at[0].s, b = tip.box;
-    const legs = legYs(w).map((y) => ({ y, s: wingSide(w, y), pose: legPose(w, y) }));
+    const legs = legYs(w).map((y) => ({ y, s: wingSide(w, y), pose: legPose(w, y, undefined, g) }));
     const drawLegs = () => legs.forEach(({ y, s, pose }) => {
       const W = legWidth(w) / 2, z1 = w.legs === 'swan' ? s.leg.top : s.leg.att[1] + 0.2, [fxx, fy] = pose.foot, z0 = groundZ(w, fxx, fy, g);
       out.push(`<path class="wg-leg" d="${path(up([[y - W, z1], [y + W, z1], [fy + W, z0], [fy - W, z0]]))}"/>`);
@@ -143,7 +143,7 @@ function topSheet(w: Wing, sc: WingScene, hd: Handle): Sheet {
   if (tail) out.push(`<path class="wg-wing" d="${band(ys.map((y) => [[y, tailPoint(w, 0, y).x], [y, Math.max(tailPoint(w, 1, y).hx, tailPoint(w, 1, y).x)]]))}"/>`);
   else {
     const at = ys.map((y) => ({ y, s: wingSide(w, y) })), n = elements(at[0].s).length, flapHalf = (half * w.flapW) / 100;
-    const legs = () => legYs(w).forEach((y) => { const s = wingSide(w, y), p = legPose(w, y, s), W = legWidth(w) / 2, xs = s.leg.outline.map((q) => q[0]), c = Math.cos((p.turn * Math.PI) / 180), d = Math.sin((p.turn * Math.PI) / 180); out.push(`<path class="wg-leg" d="${path(([[Math.min(...xs), -W], [Math.max(...xs), -W], [Math.max(...xs), W], [Math.min(...xs), W]] as XZ[]).map(([x, q]): XZ => { const dx = x - s.leg.att[0]; return [y + dx * d + q * c, s.leg.att[0] + dx * c - q * d]; }))}"/>`); });
+    const legs = () => legYs(w).forEach((y) => { const s = wingSide(w, y), p = legPose(w, y, s, sc.seat.ground), W = legWidth(w) / 2, xs = s.leg.outline.map((q) => q[0]), c = Math.cos((p.turn * Math.PI) / 180), d = Math.sin((p.turn * Math.PI) / 180); out.push(`<path class="wg-leg" d="${path(([[Math.min(...xs), -W], [Math.max(...xs), -W], [Math.max(...xs), W], [Math.min(...xs), W]] as XZ[]).map(([x, q]): XZ => { const dx = x - s.leg.att[0]; return [y + dx * d + q * c, s.leg.att[0] + dx * c - q * d]; }))}"/>`); });
     if (w.legs !== 'swan') legs();
     for (let e = 0; e < n; e++) {
       const isFlap = w.element2 && w.flapW < 100 && e > 0 && !(w.kind === 'biplane' && e === (w.element3 ? 3 : 2)), some = isFlap ? spread({ ...w, span: flapHalf * 2 }, 24).map((y) => ({ y, s: wingSide(w, y) })) : at;
@@ -157,7 +157,7 @@ function topSheet(w: Wing, sc: WingScene, hd: Handle): Sheet {
     }
     for (const l of legYs(w)) { const f = wingSide(w, l).leg; if (w.legs === 'swan') x1 = Math.max(x1, f.foot[0] + w.legD / 2); }
   }
-  for (const h of holesOf(w)) if (w.pins > 0 || w.fix === 'screw') out.push(`<circle class="wg-hole" cx="${h.y}" cy="${h.x}" r="${h.d / 2}"/>`);
+  for (const h of holesOf(w, sc.seat.ground)) if (w.pins > 0 || w.fix === 'screw') out.push(`<circle class="wg-hole" cx="${h.y}" cy="${h.x}" r="${h.d / 2}"/>`);
   if (sc.tool === 'wing' || sc.tool === 'wingShape') {
     const p = placeAt({ ...w, tipR: 0 }, half);
     if (sc.tool === 'wingShape' && w.stations && !tail) w.stations.forEach((q, i) => out.push(hd('stBack', (q.at / 100) * half * 0.97, placeAt({ ...w, tipR: 0 }, (q.at / 100) * half).back, 'How far back the wing is here', i)));
@@ -213,9 +213,9 @@ export function dragWing(w: Wing, h: string, i: number, p: XZ, was: Wing, start:
   if (h === 'span') w.span = t(2 * Math.max(3, p[0]), 5, 150);
   else if (h === 'height') w.height = t(was.height + dz, 0.5, 60, fineStep);
   else if (h === 'angle' || h === 'angle2') {
-    // From the front edge of the element to the mouse: its length and its angle, less what the shape adds here.
-    const ys = legYs(was), y = was.legs === 'plates' ? half : ys[ys.length - 1], q = wingSide(was, y), el = h === 'angle' ? q.main : q.flap!, o = el.pts[0], at = placeAt(was, y), L = Math.hypot(p[0] - o[0], p[1] - o[1]) / at.k, a = (Math.atan2(p[1] - o[1], p[0] - o[0]) * 180) / Math.PI - at.turn;
-    if (h === 'angle') { w.chord = t(L, 1, 40, fineStep); w.angle = t(a, -10, 45, deg); } else { w.chord2 = t(L, 0.5, 30, fineStep); w.angle2 = t(a, -10, 70, deg); }
+    // From the front edge of the element to the mouse: its length and its angle, as much longer and turned as the mouse moved it.
+    const ys = legYs(was), y = was.legs === 'plates' ? half : ys[ys.length - 1], q = wingSide(was, y), el = h === 'angle' ? q.main : q.flap!, o = el.lead, x = el.te[0] - o[0], z = el.te[1] - o[1], k = Math.hypot(x + dx, z + dz) / Math.hypot(x, z), turn = ((Math.atan2(z + dz, x + dx) - Math.atan2(z, x)) * 180) / Math.PI;
+    if (h === 'angle') { w.chord = t(was.chord * k, 1, 40, fineStep); w.angle = t(was.angle + turn, -10, 45, deg); } else { w.chord2 = t(was.chord2 * k, 0.5, 30, fineStep); w.angle2 = t(was.angle2 + turn, -10, 70, deg); }
   } else if (h === 'chord') w.chord = t(was.chord + dx, 1, 40, fineStep);
   else if (h === 'tailH') { w.tailH = t(was.tailH + dz, 0.2, 30, fineStep); w.tailOver = t(was.tailOver + dx, -10, 15, fineStep); }
   else if (h === 'above') w.above = t(was.above + dz, 0, 40, fineStep);
@@ -321,10 +321,11 @@ export function createWingPanels(h: WingPage): Record<string, (d: Design, p: Pan
     wingShape(d, p) {
       const w = d.wing, tail = isTail(w), t = (w.thick / 100) * w.chord;
       const across = () => S('across', 'Across the car', w.stations ? `${w.stations.length} stations` : isShaped(w) ? 'shaped' : 'straight', w.stations ? `
-        <table class="wg-st"><thead><tr><th>Out, %</th><th>Chord, %</th><th>Angle +</th><th>Up</th><th>Back</th><th></th></tr></thead><tbody>${w.stations.map((q, i) => `<tr>${(['at', 'chord', 'angle', 'up', 'back'] as const).map((k) => `<td><input class="num" aria-label="Station ${i + 1}, ${k}" data-path="wing.stations.${i}.${k}" value="${f2(q[k])}" inputmode="decimal" ${k === 'at' && (i === 0 || i === w.stations!.length - 1) ? 'disabled' : ''}></td>`).join('')}<td><button class="btn sm ghost" data-act="wingstdel" data-i="${i}" title="Remove this station" ${i === 0 || i === w.stations!.length - 1 ? 'disabled' : ''}>${ico('trash')}</button></td></tr>`).join('')}</tbody></table>
+        <table class="wg-st"><thead><tr><th>Out, %</th><th>Chord, %</th>${tail ? '' : '<th>Angle +</th><th>Up</th>'}<th>Back</th><th></th></tr></thead><tbody>${w.stations.map((q, i) => `<tr>${(['at', 'chord', 'angle', 'up', 'back'] as const).filter((k) => !tail || (k !== 'angle' && k !== 'up')).map((k) => `<td><input class="num" aria-label="Station ${i + 1}, ${k}" data-path="wing.stations.${i}.${k}" value="${f2(q[k])}" inputmode="decimal" ${k === 'at' && (i === 0 || i === w.stations!.length - 1) ? 'disabled' : ''}></td>`).join('')}<td><button class="btn sm ghost" data-act="wingstdel" data-i="${i}" title="Remove this station" ${i === 0 || i === w.stations!.length - 1 ? 'disabled' : ''}>${ico('trash')}</button></td></tr>`).join('')}</tbody></table>
         <div class="row"><button class="btn sm ghost" data-act="wingstadd" ${w.stations.length >= 12 ? 'disabled' : ''}>${ico('plus')}Add a station</button><button class="btn sm ghost" data-act="wingstoff">Back to the named shape</button></div>
+        ${g2(mm('Rounded tips', 'tipR', { min: 0, max: 30 }))}
         ${hint('0% is the middle of the wing, 100% its tip; both halves are alike. Drag the handles from behind and from above.')}` : `
-        ${g2(pct('Chord at the tips', 'taper', { min: 20, max: 200 }), mm('Tips further back', 'sweep', { min: -30, max: 30 }), mm('Tips lower', 'arch', { min: -20, max: 20 }), pct('More angle at the tips', 'twist', { min: -30, max: 30 }, '°'), mm(w.plate === 'none' || tail ? 'Rounded tips' : 'Rounded tips (inside the plate)', 'tipR', { min: 0, max: 30 }))}
+        ${g2(pct('Chord at the tips', 'taper', { min: 20, max: 200 }), mm('Tips further back', 'sweep', { min: -30, max: 30 }), ...(tail ? [] : [mm('Tips lower', 'arch', { min: -20, max: 20 }), pct('More angle at the tips', 'twist', { min: -30, max: 30 }, '°')]), mm(w.plate === 'none' || tail ? 'Rounded tips' : 'Rounded tips (inside the plate)', 'tipR', { min: 0, max: 30 }))}
         ${w.sweep || w.taper !== 100 ? chk('In a curve, not in straight lines', W('sweepCurve')) : ''}
         ${tail ? '' : g2(mm('Deeper middle (spoon)', 'dip', { min: -15, max: 15 }), ...(w.dip ? [pct('How wide the middle is', 'dipW', { min: 0, max: 95 }), pct('How long the change is', 'dipEase', { min: 2, max: 80 }), pct('Longer chord there', 'dipChord', { min: -50, max: 100 })] : []))}
         ${tail ? '' : `<div class="row"><button class="btn sm ghost" data-act="wingston">${ico('pen')}Set it place by place</button></div>`}`, { open: true });
@@ -378,16 +379,16 @@ export function createWingPanels(h: WingPage): Record<string, (d: Design, p: Pan
     wingPrint(d, p) {
       const w = d.wing, tail = isTail(w), ways = tail ? ['one', 'split'] : Object.keys(PRINT_WAYS), way = ways.includes(w.printAs) ? w.printAs : 'one', wide = w.span > 75;
       const best = tail ? 'one' : wide && w.kind === 'wing' ? 'split' : isShaped(w) || w.plate === 'none' ? 'kit' : w.flat !== 'none' ? 'parts' : 'kit';
-      const why = ({ one: 'It lies on its underside and needs no other parts.', split: 'Wider than most small print beds like, and shorter pieces warp less.', kit: 'Legs that lie on their side are much stronger than legs that stand up.', parts: 'With a flat side everything lies flat on the bed, without supports.' } as Record<string, string>)[best];
+      const why = ({ one: w.pins > 0 && ['melt', 'peg', 'glue'].includes(w.fix) ? 'Its printed pins need supports round them.' : 'It lies on its underside and needs no other parts.', split: 'Wider than most small print beds like, and shorter pieces warp less.', kit: 'Legs that lie on their side are much stronger than legs that stand up.', parts: 'With a flat side everything lies flat on the bed, without supports.' } as Record<string, string>)[best];
       return head('Wings', 'Print', 'In one piece, or in parts that fit together.') + look(p) +
         tiles(W('printAs'), ways.map((k) => [k, PRINT_WAYS[k], PRINT_ICONS[k]]), 3) +
         `<div class="note"><b>For this wing: ${PRINT_WAYS[best].toLowerCase()}.</b> ${why}</div>` +
-        note(({ one: tail ? 'It prints lying on its underside.' : 'In one piece the wing prints upside down, the top of the wing towards the bed and the legs pointing up. The space under the wing needs supports.', kit: 'The legs print lying on their side, which makes them strong, and the wing has a socket for each. Glue them in.', parts: `The wing, both endplates and the legs print on their own. The endplates lie flat with a pocket the wing’s end fits into. ${w.flat === 'none' ? 'The wing is curved all round, so it prints upside down: give it a flat side (Shape › The wing) to print it lying flat.' : `The wing lies on its flat ${w.flat === 'under' ? 'underside' : 'top'}.`}`, stand: 'The wing stands on its left endplate, so its faces come out smooth and a straight wing needs few supports. The layers run across the span: it snaps more easily.', split: 'Cut in the middle; a tongue on the right half locks into the left one. Glue the two together on something flat.' } as Record<string, string>)[way]) +
+        note(({ one: tail ? (w.pins > 0 && ['melt', 'peg', 'glue'].includes(w.fix) ? 'It prints with its underside down, on its pins.' : 'It prints lying on its underside.') : 'In one piece the wing prints upside down, the top of the wing towards the bed and the legs pointing up. The space under the wing needs supports.', kit: 'The legs print lying on their side, which makes them strong, and the wing has a socket for each. Glue them in.', parts: `The wing, both endplates and the legs print on their own. The endplates lie flat with a pocket the wing’s end fits into. ${w.flat === 'none' ? 'The wing is curved all round, so it prints upside down: give it a flat side (Shape › The wing) to print it lying flat.' : `The wing lies on its flat ${w.flat === 'under' ? 'underside' : 'top'}.`}`, stand: 'The wing stands on its left endplate, so its faces come out smooth and a straight wing needs few supports. The layers run across the span: it snaps more easily.', split: 'Cut in the middle; a tongue on the right half locks into the left one. Glue the two together on something flat.' } as Record<string, string>)[way]) +
         S('stuff', 'Material and fit', w.material || w.legMaterial ? 'set here' : 'as the chassis', `${sel(tail ? 'Material' : 'Wing', W('material'), materials(`As the chassis (${MATERIAL_NAMES[p.printer] ?? p.printer})`))}${tail ? '' : sel('Legs', W('legMaterial'), materials('As the wing'))}
           ${w.legMaterial && w.legMaterial !== (w.material || p.printer) && way === 'one' ? '<div class="note warn">Legs in another material need their own files: choose Legs apart, and Each part as its own file.</div>' : ''}
           ${g2(mm('Room in sockets and pockets', 'fit', { min: 0, max: 0.6 }))}${hint('TPU bends in a crash and springs back. The room is on every side: more if your parts are tight, less if they rattle.')}`) +
         S('many', 'How many', `${w.copies} set${w.copies > 1 ? 's' : ''}${w.spareLegs ? ` · ${w.spareLegs} spare legs` : ''}`, g2(num('Sets', W('copies'), '', { int: 1, min: 1, max: 6 }), ...(tail || way === 'one' || w.legs === 'plates' ? [] : [num('Spare legs in each', W('spareLegs'), '', { int: 1, min: 0, max: 8 })]))) +
-        S('out', 'Export', '', `${p.grams ? kv([[tail ? 'Weight' : 'Weight of the wing', p.grams.wing], ...(tail ? [] : [['Weight of the legs', p.grams.legs]]), ['Width', `${f1(tail || w.plate === 'none' ? w.span : w.span + 2 * w.plateT)} mm`]]) : ''}
+        S('out', 'Export', '', `${p.grams ? kv([[tail ? 'Weight' : 'Weight of the wing', p.grams.wing], ...(tail ? [] : [['Weight of the legs', p.grams.legs]]), ['Width', `${f1(wingWidth(w))} mm`]]) : ''}
           ${chk('Each part as its own file', W('apartFiles'))}
           <div class="row"><button class="btn primary" data-act="exportwing">${ico('export')}Export the wing</button>${tail || w.legs === 'plates' ? '' : `<button class="btn sm ghost" data-act="exportwingtest">${ico('coupon')}Test piece</button>`}</div>
           <div class="row"><button class="btn sm ghost" data-act="exportwingtemplate">${ico('ruler')}Drilling template</button></div>

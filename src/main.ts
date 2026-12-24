@@ -36,7 +36,7 @@ import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
-import { TPU, cleanWing, isTail, legMaterialOf, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
+import { TPU, cleanWing, isTail, legMaterialOf, reseat, seatKey, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
 import type { Seat, XZ } from './wings.ts';
 import { WING_TOOLS, createWingPanels, dragWing, wingDrawing, wingLine } from './wing-ui.ts';
 import { ONE_PIECE_PARTS, ONE_PIECE_NAMES, ONE_PIECE_FIELDS, PETER, changedFromPeter, moveRearAxle, rideHeight, layout as opLayout, MAIN_FIELDS, LINKS, linkOf, isLinked, applyLinks, fitCradle } from './onepiece.ts';
@@ -1353,9 +1353,9 @@ const partMode = () => insMode() || wingMode();
 // the wing, the body or the wheelbase changed.
 let seatCache: { key: string; seat: Seat } | null = null;
 function wingSeat(): Seat {
-  const d = state.design, body = bodyPlaced(), key = JSON.stringify([d.wing, body.key, d.car.wheelbase]);
+  const d = state.design, body = bodyPlaced(), key = JSON.stringify([seatKey(d.wing), body.key, d.car.wheelbase]);
   if (seatCache?.key !== key) seatCache = { key, seat: seatWing(d.wing, body.placed, d.car.wheelbase) };
-  return seatCache.seat;
+  return reseat(seatCache.seat, d.wing);
 }
 const wingKey = () => JSON.stringify([state.design.wing, state.design.printer.nozzle, state.design.rules.maxWidth, bodyPlaced().key, state.design.car.wheelbase]);
 // Its checks: how it is built, and how it sits on the car.
@@ -1376,13 +1376,15 @@ function rebuildWing(delay = 40) {
       const seat = wingSeat();
       try {
         const data = await call('wing', { wing: seat.wing, ground: seat.ground, nozzle: state.design.printer.nozzle, maxWidth: state.design.rules.maxWidth });
-        if (token !== wingToken) return;
+        if (token !== wingToken) return void (wingAsked === key && (wingAsked = ''));
         state.wingBuilt = { key, data };
       } catch (e) {
-        if (token !== wingToken) return;
+        if (token !== wingToken) return void (wingAsked === key && (wingAsked = ''));
         state.wingBuilt = { key, error: (e as Error).message };
       }
       wingAsked = '';
+      // Changed or undone while it was being built: build what is there now.
+      if (key !== wingKey()) rebuildWing(0);
     }
     syncWing();
     renderStatus();
@@ -1473,7 +1475,7 @@ async function saveWing(test = false) {
       return toast(`Exported the rear wing as ${files.length} files.`);
     }
     download(encodeSTL(layFlat(p.mesh), 'SlotForge Frame rear wing'), `${base}.stl`, 'model/stl');
-    toast(p.pieces > 1 ? `Exported the rear wing in ${p.pieces} parts, laid out for printing.` : isTail(wing) ? 'Exported the tail in one piece, lying on its underside.' : 'Exported the rear wing in one piece, upside down for printing.');
+    toast(p.pieces > 1 ? `Exported the rear wing in ${p.pieces} parts, laid out for printing.` : isTail(wing) ? 'Exported the tail in one piece, its underside down.' : 'Exported the rear wing in one piece, upside down for printing.');
   } catch (e) { toast((e as Error).message, true); }
 }
 

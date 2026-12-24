@@ -113,7 +113,7 @@ export default [
     words: 'print wing export stl one piece kit parts apart endplate split middle supports drilling template test piece fit tpu material spare legs copies sets drill holes weight files',
     related: ['wing', 'wingLegs', 'printer'],
     body: `<ul class="help-list">
-      <li><b>One piece</b>: upside down, the legs pointing up. The space under the wing needs supports. A tail lies on its underside.</li>
+      <li><b>One piece</b>: upside down, the legs pointing up. The space under the wing needs supports. A tail lies on its underside; with printed pins it stands on them and needs supports, so use metal pins, a screw or glue.</li>
       <li><b>Legs apart</b>: the legs print lying on their side, which makes them strong, and the wing has a socket for each.</li>
       <li><b>All apart</b>: the wing, both endplates and the legs on their own. Give the wing a flat side (<b>Shape</b>) to print it lying flat.</li>
       <li><b>On an endplate</b>: standing up. Smooth faces and few supports, but it snaps more easily.</li>
