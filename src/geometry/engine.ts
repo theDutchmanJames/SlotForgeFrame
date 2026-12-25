@@ -17,6 +17,7 @@ import { base64ToBytes } from '../library-core.ts';
 import { wingSide, legYs, pinsOf, wingChecks, deckZ, isPlain, type Ground } from '../wings.ts';
 import { createWingSolids } from './wing-solids.ts';
 import type { TriMesh } from './stl-read.ts';
+import { allAreas, areasOf, cutLine, cutPlaces, heightAlong, HIGHEST, inRing, inRings, insetCell, plateHalf, rawCells, risePoints, spanOf, type AreaInfo, type OwnLine, type PlateAreas, type Tops } from '../plate-areas.ts';
 
 // A part printed on its own (a guide plate, a body plate, a mould, axle spacers); `show: false` keeps it off the car.
 interface Extra { name: string; solid: Manifold; show?: boolean }
@@ -412,13 +413,27 @@ export function createEngine(wasm: ManifoldToplevel) {
 
     // Fill.
     let base = plate;
-    const style = imp ? 'closed' : on(fill) ? fp.style : 'closed';
-    let rim = null;
-    if (style === 'frame' || style === 'lattice') {
+    const plan = areasOf(d), style = imp ? 'closed' : plan ? 'areas' : on(fill) ? fp.style : 'closed';
+    let rim = null, areaInfo: (AreaInfo & { regions: { cs: CrossSection }[] }) | null = null;
+    // Edges and lines that stand taller than the plate, and places that are thinner than it.
+    const tall: { cs: CrossSection; h: number; line?: OwnLine }[] = [], thinner: { cs: CrossSection; h: number }[] = [];
+    let drawn2: CrossSection | null = null;
+    if (style === 'frame' || style === 'lattice' || style === 'areas') {
       const w = Math.max(d.printer.minWall, fp.railWidth!);
       const inner = K(plate.offset(-Math.max(d.printer.minWall, fp.outerRail!), 'Miter'));
       rim = K(plate.subtract(inner));
-      const parts = [K(plate.subtract(inner)), ...pads];
+      // The edge's stretches with a width and height of their own.
+      if (plan) for (const e of plan.edge) {
+        const pts = outline.points.slice(e.a, e.b + 1).map((q): Point => [q[0], q[1]]);
+        if (pts.length < 2) continue;
+        const wide = Math.max(e.w, fp.outerRail!) + Math.max(0, outline.round) * 0.5 + 0.6, zone = both2(strip(pts, 2 * wide), true);
+        const own = e.w > 0.01 ? K(K(plate.subtract(K(plate.offset(-Math.max(d.printer.minWall, e.w), 'Miter')))).intersect(zone)) : empty2();
+        rim = u2([K(rim.subtract(zone)), own]);
+        for (const q of tall) q.cs = K(q.cs.subtract(zone));
+        tall.push({ cs: own, h: e.h });
+      }
+      if (rim && plan) tall.unshift({ cs: tall.length ? K(rim.subtract(u2(tall.map((q) => q.cs)))) : rim, h: fp.outerH! });
+      const parts = [plan ? rim : K(plate.subtract(inner)), ...pads];
       for (const f of shapes('rail')) parts.push(both2(strip(f.params.points, Math.max(d.printer.minWall, f.params.width)), f.params.mirror));
       if (around) parts.push(around);
       // A rail round the braid feeder's opening: the rails and struts it cuts end on it, and it joins them to the
@@ -437,7 +452,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         const ahead = Math.min(wb - gs!.r - 0.8 - 4 * w, ...out) - w;
         parts.push(P2(rect(ahead, sg > 0 ? lay.cy + lay.width / 2 : -BIG, lay.x1, sg > 0 ? BIG : lay.cy - lay.width / 2)));
       }
-      if (style === 'frame') {
+      if (plan) { /* what fills it is worked out below, area by area */ } else if (style === 'frame') {
         for (const x of fp.cross ?? []) parts.push(rect(x - w / 2, -BIG, x + w / 2, BIG));
         for (const y of fp.length ?? []) {
           parts.push(rect(-BIG, y - w / 2, BIG, y + w / 2));
@@ -470,13 +485,20 @@ export function createEngine(wasm: ManifoldToplevel) {
       // A sliding front end: a rail across the car on each side of the cut, so neither part ends in open rails.
       if (fe) parts.push(rect(fe.p.along - fe.p.gap - w, -BIG, fe.p.along - fe.p.gap, BIG), rect(fe.p.along, -BIG, fe.p.along + w, BIG));
       // A kicked-up area is a closed plate.
-      for (const [x0, y0, x1, y1] of kickAreas(d, BIG)) parts.push(rect(x0, y0, x1, y1));
+      // (In areas you choose what fills it; only the fold itself stays closed.)
+      if (plan) for (const { f } of activeKicks(d)) parts.push(rect(f.params.fold - 2 * w, -BIG, f.params.fold + 2 * w, BIG));
+      else for (const [x0, y0, x1, y1] of kickAreas(d, BIG)) parts.push(rect(x0, y0, x1, y1));
       // Behind the rear wheels the plate is closed too: a rear plate, as the makers' chassis have.
-      if (fp.tail !== false) parts.push(rect(d.car.wheelbase + d.car.rear.tyreD / 2 + 1.5, -BIG, BIG, BIG));
+      if (fp.tail !== false && !plan) parts.push(rect(d.car.wheelbase + d.car.rear.tyreD / 2 + 1.5, -BIG, BIG, BIG));
       // Rails that run side by side with only a slit between them are joined into one: a gap narrower
       // than a rail is of no use, and one wide rail is stronger than two thin ones.
       const join = Math.max(0.6, w * 0.6);
-      base = K(K(K(K(u2(parts).offset(join, 'Miter')).offset(-join, 'Miter')).simplify(0.02)).intersect(plate));
+      if (plan) {
+        const cuts = [hole2, gearSlot, crownCut, swingCut].filter(Boolean) as CrossSection[];
+        const got = fillAreas(d, plan, plate, u2(parts), cuts, t, notes);
+        base = got.base; areaInfo = got.info; drawn2 = got.drawn;
+        tall.push(...got.tall); thinner.push(...got.thinner);
+      } else base = K(K(K(K(u2(parts).offset(join, 'Miter')).offset(-join, 'Miter')).simplify(0.02)).intersect(plate));
     }
     base = K(base.subtract(hole2));
     if (gearSlot) base = K(base.subtract(gearSlot));
@@ -503,6 +525,11 @@ export function createEngine(wasm: ManifoldToplevel) {
       // Growing and shrinking leave corners made of several points a hair apart; one point is enough.
       base = K(base.simplify(0.02));
     }
+    if (plan) {
+      const thin = d.printer.minWall * 0.12, lumps = K(K(base.offset(-thin, 'Miter')).offset(thin, 'Miter')).decompose().map(K);
+      // Scraps go, but never something that was drawn: that is named further down.
+      base = K(u2(lumps.filter((q) => q.area() >= 4 || lumps.length === 1 || (q.area() > 0.3 && drawn2 && K(q.intersect(drawn2)).area() > 0.1))).simplify(0.01));
+    }
     // Windows are cut through the plate, whatever the fill.
     const wins = shapes('window').map((f) => {
       const r = Math.max(0, Math.min(f.params.round ?? 0, Math.abs(f.params.x1 - f.params.x0) / 2 - 0.05, Math.abs(f.params.y1 - f.params.y0) / 2 - 0.05));
@@ -513,6 +540,20 @@ export function createEngine(wasm: ManifoldToplevel) {
     // Cut-outs that go right through.
     const through = imp ? [] : shapes('cutout').filter((f) => !(f.params.sink > 0.01)).map(freeShape).filter(Boolean) as CrossSection[];
     if (through.length) base = K(base.subtract(u2(through)));
+
+    // In areas: what is not joined to the rest, and what hangs on by less than a line.
+    if (plan && areaInfo) {
+      const lumps = base.decompose().map(K).filter((q) => q.area() > 0.3).sort((a, b) => b.area() - a.area());
+      if (lumps.length > 1) {
+        areaInfo.loose = lumps.map(polysOf);
+        const n = lumps.length - 1;
+        notes.push({ ok: false, act: { label: 'Join them for me', act: 'areaJoin' }, title: n === 1 ? 'One part is not joined to the rest' : `${n} parts are not joined to the rest`, text: 'They are marked in the top view. Draw lines to them, close the area round them, or let Frame join them.' });
+      } else {
+        const strong = K(base.offset(-d.printer.minWall * 0.4, 'Miter')).decompose().map(K).filter((q) => q.area() > Math.max(3, base.area() * 0.02));
+        if (strong.length > 1) notes.push({ ok: false, soft: true, title: 'Part of the chassis hangs on by very little', text: `Somewhere less than ${(d.printer.minWall * 0.8).toFixed(1)} mm holds it. Add a line there, or make the lines or the edge wider.` });
+      }
+      areaInfo.volume = areaInfo.regions.map((q) => K(base.intersect(q.cs)).area() * t - thinner.reduce((s, c) => s + K(K(c.cs.intersect(q.cs)).intersect(base)).area() * (t - c.h), 0));
+    }
 
     // The plate. A bevel steps its top or bottom edge in, a print layer at a time.
     const bevel = (v: number | undefined) => Math.max(0, Math.min(v ?? 0, t / 2 - 0.05, 1.5));
@@ -718,13 +759,15 @@ export function createEngine(wasm: ManifoldToplevel) {
         if (shape && deep > 0.05) cut.push(ext(shape, deep + 1, top - deep));
       }
       // A taller outer rail: the frame's edge stands up to outerH from the plate's underside, except on a kick-up.
-      if (rim && fp.outerH! > t + 0.05) {
-        let r = rim;
+      if (!plan && rim && fp.outerH! > t + 0.05) tall.push({ cs: rim, h: fp.outerH! });
+      const beside = on(opening) && hole2 ? K(hole2.offset(ringW + 1.5, 'Round')) : null;
+      for (const q of tall.filter((x) => !x.line && x.h > t + 0.05 && x.cs.area() > 0.05)) {
+        let r = plan ? K(q.cs.intersect(base)) : q.cs;
         if (swingCut) r = K(r.subtract(swingCut));
         for (const { f, front } of activeKicks(d)) r = K(r.subtract(front ? rect(-BIG, -BIG, f.params.fold, BIG) : rect(f.params.fold, -BIG, BIG, BIG)));
         // Beside the pod it stays at the plate's height, so the pod drops in past it.
-        if (on(opening) && hole2) r = K(r.subtract(K(hole2.offset(ringW + 1.5, 'Round'))));
-        add.push(ext(r, fp.outerH! - t + 0.3, top - 0.3));
+        if (beside) r = K(r.subtract(beside));
+        add.push(ext(r, q.h - t + 0.3, top - 0.3));
       }
       // A holder: a wall round a pocket the size of the magnet or weight, standing on the plate.
       for (const f of shapes('holder')) {
@@ -824,6 +867,89 @@ export function createEngine(wasm: ManifoldToplevel) {
       panels.push(K(panel.translate([p.along, 0, top])));
     }
 
+    // Lines higher than the plate, level or sloping: anywhere on it, also where it kicks up. Where the pod goes, with its
+    // lugs, they stay at the plate's height, so that it drops in.
+    let raised: Manifold[] = [];
+    if (plan && areaInfo && plan.lines.length) {
+      const standing = [...add, ...panels], stands = standing.length ? u3(standing) : null;
+      let low: CrossSection | null = null;
+      if (on(opening) && hole2 && !builtIn(d)) {
+        const lg = find(dp.pod, 'lugs')?.params, r = (d.pod.imported ? 6 : lg?.lugD ?? 6) / 2 + 0.6 + (lg?.float ?? 0), hw = lay.width / 2 + 0.5, cy = lay.cy ?? 0;
+        const foot = [rect(lay.x0 - 0.5, cy - hw, lay.x1 + 0.5, cy + hw), ...lay.points.map(([x, y]) => strip([[x, y], [Math.min(lay.x1, Math.max(lay.x0, x)), y]], 2 * r))];
+        if (lay.seatFoot) foot.push(K(poly(lay.seatFoot as Point[]).offset(0.5, 'Round')));
+        low = u2([K(hole2.offset(ringW + 1.5, 'Round')), P2(u2(foot))]);
+      }
+      // How high what stands at a place reaches above the underside there. A body mount on a raised part comes later,
+      // upright: its height is told along the line, which leans with the plate.
+      const topAt = (x: number, y: number, r: number) => {
+        const post = on(posts) ? postPts.find(([a, b]) => kickAt(a, b) && Math.hypot(a - x, b - y) < posts.params.padD / 2 + r) : null, k = post && kickAt(post[0], post[1]);
+        if (post && k && posts!.params.height > 0) {
+          const a = (Math.min(80, k.f.params.angle) * Math.PI) / 180, up = Math.abs(post[0] - k.f.params.fold) * Math.tan(a) + profileOf(d).at(k.f.params.fold);
+          return Math.round(Math.max(t + posts!.params.height - up, t / Math.cos(a) + 1) * Math.cos(a) * 100) / 100;
+        }
+        const hit = stands && K(stands.intersect(cylZ(x, y, top + 0.05, top + 200, r)));
+        return hit && !hit.isEmpty() && hit.volume() > 0.01 ? Math.round((hit.boundingBox().max[2] - z0) * 100) / 100 : null;
+      };
+      // What still has to pass: the axles, screws and the guide from above, a holder's magnet, and the gap round a tongue.
+      const free: Manifold[] = [], far = z0 + HIGHEST + 5, ax = find(c, 'frontAxle');
+      if (on(ax)) {
+        const p = ax.params, x = AX(p.along), zc = z0 + h.frontAxle, r = holeR(frontAxleD(d) + 0.6, bfix), snap = p.mount === 'bearing' && p.holder === 'snap', w = snap ? Math.max(r, p.seat / 2 + 0.2) : r;
+        free.push(cylY(x, zc, -BIG, BIG, r));
+        // Mounts the axle drops into stay open above it.
+        if (snap || (p.mount !== 'bearing' && p.slot && !(p.grubTop && p.grub > 0))) free.push(box(x - w, -BIG, zc, x + w, BIG, far));
+      }
+      // The driven axle comes with the pod: free all the way up.
+      { const x = fwd ? 0 : wb, r = d.car.axleD / 2 + 0.5; free.push(cylY(x, z0 + h.axle, -BIG, BIG, r), box(x - r, -BIG, z0 + h.axle, x + r, BIG, far)); }
+      if (on(posts)) for (const [x, y] of postPts) if (!kickAt(x, y)) free.push(cylZ(x, y, top, far, holeR(posts.params.hole, fix)));
+      if (on(guide) && !gp) free.push(cylZ(guide.params.along, guide.params.side, top, far, holeR(guide.params.hole, fix)));
+      if (bp) for (const [x, y] of bp.mounts) free.push(cylZ(x, y, top, far, holeR(bp.p.mountHole, fix)));
+      for (const f of shapes('holder')) free.push(ext(holderShape(f.params, 0.1), far - top, top));
+      if (tongue) free.push(ext(K(K(tongue.offset(Math.max(0.2, gq!.tongueGap), 'Round')).subtract(tongue).subtract(rect(gq!.along + gq!.tongueL, -BIG, BIG, BIG))), far - top, top));
+      const away = u3(free);
+      plan.lines.forEach((l, i) => {
+        const w = Math.max(d.printer.minWall, l.w), tops: Tops = [topAt(l.a[0], l.a[1], w / 2 + 0.3), topAt(l.b[0], l.b[1], w / 2 + 0.3)], pts = risePoints(l, tops, t), high = Math.max(...pts.map((q) => q[1]));
+        areaInfo!.tops.push({ a: [l.a[0], l.a[1]], b: [l.b[0], l.b[1]], t: tops });
+        if (l.rise && ((l.rise.under0 !== null && tops[0] === null) || (l.rise.under1 !== null && tops[1] === null))) notes.push({ ok: false, soft: true, title: `Line ${i + 1} has nothing to be level with`, text: 'Nothing Frame can measure stands at that end, so the height you typed is used. Move the end onto a mount, or type the height.' });
+        const len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+        if (high < t + 0.05 || len < 0.05) return;
+        const hits = new Set<string>();
+        let lost = 0, cutLoose = false;
+        // Each side by itself, so that the slope of one does not fill that of the other near the centre line.
+        for (const m of l.both ? [1, -1] : [1]) {
+          const a: Point = [l.a[0], m * l.a[1]], b: Point = [l.b[0], m * l.b[1]], u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+          // Only where there is plate: not across a window, a cut-out, the gear's room or a wheel arch.
+          const whole = K(strip([a, b], w).intersect(base)), r = low ? K(whole.subtract(low)) : whole;
+          lost += whole.area() - r.area();
+          if (r.area() < 0.05) continue;
+          // Its side view, just past both ends for its round caps, pushed across its width and cut to its shape from above.
+          const past = w / 2 + 0.05, side: Point[] = [[-past, -1], [len + past, -1], [len + past, pts.at(-1)![1]], ...[...pts].reverse(), [-past, pts[0][1]]];
+          const bar = K(K(ext(r, high - t + 0.3, top - 0.3).intersect(prism(side, w + 0.2, [a[0] - (u[1] * (w + 0.2)) / 2, a[1] + (u[0] * (w + 0.2)) / 2, z0], u, [u[1], -u[0]]))).subtract(away));
+          // What is left hanging above an axle holds on to nothing.
+          for (const q of bar.isEmpty() ? [] : bar.decompose().map(K)) {
+            if (q.boundingBox().min[2] < top + 0.01 || (stands && K(q.intersect(stands)).volume() > 0.05)) raised.push(q);
+            else cutLoose = true;
+          }
+          const n = Math.max(2, Math.ceil(len / 0.5)), there = polysOf(r);
+          for (let k = 0; k <= n; k++) {
+            const s = (k / n) * len, x = a[0] + u[0] * s, y = a[1] + u[1] * s, hh = heightAlong(pts, s);
+            if (hh < t + 0.05) continue;
+            for (const wheel of ['front', 'rear'] as const) {
+              const R = d.car[wheel].tyreD / 2, dx = x - (wheel === 'front' ? 0 : wb), zc = (wheel === 'front') === !fwd ? h.frontAxle : h.axle;
+              if (Math.abs(dx) < R && [0, w / 2 - 0.02].some((o) => Math.abs(y) + o > d.car[wheel].inOut - d.car[wheel].tyreW / 2 && inRings(there, x, y + (y < 0 ? -o : o))) && hh > zc - Math.sqrt(R * R - dx * dx)) hits.add(wheel);
+            }
+          }
+        }
+        if (lost > 0.5) notes.push({ ok: true, title: `Line ${i + 1} stays low beside the pod`, text: `About ${(lost / w / (l.both ? 2 : 1)).toFixed(0)} mm of it is only as high as the plate, so the pod and its lugs drop in.` });
+        if (cutLoose) notes.push({ ok: false, soft: true, title: `Line ${i + 1} is cut through by an axle`, text: 'What was left above the axle held on to nothing, so it is left out. Lower the line there, or move it.' });
+        for (const wheel of hits) notes.push({ ok: false, title: `Line ${i + 1} touches a ${wheel} tyre`, text: 'It is too high there. Lower it, or move it towards the middle of the car.' });
+      });
+      if (raised.length) add.push(...raised);
+    }
+    // Thinner areas and lines: taken off from the top, but not under what stands on the plate.
+    if (thinner.length) {
+      const standing = [...add, ...panels], feet = standing.length ? K(K(u3(standing).slice(top - 0.15)).offset(0.4, 'Round')) : null;
+      solid = K(solid.subtract(u3(thinner.map((q) => ext(feet ? K(q.cs.subtract(feet)) : q.cs, t - q.h + 1, z0 + q.h)))));
+    }
     if (add.length) solid = K(solid.add(u3(add)));
     if (cut.length) solid = K(solid.subtract(u3(cut)));
     // Panels go on last, so the holes and ducts cut above do not run through them.
@@ -902,7 +1028,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         const under = z0 + lift.at(k.f.params.fold) + Math.abs(x - k.f.params.fold) * Math.tan(a), over = under + t / Math.cos(a);
         const postTop = Math.max(top + p.height, over + (p.height > 0 ? 1 : 0));
         if (p.height > 0) standing.push(cylZ(x, y, under + 0.3, postTop, p.padD / 2));
-        drilled.push(cylZ(x, y, under - 3, postTop + 1, holeR(p.hole, fix)));
+        drilled.push(cylZ(x, y, under - 3, raised.length ? postTop + HIGHEST : postTop + 1, holeR(p.hole, fix)));
         if (p.recessDepth > 0) drilled.push(cylZ(x, y, under - 3, under + p.recessDepth, p.recessD / 2));
       }
       if (standing.length) solid = K(solid.add(u3(standing)));
@@ -946,6 +1072,14 @@ export function createEngine(wasm: ManifoldToplevel) {
         }
       }
       if (cutD.length) solid = K(solid.subtract(u3(cutD)));
+      if (cutD.length && raised.length) {
+        // What the belt or a shaft leaves of a high line above it, holding on to nothing, goes.
+        const bits = solid.decompose().map(K), lines3 = bits.length > 1 ? u3(raised) : null, stay = bits.filter((q) => !lines3 || q.boundingBox().min[2] < top + 0.05 || K(q.intersect(lines3)).volume() < 0.9 * q.volume());
+        if (stay.length && stay.length < bits.length) {
+          solid = u3(stay);
+          notes.push({ ok: false, soft: true, title: 'A line is cut through by the belt or a drive shaft', text: 'What was left above it held on to nothing, so it is left out. Lower the line there, or move it.' });
+        }
+      }
       if (addD.length) solid = K(solid.add(u3(addD)));
     }
     // The motor's shaft past its pinion turns free: a round channel wherever the chassis stands in its way.
@@ -995,7 +1129,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     let pieces: number;
     [solid, pieces] = tidy(solid);
     // A motor mount standing on the plate may be what joins it: buildBuiltIn counts the pieces with the mount in.
-    if (pieces > 1 && !onPlate(d)) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
+    if (pieces > 1 && !onPlate(d) && !areaInfo?.loose.length) notes.push({ ok: false, title: `The chassis is in ${pieces} separate pieces`, text: 'Something cuts it apart, or a mount is not joined to the rest. Add a rail, widen the outline, or narrow the pod.' });
 
     // Split part: the chassis cut across in two print parts, keyed together with dovetails.
     // The rear part carries the keys; the front part has the matching sockets, a little larger.
@@ -1030,7 +1164,89 @@ export function createEngine(wasm: ManifoldToplevel) {
       const p = bp.p, play = Math.max(0, p.mouldPlay);
       moulds.push(castMould(rect(-p.pocketL / 2 + play, -p.pocketW / 2 + play, p.pocketL / 2 - play, p.pocketW / 2 - play), Math.min(p.pocketDeep, p.thick - 0.4), p.mouldWall, 'body plate weight mould', notes));
     }
-    return { solid, top: polysOf(base), split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts, ...(moulds.filter(Boolean) as Extra[]), ...driveExtras] };
+    return { solid, top: polysOf(base), areas: areaInfo && { cells: areaInfo.cells, free: areaInfo.free, loose: areaInfo.loose, volume: areaInfo.volume, big: areaInfo.big, tops: areaInfo.tops }, split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...floatParts, ...(moulds.filter(Boolean) as Extra[]), ...driveExtras] };
+  }
+
+  // The plate in areas: what each area leaves open, seen from above. solid: closed whatever the fill; cuts: gone in
+  // any case (the pod's opening, the gear, the braid feeder's room).
+  function fillAreas(d: Design, plan: PlateAreas, plate: CrossSection, solid: CrossSection, cuts: CrossSection[], t: number, notes: Check[]) {
+    const min = d.printer.minWall, half = plateHalf(d) + 0.5, all = allAreas(plan), n = plan.areas.length, wide = (v: number) => Math.max(min, v);
+    const rings = (list: Point[][]) => (list.length ? K(new CrossSection(list as Vec2[][], 'NonZero')) : empty2());
+    const avail = cuts.length ? K(plate.subtract(u2(cuts))) : plate;
+    const places = cutPlaces(d, plan), ahead = places.map((c) => poly([[-BIG, -BIG], ...cutLine(c, half, BIG), [-BIG, BIG]]));
+    const flats = plan.shapes.map((s) => both2(poly(s.pts.map((q): Point => [q[0], q[1]])), s.both));
+    // A shape lies over the areas and over the shapes before it.
+    const regions = all.map((_, k) => {
+      const over = flats.slice(k < n ? 0 : k - n + 1);
+      const own = k >= n ? flats[k - n] : k < ahead.length ? (k ? K(ahead[k].subtract(u2(ahead.slice(0, k)))) : ahead[k]) : k ? K(rect(-BIG, -BIG, BIG, BIG).subtract(u2(ahead))) : rect(-BIG, -BIG, BIG, BIG);
+      return over.length ? K(own.subtract(u2(over))) : own;
+    });
+    // A rail where two areas meet, unless both are closed; and round a shape that is not.
+    const rails: CrossSection[] = [];
+    if (plan.border > 0.01) {
+      const b = wide(plan.border);
+      places.forEach((c, i) => { if (plan.areas[i].fill !== 'closed' || plan.areas[i + 1].fill !== 'closed') rails.push(strip(cutLine(c, half, half + 2), b)); });
+      plan.shapes.forEach((s, i) => {
+        if (s.fill === 'closed') return;
+        const ring = K(K(flats[i].offset(b / 2, 'Miter')).subtract(K(flats[i].offset(-b / 2, 'Miter'))));
+        // Not along closed plate: only where what lies beside it is open too.
+        const beside = all.map((a, k) => (a.fill === 'closed' ? regions[k] : null)).filter(Boolean) as CrossSection[];
+        rails.push(beside.length ? K(ring.subtract(u2(beside))) : ring);
+      });
+    }
+    const keep = K(u2([solid, ...rails]).intersect(plate));
+    const lines = plan.lines.map((l) => ({ cs: K(both2(strip([[l.a[0], l.a[1]], [l.b[0], l.b[1]]], wide(l.w)), l.both).intersect(plate)), h: l.h, line: l })), lines2 = u2(lines.map((l) => l.cs));
+    const cells: AreaInfo['cells'] = [], free: number[][][][] = [], open: CrossSection[] = [], bodies: { cs: CrossSection; h: number }[] = [{ cs: keep, h: t }];
+    let big = false;
+    all.forEach((a, k) => {
+      const room = K(K(avail.intersect(regions[k])).subtract(keep)), gaps: CrossSection[] = [];
+      free.push(polysOf(room));
+      if (a.fill !== 'closed' && room.area() > 0.01) {
+        const left = K(room.subtract(lines2));
+        if (a.fill === 'open') gaps.push(left);
+        else if (a.hand) {
+          const h = a.hand, own = both2(u2([...h.lines.filter((l) => h.pts[l[0]] && h.pts[l[1]]).map((l) => strip([[h.pts[l[0]][0], h.pts[l[0]][1]], [h.pts[l[1]][0], h.pts[l[1]][1]]], wide(l[2]))), rings(h.shut)]), a.mirror);
+          for (const q of K(left.subtract(own)).decompose().map(K)) if (q.area() > Math.min(0.3, a.min)) gaps.push(q);
+        } else {
+          const made = rawCells(a, spanOf(d, plan, k), half);
+          big ||= made.big;
+          const own = made.cells.map((c) => ({ id: c.id, pts: insetCell(c.pts, wide(a.line) / 2) })).filter((c): c is { id: string; pts: Point[] } => !!c.pts);
+          for (const s of a.mirror ? [1, -1] : [0]) {
+            const here = s < 0 ? own.map((c) => ({ id: c.id, pts: c.pts.map((q): Point => [q[0], -q[1]]) })) : own;
+            const side = s ? K(left.intersect(rect(-BIG, s > 0 ? 0 : -BIG, BIG, s > 0 ? BIG : 0))) : left;
+            const boxes = here.map((c) => { const xs = c.pts.map((q) => q[0]), ys = c.pts.map((q) => q[1]); return [Math.min(...xs) - 0.01, Math.min(...ys) - 0.01, Math.max(...xs) + 0.01, Math.max(...ys) + 0.01]; });
+            for (const q of K(rings(here.map((c) => c.pts)).intersect(side)).decompose().map(K)) {
+              const b = q.bounds(), poly = polysOf(q), pts = poly[0] ?? [];
+              // A piece lies in one cell, and the middle of its corners lies in that (cells are convex).
+              const x = pts.reduce((v, p) => v + p[0], 0) / (pts.length || 1), y = pts.reduce((v, p) => v + p[1], 0) / (pts.length || 1);
+              const i = boxes.findIndex((v, j) => x > v[0] && x < v[2] && y > v[1] && y < v[3] && inRing(here[j].pts, x, y));
+              if (i < 0) continue;
+              // Cut in two by the centre line: the other half counts too.
+              const size = q.area() * (s && Math.min(Math.abs(b.min[1]), Math.abs(b.max[1])) < 0.02 ? 2 : 1);
+              if (size < 0.15) continue;
+              const set = a.cells[here[i].id], isOpen = set === undefined ? size >= a.min : set === 1;
+              cells.push({ k, id: here[i].id, open: isOpen, set: set !== undefined, poly });
+              if (isOpen) gaps.push(q);
+            }
+          }
+        }
+      }
+      const gone = u2(gaps);
+      open.push(gone);
+      bodies.push({ cs: gaps.length ? K(room.subtract(gone)) : room, h: a.t > 0.01 && a.fill !== 'open' ? Math.min(t, Math.max(0.4, a.t)) : t });
+    });
+    for (const l of lines) bodies.push({ cs: l.cs, h: l.line.rise ? t : Math.min(t, Math.max(0.4, l.h)) });
+    const base = K(plate.subtract(u2(open)));
+    // What is thinner than the plate: for each height, where nothing taller lies.
+    const thinner = [...new Set(bodies.map((b) => b.h))].filter((h) => h < t - 0.04).map((h) => {
+      const low = u2(bodies.filter((b) => Math.abs(b.h - h) < 1e-6).map((b) => b.cs)), high = u2(bodies.filter((b) => b.h > h + 1e-6 ).map((b) => b.cs));
+      return { cs: K(low.subtract(high)), h };
+    });
+    if (big) notes.push({ ok: false, soft: true, title: 'A lattice was too fine to build', text: 'It would have thousands of cells, so they were made larger. Give it a larger cell length or width.' });
+    const thinLines = [...plan.lines.map((l) => l.w), ...all.flatMap((a) => (a.fill === 'closed' || a.fill === 'open' ? [] : a.hand ? a.hand.lines.map((l) => l[2]) : [a.line]))].filter((v) => v < min - 0.001).length;
+    if (thinLines) notes.push({ ok: false, soft: true, act: { label: 'Make them wide enough', act: 'areaThicken' }, title: 'Lines thinner than your printer can make', text: `They are built ${min} mm wide, the thinnest wall set for your printer.` });
+    const drawn = u2([lines2, ...flats]);
+    return { base, drawn, tall: lines, thinner, info: { cells, free, loose: [], volume: [], big, tops: [], regions: regions.map((cs) => ({ cs })) } as AreaInfo & { regions: { cs: CrossSection }[] } };
   }
 
   // A support for a drive shaft: a block standing from zBase up round the shaft, with a seat for its bushing or
@@ -1784,7 +2000,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         : `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
-    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window }, notes, volume: solid.volume() };
+    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
   }
 
   function build(design: Design) {
@@ -1814,7 +2030,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis' })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
-        top: { chassis: chassis.top, pod: pod.top, window: pod.window },
+        top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas },
         notes,
       };
     } finally {

@@ -321,3 +321,63 @@
 .olstartc .olty { fill: none; stroke: var(--muted); stroke-width: .6; }
 .olstartc b { font-size: 13px; }
 .olstartc span { font-size: 12px; color: var(--muted); }
+
+/* Inside: the plate built in areas */
+.drawbar { left: 60px; right: 14px; top: 56px; flex-wrap: wrap; pointer-events: none; }
+.drawbar > * { pointer-events: auto; }
+.drawbar .seg { background: var(--panel); }
+.drawbar .arnum { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.drawbar .arnum .num { width: 78px; }
+.drawbar .arhint { height: 26px; pointer-events: none; }
+.tiles.arlay .tile { font-size: 11.5px; line-height: 1.2; }
+.lst .li.ar { grid-template-columns: minmax(0, 1fr) auto 26px; border-radius: 6px; padding: 2px 4px; }
+.lst .li.ar:hover { background: var(--hover); }
+.lst .li.ar.sel { background: color-mix(in srgb, var(--c-sel) 16%, transparent); box-shadow: inset 2px 0 0 var(--c-sel); }
+.lst .li.ar .v { font: 500 12px var(--font-mono); color: var(--ink2); }
+.arname { display: flex; flex-direction: column; min-width: 0; padding: 3px 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.arname b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arname small { color: var(--muted); font-size: 11.5px; }
+.lnk { border: 0; padding: 0; background: none; color: var(--c-sel); font: inherit; text-decoration: underline; cursor: pointer; }
+.aredge { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.aredge.sel { border-color: var(--c-sel); }
+.aredge .row { justify-content: space-between; }
+.arlay .arfree { fill: color-mix(in srgb, var(--c-sel) 16%, transparent); pointer-events: none; }
+.arlay .arcut { fill: none; stroke: var(--c-sel); stroke-width: .35; stroke-dasharray: 1.6 1; pointer-events: none; }
+.arlay .arx { cursor: pointer; }
+.arlay .arx circle { fill: var(--panel); stroke: var(--line2, var(--muted)); stroke-width: .2; }
+.arlay .arx path { stroke: var(--ink); stroke-width: .35; fill: none; }
+.arlay .arx:hover circle { fill: var(--accent); }
+.arlay .arx:hover path { stroke: #fff; }
+.arlay .arvee { cursor: ew-resize; }
+.arlay .arshape { fill: none; stroke: var(--c-sel); stroke-width: .25; stroke-dasharray: 1 .8; pointer-events: none; opacity: .75; }
+.arlay .arshape.on { stroke-width: .45; stroke-dasharray: none; opacity: 1; }
+.arlay .arline { fill: none; stroke: transparent; stroke-linecap: butt; pointer-events: none; }
+.arlay .arline.on { stroke: color-mix(in srgb, var(--c-sel) 65%, transparent); }
+.arlay .arline.hit { pointer-events: stroke; cursor: pointer; }
+.arlay .arline.hit:not(.on) { stroke: color-mix(in srgb, var(--c-sel) 30%, transparent); }
+.arlay .arline.hit:hover { stroke: color-mix(in srgb, var(--c-sel) 55%, transparent); }
+.arlay .arloose { fill: color-mix(in srgb, var(--warn) 55%, transparent); stroke: var(--warn); stroke-width: .3; pointer-events: none; }
+.arlay .arcell { fill: transparent; stroke: none; cursor: pointer; }
+.arlay .arcell.shut { fill: color-mix(in srgb, var(--c-sel) 26%, transparent); }
+.arlay .arcell:hover { fill: color-mix(in srgb, var(--c-sel) 48%, transparent); }
+.olay .armag { fill: var(--good); opacity: .9; pointer-events: none; }
+.arlay .armag.on { opacity: 1; fill: var(--c-sel); }
+.arlay .arat { fill: none; stroke: var(--c-sel); stroke-width: .3; }
+.arlay .arat.on { stroke: var(--good); stroke-width: .5; }
+.arlay .arguide { stroke: var(--good); stroke-width: .2; stroke-dasharray: 1 .8; fill: none; }
+.arlay .arnew { fill: color-mix(in srgb, var(--c-sel) 22%, transparent); stroke: var(--c-sel); stroke-width: .3; }
+.arlay .arnewl { stroke: color-mix(in srgb, var(--c-sel) 60%, transparent); fill: none; }
+.arlay .arcatch { fill: transparent; cursor: crosshair; }
+.arlay .hd.bad { fill: var(--warn); }
+.arlay .hd.on { fill: var(--c-sel); }
+.arlay .aredgel { fill: none; stroke: var(--warn); stroke-width: 1; opacity: .7; pointer-events: none; }
+.arlay .aredgel.on { stroke: var(--c-sel); opacity: 1; }
+.arlay .arn { fill: var(--ink2); font-family: var(--font-mono); text-anchor: middle; pointer-events: none; }
+.drawbar:has(~ #err:not([hidden])) { top: 100px; }
+.arside { display: block; width: 100%; height: auto; margin: 2px 0 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); touch-action: none; user-select: none; }
+.arside .arplate { fill: var(--muted); opacity: .25; }
+.arside .arstand { fill: var(--muted); opacity: .4; }
+.arside .arbar { fill: var(--c-sel); fill-opacity: .3; stroke: var(--c-sel); stroke-width: 1.6; }
+.arside .hd { fill: var(--panel); stroke: var(--c-sel); stroke-width: 2; cursor: move; }
+.arside .hd:hover { fill: var(--c-sel); }
+.arside text { fill: var(--muted); font: 10.5px var(--font-mono); text-anchor: middle; }

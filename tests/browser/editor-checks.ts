@@ -5,7 +5,7 @@ import type { App, BrowserCheck } from './app.ts';
 export const editorChecks: BrowserCheck[] = [
   ['editor references, groups and duplicates survive project save/open and undo',async app=>{
     const { page } = app, assert: App['assert'] = app.assert;
-    await app.tool('fill','fill');await page.click('[data-act=tile][data-v=closed]');await app.idle();
+    await app.tool('fill','fill');await page.click('[data-act=arlayout][data-v=closed]');await app.idle();
     await app.tool('features','wire');await page.click('[data-act=addshape][data-type=wire]');await app.idle();
     await app.set('side',24);
     await page.locator('[data-editor-ref]').selectOption('rear');

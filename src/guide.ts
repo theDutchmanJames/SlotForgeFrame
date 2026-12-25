@@ -19,7 +19,7 @@ export interface GuideStep {
 }
 
 // What the step called Extras offers, as tools of the usual menus.
-export const EXTRA_TOOLS = ['fill', 'kickup', 'kickfront', 'profile', 'rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'cutout', 'rail', 'split', 'holder', 'wire', 'chip', 'tab', 'shoes', 'frontAxle', 'frontEnd', 'bodyPlate', 'podMounts', 'podOpening'];
+export const EXTRA_TOOLS = ['kickup', 'kickfront', 'profile', 'rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'cutout', 'rail', 'split', 'holder', 'wire', 'chip', 'tab', 'shoes', 'frontAxle', 'frontEnd', 'bodyPlate', 'podMounts', 'podOpening'];
 
 export const GUIDE_STEPS: GuideStep[] = [
   { id: 'scale', name: 'Scale', tools: ['g-scale'],
@@ -46,6 +46,9 @@ export const GUIDE_STEPS: GuideStep[] = [
   { id: 'mounts', name: 'Body mounts', tools: ['bodyMounts', 'body'],
     todo: ['Put a mount under each of the body’s posts.', 'Measure each post along the car from an axle, and out from the middle.'],
     tip: 'Load your body to see its posts over the chassis, or bring back posts you moved in Anvil.', acts: [['bodyload', 'body', 'Load a body STL'], ['fromanvil', 'send', 'Changes from Anvil']] },
+  { id: 'inside', name: 'Inside', tools: ['fill', 'hand', 'edge'],
+    todo: ['Pick a <b>layout</b>: closed, a frame, fully open, or closed and lattice parts together.', '<b>Divide the plate</b>, or draw shapes and lines on it, to make it yours.', 'Look for orange: those parts are not joined to the rest yet.'],
+    tip: 'What you draw holds on to the pod, the mounts and the outline, and moves along with them.' },
   { id: 'extras', name: 'Extras', opt: true, tools: ['g-extras', ...EXTRA_TOOLS],
     todo: ['Add what else the chassis needs, or skip this step.'],
     tip: 'Each one opens here. Back to the list: <b>All extras</b>, under this step at the left.' },
@@ -97,6 +100,7 @@ export function goStep(g: GuideState, i: number, how: 'next' | 'back' | 'jump' |
 
 // Which step a line of Final check belongs to, by what it is about. The first match wins.
 const CHECK_STEPS: [RegExp, string][] = [
+  [/not joined to the rest|hangs on by|lattice was too fine|thinner than your printer/i, 'inside'],
   [/clearance|lowest point|over the rails|axle sits very low|^width /i, 'wheels'],
   [/^length |wheelbase/i, 'size'],
   [/motor['’]s (back )?shaft|^motor (back )?shaft|pinion runs off|pinion is pressed/i, 'pod'],

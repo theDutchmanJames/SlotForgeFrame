@@ -68,4 +68,18 @@ export default [
     <p>Tracing replaces the outline; <b>Undo</b> brings it back. The guide holder, kick-up folds and cross rails move along when they would fall off the new shape. Under the body, the body is set down on the plate and a kick-up is switched off, since the plate must be flat.</p>
     <p class="help-tip"><b>Tip:</b> Final check then says whether the chassis and wheels stay inside the body, and whether the body runs into the chassis in 3D.</p>`,
   },
+  {
+    id: 'edge',
+    tool: 'edge',
+    title: 'Edge',
+    note: 'How wide and how high the edge of the chassis is, all round or for a part of it.',
+    words: 'outer rail border rim width height nose thicker stretch',
+    related: ['outline', 'fill', 'wall'],
+    body: `<ul class="help-list">
+<li><b>All round</b> the width of the edge, and its height from the underside. At 0 it is as high as the plate.</li>
+<li><b>Parts of the edge</b> click the point of the outline where a part starts, then the one where it ends. It gets a width and a height of its own; width 0 leaves the edge out there. The other side of the car follows.</li>
+</ul>
+<p>Beside the pod the edge stays at the plate's height, so the pod drops in, and on a kick-up it is not made higher.</p>
+<p class="help-tip"><b>Tip:</b> on a closed plate the edge only shows when it is higher than the plate. For a wall that stands on the edge, use <b>Shape › Edge wall</b>.</p>`,
+  },
 ] satisfies HelpArticle[];

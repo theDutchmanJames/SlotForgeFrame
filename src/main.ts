@@ -22,7 +22,9 @@ import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
-import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
+import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
+import { areasOf, syncAreas } from './plate-areas.ts';
+import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, outlineSpots, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
@@ -210,9 +212,9 @@ let viewport: ReturnType<typeof createViewport> | null = null, dialogs: ReturnTy
 type Menu = [id: string, name: string, icon: string, tools: [id: string, name: string, icon: string][]];
 const MENUS = [
   ['car', 'Car', 'car', [['wheels', 'Wheels and axles', 'axle'], ['rules', 'Rules', 'final']]],
-  ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['trace', 'From body', 'body']]],
+  ['outline', 'Outline', 'outline', [['outline', 'Draw', 'pen'], ['edge', 'Edge', 'wall'], ['trace', 'From body', 'body']]],
   ['shape', 'Shape', 'shape', [['kickup', 'Kick-up', 'kick'], ['kickfront', 'Front kick-up', 'kick'], ['profile', 'Side profile', 'profile'], ['rib', 'Rib / strake', 'rib'], ['wall', 'Edge wall', 'wall'], ['tunnel', 'Tunnel', 'tunnel'], ['panel', 'Upright panel', 'panel'], ['level', 'Level / pocket', 'level'], ['split', 'Split part', 'split']]],
-  ['fill', 'Fill', 'fill', [['fill', 'Fill style', 'fill'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
+  ['fill', 'Inside', 'fill', [['fill', 'Layout and areas', 'fill'], ['hand', 'By hand', 'select'], ['rail', 'Rail', 'pen'], ['window', 'Window', 'cut'], ['cutout', 'Cut-out', 'pen']]],
   ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['shoes', 'Pickup shoes', 'lug'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
   ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], ({ main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' } as Record<string, string>)[part]])],
@@ -375,8 +377,12 @@ function dropUnusedMeshes() {
 
 // The design less its inserts: when only an insert changed, the chassis and the pod need no new build.
 const carPart = (d: Design) => JSON.stringify({ ...d, inserts: null, wing: null, wings: null, guide: null });
+const outlineIn = (snap: string): Point[] | null => find((JSON.parse(snap) as Design).chassis, 'outline')?.params.points ?? null;
+const mountsIn = (snap: string) => find((JSON.parse(snap) as Design).chassis, 'bodyMounts')?.params.posts ?? null;
 function commit() {
   syncReferences(state.design);
+  // (Areas and outline both other than they were: another chassis was put in its place, whose edge is right already.)
+  if (areasOf(state.design)) syncAreas(state.design, JSON.stringify(areasOf(JSON.parse(lastSnap))) === JSON.stringify(areasOf(state.design)) ? outlineIn(lastSnap) : null, mountsIn(lastSnap));
   const before = carPart(JSON.parse(lastSnap));
   history.push(lastSnap);
   lastSnap = JSON.stringify(state.design);
@@ -401,6 +407,7 @@ function restore(snap: string | null | undefined) {
   if (guide) state.design.guide = guide;
   else delete state.design.guide;
   lastSnap = snap;
+  areasUI.undone();
   state.saved = false;
   state.touched = true;
   state.changedAt = Date.now();
@@ -424,6 +431,7 @@ function replaceDesign(design: Design, from: { id?: string; saved?: boolean; eve
   state.saved = from.saved ?? true;
   state.selPoint = 0;
   state.sel = {};
+  areasUI.clear();
   state.editorSelection = [];
   history.clear(); // undo never reaches back into another design
   dropUnusedMeshes();
@@ -738,6 +746,7 @@ function skeleton() {
         <div id="gl" hidden></div>
         <svg class="draw" id="topview"></svg>
         <div class="float views" id="viewbar"></div>
+        <div class="float drawbar" id="drawbar" hidden></div>
         <div class="float errbar" id="err" hidden></div>
         <div class="float checks" id="lights"></div>
         <div class="float inset" id="insec" hidden></div>
@@ -909,7 +918,7 @@ function renderMenus() {
       const extra = id === 'pod' ? `<button class="tbtn tool" data-act="library" data-kind="pod">${ico('library')}<span>Use a library pod</span></button>`
         : id === 'outline' || id === 'onepiece' ? `<button class="tbtn tool" data-act="library" data-kind="chassis">${ico('library')}<span>Use a library chassis</span></button>` : '';
       return `<button class="tbtn menu ${open ? 'on' : ''}" data-act="menu" data-menu="${id}" aria-expanded="${open}">${ico(icon)}<span>${name}</span><i class="chev"></i></button>` +
-        (open ? `<div class="sub" id="sub">${tools.map((t) => toolButton(t, toolLine(t[0]))).join('')}${extra}</div>` : '');
+        (open ? `<div class="sub" id="sub">${tools.map((t) => toolButton(t, t[0] === 'fill' ? '' : toolLine(t[0]))).join('')}${extra}</div>` : '');
     }).join('')}</div>`;
   }).join('');
   $('#menus').innerHTML = modeSwitch() + railTabs() + `<div class="rlist">${groups}</div>`;
@@ -1768,12 +1777,9 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   fill(d) {
     const f = find(d.chassis, 'fill')!, p = f.params;
+    if (p.areas) return areasUI.fillPanel(d);
     const frame = p.style === 'frame', lat = p.style === 'lattice';
-    return head('Fill', 'Fill style', 'How the plate is filled between its outline and its features.') + tiles(P(f, 'style'), [
-      ['closed', 'Closed', '<rect x="3" y="4" width="28" height="16" rx="2" fill="currentColor" stroke="none" opacity=".5"/>'],
-      ['frame', 'Frame', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M3 12h28M12 4v16M22 4v16"/>'],
-      ['lattice', 'Lattice', '<rect x="3" y="4" width="28" height="16" rx="2"/><path d="M5 4l12 16M17 4l12 16M17 4L5 20M29 4L17 20"/>'],
-    ], 3) + (frame || lat ? S('rails', 'Rails', `${f2(p.railWidth)} · outer ${f2(p.outerRail)} · pad ${f2(p.pad)}`, `
+    return areasUI.fillPanel(d) + (frame || lat ? S('rails', 'Rails', `${f2(p.railWidth)} · outer ${f2(p.outerRail)} · pad ${f2(p.pad)}`, `
       <div class="g2">${num('Rail width', P(f, 'railWidth'), 'mm', { min: 0.4 })}${num('Outer rail', P(f, 'outerRail'), 'mm', { min: 0.4 })}${num('Outer rail height (0: the plate’s)', P(f, 'outerH'), 'mm', { min: 0, max: 20 })}${num('Pad around features', P(f, 'pad'), 'mm', { min: 0 })}${lat ? num('Cell size', P(f, 'latticeCell'), 'mm', { min: 3 }) : ''}</div>`, { open: true }) : '') + (frame ?
       S('extra', 'Rails to add', [p.spine && 'centre', p.axleRail && 'axle', p.guideRail && 'nose', p.tail && 'tail'].filter(Boolean).join(' · ') || 'none', `
       ${chk('Centre rail', P(f, 'spine'))}
@@ -1788,12 +1794,11 @@ const PANELS: Record<string, (d: Design) => string> = {
       <div class="lst"><div class="hdr" style="grid-template-columns:18px 1fr 26px"><span></span><span>Length rails: side, from centre (both sides)</span><span></span></div>
         ${p.length.map((y, i) => `<div class="li one"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `length.${i}`)}" data-min="0" value="${f2(y)}"><small>mm</small></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'length')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="addlength">${ico('plus')}Length rail</button></div>
-      <div class="hint">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>`) : '') + (p.style === 'closed' ? `<div class="note">A completely filled plate: the stiffest and the simplest to print.</div>` : '') +
-      S('podround', 'Round the pod', p.bulge > 0 ? `bulge, sides at ${f2(p.bulge)}°` : 'hugs the pod', `
-      <div class="g2">${num('Bulge sides, angle to the edge (0: hug the pod)', P(f, 'bulge'), '°', { min: 0, max: 85 })}</div>
-      <div class="note">Where the pod or its motor reaches past the outline, the plate steps out round it: a flat-topped bulge whose sides fall back to the outline at this angle, staying clear of the tyres. At 0 it only follows the pod's corners.</div>`) +
+      <div class="hint">Drag a cross rail's handle in the top view to slide it. Every mount keeps a solid pad, joined to the rails.</div>`) : '') + roundPod() +
       (state.built ? kv([['Chassis weight', weight('chassis') + ' in ' + MATERIALS[d.printer.material].name]]) : '');
   },
+  hand(d) { return areasUI.handPanel(d); },
+  edge(d) { return areasUI.edgePanel(d); },
   guide(d) {
     const f = find(d.chassis, 'guide')!, p = f.params, s = summary(d);
     const gp = guidePlate(d), plate = p.holds === 'plate';
@@ -2100,20 +2105,20 @@ const PANELS: Record<string, (d: Design) => string> = {
       <div class="note">The tab follows the edge of the plate where you put it. Keep it clear of the tyres: the tyre check covers it.</div>`);
   },
   cutout(_d) {
-    return multi('cutout', 'Fill', 'Cut-outs', 'Any closed shape, cut through the plate or sunk into it.', (f) => `
+    return multi('cutout', 'Inside', 'Cut-outs', 'Any closed shape, cut through the plate or sunk into it.', (f) => `
       ${pointList(f, 'Along, from front axle', 'Side, from centre')}
       <div class="g2">${num('Sunk in (0 = right through)', P(f, 'sink'), 'mm', { min: 0, max: 20 })}${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
       ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
   },
   rail(d) {
     const style = find(d.chassis, 'fill')!.params.style;
-    return multi('rail', 'Fill', 'Rails', 'A rail along a line you set, added to a frame or lattice.', (f) => `
+    return multi('rail', 'Inside', 'Rails', 'A rail along a line you set, added to a frame or lattice.', (f) => `
       ${pointList(f, 'Along, from front axle', 'Side, from centre')}
       <div class="g2">${num('Width', P(f, 'width'), 'mm', { min: 0.4 })}</div>
-      ${chk('Mirrored to the other side', P(f, 'mirror'))}`) + (style === 'closed' ? '<div class="note warn">The fill is <b>closed</b>, so rails make no difference. Choose Frame or Lattice under Fill style.</div>' : '');
+      ${chk('Mirrored to the other side', P(f, 'mirror'))}`) + (style === 'closed' && !areasOf(d) ? '<div class="note warn">The plate is <b>closed</b>, so rails make no difference. Choose another layout under Layout and areas.</div>' : '');
   },
   window() {
-    return multi('window', 'Fill', 'Windows', 'An opening cut through the plate, whatever the fill.', (f) => `
+    return multi('window', 'Inside', 'Windows', 'An opening cut through the plate, whatever the fill.', (f) => `
       ${boxFields(f)}
       <div class="g2">${num('Corner round', P(f, 'round'), 'mm', { min: 0 })}</div>
       ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
@@ -2216,7 +2221,7 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   'g-extras'() {
     const names = Object.fromEntries(MENUS.flatMap((m) => m[3]).map(([id, n, i]) => [id, [n, i]]));
-    const groups: [string, string[]][] = [['The plate', ['fill', 'kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']]];
+    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']]];
     return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
   },
   'g-check'(d) { return checkPanel(d, true); },
@@ -2230,7 +2235,8 @@ function checkPanel(d: Design, inGuide: boolean) {
   const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft), soft = rows.filter((r) => !r.ok && r.soft), ok = rows.filter((r) => r.ok);
   const one = builtIn(d) || !!d.onePiece;
   const verdict = state.error ? 'Cannot be built' : bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''} to fix` : 'Ready to print';
-  const go = (r: Check) => {
+  const go = (r: Check) => (r.act ? `<button class="btn sm ghost gfix" data-act="${r.act.act}">${esc(r.act.label)}</button>` : '') + where(r);
+  const where = (r: Check) => {
     if (r.tool) return (r.fix ? `<button class="btn sm ghost gfix" data-act="wingfix" data-path="${r.fix.path}" data-v="${esc(JSON.stringify(r.fix.value))}">${esc(r.fix.label)}</button>` : '') + (inGuide ? '' : `<button class="btn sm ghost gfix" data-act="tool" data-tool="${r.tool}">Go to Wings</button>`);
     const i = stepOfCheck(r.title);
     if (i >= GLAST) return '';
@@ -2269,7 +2275,7 @@ function kickPanel(d: Design, type: 'kickup' | 'kickfront') {
     about('<div class="note">Body mounts on the raised part stay upright and end at the same height as the others. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>');
 }
 // Tools that shape a drawn chassis; an imported chassis keeps its own shape.
-const FIXED_TOOLS = new Set(['outline', 'trace', 'fill', 'kickup', 'kickfront', 'profile', 'rail']);
+const FIXED_TOOLS = new Set(['outline', 'edge', 'trace', 'fill', 'hand', 'kickup', 'kickfront', 'profile', 'rail']);
 function importedPodPanel(d: Design) {
   const imp = d.pod.imported!, h = heights(d);
   return head('Pod', 'Imported pod', esc(imp.name)) + `
@@ -2328,6 +2334,28 @@ const balanceRows = (d: Design, b: ReturnType<typeof balance>) => kv([['Printed 
 const boxFields = (f: Feature) => `<div class="g2">${num('From, along', P(f, 'x0'), 'mm', { ax: true })}${num('To, along', P(f, 'x1'), 'mm', { ax: true })}${num('From, side', P(f, 'y0'))}${num('To, side', P(f, 'y1'))}</div>`;
 const segBtn = (path: string, v: string, label: string) => `<button class="${getPath(path) === v ? 'on' : ''}" data-act="tile" data-path="${path}" data-v="${v}">${label}</button>`;
 
+// Inside › Round the pod: the same for a plain fill and for areas.
+function roundPod() {
+  const f = find(state.design.chassis, 'fill')!, p = f.params;
+  return S('podround', 'Round the pod', p.bulge > 0 ? `bulge, sides at ${f2(p.bulge)}°` : 'hugs the pod', `
+      <div class="g2">${num('Bulge sides, angle to the edge (0: hug the pod)', P(f, 'bulge'), '°', { min: 0, max: 85 })}</div>
+      <div class="note">Where the pod or its motor reaches past the outline, the plate steps out round it: a flat-topped bulge whose sides fall back to the outline at this angle, staying clear of the tyres. At 0 it only follows the pod's corners.</div>`);
+}
+const areasUI = createAreasUI({
+  design: () => state.design, info: () => state.built?.top?.areas ?? null, tool: () => state.tool, px: () => unitsPerPx(),
+  at: (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($<SVGSVGElement>('#topview').getScreenCTM()!.inverse()); return [p.x, p.y]; },
+  commit: () => commit(), draw: () => { if (state.view === 'top') topSVG(); }, panel: () => renderPanel(), bar: () => renderDrawbar(), toast: (...a) => toast(...a),
+  inches: () => inches(),
+  grams: (v) => `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g`, weight: () => (weight('chassis') ? `${weight('chassis')} in ${MATERIALS[state.design.printer.material].name}` : ''), round: () => roundPod(),
+  esc, ico, f1, f2, num, chk, sel, tiles, S, head, about, kv, P, zl,
+});
+// The drawing tools over the top view (Inside › Layout and areas).
+function renderDrawbar() {
+  const el = $('#drawbar'), html = partMode() || opMode() ? '' : areasUI.bar(state.view === 'top');
+  el.hidden = !html;
+  el.innerHTML = html;
+}
+
 function renderPanel() {
   const active = state.focusNext ?? (document.activeElement?.closest?.('#panel') ? (document.activeElement as HTMLElement).dataset.path : null);
   state.focusNext = null;
@@ -2355,7 +2383,7 @@ function describe(f: Feature, d: Design) {
   switch (f.type) {
     case 'outline': return `${p.points.length} points · plate ${f2(p.thickness)}`;
     case 'podOpening': return builtIn(d) ? 'closed round the built-in mount' : `from pod · gap ${f2(p.gap)}`;
-    case 'fill': return p.style === 'frame' ? `frame · ${p.cross.length} cross · ${p.length.length} length` : p.style;
+    case 'fill': return p.areas ? areasUI.text(d) : p.style === 'frame' ? `frame · ${p.cross.length} cross · ${p.length.length} length` : p.style;
     case 'guide': return `${guideOf(d, p.guide)?.name ?? ''} · ${p.holds === 'plate' ? `guide plate ${f2(p.plateL)}` : `hole ${f2(p.hole)}`}`;
     case 'frontAxle': return `${p.mount === 'bearing' ? `bearings Ø${f2(p.seat)} · ` : ''}spread ${f2(p.spread)}`;
     case 'podMounts': return builtIn(d) ? 'not used: built in' : `4 screws · hole ${f2(p.hole)}`;
@@ -2505,6 +2533,7 @@ function outlineOverlay(d: Design, pts: Point[]) {
     out.push(`<g class="oltag" pointer-events="none"><rect x="${q[0] - tw / 2}" y="${ty}" width="${tw}" height="${fs * 1.7}" rx="${4 * u}"/><text x="${q[0]}" y="${ty + fs * 1.2}" font-size="${fs}">${esc(text)}</text></g>`);
     if (snapTxt) out.push(`<g class="olsnap" pointer-events="none"><rect x="${q[0] - sw / 2}" y="${ty + fs * 2}" width="${sw}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${q[0]}" y="${ty + fs * 3.15}" font-size="${fs * 0.92}">${esc(snapTxt)}</text></g>`);
   }
+  if (olDragging) for (const m of outlineSpots(d, sel)) for (const s of [1, -1]) out.push(`<circle class="armag" cx="${m.x}" cy="${s * m.y}" r="${3.2 * u}"/>`);
   out.push('<g id="olghost" pointer-events="none"></g></g>');
   return out.join('');
 }
@@ -2677,7 +2706,7 @@ function topSVG() {
   // handles for the active tool
   if (tool === 'guide' && on(guide)) out.push(`<circle class="hd" data-drag="guide" cx="${guide.params.along}" cy="${guide.params.side}" r="1.4"/>`);
   if (tool === 'bodyMounts' && on(posts)) posts.params.posts.forEach((q, i) => out.push(`<circle class="hd" data-drag="post" data-i="${i}" cx="${q.along}" cy="${q.side}" r="1.4"/>`));
-  if (tool === 'fill' && on(fill) && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => out.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
+  if (tool === 'fill' && on(fill) && !fill.params.areas && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => out.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
   if ((MULTI as readonly string[]).includes(tool)) {
     const f = chosen(tool), p = f?.params as Bag;
     if (f && on(f)) {
@@ -2698,6 +2727,7 @@ function topSVG() {
   placeView(svg, vb);
   // Outline › Draw: drawn once the view is placed, so its handles are a fixed size on screen.
   if (tool === 'outline' && !fixed) out.push(outlineOverlay(d, pts));
+  out.push(areasUI.overlay());
   // The measuring tool: its two places and the line between them.
   if (state.measure.on && state.measure.a) {
     const { a, b } = state.measure;
@@ -2715,6 +2745,7 @@ function renderView() {
   $('.grid', view).hidden = !top;
   if (top) topSVG();
   else viewport!.resize();
+  renderDrawbar();
   $('#insec').hidden = !((insMode() || opMode()) && top);
   // In Inserts the 3D view shows the insert alone, or the car with the inserts in its wheels.
   const onCar = (insMode() && state.insView.car) || (wingMode() && state.insView.wingCar);
@@ -2902,6 +2933,7 @@ function setTool(tool: string) {
   applyTool(tool);
 }
 function applyTool(tool: string) {
+  if (tool !== state.tool || !AREA_TOOLS.includes(tool)) areasUI.reset();
   state.tool = tool;
   help.follow(topicOfTool(tool));
   if(tool==='inspect')state.view='3d';
@@ -2922,7 +2954,7 @@ function placeGuideTool() {
   applyTool(g.tools[s.id] ?? s.tools[0]);
 }
 // Free editing has no guide steps: a step's own page gives way to the usual tool for it.
-const FREE_TOOL: Record<string, string> = { 'g-scale': 'wheels', 'g-size': 'outline', 'g-arches': 'outline', 'g-extras': 'fill', 'g-check': 'check' };
+const FREE_TOOL: Record<string, string> = { 'g-scale': 'wheels', 'g-size': 'outline', 'g-arches': 'outline', 'g-extras': 'kickup', 'g-check': 'check' };
 const sameOutline = (a: Point[], b: Point[]) => a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 0.02 && Math.abs(p[1] - b[i][1]) < 0.02);
 function guideGo(i: number, how: 'next' | 'back' | 'jump' | 'return', tool?: string) {
   const d = state.design, g = d.guide!, before = g.furthest;
@@ -2956,6 +2988,7 @@ function stepLine(id: string) {
     case 'shape': return d.chassis.imported ? 'imported chassis' : `${find(d.chassis, 'outline')!.params.points.length} points`;
     case 'pod': return d.pod.imported ? 'imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`;
     case 'mounts': { const n = find(d.chassis, 'bodyMounts')!.params.posts.length; return `${n} mount${n === 1 ? '' : 's'}`; }
+    case 'inside': return describe(find(d.chassis, 'fill')!, d);
     case 'extras': { const n = d.chassis.features.filter((f) => MULTI.includes(f.type) && on(f)).length; return n ? `${n} added` : 'none added'; }
     default: { const bad = checkRows().filter((r) => !r.ok && !r.soft).length; return state.error ? 'cannot be built' : bad ? `${bad} to fix` : 'ready to print'; }
   }
@@ -3664,6 +3697,7 @@ const ACTIONS = {
     f.enabled = !on(f);
     commit();
   },
+  ...(areasUI.actions as Record<string, (el: Acted) => void>),
   tile(el: Acted) {
     setPath(el.dataset.path, el.dataset.num ? +el.dataset.v : el.dataset.v);
     afterChange(el.dataset.path);
@@ -3759,6 +3793,7 @@ function shiftWalls(at: number, by: number) {
 // Choices that bring other values with them.
 function afterChange(path: string) {
   const d = state.design;
+  areasUI.after(path);
   // A drive layout picked: it starts from values that build and mesh (startDrive), and says what it moved.
   if (path === 'drivetrain.driven' || path === 'drivetrain.motorAt' || path === 'drivetrain.fourBy') {
     const was = d.drivetrain.layout, said = startDrive(d);
@@ -3878,6 +3913,7 @@ function onChange(e: Event) {
   if (el.id === 'name') { state.design.name = el.value.trim() || 'New chassis'; return commit(); }
   if (el.id === 'file') return openFile(el);
   if (el.dataset.olr || el.dataset.olm || el.dataset.olmargin) return outlineField(el);
+  if (areasUI.field(el as unknown as HTMLInputElement)) return;
   const path = el.dataset.path;
   if (!path) return;
   if (el.type === 'checkbox') setPath(path, el.checked);
@@ -4113,6 +4149,8 @@ function wire() {
     }
     const el = (e.target as Element).closest<Acted>('[data-act]');
     if (!el) {
+      // The press already chose or drew something in the plate's areas.
+      if ((e.target as Element).closest('#topview') && areasUI.eaten()) { if (state.pop) closePop(); return; }
       const pick = (e.target as Element).closest<Acted>('[data-pick]');
       if (pick) { if (pick.dataset.id) state.sel[pick.dataset.pick] = pick.dataset.id; setTool(pick.dataset.pick); render(); }
       if (state.pop) closePop();
@@ -4212,6 +4250,7 @@ function wire() {
   });
   app.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return; // the other buttons move the view
+    if (state.view === 'top' && !state.measure.on && !partMode() && areasUI.down(e)) return;
     const el = (e.target as FieldEl).closest?.('[data-drag]');
     if (el && (!state.measure.on || partMode())) return startDrag(e, el as Acted);
     // Outline › Draw: a press on the outline's edge adds a point right there, and goes on to drag it.
@@ -4236,7 +4275,8 @@ function wire() {
     ghost.innerHTML = at ? `<circle class="olghost" cx="${at.x}" cy="${at.y}" r="${h}"/><path class="olghostp" d="M${at.x - h * 0.55} ${at.y}H${at.x + h * 0.55}M${at.x} ${at.y - h * 0.55}V${at.y + h * 0.55}"/>` : '';
     top.classList.toggle('oladd', !!at);
   });
-  top.addEventListener('pointerleave', () => { const g = document.getElementById('olghost'); if (g) g.innerHTML = ''; top.classList.remove('oladd'); });
+  top.addEventListener('pointermove', (e) => { if (!state.measure.on && !partMode()) areasUI.hover(e); });
+  top.addEventListener('pointerleave', () => { areasUI.leave(); const g = document.getElementById('olghost'); if (g) g.innerHTML = ''; top.classList.remove('oladd'); });
   top.addEventListener('wheel', (e) => {
     e.preventDefault();
     const before = at(e);
@@ -4248,7 +4288,7 @@ function wire() {
     topCam.dy += before.y - after.y;
     applyCam(top);
     // The outline's handles keep their size on screen.
-    if (state.tool === 'outline') topSVG();
+    if (state.tool === 'outline' || AREA_TOOLS.includes(state.tool)) topSVG();
   }, { passive: false });
   let pan: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
   top.addEventListener('pointerdown', (e) => {
@@ -4279,6 +4319,7 @@ function wire() {
     if (e.key === 'F1') { e.preventDefault(); if (!help.windowOpen) help.toggleDrawer(helpHere()); return; }
     if (e.key === 'Escape' && help.drawerOpen && !document.querySelector('dialog[open]')) return help.closeDrawer();
     if (outlineKey(e)) return;
+    if (state.view === 'top' && !state.home && !partMode() && areasUI.key(e)) return;
     if (!(e.ctrlKey || e.metaKey) || (e.target as FieldEl).matches('input, select, textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); ACTIONS.undo(); }

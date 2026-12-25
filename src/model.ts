@@ -6,12 +6,16 @@
 // X = 0 is the front axle ("along" is measured from it).
 
 import { cleanGuide, fitArch, tyreRoom, plateSize, rectOutline, tyreInner, type GuideState } from './guide.ts';
+import { cleanAreas, moveAreas, type PlateAreas } from './plate-areas.ts';
 import { cleanEditor, captureAnchored, restoreAnchored } from './feature-tools.ts';
 // f: untrusted, read from a file.
 const editorFields=(f: any,type: FeatureType)=>{const editor=cleanEditor(f?.editor,type);return editor?{editor}:{};};
 
 export const FORMAT = 'slotforge-frame-project';
 export const VERSION = 1;
+// Files whose chassis is built in areas: an older Frame would drop the areas without a word, so it is made to refuse them.
+const AREAS_VERSION = 2;
+export const fileVersion = (d: Design) => (find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -99,6 +103,8 @@ export interface FillParams {
   style: 'closed' | 'frame' | 'lattice'; railWidth: number; outerRail: number; outerH: number; bulge: number; pad: number;
   cross: number[]; length: number[]; spine: boolean; axleRail: boolean; guideRail: boolean; tail: boolean;
   struts: 'none' | 'axle' | 'fan'; latticeCell: number;
+  // The plate built in areas (plate-areas.ts); null: the plain fill above.
+  areas: PlateAreas | null;
 }
 export interface GuideParams {
   guide: string; along: number; side: number; hole: number; bossD: number; bossH: number; padD: number;
@@ -261,7 +267,7 @@ export interface BuiltMesh { positions: Float32Array; indices: Uint32Array; volu
 export interface Built { chassis?: BuiltMesh | null; pod?: BuiltMesh | null }
 // One line of the checks list.
 // `fix`: what one click can set to put it right (a path in the design and its value).
-export interface Check { ok: boolean; title: string; text: string; soft?: boolean; fix?: { label: string; path: string; value: number | string | boolean }; tool?: string }
+export interface Check { ok: boolean; title: string; text: string; soft?: boolean; fix?: { label: string; path: string; value: number | string | boolean }; act?: { label: string; act: string }; tool?: string }
 // Heights above the chassis underside (heights).
 export interface Heights { axle: number; shaft: number; frontAxle: number; motorBottom?: number }
 // Where a side gear runs (gearSide): y and w for the whole gear, yd and t for its disc, r its radius.
@@ -522,7 +528,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // outerH: the outer rail stands this tall from the track side (0: the plate's thickness), as on the Ninco + Slot.it frame.
     // bulge: where the pod reaches past the outline, the plate steps out round it with straight sides at this angle
     // to the edge (0: it only hugs the pod).
-    feature('fill', { style: 'frame', railWidth: 1.6, outerRail: 2.4, outerH: 0, bulge: 45, pad: 1.6, cross: proposeCross(design, 2, wb), length: [S(23, 30)], spine: true, axleRail: true, guideRail: true, tail: true, struts: 'fan', latticeCell: 7 }),
+    feature('fill', { style: 'frame', railWidth: 1.6, outerRail: 2.4, outerH: 0, bulge: 45, pad: 1.6, cross: proposeCross(design, 2, wb), length: [S(23, 30)], spine: true, axleRail: true, guideRail: true, tail: true, struts: 'fan', latticeCell: 7, areas: null }),
     // holds: the guide in a boss on the plate, or in a guide plate of its own ('plate', as on Kasaboe's Evo
     // chassis): a strip plateL long, plateW wide and plateT thick that lies on the chassis, the guide's hole at
     // its front end and a slot (plateSlot x plateSlotW, ending plateSlotEnd short of its rear end) for a screw
@@ -954,6 +960,7 @@ export function moveRear(d: Design, from: number, to: number) {
   }
   const fill = find(d.chassis, 'fill')!.params;
   fill.cross = fill.cross.map((x) => (x > mid ? round(x + shift) : x));
+  if (fill.areas) moveAreas(fill.areas, from, shift);
   for (const q of find(d.chassis, 'bodyMounts')!.params.posts) if (q.along > mid) q.along = round(q.along + shift);
   const kick = find(d.chassis, 'kickup')!.params;
   kick.fold = round(kick.fold + shift);
@@ -1892,7 +1899,7 @@ export function checks(d: Design): Check[] {
 
 // ------------------------------------------------------------ project files, undo
 
-export const encodeProject = (d: Design) => JSON.stringify({ ...d, format: FORMAT, version: VERSION }, null, 1);
+export const encodeProject = (d: Design) => JSON.stringify({ ...d, format: FORMAT, version: fileVersion(d) }, null, 1);
 export function decodeProject(text: string): Design {
   let d: any; // untrusted: parsed from a file
   try {
@@ -1901,7 +1908,7 @@ export function decodeProject(text: string): Design {
     throw Error('This is not a SlotForge Frame file.');
   }
   if (d?.format !== FORMAT) throw Error('This is not a SlotForge Frame file.');
-  if (d.version > VERSION) throw Error('This file was made by a newer SlotForge Frame.');
+  if (d.version > AREAS_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
   if (!d.chassis?.features || !d.pod?.features || !d.car || !d.drivetrain) throw Error('This file is incomplete.');
   return cleanDesign(d);
 }
@@ -1955,6 +1962,7 @@ function cleanParams(def: AnyParams, raw: any, type: FeatureType): AnyParams {
       out.points = pts.length >= (type === 'outline' ? 3 : 2) ? pts : dv.map((p: Point) => [...p]);
     } else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
     else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)) })) : dv.map((q: Post) => ({ ...q }));
+    else if (key === 'areas') out.areas = null; // cleanDesign reads it, once the rest of the design is there
     else if (typeof dv === 'boolean') out[key] = typeof v === 'boolean' ? v : dv;
     // A guide or bearing may be one of the design's own; cleanDesign checks that it exists.
     else if (key === 'guide' || key === 'bearing') out[key] = typeof v === 'string' && KEY.test(v) ? v : dv;
@@ -2083,6 +2091,8 @@ export function cleanDesign(raw: any): Design {
   if (!guideOf(d, g.guide)) g.guide = defaults.guide;
   if (!bearingOf(d, b.bearing)) b.bearing = defaults.bearing;
   const ci = cleanImported('chassis', raw.chassis?.imported), pi = cleanImported('pod', raw.pod?.imported);
+  const fill = find(d.chassis, 'fill')!.params, rawFill = Array.isArray(raw.chassis?.features) ? raw.chassis.features.find((f: any) => f?.type === 'fill') : null;
+  fill.areas = cleanAreas(d, rawFill?.params?.areas);
   if (ci) d.chassis.imported = ci;
   if (pi) d.pod.imported = pi;
   const body = cleanBody(raw.body);

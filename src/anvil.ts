@@ -11,6 +11,7 @@ import { moveRearAxle } from './onepiece.ts';
 import { encodeSTL } from './geometry/stl.ts';
 import { bytesToBase64 } from './library-core.ts';
 import { orient, boundsOf as sizeOf, UPS } from './geometry/stl-read.ts';
+import { areasOf } from './plate-areas.ts';
 import type { BodyGhost, Built, BuiltMesh, Check, Design } from './model.ts';
 import type { TriMesh } from './geometry/stl-read.ts';
 
@@ -109,13 +110,15 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     scale: d.scale,
     // Frame's own design, for Anvil to rebuild the chassis with Frame's builder when a post or the guide
     // moves. Anvil keeps it as it is and only passes it through cleanDesign. The body is Anvil's, so it is left out.
-    frame: { version: VERSION, design: frameDesign(d) },
+    // Not for a plate built in areas: Anvil's copy of the builder does not know them, and would fill the plate.
+    ...(areasOf(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
   };
   const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
   if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
+  if (areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };
 }
 

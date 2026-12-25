@@ -5,7 +5,9 @@
 // Everything read from a file is treated as untrusted and is checked or rebuilt here.
 
 export const LIB_FORMAT = 'slotforge-frame-library';
-export const LIB_VERSION = 1;
+export const LIB_VERSION = 2;
+// A chassis built in areas needs version 2: older versions of Frame then say so, instead of dropping the areas.
+const hasAreas = (it: LibraryItem) => ((it.data as { features?: { params?: { areas?: unknown } }[] } | undefined)?.features ?? []).some((f) => f?.params?.areas);
 import { COMPONENT_KINDS } from './components.ts';
 
 export const PART_KINDS = ['chassis', 'pod', 'insert', 'wing'];
@@ -137,7 +139,7 @@ export function cleanItem<D extends object>(raw: any, cleanData: CleanData<D>): 
 export function encodeShare(items: LibraryItem[]) {
   return JSON.stringify({
     format: LIB_FORMAT,
-    version: LIB_VERSION,
+    version: items.some(hasAreas) ? LIB_VERSION : 1,
     exported: new Date().toISOString(),
     items: items.map(({ kind, name, scale, source, note, updated, thumb, data, mesh }) => ({ kind, name, scale, source, note, updated, thumb, data, mesh })),
   });

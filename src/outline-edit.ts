@@ -4,6 +4,7 @@ import type { Design, Point } from './model.ts';
 import { find, on, uprightSpread, holderSize, guideSwing } from './model.ts';
 import { tyreInner, plateSize } from './guide.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
+import { areasOf, magnets, type Magnet } from './plate-areas.ts';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -146,11 +147,25 @@ export function snapPoint(d: Design, i: number, x: number, w: number, tol: numbe
   const gd = find(d.chassis, 'guide');
   if (on(gd)) xs.push([gd.params.along, 'The guide post']);
 
+  // A place of its own to hold on to: the guide holder's sides, the corners of the axle mounts, what you drew.
+  let spot: Magnet | null = null, far = tol;
+  for (const m of outlineSpots(d, i)) { const l = Math.hypot(m.x - x, m.y - w); if (l < far) { far = l; spot = m; } }
+  if (spot) return { x: spot.x, y: spot.y, to: { x: spot.name, atX: spot.x, atW: spot.y } };
   const near = (list: [number, string][], v: number) => list.reduce<[number, string] | null>((b, t) => (Math.abs(t[0] - v) <= tol && (!b || Math.abs(t[0] - v) < Math.abs(b[0] - v)) ? t : b), null);
   // A point near the centre line goes onto it: a pointed nose or tail.
   if (w < tol) ws.push([0, 'The centre line']);
   const bx = near(xs, x), bw = near(ws, w);
   return { x: bx ? bx[0] : r1(x), y: Math.max(0, bw ? bw[0] : r1(w)), to: { x: bx?.[1], w: bw?.[1], atX: bx?.[0], atW: bw?.[0] } };
+}
+
+// Places on the car, on the drawn half, that an outline point holds on to besides the lines it falls in with.
+export function outlineSpots(d: Design, i: number): Magnet[] {
+  const own = areasOf(d), at = (q: readonly [number, number, string?], name: string): Magnet[] => (q[2]?.startsWith(`o${i}`) && /^o\d+/.exec(q[2])![0] === `o${i}` ? [] : [{ id: '', x: q[0], y: Math.abs(q[1]), name }]);
+  return [
+    ...magnets(d).filter((m) => m.y > 0.01 && /^(g[lr]|a[fb])/.test(m.id)),
+    ...(own?.lines ?? []).flatMap((l, k) => [l.a, l.b].flatMap((q) => at(q, `End of line ${k + 1}`))),
+    ...(own?.shapes ?? []).flatMap((s) => s.pts.flatMap((q) => at(q, `Corner of ${s.name}`))),
+  ];
 }
 
 // ------------------------------------------------------------ names

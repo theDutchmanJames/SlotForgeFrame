@@ -452,7 +452,7 @@ export const checks: BrowserCheck[] = [
     const { page } = app, assert: App['assert'] = app.assert;
     // Take the app's own chassis, with a closed plate and no kick-up, as the STL to import.
     await app.tool('fill', 'fill');
-    await page.click('#panel [data-act=tile][data-v=closed]');
+    await page.click('#panel [data-act=arlayout][data-v=closed]');
     await app.idle();
     await app.tool('shape', 'kickup');
     await page.locator('#panel input[type=checkbox][data-act=toggle]').first().uncheck();
@@ -1824,14 +1824,14 @@ export const checks: BrowserCheck[] = [
     assert.equal(await tool(), 'g-arches');
     // The Final check button goes to the last step; a problem there has Go to step.
     await page.click('[data-act=tool][data-tool=check]');
-    assert.equal((await guide()).step, 9);
+    assert.equal((await guide()).step, 10);
     assert.equal(await tool(), 'g-check');
     // Where you are is kept with the design, and after a restart.
     await page.reload();
     await app.idle();
     assert.equal(await page.locator('#app.guided').count(), 1);
-    assert.equal((await guide()).step, 9);
-    assert.equal((await guide()).furthest, 9);
+    assert.equal((await guide()).step, 10);
+    assert.equal((await guide()).furthest, 10);
   }],
   ['Home: new designs, Your designs, opening one of them, and where Frame starts', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;

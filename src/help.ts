@@ -38,7 +38,7 @@ export const GROUPS: HelpGroup[] = [
   { id: 'car', title: 'Car', words: "The car it is for and your club's rules", topics: CAR },
   { id: 'outline', title: 'Outline', words: 'The chassis shape from above', topics: OUTLINE },
   { id: 'shape', title: 'Shape', words: 'Kick-ups, profiles, ribs and more', topics: SHAPE },
-  { id: 'fill', title: 'Fill', words: 'Closed, rail frame or lattice', topics: FILL },
+  { id: 'fill', title: 'Inside', words: 'Layouts, areas, lattice and your own lines', topics: FILL },
   { id: 'features', title: 'Features', words: 'Guide, axles, mounts and holders', topics: FEATURES },
   { id: 'pod', title: 'Pod', words: 'Drivetrain, motor seat and uprights', topics: POD },
   { id: 'onepiece', title: 'One piece', words: "Peter's 1:43 chassis, part by part", topics: ONEPIECE },

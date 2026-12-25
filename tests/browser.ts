@@ -12,6 +12,7 @@ import type { Check, Feature } from '../src/model.ts';
 import type { App, SavedFile } from './browser/app.ts';
 import { checks } from './browser/checks.ts';
 import { editorChecks } from './browser/editor-checks.ts';
+import { areaChecks } from './browser/areas-checks.ts';
 
 const artifact = new URL('../dist/index.html', import.meta.url);
 if (!existsSync(artifact)) throw Error('Build the app with npm run build before running the browser test.');
@@ -39,8 +40,10 @@ function remove(folder: string) {
 process.on('exit', () => remove(testDir));
 // Pictures of failed checks. They stay until the next run.
 const failures = fileURLToPath(new URL('../test-results/', import.meta.url));
-remove(failures);
-const only = process.argv[2]?.toLowerCase();
+if (!/^[2-9]\//.test(process.argv[2] ?? '')) remove(failures);
+// A part of a check's name runs those checks; 2/3 runs the second of three parts, to run the parts side by side.
+const part = /^(\d+)\/(\d+)$/.exec(process.argv[2] ?? ''), only = part ? undefined : process.argv[2]?.toLowerCase();
+let at = 0;
 let context: BrowserContext | undefined, failed = 0, ran = 0;
 try {
   context = await chromium.launchPersistentContext(join(testDir, 'profile'), {
@@ -127,8 +130,9 @@ try {
     assert,
   };
 
-  for (const [name, check] of [...checks,...editorChecks]) {
+  for (const [name, check] of [...checks,...editorChecks, ...areaChecks]) {
     if (only && !name.toLowerCase().includes(only)) continue;
+    if (part && at++ % +part[2] !== +part[1] - 1) continue;
     ran++;
     const before = [pageErrors.length, consoleErrors.length];
     const started = Date.now();
