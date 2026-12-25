@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, cleanDesign, cleanPart, encodeProject, decodeProject, find, moveRear, gearsFor, type Design, type FillParams } from '../src/model.ts';
+import { newDesign, cleanDesign, cleanPart, encodeProject, decodeProject, find, moveRear, gearsFor, type Design, type FillParams, type Scale } from '../src/model.ts';
 import { anvilChassis } from '../src/anvil.ts';
 import { snapPoint } from '../src/outline-edit.ts';
 import { cleanItem, encodeShare, decodeShare } from '../src/library-core.ts';
 import { risePoints, newRise, moveAreas } from '../src/plate-areas.ts';
-import { PATTERN_NAMES, allAreas, box4, cleanAreas, cutPlaces, deleteArea, divide, layoutPlan, magnets, moveCorner, newArea, planFromFill, podCorners, rawCells, snapSpot, spanOf, syncAreas, toHand, plateHalf, looseEnds, type Area, type AreaInfo, type LayoutId, type Pattern, type PlateAreas } from '../src/plate-areas.ts';
+import { PATTERN_NAMES, allAreas, box4, cleanAreas, cutPlaces, deleteArea, divide, layoutPlan, magnets, moveCorner, newArea, planFromFill, podCorners, rawCells, snapSpot, spanOf, syncAreas, toHand, plateHalf, looseEnds, type AreaInfo, type LayoutId, type Pattern, type PlateAreas } from '../src/plate-areas.ts';
 
 const wasm = await Module();
 wasm.setup();
@@ -17,14 +17,13 @@ const fillOf = (d: Design) => find(d.chassis, 'fill')!.params as FillParams;
 const thick = (d: Design) => find(d.chassis, 'outline')!.params.thickness;
 const again = (d: Design) => cleanDesign(JSON.parse(JSON.stringify(d)));
 const make = (d: Design) => { const b = engine.build(again(d)); return { b, info: (b.top as { areas: AreaInfo }).areas, vol: b.chassis!.volume!, titles: b.notes.filter((n) => !n.ok).map((n) => n.title) }; };
-const withPlan = (id: LayoutId | PlateAreas, scale = '1/32', layout = 'inline') => {
+const withPlan = (id: LayoutId | PlateAreas, scale: Scale = '1/32', layout = 'inline') => {
   const d = newDesign(scale);
   d.drivetrain.layout = layout as Design['drivetrain']['layout'];
   d.drivetrain.gear = gearsFor(d)[0].id;
   fillOf(d).areas = typeof id === 'string' ? layoutPlan(d, id) : id;
   return d;
 };
-const one = (d: Design, a: Partial<Area>): PlateAreas => { const p = layoutPlan(d, 'all')!; Object.assign(p.areas[0], a); return p; };
 // The highest point near a place.
 const topAt = (pos: ArrayLike<number>, x: number, y: number, r: number) => { let z = -9; for (let i = 0; i < pos.length; i += 3) if (Math.hypot(pos[i] - x, pos[i + 1] - y) < r) z = Math.max(z, pos[i + 2]); return z; };
 

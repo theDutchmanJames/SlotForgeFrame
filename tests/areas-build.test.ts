@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, newShape, heights, cleanDesign, find, gearsFor, PROFILES, type Design, type FillParams } from '../src/model.ts';
+import { newDesign, newShape, heights, cleanDesign, find, gearsFor, PROFILES, type Design, type FillParams, type Scale } from '../src/model.ts';
 import { LAYOUTS, PATTERN_NAMES, joinLines, layoutPlan, magnets, newRise, type Area, type AreaInfo, type Curve, type LayoutId, type Pattern, type PlateAreas, type Rise, type Spot } from '../src/plate-areas.ts';
 
 const wasm = await Module();
@@ -13,7 +13,7 @@ const fillOf = (d: Design) => find(d.chassis, 'fill')!.params as FillParams;
 const thick = (d: Design) => find(d.chassis, 'outline')!.params.thickness;
 const again = (d: Design) => cleanDesign(JSON.parse(JSON.stringify(d)));
 const make = (d: Design) => { const b = engine.build(again(d)); return { b, info: (b.top as { areas: AreaInfo }).areas, vol: b.chassis!.volume!, titles: b.notes.filter((n) => !n.ok).map((n) => n.title) }; };
-const withPlan = (id: LayoutId | PlateAreas, scale = '1/32', layout = 'inline') => {
+const withPlan = (id: LayoutId | PlateAreas, scale: Scale = '1/32', layout = 'inline') => {
   const d = newDesign(scale);
   d.drivetrain.layout = layout as Design['drivetrain']['layout'];
   d.drivetrain.gear = gearsFor(d)[0].id;
@@ -23,7 +23,7 @@ const withPlan = (id: LayoutId | PlateAreas, scale = '1/32', layout = 'inline') 
 const one = (d: Design, a: Partial<Area>): PlateAreas => { const p = layoutPlan(d, 'all')!; Object.assign(p.areas[0], a); return p; };
 
 test('every layout builds in one part at every scale, but for the open one, which says what is loose', () => {
-  for (const scale of Object.keys(PROFILES)) for (const layout of ['inline', 'sidewinder']) for (const [id] of LAYOUTS) {
+  for (const scale of Object.keys(PROFILES) as Scale[]) for (const layout of ['inline', 'sidewinder']) for (const [id] of LAYOUTS) {
     const d = withPlan(id, scale, layout);
     if (!fillOf(d).areas) continue;
     const { info, vol, titles } = make(d);
@@ -34,7 +34,7 @@ test('every layout builds in one part at every scale, but for the open one, whic
 });
 
 test('Join them for me makes one part of an open plate', () => {
-  for (const scale of Object.keys(PROFILES)) for (const layout of ['inline', 'sidewinder']) {
+  for (const scale of Object.keys(PROFILES) as Scale[]) for (const layout of ['inline', 'sidewinder']) {
     const d = withPlan('open', scale, layout), p = fillOf(d).areas!;
     p.lines.push(...joinLines(make(d).info.loose, 1.6, thick(d)));
     assert.ok(p.lines.length, scale);
@@ -138,7 +138,7 @@ test('a line follows the top of an axle mount, stays below it when asked, and le
 });
 
 test('sloping lines build anywhere: every scale, on a kick-up, through the pod’s place and at a tyre', () => {
-  for (const scale of Object.keys(PROFILES)) {
+  for (const scale of Object.keys(PROFILES) as Scale[]) {
     const d = newDesign(scale), wb = d.car.wheelbase;
     for (const [a, b] of [[[-wb * 0.1, 0], [wb * 0.35, 5]], [[wb * 0.9, 2], [wb * 1.3, 9]], [[wb * 0.4, 0], [wb, 0]]] as [Spot, Spot][]) for (const curve of ['in', 's', 'own'] as Curve[]) {
       fillOf(d).areas = brace(d, { curve, h1: 3, keep0: 1, mid: [[0.3, 4], [0.6, 9]] }, a, b);
