@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  '<b>Rear wings, remade</b>: sixteen to start from, on the car and shaped to the body, with curved wings, tails, a biplane and new ways to fix and print them',
-  'From 0.20.4: the <b>app’s icon</b> comes in the sizes Linux desktops look for',
-  'From 0.20.3: an <b>inline motor moves</b> to keep its pinion on the crown when you pick another motor or set the pinion',
+  '<b>Build the chassis in areas</b>: closed plate, lattice, frame or open where you want it, with shapes and lines you draw yourself',
+  '<b>Reinforcements</b>: raise a line and slope it down, straight or in a curve, anywhere on the chassis',
+  'From 0.21: <b>rear wings, remade</b>, with sixteen to start from, on the car and shaped to the body',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
