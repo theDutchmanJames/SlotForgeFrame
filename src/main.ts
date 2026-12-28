@@ -2377,7 +2377,10 @@ function renderDrawbar() {
 }
 
 function renderPanel() {
-  const active = state.focusNext ?? (document.activeElement?.closest?.('#panel') ? (document.activeElement as HTMLElement).dataset.path : null);
+  // A field that is still being typed in gives its value first: taken away by the redraw, it would do so halfway and break it.
+  const typing = document.activeElement?.closest?.('#panel') ? document.activeElement as HTMLElement : null;
+  typing?.blur();
+  const active = state.focusNext ?? typing?.dataset.path;
   state.focusNext = null;
   const d = state.design;
   const panel = d.pod.imported && POD_TOOLS.has(state.tool) ? importedPodPanel
