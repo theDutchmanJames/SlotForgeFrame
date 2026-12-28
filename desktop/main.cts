@@ -5,12 +5,15 @@
 // (desktop/update-check.cts).
 import type { BrowserWindow as Window, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import type { LibraryModule } from './library.cts';
+import type { SaveFilesModule } from './save-files.cts';
 import type { UpdateCheckModule } from './update-check.cts';
 const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, net }: typeof import('electron') = require('electron');
 const fs: typeof import('node:fs') = require('node:fs');
 const path: typeof import('node:path') = require('node:path');
+const { randomUUID }: typeof import('node:crypto') = require('node:crypto');
 
 const { Library }: LibraryModule = require('./library.cts');
+const { SaveFiles }: SaveFilesModule = require('./save-files.cts');
 const { UpdateCheck }: UpdateCheckModule = require('./update-check.cts');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -125,6 +128,25 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     try { lib?.close(); } catch {}
   });
+
+  // What the page exports goes to a temporary file first; then a save window asks where to put it,
+  // starting in the folder used last (desktop/save-files.cts).
+  const saver = new SaveFiles({
+    profile: app.getPath('userData'),
+    downloads: app.getPath('downloads'),
+    ask: (options) => (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)),
+    failed: (name, message) => dialog.showErrorBox('The file could not be saved', name + '\n\n' + message),
+  });
+  const saveDownloads = () =>
+    session.defaultSession.on('will-download', (_event, item) => {
+      const name = item.getFilename(), temp = path.join(app.getPath('temp'), `slotforge-frame-${randomUUID()}.tmp`);
+      item.setSavePath(temp);
+      item.once('done', (_e, state) => {
+        if (state === 'completed') return void saver.save(temp, name);
+        fs.rmSync(temp, { force: true });
+        if (state === 'interrupted') dialog.showErrorBox('The file could not be saved', name);
+      });
+    });
 
   // "A new version is available": installed and portable apps ask GitHub once,
   // a few seconds after start; a newer version opens a window with What's new,
@@ -272,6 +294,7 @@ if (!app.requestSingleInstanceLock()) {
         return app.exit(1);
       }
       menu();
+      saveDownloads();
       openWindow();
     })
     .catch((e: Error) => {

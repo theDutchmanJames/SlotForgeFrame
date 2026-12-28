@@ -156,6 +156,7 @@ export default [
       <li>Under <b>File</b>, the imports: <b>Changes from SlotForge Anvil</b> (what you moved in Anvil: see <b>Body and Anvil</b>), <b>STL as a chassis or pod</b> and <b>Body STL</b>. Opening or dropping an .anvilchassis file does the same as Changes from SlotForge Anvil.</li>
     </ul>
     <p>Frame also keeps every design you work on by itself. The .frame file is for backups, for moving a design to another computer and for sharing it.</p>
+    <p>In the desktop app, the save window opens in the folder you saved to last, also after a restart.</p>
     <h4>Export</h4>
     <ul class="help-list">
       <li><b>Chassis STL</b> the chassis, laid flat for printing. A split chassis comes out as its two parts. Small parts printed on their own, such as a guide plate or a body plate, come with it.</li>
