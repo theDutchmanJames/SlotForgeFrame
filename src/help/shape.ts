@@ -22,7 +22,7 @@ export default [
 <li><b>Strakes</b> how many, spread evenly over the part that rises.</li>
 <li><b>Strake thickness</b> how thick each fin is.</li>
 </ul>
-<p>In a frame or lattice the raised part is always closed plate. Body mounts on it stay upright and end at the same height as the others; other holes there turn with the plate.</p>
+<p>In a frame or lattice the raised part is always closed plate. Body mounts on it stay upright and end at the height set for them; other holes there turn with the plate.</p>
 <p>Final check says <b>Kick-up needs support</b> unless strakes filled to floor level carry it, and <b>Kick-up fold is off the chassis</b> when the fold line misses the plate.</p>
 <p class="help-tip"><b>Tip:</b> strakes filled to floor level let the raised rear print without supports, and they work as a diffuser on the car.</p>`,
   },

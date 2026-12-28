@@ -33,7 +33,7 @@ export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 // A point on the plate from above: [x, y], or for an outline [x, y, 1] when it is curved.
 export type Point = number[];
 // A post seen from above: how far along the car, how far to the side.
-export interface Post { along: number; side: number }
+export interface Post { along: number; side: number; h?: number }
 
 export type Scale = '1/32' | '1/24' | '1/43' | '1/64';
 export type Layout = 'inline' | 'sidewinder' | 'anglewinder';
@@ -125,7 +125,11 @@ export interface FrontAxleParams extends SeatParams {
   along: number; spread: number; width: number; slot: boolean; grub: number; travel: number; grubTop: boolean; independent: boolean;
   mount: 'bracket' | 'bearing'; bThick: number; camber: number; stubLen: number;
 }
-export interface PodMountsParams { hole: number; padD: number }
+// padH: how far the mounts stand above the plate, and mountAround how much wider than the pads that is. Rails between the
+// mounts (along each side, across at the ends, or both) are mountRailW wide and mountRailH above the plate. The recess
+// is for a screw head under the chassis.
+export type MountRails = 'none' | 'sides' | 'ends' | 'all';
+export interface PodMountsParams { hole: number; padD: number; recessD: number; recessDepth: number; padH: number; mountAround: number; mountRails: MountRails; mountRailW: number; mountRailH: number }
 export interface BodyMountsParams { posts: Post[]; padD: number; hole: number; recessD: number; recessDepth: number; height: number }
 export interface KickParams { fold: number; angle: number; strakes: number; strakeT: number; fillFloor: boolean; zone: KickZone; zoneHalf: number }
 export interface ProfileParams { points: Point[] }
@@ -555,7 +559,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // raise: the axle's hole moved up (+) or down (−) in the mounts from where the front tyres put it. Up lowers
       // the front of the chassis by as much (the ride height BRM sets with shims or taller holders), down lifts it.
       raise: 0 }),
-    feature('podMounts', { hole: 1.8, padD: 5.8 }),
+    feature('podMounts', { hole: 1.8, padD: 5.8, recessD: 4.5, recessDepth: 0, padH: 0, mountAround: 0, mountRails: 'none', mountRailW: 3, mountRailH: 1 }),
     // One mount on the centre line between the guide and the front axle, one on it behind the rear axle.
     feature('bodyMounts', { posts: [{ along: S(-9.5, -12), side: 0 }, { along: wb + 16.6, side: 0 }], padD: 6.6, hole: 2.5, recessD: 4.5, recessDepth: 1.0, height: 4 }),
     feature('kickup', { fold: wb + 12.1, angle: 12, strakes: 7, strakeT: 0.8, fillFloor: true, zone: 'full', zoneHalf: S(12, 16) }),
@@ -1164,6 +1168,13 @@ export function activeKicks(d: Design): { f: Feature<'kickup' | 'kickfront'>; fr
     .map(([type, front]) => ({ f: find(d.chassis, type), front }))
     .filter(({ f }) => on(f) && f.params.angle > 0.01) as { f: Feature<'kickup' | 'kickfront'>; front: boolean }[];
 }
+// The kick-up that lifts a place on the plate, if any.
+export const kickedAt = (d: Design, x: number, y: number) => activeKicks(d).find(({ f, front }) => {
+  const k = f.params, zh = Math.max(0.5, k.zoneHalf ?? 10);
+  return (front ? x < k.fold : x > k.fold) && (k.zone === 'centre' ? Math.abs(y) <= zh : k.zone === 'sides' ? Math.abs(y) >= zh : true);
+}) ?? null;
+// A body mount's height above the plate: its own, or the one all share.
+export const postHeight = (p: { height: number }, q: Post) => q.h ?? p.height;
 export const kickActive = (d: Design) => activeKicks(d).some((k) => !k.front);
 // The side profile as a height line: its points in order along the car, and the lift at any place.
 // Before the first point and after the last the lift stays what it is there. Empty when it does nothing.
@@ -1920,13 +1931,14 @@ export function decodeProject(text: string): Design {
 
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
-  style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
+  mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
   holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
+  padH: [0, 15], mountAround: [0, 15], mountRailW: [0.4, 20], mountRailH: [0, 15],
   outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5], clipR: [0.3, 40], clipL: [0.3, 30], clipW: [0.3, 40], clipTurn: [0, 90],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],
   thickness: [0.4, 20], round: [0, 50], railWidth: [0.2, 20], outerRail: [0.2, 20], pad: [0, 20], latticeCell: [3, 100],
@@ -1961,7 +1973,7 @@ function cleanParams(def: AnyParams, raw: any, type: FeatureType): AnyParams {
       }).filter(Boolean) : [];
       out.points = pts.length >= (type === 'outline' ? 3 : 2) ? pts : dv.map((p: Point) => [...p]);
     } else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
-    else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)) })) : dv.map((q: Post) => ({ ...q }));
+    else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)), ...(type === 'bodyMounts' && Number.isFinite(q.h) ? { h: Math.min(40, Math.max(0, q.h)) } : {}) })) : dv.map((q: Post) => ({ ...q }));
     else if (key === 'areas') out.areas = null; // cleanDesign reads it, once the rest of the design is there
     else if (typeof dv === 'boolean') out[key] = typeof v === 'boolean' ? v : dv;
     // A guide or bearing may be one of the design's own; cleanDesign checks that it exists.

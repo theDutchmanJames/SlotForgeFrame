@@ -56,6 +56,8 @@
 .sb.units button { font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 1px 7px; cursor: pointer; }
 .sb.units button.on { color: var(--ink); border-color: var(--line); background: var(--btn, transparent); }
 .lst .li.one { grid-template-columns: 18px 1fr 26px; }
+.lst .li.ph, .lst .hdr.ph { grid-template-columns: 18px 1fr 1fr 1fr 26px; }
+.lst .li .num.own { border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); }
 .lst .li.pt, .lst .hdr.pt { grid-template-columns: 18px 1fr 1fr 26px 26px; }
 .lst .li .iconbtn.on { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); }
 .lst .li .n { font: 500 11px var(--font-mono); color: var(--faint); text-align: right; }

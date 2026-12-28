@@ -234,8 +234,9 @@ export function createAreasUI(q: AreasDeps) {
     if (st.draw === 'free' && st.pts.length) { const g = [...st.pts, pull.at]; two(`<path class="arnew" d="M${g.map((v) => `${v[0]} ${v[1]}`).join('L')}"/>`, `<path class="arnew" d="M${g.map((v) => `${v[0]} ${-v[1]}`).join('L')}"/>`); for (const v of st.pts) out.push(`<circle class="armag on" cx="${v[0]}" cy="${v[1]}" r="${3 * u}"/>`); }
     if (st.adding && st.from !== null) { const p = plan(), a = p && areaAt(p, handArea(p)), v = st.from; if (a && v) out.push(`<path class="arnewl" stroke-width="${a.line}" d="M${v[0]} ${v[1]}L${x} ${y}"/>`); }
     out.push(`<circle class="arat ${pull.on ? 'on' : ''}" cx="${x}" cy="${y}" r="${4 * u}"/>`);
+    // (The drawing is in the car's places, y up: words are turned back upright where they stand.)
     const text = pull.name || (last && st.draw ? `${f1(Math.hypot(x - last[0], y - last[1]))} mm` : ''), fs = 11.5 * u;
-    if (text) { const w = text.length * fs * 0.56 + 12 * u; out.push(`<g class="olsnap"><rect x="${x + 9 * u}" y="${y - 24 * u}" width="${w}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${x + 9 * u + w / 2}" y="${y - 24 * u + fs * 1.15}" font-size="${fs}">${esc(text)}</text></g>`); }
+    if (text) { const w = text.length * fs * 0.56 + 12 * u; out.push(`<g class="olsnap" transform="translate(${x} ${y}) scale(1 -1)"><rect x="${9 * u}" y="${-24 * u}" width="${w}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${9 * u + w / 2}" y="${-24 * u + fs * 1.15}" font-size="${fs}">${esc(text)}</text></g>`); }
     return out.join('');
   }
   const reghost = () => { const g = document.getElementById('arghost'); if (g) g.innerHTML = ghost(); };
@@ -244,12 +245,14 @@ export function createAreasUI(q: AreasDeps) {
     if (!works(d)) return '';
     const u = q.px(), out: string[] = ['<g class="olay arlay">'], info = q.info(), half = plateHalf(d);
     const dot = (x: number, y: number, a: string, extra = '', cls = '') => `<circle class="hd ${cls}" data-a="${a}" ${extra} cx="${x}" cy="${y}" r="${4.5 * u}"/>`;
+    // A word by a place, above it on the screen.
+    const word = (v: readonly number[] | Spot, text: string | number) => `<text class="arn" transform="translate(${v[0]} ${v[1]}) scale(1 -1)" y="${-9 * u}" font-size="${10 * u}">${text}</text>`;
     if (info && tool !== 'edge') for (const part of info.loose.slice(1)) out.push(`<path class="arloose" d="${ringPath(part)}"/>`);
     if (tool === 'fill' && p) {
       const k = st.sel?.k === 'line' ? -1 : curArea(p), n = p.areas.length;
       if (k >= 0 && info?.free[k] && (n > 1 || p.shapes.length)) out.push(`<path class="arfree" d="${ringPath(info.free[k])}"/>`);
       cutPlaces(d, p).forEach((c, i) => {
-        const reach = half + 12 * u, by = half + 14 * u;
+        const reach = half + 12 * u, by = -half - 14 * u; // the handle under the car
         out.push(`<path class="arcut" d="M${cutLine(c, half, reach).map((v) => `${v[0]} ${v[1]}`).join('L')}"/><rect class="hd rail" data-a="cut" data-i="${i}" x="${c.x - 4.5 * u}" y="${by - 6 * u}" width="${9 * u}" height="${13 * u}" rx="${2 * u}"><title>Drag to move this dividing line</title></rect>
           <g class="arx" data-a="cutx" data-i="${i}"><title>Delete this dividing line and ${esc(p.areas[i + 1].name)}: ${esc(p.areas[i].name)} takes over its space</title><circle cx="${c.x + 14 * u}" cy="${by}" r="${7 * u}"/><path d="M${c.x + 11 * u} ${by - 3 * u}l${6 * u} ${6 * u}m0 ${-6 * u}l${-6 * u} ${6 * u}"/></g>`);
         if (k === i || k === i + 1) out.push(dot(c.x + c.vee, 0, 'vee', `data-i="${i}"`, 'arvee'));
@@ -259,7 +262,7 @@ export function createAreasUI(q: AreasDeps) {
       if (!st.draw) {
         if (k >= n) p.shapes[k - n].pts.forEach((v, i) => out.push(dot(v[0], v[1], 'corner', `data-i="${i}"`)));
         const l = st.sel?.k === 'line' ? p.lines[st.sel.i] : null;
-        if (l) out.push(dot(l.a[0], l.a[1], 'end', 'data-i="0"'), dot(l.b[0], l.b[1], 'end', 'data-i="1"'), ...(l.rise ? [`<text class="arn" x="${l.a[0]}" y="${l.a[1] + 16 * u}" font-size="${10 * u}">Start</text><text class="arn" x="${l.b[0]}" y="${l.b[1] + 16 * u}" font-size="${10 * u}">End</text>`] : []));
+        if (l) out.push(dot(l.a[0], l.a[1], 'end', 'data-i="0"'), dot(l.b[0], l.b[1], 'end', 'data-i="1"'), ...(l.rise ? [word(l.a, 'Start'), word(l.b, 'End')] : []));
       }
     }
     if (tool === 'hand' && p) {
@@ -281,7 +284,7 @@ export function createAreasUI(q: AreasDeps) {
     if (tool === 'edge') {
       const pts = find(d.chassis, 'outline')!.params.points;
       p?.edge.forEach((e, i) => { for (const m of [1, -1]) out.push(`<path class="aredgel ${st.sel?.k === 'edge' && st.sel.i === i ? 'on' : ''}" d="M${pts.slice(e.a, e.b + 1).map((v) => `${v[0]} ${m * v[1]}`).join('L')}"/>`); });
-      pts.forEach((v, i) => out.push(dot(v[0], v[1], 'ept', `data-i="${i}"`, st.edgeFrom === i ? 'on' : '') + `<text class="arn" x="${v[0]}" y="${v[1] + 15 * u}" font-size="${10 * u}">${i + 1}</text>`));
+      pts.forEach((v, i) => out.push(dot(v[0], v[1], 'ept', `data-i="${i}"`, st.edgeFrom === i ? 'on' : '') + word(v, i + 1)));
     }
     // While drawing, nothing under the pointer is picked.
     if (tool === 'fill' && st.draw || tool === 'hand' && st.adding) out.push('<rect class="arcatch" x="-2000" y="-2000" width="4000" height="4000"/>');

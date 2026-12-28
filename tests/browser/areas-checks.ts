@@ -6,7 +6,8 @@ import type { PlateAreas } from '../../src/plate-areas.ts';
 const plan = async (app: App) => ((await app.feature('fill'))!.params as FillParams).areas as PlateAreas;
 // Where a place on the car is on the screen.
 const spot = (app: App, x: number, y: number) => app.state(([mx, my]) => {
-  const m = document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!, p = new DOMPoint(mx, my).matrixTransform(m);
+  // (The car's right is up in the drawing.)
+  const m = document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!, p = new DOMPoint(mx, -my).matrixTransform(m);
   return { x: p.x, y: p.y };
 }, [x, y]);
 const click = async (app: App, x: number, y: number) => { const p = await spot(app, x, y); await app.page.mouse.click(p.x, p.y); };

@@ -1,7 +1,7 @@
 // Selection regions identify editable features after booleans have fused their faces.
 // They are UI bounds, not collision geometry. Clearance checks use the actual meshes.
 import { find, heights, motorOf, motorPlace, uprightSpread, podLayout, podShift, builtIn, holderSize, FEATURE_NAMES } from './model.ts';
-import type { Design, Feature, Built, AnyParams, Point } from './model.ts';
+import type { Design, Feature, Built, AnyParams, Point, Post } from './model.ts';
 import { featureCentre, ANCHOR_TYPES, movesSideways } from './feature-tools.ts';
 // A box round one feature, for picking it in 3D.
 export interface Region { id: string; part: string; name: string; min: number[]; max: number[]; rank: number; move: boolean; side: boolean }
@@ -26,7 +26,7 @@ export function featureRegions(d: Design,built: Built | null | undefined) {
   if(!d.chassis.imported)for(const f of d.chassis.features){const p=f.params as AnyParams as Sized;
     if(f.type==='guide')add(f,'chassis',p.along!,p.side!,p.bossD!,p.bossD!,z,top+p.bossH!);
     else if(f.type==='frontAxle')for(const sign of [-1,1])add(f,'chassis',p.along!,sign*p.spread!/2,p.width!+3,p.thick!+3,z,z+h.frontAxle+5);
-    else if(f.type==='bodyMounts')for(const q of p.posts!)for(const sign of q.side?[-1,1]:[1])add(f,'chassis',q.along,sign*q.side,p.padD!,p.padD!,z,top+p.height!);
+    else if(f.type==='bodyMounts')for(const q of p.posts!)for(const sign of q.side?[-1,1]:[1])add(f,'chassis',q.along,sign*q.side,p.padD!,p.padD!,z,top+((q as Post).h??p.height!));
     else if(['rib','rail','cutout','wall'].includes(f.type)){
       const pts=f.type==='wall'?find(d.chassis,'outline')!.params.points.slice(Math.min(p.from!,p.to!),Math.max(p.from!,p.to!)+1):p.points;
       if(!pts?.length)continue;const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),pad=(p.width??p.thick??1)/2;

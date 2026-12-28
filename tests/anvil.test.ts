@@ -119,10 +119,10 @@ test('a file from Anvil moves the body mounts onto its posts', () => {
     { along: -8, side: 0, top: 8 }, { along: 60, side: -12, top: 9 }, { along: 'x', side: 0 }, { along: 102, side: 0, top: 8 }] } }));
   assert.equal(read.posts.length, 3, 'the spot that cannot be read is left out');
   const done = applyAnvilSpots(d, read.posts, read.wheelbase);
-  assert.deepEqual(mounts.params.posts, [{ along: -8, side: 0 }, { along: 60, side: 12 }, { along: 102, side: 0 }]);
+  assert.deepEqual(mounts.params.posts, [{ along: -8, side: 0 }, { along: 60, side: 12, h: 5.5 }, { along: 102, side: 0 }]);
   assert.equal(done.count, 3);
   assert.equal(done.was, 2);
-  // One height for all: from the lowest top (8 = 2 clearance + 1.5 plate + 4.5).
+  // The height they share: from the lowest top, with its own for the one that ends higher (8 = 2 clearance + 1.5 plate + 4.5).
   assert.equal(mounts.params.height, 4.5);
   assert.ok(done.notes.some((n) => /different heights/.test(n)));
   assert.ok(!done.notes.some((n) => /wheelbase/.test(n)));

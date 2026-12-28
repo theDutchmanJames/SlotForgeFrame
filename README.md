@@ -124,9 +124,9 @@ Frame opens on **Home**. The design you had open waits in a large **Carry on** c
 - **Stub axles with camber:** in bearings, each front wheel can turn on its own stub axle, as on BRM's 1:24 chassis. Set the stub's length from the outside of the wheel, and lean each seat by the camber you want; the wheels lean with it in 3D.
 - **Front ride height:** move the front axle's hole up or down in its mounts, in bearings or brackets. Up lowers the front of the chassis by as much, as BRM does with shims or taller holders; the checks show the clearance at the front axle.
 - **Rear ride height:** the same for the rear axle uprights. The motor moves with the axle, so the gears still mesh.
-- **Body mounts and supports:** as many mount spots as you need, shared with SlotForge Anvil, and tabs that reach out from the edge of the plate for the body to rest on.
+- **Body mounts and supports:** as many mount spots as you need, each with its own height if you like, shared with SlotForge Anvil, and tabs that reach out from the edge of the plate for the body to rest on.
 - **Magnet and ballast holders, wire guides and a chip mount:** walled pockets for magnets or weights, posts that hold the lead wires, and a tray for a digital chip, each where you put it.
-- **Pod mounts and pod opening:** the default four-screw pattern is 63.2 × 20 mm; change it, or let it follow an imported pod.
+- **Pod mounts and pod opening:** the default four-screw pattern is 63.2 × 20 mm; change it, or let it follow an imported pod. Make the mounts thicker than the plate, add rails between them, and sink the screw heads into the underside.
 
 ### The motor pod
 

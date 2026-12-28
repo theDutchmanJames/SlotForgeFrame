@@ -267,7 +267,7 @@ export const checks: BrowserCheck[] = [
     };
     await app.tool('outline');
     const before = (await points(app))[8];
-    await drag('#topview [data-drag=point][data-i="8"]:not(.mir)', -20, 12);
+    await drag('#topview [data-drag=point][data-i="8"]:not(.mir)', -20, -12);
     const after = (await points(app))[8];
     assert.ok(after[0] < before[0] - 1 && after[1] > before[1] + 0.5, `the point moved (${before} to ${after})`);
     assert.equal(await page.locator('[data-act=undo]').isDisabled(), false, 'one drag is one step to undo');
@@ -278,7 +278,7 @@ export const checks: BrowserCheck[] = [
     const n = (await points(app)).length;
     const mid = await page.evaluate(() => {
       const pts = (window.slotforgeFrame.state.design.chassis.features.find((f: Feature) => f.type === 'outline')!.params as { points: Point[] }).points, a = pts[7], b = pts[8];
-      const p = new DOMPoint((a[0] + b[0]) / 2, -(a[1] + b[1]) / 2).matrixTransform(document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!);
+      const p = new DOMPoint((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).matrixTransform(document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!);
       return [p.x, p.y, (a[0] + b[0]) / 2];
     });
     await page.mouse.move(mid[0], mid[1]);
@@ -306,7 +306,7 @@ export const checks: BrowserCheck[] = [
     const rib = (await app.features('rib'))[0].params.points[1];
     await drag('#topview [data-drag=shape][data-k=pt][data-i="1"]', 10, -8);
     const moved = (await app.features('rib'))[0].params.points[1];
-    assert.ok(moved[0] > rib[0] + 1 && moved[1] < rib[1] - 0.5);
+    assert.ok(moved[0] > rib[0] + 1 && moved[1] > rib[1] + 0.5);
   }],
 
   ['clicking a part in the top view opens its tool', async (app) => {
@@ -1741,9 +1741,9 @@ export const checks: BrowserCheck[] = [
     }
     // Zoomed in, an outline point still drags by as much as the mouse moves: the one nearest the middle of the view.
     const v = await view(), mid = [v[0] + v[2] / 2, v[1] + v[3] / 2], pts = (await app.feature('outline'))!.params.points as number[][];
-    const i = pts.reduce((best, q, k) => (Math.hypot(q[0] - mid[0], q[1] - mid[1]) < Math.hypot(pts[best][0] - mid[0], pts[best][1] - mid[1]) ? k : best), 0);
+    const i = pts.reduce((best, q, k) => (Math.hypot(q[0] - mid[0], -q[1] - mid[1]) < Math.hypot(pts[best][0] - mid[0], -pts[best][1] - mid[1]) ? k : best), 0);
     const p0 = pts[i];
-    const [px, py] = await toScreen(p0[0], p0[1]), [ax] = await toMm(px, py), [bx] = await toMm(px + 40, py);
+    const [px, py] = await toScreen(p0[0], -p0[1]), [ax] = await toMm(px, py), [bx] = await toMm(px + 40, py);
     await page.mouse.move(px, py);
     await page.mouse.down();
     await page.mouse.move(px + 40, py, { steps: 5 });
@@ -1901,6 +1901,33 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.equal(await page.locator('#home').isVisible(), false);
     assert.equal((await app.design()).name, 'Nissan GTP');
+  }],
+  ['the top view shows the car\'s right at the top, as 3D does; pod mounts and body mounts take their own heights', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    // The gear on the right lies above the centre line; on the left, below it.
+    const gearY = () => page.evaluate(() => { const m = document.querySelector<SVGSVGElement>('#topview')!.getScreenCTM()!, r = document.querySelector('#topview .gear')!.getBoundingClientRect(); return r.y + r.height / 2 - m.f; });
+    const drive = async (v: string) => { await app.tool('pod', 'drivetrain'); await page.locator('#panel [data-path="drivetrain.drives"]').selectOption(v); await app.idle(); };
+    await drive('right');
+    assert.ok(await gearY() < -2, 'right is up');
+    await drive('left');
+    assert.ok(await gearY() > 2, 'left is down');
+    // Words stay readable: nothing written is turned upside down.
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<SVGTextElement>('#topview text')].filter((t) => t.getScreenCTM()!.d < 0).map((t) => t.textContent)), []);
+    await app.tool('features', 'podMounts');
+    const f = (await app.feature('podMounts'))!;
+    await app.set('.padH', 1.5);
+    await page.click(`#panel [data-path="f.${f.id}.mountRails"][data-v=ends]`);
+    await app.idle();
+    const p = (await app.feature('podMounts'))!.params as unknown as { padH: number; mountRails: string };
+    assert.deepEqual([p.padH, p.mountRails], [1.5, 'ends']);
+    // One body mount gets its own height; typed back to the shared one, it follows that again.
+    await app.tool('features', 'bodyMounts');
+    const b = (await app.feature('bodyMounts'))!, own = async () => ((await app.feature('bodyMounts'))!.params as unknown as { posts: { h?: number }[] }).posts.map((q) => q.h ?? null);
+    await app.set(`f.${b.id}.posts.1.h`, 7);
+    assert.deepEqual(await own(), [null, 7]);
+    await page.click('#panel [data-act=sameposts]');
+    await app.idle();
+    assert.deepEqual(await own(), [null, null]);
   }],
   ['Help: the window with its start page and search, and the drawer that follows the tool', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;

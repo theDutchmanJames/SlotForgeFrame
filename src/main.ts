@@ -29,7 +29,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  postHeight, newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -1017,6 +1017,14 @@ function applyCam(svg: Element) {
   const [x, y, w, h] = topCam.fit, W = w / topCam.k, H = h / topCam.k;
   svg.setAttribute('viewBox', [x + w / 2 + topCam.dx - W / 2, y + h / 2 + topCam.dy - H / 2, W, H].join(' '));
 }
+// The car's own places: x runs back along the car, y to its right. Seen from above with the nose at the left, right is
+// up, while a drawing's y runs down: what is drawn in the car's places goes in `carMap`, and the pointer comes back
+// through `carAt`. Words and dimensions stay outside it, in the drawing's own places.
+const carMap = (body: string) => `<g transform="scale(1 -1)">${body}</g>`;
+function carAt(e: { clientX: number; clientY: number }) {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($<SVGSVGElement>('#topview').getScreenCTM()!.inverse());
+  return { x: p.x, y: -p.y };
+}
 const fitButton = (): string => `<div class="seg"><button data-act="fitview" title="Show the whole drawing again (the wheel zooms; drag with the wheel pressed, or the right button, to move it)">${ico('select')}Fit</button></div>`;
 
 function insertSVG() {
@@ -1296,7 +1304,7 @@ function onePieceSVG() {
     for (const w of parts.wheels) out.push(`<rect class="part" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"/>`);
     out.push(rotRect(parts.motor.x, parts.motor.y, parts.motor.length, parts.motor.width, 0, 'part'));
     out.push(`<line class="part line" x1="${parts.shaft.x0}" y1="0" x2="${parts.shaft.x1}" y2="0"/>`);
-    out.push(`<rect class="part" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
+    out.push(`<rect class="part gear" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
     out.push('</g>');
   }
   if (opMode()) {
@@ -1314,11 +1322,10 @@ function onePieceSVG() {
     } as Record<string, string>)[part];
     out.push(mark);
   }
-  const dy = half + 7;
-  out.push(`<path class="dim" d="M0 ${dy}H${d.car.wheelbase}M0 ${dy - 1}v2M${d.car.wheelbase} ${dy - 1}v2"/><text class="lbl" x="${d.car.wheelbase / 2}" y="${dy + 4}" text-anchor="middle">wheelbase ${f2(d.car.wheelbase)}</text>`);
+  const dy = half + 7, words = `<path class="dim" d="M0 ${dy}H${d.car.wheelbase}M0 ${dy - 1}v2M${d.car.wheelbase} ${dy - 1}v2"/><text class="lbl" x="${d.car.wheelbase / 2}" y="${dy + 4}" text-anchor="middle">wheelbase ${f2(d.car.wheelbase)}</text>`;
   const svg = $('#topview');
   placeView(svg, vb);
-  svg.innerHTML = out.join('');
+  svg.innerHTML = carMap(out.join('')) + words;
   if (opMode()) onePieceSide();
 }
 // The one-piece chassis from the side, in the inset: the axles, the motor and the ride height.
@@ -1895,22 +1902,34 @@ const PANELS: Record<string, (d: Design) => string> = {
       about('<div class="note">The grub screw hole runs up from underneath to the axle, for setting ride height with an M2 grub screw.</div>');
   },
   bodyMounts(d) {
-    const f = find(d.chassis, 'bodyMounts')!, p = f.params;
+    const f = find(d.chassis, 'bodyMounts')!, p = f.params, own = p.posts.filter((q) => q.h !== undefined).length;
     return head('Features', 'Body mounts', 'Where the body screws on. A spot off the centre line makes a pair.') + enable(f, 'Use body mounts') +
-      S('spots', 'Spots', `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}`, `
-      <div class="lst"><div class="hdr"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span></span></div>
-      ${p.posts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axf(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" value="${f2(q.side)}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
-      <div class="row"><button class="btn sm ghost" data-act="addpost">${ico('plus')}Add a mount</button><button class="btn sm ghost" data-act="centreposts" title="One mount between the guide and the front axle, one behind the rear axle">${ico('post')}Two on the centre line</button></div>`, { open: true }) +
+      S('spots', 'Spots', `${p.posts.length} spot${p.posts.length === 1 ? '' : 's'}${own ? ` · ${own} with ${own === 1 ? 'its' : 'their'} own height` : ''}`, `
+      <div class="lst"><div class="hdr ph"><span></span><span>${zl('Along, from front axle')}</span><span>Side, from centre</span><span>Height</span><span></span></div>
+      ${p.posts.map((q, i) => `<div class="li ph"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `posts.${i}.along`)}" ${axv(q.along)}></span><span class="num"><input data-path="${P(f, `posts.${i}.side`)}" data-min="0" ${lv(q.side)}></span><span class="num${q.h !== undefined ? ' own' : ''}"><input data-path="${P(f, `posts.${i}.h`)}" data-min="0" data-max="40" aria-label="Height of mount ${i + 1} above the plate" ${lv(postHeight(p, q))}></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'posts')}" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addpost">${ico('plus')}Add a mount</button><button class="btn sm ghost" data-act="centreposts" title="One mount between the guide and the front axle, one behind the rear axle">${ico('post')}Two on the centre line</button>${own ? `<button class="btn sm ghost" data-act="sameposts">All the same height</button>` : ''}</div>
+      <div class="hint">Type a height to give one spot its own. The others follow <b>Post height</b> below.</div>`, { open: true }) +
       S('posts', 'Posts', `Ø${f2(p.padD)} × ${f2(p.height)} · hole ${f2(p.hole)}`, `
       <div class="g2">${num('Post diameter', P(f, 'padD'), 'mm', { min: 2 })}${num('Post height above plate', P(f, 'height'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>`, { open: true }) +
       about('<div class="note">Drag the handles in the top view to move a mount. These spots are what SlotForge Anvil will build its body posts on.</div>');
   },
   podMounts(d) {
-    const f = find(d.chassis, 'podMounts')!, l = find(d.pod, 'lugs')!.params;
-    return head('Features', 'Pod mounts', 'The screw points the pod sits on. Their positions come from the pod.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Use pod mounts') + `
-      <div class="g2">${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}</div>
-      ${kv([['Pattern', `${f2(l.patternX)} × ${f2(l.patternY)}`], ['Screws', '4']])}
-      <div class="note">Change the pattern under <b>Pod › Mount lugs</b>. The hole is a pilot for a 2.2 mm self-tapping screw.</div>`;
+    const f = find(d.chassis, 'podMounts')!, l = find(d.pod, 'lugs')!.params, p = f.params, imp = d.pod.imported, lugZ = imp ? state.built?.top?.lugZ : null;
+    const high = !imp && find(d.pod, 'base')!.params.onTop === true;
+    return head('Features', 'Pod mounts', 'The screw points the pod sits on. Their positions come from the pod.') + `${builtIn(d) ? '<div class="note warn">Not used: the motor mount is built into the chassis (Pod › Base plate).</div>' : ''}` + enable(f, 'Use pod mounts') +
+      S('mounts', 'Mounts', `Ø${f2(p.padD)}${p.padH > 0 && !high ? ` · ${f2(p.padH)} above the plate` : ''}`, `
+      <div class="g2">${imp ? '' : num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Pad diameter', P(f, 'padD'), 'mm', { min: 2 })}${high ? '' : num('Height above the plate', P(f, 'padH'), 'mm', { min: 0, max: 15 }) + num('Raised round the pads', P(f, 'mountAround'), 'mm', { min: 0, max: 15 })}</div>
+      ${lugZ != null ? `<div class="row"><button class="btn sm ghost" data-act="matchlugs">Match the pod's lugs (${f2(Math.max(0, lugZ - find(d.chassis, 'outline')!.params.thickness))} mm)</button></div>` : ''}
+      <div class="hint">${high ? 'The pod lies on top of the plate, so its mounts are level with it.' : imp ? 'Raise the mounts to where the pod\'s lugs lie, so that its underside stays level with the chassis.' : 'The pod\'s lugs move up with the mounts, so the pod stays where it is.'}</div>`, { open: true }) +
+      S('rails', 'Rails between the mounts', p.mountRails === 'none' ? 'none' : `${f2(p.mountRailW)} wide · ${f2(p.mountRailH)} above the plate`, `
+      <div class="seg">${segBtn(P(f, 'mountRails'), 'none', 'None')}${segBtn(P(f, 'mountRails'), 'sides', 'Along')}${segBtn(P(f, 'mountRails'), 'ends', 'Across')}${segBtn(P(f, 'mountRails'), 'all', 'Both')}</div>
+      ${p.mountRails === 'none' ? '' : `<div class="g2">${num('Rail width', P(f, 'mountRailW'), 'mm', { min: 0.4, max: 20 })}${num('Height above the plate', P(f, 'mountRailH'), 'mm', { min: 0, max: 15 })}</div>`}
+      <div class="hint">Along joins the mounts on each side, across joins left and right. The rails stop where the pod goes.</div>`, { open: true }) +
+      S('recess', 'Screw heads', p.recessDepth > 0 ? `Ø${f2(p.recessD)} × ${f2(p.recessDepth)}` : 'no recess', `
+      <div class="g2">${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>
+      <div class="hint">For screws put in from under the chassis. A depth of 0 leaves the underside flat.</div>`, { open: true }) +
+      kv([...(imp ? [] : [['Pattern', `${f2(l.patternX)} × ${f2(l.patternY)}`] as [string, string]]), ['Screws', String(imp ? imp.mounts.length : 4)]]) +
+      about(imp ? '<div class="note">The places and the screw hole come from the pod: <b>Pod › Imported pod</b>.</div>' : '<div class="note">Change the pattern under <b>Pod › Mount lugs</b>. The hole is a pilot for a 2.2 mm self-tapping screw put in from above. For screws from below it needs room for the screw, such as 2.2 mm for M2.</div>');
   },
   podOpening(d) {
     const f = find(d.chassis, 'podOpening')!, lay = podLayout(d);
@@ -2235,7 +2254,7 @@ function checkPanel(d: Design, inGuide: boolean) {
   const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft), soft = rows.filter((r) => !r.ok && r.soft), ok = rows.filter((r) => r.ok);
   const one = builtIn(d) || !!d.onePiece;
   const verdict = state.error ? 'Cannot be built' : bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''} to fix` : 'Ready to print';
-  const go = (r: Check) => (r.act ? `<button class="btn sm ghost gfix" data-act="${r.act.act}">${esc(r.act.label)}</button>` : '') + where(r);
+  const go = (r: Check) => (r.fix && !r.tool ? `<button class="btn sm ghost gfix" data-act="wingfix" data-path="${r.fix.path}" data-v="${esc(JSON.stringify(r.fix.value))}">${esc(r.fix.label)}</button>` : '') + (r.act ? `<button class="btn sm ghost gfix" data-act="${r.act.act}">${esc(r.act.label)}</button>` : '') + where(r);
   const where = (r: Check) => {
     if (r.tool) return (r.fix ? `<button class="btn sm ghost gfix" data-act="wingfix" data-path="${r.fix.path}" data-v="${esc(JSON.stringify(r.fix.value))}">${esc(r.fix.label)}</button>` : '') + (inGuide ? '' : `<button class="btn sm ghost gfix" data-act="tool" data-tool="${r.tool}">Go to Wings</button>`);
     const i = stepOfCheck(r.title);
@@ -2272,7 +2291,7 @@ function kickPanel(d: Design, type: 'kickup' | 'kickfront') {
     ${chk('Strakes underneath, filled to floor level', P(f, 'fillFloor'))}
     <div class="g2">${num('Strakes', P(f, 'strakes'), '', { int: 1, min: 0, max: 40 })}${num('Strake thickness', P(f, 'strakeT'), 'mm', { min: 0.4 })}</div>`) + `
     <div class="note warn"><b>Needs support when printed.</b> The raised plate leaves the print bed. Strakes filled to floor level reach the bed and carry it.</div>` +
-    about('<div class="note">Body mounts on the raised part stay upright and end at the same height as the others. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>');
+    about('<div class="note">Body mounts on the raised part stay upright and end at the height set for them. Other holes there turn with the plate. Drag the handle in the top view to move the fold.</div>');
 }
 // Tools that shape a drawn chassis; an imported chassis keeps its own shape.
 const FIXED_TOOLS = new Set(['outline', 'edge', 'trace', 'fill', 'hand', 'kickup', 'kickfront', 'profile', 'rail']);
@@ -2283,6 +2302,7 @@ function importedPodPanel(d: Design) {
     <div class="lst"><div class="hdr"><span></span><span>Screw point, from the pod's front</span><span>Side, from centre</span><span></span></div>
     ${imp.mounts.map((m, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="pod.imported.mounts.${i}.0" value="${f2(m[0])}"></span><span class="num"><input data-path="pod.imported.mounts.${i}.1" value="${f2(m[1])}"></span><button class="iconbtn" data-act="dellist" data-path="pod.imported.mounts" data-i="${i}" title="Remove">${ico('x')}</button></div>`).join('')}</div>
     <button class="btn sm ghost" data-act="addmount">${ico('plus')}Add a screw point</button>
+    ${sel('Gear on the', 'drivetrain.drives', { right: 'Right', left: 'Left' })}
     ${kv([['Axle height the car gives', f2(h.axle)], ['Pod size', `${f1(imp.box[1] - imp.box[0])} × ${f1(imp.box[2])}`]])}
     <div class="note">The pod sits with its rear axle on the car's rear axle. The chassis opening follows its shape, and the chassis gets a mount at every screw point.</div>
     <button class="btn ghost" data-act="dropimport" data-part="pod">Use a generated pod instead</button>`;
@@ -2343,7 +2363,7 @@ function roundPod() {
 }
 const areasUI = createAreasUI({
   design: () => state.design, info: () => state.built?.top?.areas ?? null, tool: () => state.tool, px: () => unitsPerPx(),
-  at: (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($<SVGSVGElement>('#topview').getScreenCTM()!.inverse()); return [p.x, p.y]; },
+  at: (e) => { const p = carAt(e); return [p.x, p.y]; },
   commit: () => commit(), draw: () => { if (state.view === 'top') topSVG(); }, panel: () => renderPanel(), bar: () => renderDrawbar(), toast: (...a) => toast(...a),
   inches: () => inches(),
   grams: (v) => `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g`, weight: () => (weight('chassis') ? `${weight('chassis')} in ${MATERIALS[state.design.printer.material].name}` : ''), round: () => roundPod(),
@@ -2495,7 +2515,7 @@ const unitsPerPx = () => { const m = $<SVGSVGElement>('#topview')?.getScreenCTM?
 // Outline › Draw on the drawing: the tyres' room and the width limit, the outline as drawn (red where it runs into
 // a tyre), what a dragged point snaps to, a handle on every point on both sides, the round handle and the label.
 function outlineOverlay(d: Design, pts: Point[]) {
-  const u = unitsPerPx(), h = 5 * u, out: string[] = [], pr = outlineProblems(d), sel = Math.min(state.selPoint, pts.length - 1), BIGX = 2000;
+  const u = unitsPerPx(), h = 5 * u, out: string[] = [], words: string[] = [], pr = outlineProblems(d), sel = Math.min(state.selPoint, pts.length - 1), BIGX = 2000;
   out.push('<g class="olay">');
   for (const r of tyreRooms(d)) {
     const hit = pr.tyres.some((t) => t.room.wheel === r.wheel) ? ' hit' : '';
@@ -2529,13 +2549,13 @@ function outlineOverlay(d: Design, pts: Point[]) {
   // The label: the point's width (or, at the ends, where it is), and what it snapped to.
   if (q) {
     const along = len(rearZero() ? d.car.wheelbase - q[0] : q[0], f1), text = q[1] < 1e-6 ? `on the centre line · ${along} along` : `${len(2 * q[1], f1)} wide · ${along} along`;
-    const snapTxt = [sn?.w, sn?.x].filter(Boolean).join(' · '), fs = 11.5 * u, tw = text.length * fs * 0.6 + 12 * u, sw = snapTxt.length * fs * 0.56 + 12 * u, ty = q[1] + h + 6 * u;
-    out.push(`<g class="oltag" pointer-events="none"><rect x="${q[0] - tw / 2}" y="${ty}" width="${tw}" height="${fs * 1.7}" rx="${4 * u}"/><text x="${q[0]}" y="${ty + fs * 1.2}" font-size="${fs}">${esc(text)}</text></g>`);
-    if (snapTxt) out.push(`<g class="olsnap" pointer-events="none"><rect x="${q[0] - sw / 2}" y="${ty + fs * 2}" width="${sw}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${q[0]}" y="${ty + fs * 3.15}" font-size="${fs * 0.92}">${esc(snapTxt)}</text></g>`);
+    const snapTxt = [sn?.w, sn?.x].filter(Boolean).join(' · '), fs = 11.5 * u, tw = text.length * fs * 0.6 + 12 * u, sw = snapTxt.length * fs * 0.56 + 12 * u, ty = -q[1] - h - 6 * u - fs * 1.7;
+    words.push(`<g class="oltag" pointer-events="none"><rect x="${q[0] - tw / 2}" y="${ty}" width="${tw}" height="${fs * 1.7}" rx="${4 * u}"/><text x="${q[0]}" y="${ty + fs * 1.2}" font-size="${fs}">${esc(text)}</text></g>`);
+    if (snapTxt) words.push(`<g class="olsnap" pointer-events="none"><rect x="${q[0] - sw / 2}" y="${ty - fs * 1.9}" width="${sw}" height="${fs * 1.6}" rx="${fs * 0.8}"/><text x="${q[0]}" y="${ty - fs * 0.75}" font-size="${fs * 0.92}">${esc(snapTxt)}</text></g>`);
   }
   if (olDragging) for (const m of outlineSpots(d, sel)) for (const s of [1, -1]) out.push(`<circle class="armag" cx="${m.x}" cy="${s * m.y}" r="${3.2 * u}"/>`);
   out.push('<g id="olghost" pointer-events="none"></g></g>');
-  return out.join('');
+  return { car: out.join(''), words: `<g class="olay">${words.join('')}</g>` };
 }
 
 function topSVG() {
@@ -2552,11 +2572,13 @@ function topSVG() {
   const up = find(d.pod, 'uprights'), lugs = find(d.pod, 'lugs'), lay0 = podLayout(podDesign(d)), parts = partsLayout(d);
   const lay = { ...lay0, points: lay0.points.map(([x, y]) => podToCar(d, x, y)) };
   const wb = d.car.wheelbase;
-  const out = [];
+  // over: words, dimensions and the handles under the car, in the drawing's own places (see carMap).
+  const out: string[] = [], over: string[] = [];
 
   const bodyHull = state.show.body ? bodyPlaced().hull : [];
   if (bodyHull.length) {
-    out.push(`<path class="bodyghost" pointer-events="none" d="${ringPath([bodyHull])}"/><text class="lbl" x="${Math.min(...bodyHull.map((q) => q[0]))}" y="${Math.min(...bodyHull.map((q) => q[1])) - 1.5}">Body: ${esc(d.body!.name)}</text>`);
+    out.push(`<path class="bodyghost" pointer-events="none" d="${ringPath([bodyHull])}"/>`);
+    over.push(`<text class="lbl" x="${Math.min(...bodyHull.map((q) => q[0]))}" y="${-Math.max(...bodyHull.map((q) => q[1])) - 1.5}">Body: ${esc(d.body!.name)}</text>`);
     const bx = bodyHull.map((q) => q[0]), by = bodyHull.map((q) => Math.abs(q[1]));
     const right = Math.max(vb[0] + vb[2], Math.max(...bx) + 8);
     vb[0] = Math.min(vb[0], Math.min(...bx) - 8);
@@ -2632,9 +2654,10 @@ function topSVG() {
     if (f.type === 'chip') out.push(`<rect ${pick} class="shp area ${cur ? 'cur' : ''}" x="${p.along - p.length / 2}" y="${p.side - p.width / 2}" width="${p.length}" height="${p.width}"/>`);
     if (f.type === 'panel') out.push(`<rect ${pick} class="shp solid ${cur ? 'cur' : ''}" x="${p.along}" y="${-p.width / 2}" width="${Math.max(0.8, p.thick)}" height="${p.width}"/>`);
   }
-  for (const { f: kf, front } of activeKicks(d)) out.push(`<line class="fold" x1="${kf.params.fold}" y1="${-half}" x2="${kf.params.fold}" y2="${half}"/><text class="lbl" x="${kf.params.fold + (front ? -1.5 : 1.5)}" y="${-half - 1.5}" ${front ? 'text-anchor="end"' : ''} style="fill:var(--warn-text)">Kick-up ${f2(kf.params.angle)}°</text>`);
+  over.push('<g class="lay-chassis">');
+  for (const { f: kf, front } of activeKicks(d)) over.push(`<line class="fold" x1="${kf.params.fold}" y1="${-half}" x2="${kf.params.fold}" y2="${half}"/><text class="lbl" x="${kf.params.fold + (front ? -1.5 : 1.5)}" y="${-half - 1.5}" ${front ? 'text-anchor="end"' : ''} style="fill:var(--warn-text)">Kick-up ${f2(kf.params.angle)}°</text>`);
   const cut = find(c, 'split');
-  if (on(cut)) out.push(`<line class="splitline" x1="${cut.params.along}" y1="${-half - 2}" x2="${cut.params.along}" y2="${half + 2}"/><text class="lbl" x="${cut.params.along + 1.5}" y="${half + 4.5}">Split</text>`);
+  if (on(cut)) over.push(`<line class="splitline" x1="${cut.params.along}" y1="${-half - 2}" x2="${cut.params.along}" y2="${half + 2}"/><text class="lbl" x="${cut.params.along + 1.5}" y="${half + 4.5}">Split</text>`);
   // The floating body plate: its outline, its mounts, its posts and brackets.
   const bpl = bodyPlate(d);
   if (bpl) {
@@ -2649,7 +2672,8 @@ function topSVG() {
   const fe = frontEnd(d);
   if (fe) {
     const p = fe.p, x0 = p.along - p.gap, cur = state.tool === 'frontEnd' ? 'cur' : '', r = p.slotW / 2;
-    out.push(`<rect class="shp ghost" x="${x0}" y="${-half - 2}" width="${p.gap}" height="${2 * half + 4}"/><line class="splitline" x1="${p.along}" y1="${-half - 2}" x2="${p.along}" y2="${half + 2}"/><line class="splitline" x1="${x0}" y1="${-half - 2}" x2="${x0}" y2="${half + 2}"/><text class="lbl" x="${p.along + 1.5}" y="${half + 4.5}">Sliding front</text>`);
+    out.push(`<rect class="shp ghost" x="${x0}" y="${-half - 2}" width="${p.gap}" height="${2 * half + 4}"/><line class="splitline" x1="${p.along}" y1="${-half - 2}" x2="${p.along}" y2="${half + 2}"/><line class="splitline" x1="${x0}" y1="${-half - 2}" x2="${x0}" y2="${half + 2}"/>`);
+    over.push(`<text class="lbl" x="${p.along + 1.5}" y="${half + 4.5}">Sliding front</text>`);
     for (const y of [fe.y, -fe.y]) {
       out.push(`<rect class="shp area ${cur}" x="${x0 - p.armRoot}" y="${y - p.armW / 2}" width="${p.along + p.armLen - x0 + p.armRoot}" height="${p.armW}"/>`);
       out.push(`<rect class="shp ghost ${cur}" x="${fe.slot[0] - r}" y="${y - r}" width="${fe.slot[1] - fe.slot[0] + 2 * r}" height="${2 * r}" rx="${r}"/>`);
@@ -2657,6 +2681,7 @@ function topSVG() {
     }
   }
   out.push('</g>');
+  over.push('</g>');
 
   // pod
   out.push('<g class="lay-pod">');
@@ -2683,7 +2708,7 @@ function topSVG() {
     out.push(shaftRod(parts.shaft, parts.motor.length / 2));
     if (parts.back) out.push(shaftRod(parts.back, 0));
     out.push(rotRect(parts.pinion.x, parts.pinion.y, parts.pinion.length, parts.pinion.d, parts.pinion.angle, 'part'));
-    out.push(`<rect class="part" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
+    out.push(`<rect class="part gear" x="${parts.gear!.x - parts.gear!.d / 2}" y="${parts.gear!.y - parts.gear!.width / 2}" width="${parts.gear!.d}" height="${parts.gear!.width}" rx=".6"/>`);
     for (const b of parts.bushes ?? []) out.push(`<rect class="part" x="${b.x - b.d / 2}" y="${b.y - b.w / 2}" width="${b.d}" height="${b.w}" rx="${Math.min(b.d, b.w) / 2.5}"/>`);
     // Drive shafts, couplers and belt runs along the car; pulleys and the front crown across it.
     for (const r of parts.rods ?? []) out.push(`<rect class="part" x="${Math.min(r.x0, r.x1)}" y="${r.y - Math.max(0.3, r.d) / 2}" width="${Math.abs(r.x1 - r.x0)}" height="${Math.max(0.3, r.d)}" rx="${Math.max(0.3, r.d) / 2.5}"/>`);
@@ -2698,15 +2723,15 @@ function topSVG() {
   if (guided()) out.push(`<g class="gpick">${parts.wheels.map((w) => `<rect data-pick="wheels" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"><title>Wheels and axles</title></rect>`).join('')}</g>`);
 
   // centre line and dimensions
-  out.push(`<line class="mirror" x1="${vb[0]}" y1="0" x2="${vb[0] + vb[2]}" y2="0"/>`);
+  over.push(`<line class="mirror" x1="${vb[0]}" y1="0" x2="${vb[0] + vb[2]}" y2="0"/>`);
   const dy = half + 9;
-  out.push(`<path class="dim" d="M0 ${dy - 2}V${dy + 2}M${wb} ${dy - 2}V${dy + 2}M0 ${dy}H${wb}"/><text class="dimt" x="${wb / 2}" y="${dy + 5}">wheelbase ${len(wb)}${inches() ? ' in' : ''}</text><text class="dimt zero" x="${rearZero() ? wb : 0}" y="${dy - 3}">0</text>`);
-  if (on(guide)) out.push(`<path class="dim" d="M${guide.params.along} ${-dy - 2}V${-dy + 2}M${wb} ${-dy - 2}V${-dy + 2}M${guide.params.along} ${-dy}H${wb}"/><text class="dimt" x="${(guide.params.along + wb) / 2}" y="${-dy - 2.5}">guide lead ${f1(s.guideLead)}</text>`);
+  over.push(`<path class="dim" d="M0 ${dy - 2}V${dy + 2}M${wb} ${dy - 2}V${dy + 2}M0 ${dy}H${wb}"/><text class="dimt" x="${wb / 2}" y="${dy + 5}">wheelbase ${len(wb)}${inches() ? ' in' : ''}</text><text class="dimt zero" x="${rearZero() ? wb : 0}" y="${dy - 3}">0</text>`);
+  if (on(guide)) over.push(`<path class="dim" d="M${guide.params.along} ${-dy - 2}V${-dy + 2}M${wb} ${-dy - 2}V${-dy + 2}M${guide.params.along} ${-dy}H${wb}"/><text class="dimt" x="${(guide.params.along + wb) / 2}" y="${-dy - 2.5}">guide lead ${f1(s.guideLead)}</text>`);
 
   // handles for the active tool
   if (tool === 'guide' && on(guide)) out.push(`<circle class="hd" data-drag="guide" cx="${guide.params.along}" cy="${guide.params.side}" r="1.4"/>`);
   if (tool === 'bodyMounts' && on(posts)) posts.params.posts.forEach((q, i) => out.push(`<circle class="hd" data-drag="post" data-i="${i}" cx="${q.along}" cy="${q.side}" r="1.4"/>`));
-  if (tool === 'fill' && on(fill) && !fill.params.areas && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => out.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
+  if (tool === 'fill' && on(fill) && !fill.params.areas && fill.params.style === 'frame') fill.params.cross.forEach((x, i) => over.push(`<rect class="hd rail" data-drag="cross" data-i="${i}" x="${x - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`));
   if ((MULTI as readonly string[]).includes(tool)) {
     const f = chosen(tool), p = f?.params as Bag;
     if (f && on(f)) {
@@ -2720,20 +2745,20 @@ function topSVG() {
   }
   for (const type of ['kickup', 'kickfront', 'split', 'frontEnd'] as const) {
     const hf = find(c, type);
-    if (tool === type && on(hf)) out.push(`<rect class="hd rail" data-drag="line" data-type="${type}" x="${(type === 'split' || type === 'frontEnd' ? (hf.params as { along: number }).along : (hf.params as { fold: number }).fold) - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`);
+    if (tool === type && on(hf)) over.push(`<rect class="hd rail" data-drag="line" data-type="${type}" x="${(type === 'split' || type === 'frontEnd' ? (hf.params as { along: number }).along : (hf.params as { fold: number }).fold) - 1.2}" y="${half + 1.5}" width="2.4" height="3.4" rx=".6"/>`);
   }
 
   const svg = $('#topview');
   placeView(svg, vb);
   // Outline › Draw: drawn once the view is placed, so its handles are a fixed size on screen.
-  if (tool === 'outline' && !fixed) out.push(outlineOverlay(d, pts));
+  if (tool === 'outline' && !fixed) { const ol = outlineOverlay(d, pts); out.push(ol.car); over.push(ol.words); }
   out.push(areasUI.overlay());
   // The measuring tool: its two places and the line between them.
   if (state.measure.on && state.measure.a) {
     const { a, b } = state.measure;
-    out.push(`<g class="measure" pointer-events="none"><circle class="hd" cx="${a[0]}" cy="${a[1]}" r="0.9"/>${b ? `<circle class="hd" cx="${b[0]}" cy="${b[1]}" r="0.9"/><path class="dim" d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}"/><text class="dimt" x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2 - 2}">${len(Math.hypot(b[0] - a[0], b[1] - a[1]), f2)} ${lenUnit()}</text>` : ''}</g>`);
+    over.push(`<g class="measure" pointer-events="none"><circle class="hd" cx="${a[0]}" cy="${-a[1]}" r="0.9"/>${b ? `<circle class="hd" cx="${b[0]}" cy="${-b[1]}" r="0.9"/><path class="dim" d="M${a[0]} ${-a[1]}L${b[0]} ${-b[1]}"/><text class="dimt" x="${(a[0] + b[0]) / 2}" y="${-(a[1] + b[1]) / 2 - 2}">${len(Math.hypot(b[0] - a[0], b[1] - a[1]), f2)} ${lenUnit()}</text>` : ''}</g>`);
   }
-  svg.innerHTML = out.join('');
+  svg.innerHTML = carMap(out.join('')) + over.join('');
 }
 
 function renderView() {
@@ -3758,6 +3783,13 @@ const ACTIONS = {
     commit();
   },
   dellist(el: Acted) { getPath(el.dataset.path).splice(+el.dataset.i, 1); commit(); },
+  sameposts() { for (const q of find(state.design.chassis, 'bodyMounts')!.params.posts) delete q.h; commit(); },
+  matchlugs() {
+    const z = state.built?.top?.lugZ;
+    if (z == null) return;
+    find(state.design.chassis, 'podMounts')!.params.padH = round(Math.max(0, z - find(state.design.chassis, 'outline')!.params.thickness));
+    commit();
+  },
   addcross() { const p = find(state.design.chassis, 'fill')!.params; p.cross.push(round((p.cross.at(-1) ?? state.design.car.wheelbase / 2) + 8)); commit(); },
   addlength() { const p = find(state.design.chassis, 'fill')!.params; p.length.push(round((p.length.at(-1) ?? 12) + 4)); commit(); },
   propose() { const p = find(state.design.chassis, 'fill')!.params; p.cross = proposeCross(state.design, Math.max(2, p.cross.length)); commit(); },
@@ -3823,6 +3855,8 @@ function afterChange(path: string) {
     d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout));
     d.drivetrain.angle = null; // and their own angle
   }
+  // A body mount typed back to the height they all share follows it again.
+  if (/\.posts\.\d+\.h$/.test(path)) { const p = find(d.chassis, 'bodyMounts')!.params; for (const q of p.posts) if (q.h !== undefined && Math.abs(q.h - p.height) < 0.005) delete q.h; }
   // A pod put on top of the chassis: its motor and axle go down through it by the plate's thickness, so the car rides as before.
   if (path.endsWith('.onTop')) { const b = find(d.pod, 'base')!.params; b.drop = b.onTop ? -find(d.chassis, 'outline')!.params.thickness : 0; }
   // A gear that would run into the rear tyre: the pod moves over as far as it takes to free it.
@@ -4048,9 +4082,8 @@ function outlineEdgeAt(e: PointerEvent) {
   if (state.tool !== 'outline' || state.view !== 'top' || olDragging || state.measure.on || partMode() || state.design.chassis.imported || state.design.onePiece) return null;
   const svg = $<SVGSVGElement>('#topview');
   if (!(e.target as Element).closest?.('#topview')) return null;
-  const m = svg.getScreenCTM();
-  if (!m) return null;
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  if (!svg.getScreenCTM()) return null;
+  const p = carAt(e);
   return edgeAt(find(state.design.chassis, 'outline')!.params.points, p.x, p.y, 7 * unitsPerPx());
 }
 // Outline › Draw from the keyboard: Delete removes the chosen point, R rounds it or makes it a corner again, the
@@ -4073,7 +4106,7 @@ let olDragging = false;
 function startDrag(e: PointerEvent, el: Acted) {
   const svg = $<SVGSVGElement>('#topview'), d = state.design, kind = el.dataset.drag, i = +el.dataset.i;
   const at = (ev: PointerEvent) => {
-    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+    const p = carAt(ev);
     return [round(p.x, 1), round(p.y, 1)];
   };
   if (kind === 'point') { state.selPoint = i; renderPanel(); }
@@ -4098,12 +4131,12 @@ function startDrag(e: PointerEvent, el: Acted) {
       if (L?.type === 'draw') L.points[i] = [round(p.x, 2), round(p.y, 2)];
     } else if (kind === 'point') {
       // Either side; the point snaps to the car round it (Alt: freely, to a tenth of a millimetre).
-      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+      const p = carAt(ev);
       const pts = find(d.chassis, 'outline')!.params.points, sn = snapPoint(d, i, p.x, Math.abs(p.y), ev.altKey ? 0 : 7 * unitsPerPx(), state.built?.top?.pod);
       pts[i][0] = sn.x; pts[i][1] = sn.y;
       state.olSnap = sn.to.x || sn.to.w ? sn.to : null;
     } else if (kind === 'olround') {
-      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()), q = find(d.chassis, 'outline')!.params.points[i];
+      const p = carAt(ev), q = find(d.chassis, 'outline')!.params.points[i];
       const r = Math.round(Math.hypot(p.x - q[0], Math.abs(p.y) - q[1]) * 2) / 2;
       setCorner(q, r >= 0.5 ? 'round' : 'corner', r);
     } else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { along: x, side: Math.abs(y) < 0.6 ? 0 : y });
@@ -4142,7 +4175,7 @@ function wire() {
   app.addEventListener('click', (e) => {
     // Measuring: a click in the top view sets a place, and does nothing else.
     if (state.measure.on && !partMode() && (e.target as FieldEl).closest('#topview')) {
-      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($<SVGSVGElement>('#topview').getScreenCTM()!.inverse()), at = [round(p.x, 1), round(p.y, 1)];
+      const p = carAt(e), at = [round(p.x, 1), round(p.y, 1)];
       if (!state.measure.a || state.measure.b) Object.assign(state.measure, { a: at, b: null });
       else state.measure.b = at;
       return renderView();

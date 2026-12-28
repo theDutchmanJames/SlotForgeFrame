@@ -122,7 +122,7 @@ export function thumbOf(design: ThumbCar, built: ThumbBuilt, wheelD: (which: 'fr
 export function thumbSVG(t: DesignThumb | null | undefined) {
   if (!t?.vb) return '<svg class="dthumb" viewBox="0 0 100 50"><rect class="none" x="20" y="12" width="60" height="26" rx="5"/></svg>';
   const sw = t.vb[2] / 160;
-  return `<svg class="dthumb" viewBox="${t.vb.join(' ')}" preserveAspectRatio="xMidYMid meet">${(t.wheels ?? []).map(([x, y, w, h]) => `<rect class="wh" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r1(h / 4)}"/>`).join('')}<path class="pl" fill-rule="evenodd" stroke-width="${r1(sw * 1.2 * 10) / 10}" d="${t.plate}"/>${t.pod ? `<path class="pd" fill-rule="evenodd" stroke-width="${r1(sw * 10) / 10}" d="${t.pod}"/>` : ''}</svg>`;
+  return `<svg class="dthumb" viewBox="${t.vb.join(' ')}" preserveAspectRatio="xMidYMid meet"><g transform="translate(0 ${r1(2 * t.vb[1] + t.vb[3])}) scale(1 -1)">${(t.wheels ?? []).map(([x, y, w, h]) => `<rect class="wh" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r1(h / 4)}"/>`).join('')}<path class="pl" fill-rule="evenodd" stroke-width="${r1(sw * 1.2 * 10) / 10}" d="${t.plate}"/>${t.pod ? `<path class="pd" fill-rule="evenodd" stroke-width="${r1(sw * 10) / 10}" d="${t.pod}"/>` : ''}</g></svg>`;
 }
 
 // Simple pictures for the "Start a new design" tiles: a plate, a pod (or a motor in the plate) and the wheels.

@@ -139,12 +139,13 @@ export default [
     tool: 'bodyMounts',
     title: 'Body mounts',
     note: 'The spots where the body screws on, as posts on the chassis. SlotForge Anvil builds its body posts on the same spots.',
-    words: 'body mount mounts post posts screw spot anvil body post m2 clip clips afx mega g ho 1/64 head recess',
+    words: 'height heights own separate different body mount mounts post posts screw spot anvil body post m2 clip clips afx mega g ho 1/64 head recess',
     related: ['tab', 'bodyPlate', 'guide', 'body'],
     body: `<p>Each spot is a post on the chassis with a screw hole. A spot off the centre line makes a pair, one each side. Tick <b>Use body mounts</b>.</p>
     <h4>Spots</h4>
     <ul class="help-list">
       <li>The list gives each spot's place: along from the front axle, and side from the centre. Type over them or drag the handles in the top view.</li>
+      <li><b>Height</b>: type one to give that spot its own height above the plate, for a body with posts of different lengths. The other spots follow <b>Post height above plate</b>. <b>All the same height</b> brings them back together.</li>
       <li><b>Add a mount</b> adds a spot. The cross removes one.</li>
       <li><b>Two on the centre line</b> puts one mount between the guide and the front axle and one behind the rear axle.</li>
     </ul>
@@ -226,17 +227,25 @@ export default [
     tool: 'podMounts',
     title: 'Pod mounts',
     note: 'The four screw points the motor pod sits on. Their places come from the pod.',
-    words: 'pod mounts pod screws screw points four screw pattern mounting holes self-tapping 2.2 lugs',
+    words: 'height thicker raise raised rail rails between recess screw head countersink pod hangs low gap pod mounts pod screws screw points four screw pattern mounting holes self-tapping 2.2 lugs',
     related: ['podOpening', 'lugs', 'base', 'check'],
     body: `<p>The pod is screwed to the chassis at four points. Each is a pad on the chassis with a pilot hole for a 2.2 mm self-tapping screw. Tick <b>Use pod mounts</b>.</p>
+    <h4>Mounts</h4>
     <ul class="help-list">
-      <li><b>Screw hole</b>: the pilot hole.</li>
+      <li><b>Screw hole</b>: the pilot hole. An imported pod brings its own size.</li>
       <li><b>Pad diameter</b>: the solid pad round it, kept in a frame or lattice.</li>
+      <li><b>Height above the plate</b>: makes the mounts thicker than the plate. The lugs of a pod made in Frame move up with them. For an imported pod whose lugs lie higher than the plate, <b>Match the pod's lugs</b> sets the height for you, so the pod does not hang below the chassis.</li>
+      <li><b>Raised round the pads</b>: raises the plate round each mount too, this far.</li>
     </ul>
+    <h4>Rails between the mounts</h4>
+    <p><b>Along</b> joins the mounts on each side, <b>Across</b> joins left and right at the front and the back. The rails have their own width and height, and stop where the pod goes. With a pod as wide as its mounts, the way along is taken by the pod: use <b>Across</b>.</p>
+    <h4>Screw heads</h4>
+    <p><b>Head recess</b> and <b>Recess depth</b> sink the head of a screw put in from under the chassis. A depth of 0 leaves the underside flat.</p>
     <p>The panel shows the <b>Pattern</b> and the number of <b>Screws</b>. The default pattern is 63.2 × 20 mm. Change it under <b>Pod › Mount lugs</b>. With an imported pod, the mounts follow the screw holes Frame found in it.</p>
     <p>When the motor mount is built into the chassis (<b>Pod › Base plate</b>), the pod mounts are not used and the panel says so.</p>
     <h4>Final check</h4>
-    <p>A mount that is not joined to the rest of the chassis makes it fall into pieces: <b>The chassis is in separate pieces</b>.</p>
+    <p>With an imported pod it measures how high the lugs lie, and says when they do not rest on the mounts. It also says when the gear is drawn on the side where the pod is closed. Both have a button that puts it right.</p>
+    <p>A recess that leaves too little for the screw to hold is a problem too, and so is a mount that is not joined to the rest: <b>The chassis is in separate pieces</b>.</p>
     <p class="help-tip"><b>Tip:</b> print the calibration coupon to see how your printer makes the screw holes, and adjust the hole if a screw is too tight or too loose.</p>`,
   },
   {

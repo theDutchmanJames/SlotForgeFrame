@@ -6,7 +6,7 @@
 //
 // Anvil → Chassis: the body, exported from Anvil as an STL, shown here as a ghost.
 
-import { find, on, summary, rideClearance, VERSION, moveRear, postsOffTongue } from './model.ts';
+import { kickedAt, postHeight, find, on, summary, rideClearance, VERSION, moveRear, postsOffTongue } from './model.ts';
 import { moveRearAxle } from './onepiece.ts';
 import { encodeSTL } from './geometry/stl.ts';
 import { bytesToBase64 } from './library-core.ts';
@@ -47,13 +47,17 @@ function boundsOf(positions: ArrayLike<number>) {
   return { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
 }
 
+const ownMounts = (d: Design) => {
+  const b = find(d.chassis, 'bodyMounts'), m = find(d.chassis, 'podMounts');
+  return (on(b) && b.params.posts.some((q) => q.h !== undefined)) || (on(m) && (m.params.padH > 0 || m.params.mountRails !== 'none' || m.params.recessDepth > 0));
+};
 // Where each body mount ends, above the track: the highest point of the chassis on the mount's
 // pad. A mount on a raised part (a kick-up) stands higher than the others, so it is read from the
 // model rather than worked out. Falls back to plate top + mount height when the model has no point there.
 export function postTops(design: Design, built: Built | null | undefined) {
   const d = design, mounts = find(d.chassis, 'bodyMounts'), outline = find(d.chassis, 'outline');
   if (!on(mounts)) return [];
-  const p = mounts.params, plain = d.car.clearance + (outline ? outline.params.thickness : 0) + p.height;
+  const p = mounts.params, plain = d.car.clearance + (outline ? outline.params.thickness : 0);
   const pos = built?.chassis?.positions, r = Math.max(0.5, p.padD / 2 - 0.3);
   return p.posts.map((q) => {
     let top = -Infinity;
@@ -62,7 +66,7 @@ export function postTops(design: Design, built: Built | null | undefined) {
       for (const sign of q.side ? [-1, 1] : [1])
         if (Math.hypot(pos[i] - q.along, pos[i + 1] - sign * Math.abs(q.side)) <= r && pos[i + 2] > top) top = pos[i + 2];
     }
-    return Number.isFinite(top) ? top : plain;
+    return Number.isFinite(top) ? top : plain + postHeight(p, q);
   });
 }
 
@@ -110,14 +114,16 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     scale: d.scale,
     // Frame's own design, for Anvil to rebuild the chassis with Frame's builder when a post or the guide
     // moves. Anvil keeps it as it is and only passes it through cleanDesign. The body is Anvil's, so it is left out.
-    // Not for a plate built in areas: Anvil's copy of the builder does not know them, and would fill the plate.
-    ...(areasOf(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
+    // Not for a plate built in areas, or for mounts with heights, rails or recesses of their own: Anvil's copy of the
+    // builder may not know them, and would leave them out.
+    ...(areasOf(d) || ownMounts(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
   };
   const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
   if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
+  if (!areasOf(d) && ownMounts(d)) warnings.push('Its mounts have heights, rails or recesses of their own, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   if (areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };
 }
@@ -184,14 +190,16 @@ export function anvilChanges(design: Design, f: AnvilFile): AnvilChange[] {
   }
   const mounts = find(d.chassis, 'bodyMounts');
   if (mounts && f.posts.length) {
-    const now = mounts.params.posts, outline = find(d.chassis, 'outline');
-    const tops = f.posts.map((q) => q.top).filter((t): t is number => t != null);
-    const height = tops.length ? round(Math.max(0, Math.min(...tops) - d.car.clearance - (outline ? outline.params.thickness : 0))) : mounts.params.height;
+    const now = mounts.params.posts, { height, own } = spotHeights(d, f.posts, mounts.params.height);
+    // Heights are told apart per mount; a mount on a raised part ends where it ends by itself.
+    const heightsOf = (hs: number[]) => { const lo = Math.min(...hs), hi = Math.max(...hs); return hi - lo > 0.05 ? `${lo.toFixed(1)} to ${mm(hi)}` : mm(lo); };
+    const before = now.map((q) => postHeight(mounts.params, q)), after = own.map((h) => h ?? height);
+    const taller = f.posts.some((q) => q.top != null) && after.some((h, i) => i < now.length && !kickedAt(d, now[i].along, now[i].side) && Math.abs(h - before[i]) > 0.05);
     const same = on(mounts) && now.length === f.posts.length && now.every((q, i) => Math.abs(q.along - f.posts[i].along) < 0.005 && Math.abs(Math.abs(q.side) - f.posts[i].side) < 0.005);
-    if (!same || Math.abs(height - mounts.params.height) > 0.05) {
+    if (!same || taller) {
       const moved = now.length === f.posts.length ? now.filter((q, i) => Math.abs(q.along - f.posts[i].along) >= 0.005 || Math.abs(Math.abs(q.side) - f.posts[i].side) >= 0.005).length : 0;
       const what = !on(mounts) ? 'turned on' : now.length !== f.posts.length ? `${spots(f.posts.length)}` : moved ? `${moved} of ${spots(now.length)} moved` : 'same spots';
-      out.push({ key: 'posts', title: 'Body mounts', was: on(mounts) ? `${spots(now.length)}, ${mm(mounts.params.height)} high` : 'off', now: `${what}${Math.abs(height - mounts.params.height) > 0.05 ? `, ${mm(height)} high` : ''}` });
+      out.push({ key: 'posts', title: 'Body mounts', was: on(mounts) ? `${spots(now.length)}, ${before.length ? heightsOf(before) : mm(mounts.params.height)} high` : 'off', now: `${what}${taller || (now.length !== f.posts.length && after.some((h) => Math.abs(h - mounts.params.height) > 0.05)) ? `, ${heightsOf(after)} high` : ''}` });
     }
   }
   const guide = find(d.chassis, 'guide');
@@ -216,22 +224,36 @@ export function applyAnvilChanges(design: Design, f: AnvilFile, keys: Iterable<A
 }
 
 // Moves the body mounts onto Anvil's posts: one mount per spot, in Anvil's order (a pair is one spot).
-// Frame has one height for all mounts. It is set from the lowest top: a mount on a raised part ends
-// higher by itself, so a lowest top that a flat mount can reach keeps every top as Anvil has it.
+// The height they share is set from the lowest top; a post that ends higher gets a height of its own. A mount on a
+// raised part ends higher by itself, so it keeps the shared height.
+// `now`: the mounts as they are. A height of its own stays where Anvil says nothing of it.
+export function spotHeights(design: Design, spots: AnvilSpot[], fallback: number): { height: number; own: (number | undefined)[] } {
+  const outline = find(design.chassis, 'outline'), plate = design.car.clearance + (outline ? outline.params.thickness : 0);
+  const tops = spots.map((q) => q.top).filter((t): t is number => t != null);
+  const height = tops.length ? round(Math.max(0, Math.min(...tops) - plate)) : fallback;
+  const now = find(design.chassis, 'bodyMounts')?.params.posts ?? [];
+  const same = (q: AnvilSpot, i: number) => now.find((m) => Math.abs(m.along - q.along) < 0.02 && Math.abs(Math.abs(m.side) - Math.abs(q.side)) < 0.02) ?? (now.length === spots.length ? now[i] : undefined);
+  return { height, own: spots.map((q, i) => {
+    if (q.top == null || kickedAt(design, q.along, q.side)) return same(q, i)?.h;
+    const h = round(Math.max(0, q.top - plate));
+    return Math.abs(h - height) > 0.05 ? h : undefined;
+  }) };
+}
 export function applyAnvilSpots(design: Design, spots: AnvilSpot[], wheelbase: number) {
   const mounts = find(design.chassis, 'bodyMounts'), outline = find(design.chassis, 'outline');
   if (!mounts) throw Error('This chassis has no body mounts to move.');
   if (!spots.length) throw Error('The file has no post spots, so the body mounts stay as they are.');
   const p = mounts.params, notes: string[] = [];
   const was = p.posts.length;
-  p.posts = spots.map((q) => ({ along: round(q.along), side: round(q.side) }));
+  const set = spotHeights(design, spots, p.height);
+  p.posts = spots.map((q, i) => ({ along: round(q.along), side: round(q.side), ...(set.own[i] !== undefined ? { h: set.own[i] } : {}) }));
   mounts.enabled = true;
   const tops = spots.map((q) => q.top).filter((t): t is number => t != null);
   if (tops.length) {
     const plate = design.car.clearance + (outline ? outline.params.thickness : 0), low = Math.min(...tops);
-    p.height = round(Math.max(0, low - plate));
+    p.height = set.height;
     if (low < plate - 0.05) notes.push(`A post ends below the plate's top, so the mounts are as low as they go (0 mm).`);
-    if (Math.max(...tops) - low > 0.1) notes.push(`The posts end at different heights; the height comes from the lowest, ${low.toFixed(1)} mm above the track. Mounts on a raised part stand higher by themselves.`);
+    if (Math.max(...tops) - low > 0.1) notes.push('The posts end at different heights, and the mounts follow them.' + (spots.some((q) => kickedAt(design, q.along, q.side)) ? ' Mounts on a raised part stand higher by themselves.' : ''));
   }
   if (Math.abs(wheelbase - design.car.wheelbase) > 0.05) notes.push(`Anvil's wheelbase is ${wheelbase.toFixed(1)} mm, this chassis's ${design.car.wheelbase.toFixed(1)} mm: the spots are measured from the front axle.`);
   return { count: p.posts.length, was, notes };

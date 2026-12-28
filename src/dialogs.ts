@@ -157,7 +157,9 @@ export function createDialogs(ctx: DialogsContext) {
   function thumb(item: Row) {
     const t = item.thumb;
     if (!t) return `<svg viewBox="0 0 70 30"><text x="35" y="18" text-anchor="middle" class="lbl">No picture</text></svg>`;
-    return `<svg viewBox="${t.vb.map(Number).join(' ')}" preserveAspectRatio="xMidYMid meet"><path class="${item.kind === 'pod' ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" d="${esc(t.d)}"/></svg>`;
+    // A chassis or a pod is kept in the car's places, y to its right: from above, nose at the left, that is up.
+    const vb = t.vb.map(Number), turn = item.kind === 'pod' || item.kind === 'chassis' ? ` transform="translate(0 ${2 * vb[1] + vb[3]}) scale(1 -1)"` : '';
+    return `<svg viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid meet"><path${turn} class="${item.kind === 'pod' ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" d="${esc(t.d)}"/></svg>`;
   }
   function details(item: Row) {
     const d = item.data as PartData, rows: [string, unknown][] = [['Kind', KIND_NAME[item.kind]], ...(item.builtin ? [] : [['Scale', item.scale] as [string, unknown]]), ['Source', item.builtin ? 'Built in' : item.source === 'imported' ? 'Imported STL' : 'Made here']];
@@ -511,9 +513,9 @@ export function createDialogs(ctx: DialogsContext) {
       const [L, W] = info.size, pad = 6;
       const path = info.outline.map((ring) => 'M' + ring.map((p) => p.join(' ')).join('L') + 'Z').join('');
       const marks = pod
-        ? d.mounts.map((m) => `<circle class="${m.on ? 'pod solid' : 'hole'}" cx="${m.x}" cy="${m.y}" r="${Math.max(0.9, m.d / 2)}"/>`).join('') + `<line class="part line" x1="${d.axleX}" y1="${-W / 2 - 3}" x2="${d.axleX}" y2="${W / 2 + 3}"/><text class="lbl" x="${d.axleX + 1}" y="${-W / 2 - 3.5}">rear axle</text>`
+        ? d.mounts.map((m) => `<circle class="${m.on ? 'pod solid' : 'hole'}" cx="${m.x}" cy="${-m.y}" r="${Math.max(0.9, m.d / 2)}"/>`).join('') + `<line class="part line" x1="${d.axleX}" y1="${-W / 2 - 3}" x2="${d.axleX}" y2="${W / 2 + 3}"/><text class="lbl" x="${d.axleX + 1}" y="${-W / 2 - 3.5}">rear axle</text>`
         : `<line class="part line" x1="${d.frontX}" y1="${-W / 2 - 3}" x2="${d.frontX}" y2="${W / 2 + 3}"/><text class="lbl" x="${d.frontX + 1}" y="${-W / 2 - 3.5}">front axle</text>`;
-      picture = `<svg class="imp" viewBox="${-pad} ${-W / 2 - pad - 4} ${L + 2 * pad} ${W + 2 * pad + 6}"><path class="${pod ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" d="${path}"/>${marks}<text class="lbl" x="${-pad + 1}" y="${W / 2 + pad}">front</text><text class="lbl" x="${L + pad - 1}" y="${W / 2 + pad}" text-anchor="end">rear</text></svg>`;
+      picture = `<svg class="imp" viewBox="${-pad} ${-W / 2 - pad - 4} ${L + 2 * pad} ${W + 2 * pad + 6}"><path class="${pod ? 'pod shape' : 'plate fill'}" fill-rule="evenodd" transform="scale(1 -1)" d="${path}"/>${marks}<text class="lbl" x="${-pad + 1}" y="${W / 2 + pad}">front</text><text class="lbl" x="${L + pad - 1}" y="${W / 2 + pad}" text-anchor="end">rear</text></svg>`;
     }
     const numf = (label: string, key: 'axleX' | 'axleZ' | 'holeD' | 'frontX', unit = 'mm') => `<label class="fx">${label}<span class="num"><input data-d="num" data-key="${key}" value="${f2(d[key])}" inputmode="decimal">${unit ? `<small>${unit}</small>` : ''}</span></label>`;
     host.innerHTML = `<div class="scrim" data-d="scrim"><div class="win imp" role="dialog" aria-label="Import an STL">
