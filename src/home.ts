@@ -39,7 +39,7 @@ export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 export const WHATS_NEW = [
   '<b>Pod mounts</b>: make them thicker than the plate, join them with rails and sink the screw heads; for an imported pod, one click matches its lugs',
   '<b>Body mounts</b>: each one can have its own height, and the <b>top view</b> now shows left and right as 3D does',
-  'From 0.22: <b>build the chassis in areas</b> and raise lines into <b>reinforcements</b>',
+  '<b>Saving</b>: the save window opens in the folder you saved to last, also after a restart',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
