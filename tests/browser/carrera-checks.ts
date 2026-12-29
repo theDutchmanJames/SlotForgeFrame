@@ -123,7 +123,7 @@ export const carreraChecks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await params<GuideParams>(app, 'guide')).holds, 'arm');
     assert.ok(!(await faults(app)).some((t) => /catches|separate/.test(t)));
-    // A V-shaped arm that clips on, as NSR's drop arm.
+    // A V-shaped arm that clips on.
     await page.click('#panel [data-act=tile][data-v=vee]');
     await page.click('#panel [data-act=tile][data-v=clips]');
     await app.idle();
@@ -145,7 +145,7 @@ export const carreraChecks: BrowserCheck[] = [
     assert.notDeepEqual((await headPts())[1], before[1]);
     for (let i = 0; i < 3; i++) await page.click('[data-act=undo]');
     await app.idle();
-    await page.click('#panel [data-act=nsrarm]');
+    await page.click('#panel [data-act=droparm]');
     await app.idle();
     assert.ok((await faults(app)).some((t) => /hinge lies in the motor pod/.test(t)));
     for (let i = 0; i < 4; i++) await page.click('[data-act=undo]');

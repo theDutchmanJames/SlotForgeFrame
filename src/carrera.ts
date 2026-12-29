@@ -132,7 +132,7 @@ export const CARRERA124 = { screws: { along: 41, front: 20, rear: 29, behind: 7 
 export const CARRERA_CHIP = { length: 38, width: 42, onPosts: true, postX: 3.7, postY: 37.8, postH: 6.5, led: true, ledX: 14.5, ledY: -13, sw: true, swX: 16.3, swY: 14 };
 export const CARRERA_ARM = { hingeL: 48, hingeD: 1.5, neckW: 14, headW: 26, hingeT: 4, hingeDrop: 4, hingeRise: 1.5, press: 'leaf' as const, armShape: 'solid' as const, hingeBy: 'pin' as const, armScrew: false, headForm: 'angled' as const, headFront: 0, headBack: 0 };
 // NSR's drop arm (1232, 1233, 1234): 64 mm long; the rest read off a photo of it, so within a few millimetres.
-export const NSR_ARM = { hingeL: 55, headW: 13, hingeT: 2.5, legW: 3.5, legEndW: 0, legT: 0, legBow: 0, crotchR: 6, headForm: 'angled' as const, headFront: 0, headBack: 0, legS: 34, rodD: 2, armScrewX: 10, hingeDrop: 4, hingeRise: 1, armShape: 'vee' as const, hingeBy: 'clips' as const };
+export const DROP_ARM = { hingeL: 55, headW: 13, hingeT: 2.5, legW: 3.5, legEndW: 0, legT: 0, legBow: 0, crotchR: 6, headForm: 'angled' as const, headFront: 0, headBack: 0, legS: 34, rodD: 2, armScrewX: 10, hingeDrop: 4, hingeRise: 1, armShape: 'vee' as const, hingeBy: 'clips' as const };
 
 // Home › Carrera 124.
 export function newCarrera124(wheelbase = 105.5): Design {

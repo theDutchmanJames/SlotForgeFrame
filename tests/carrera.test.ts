@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, gearsFor, newOnePieceDesign, newShape, find, checks, decodeProject, encodeProject, partsLayout, podLayout, moveRear, cleanPart, type Built as FrameBuilt, type Check, type Design, type Feature } from '../src/model.ts';
-import { newCarrera124, blankCarrera, guideArm, chipBoard, axleBar, postsOffArm, carreraParts, CARRERA_CHIP, NSR_ARM } from '../src/carrera.ts';
+import { newCarrera124, blankCarrera, guideArm, chipBoard, axleBar, postsOffArm, carreraParts, CARRERA_CHIP, DROP_ARM } from '../src/carrera.ts';
 import { anvilChassis } from '../src/anvil.ts';
 
 const wasm = await Module();
@@ -368,9 +368,9 @@ test('the head and the legs of the arm take the shape you give them', () => {
   assert.deepEqual([q.headForm, q.headPts, q.legBow], ['angled', [[1, 0], [120, 60]], 15]);
 });
 
-test("NSR's own arm: bars and a screw place in the chassis, no arm exported, and a warning where the pod is in its way", () => {
+test("a ready-made drop arm: bars and a screw place in the chassis, no arm exported, and a warning where the pod is in its way", () => {
   const d = newDesign('1/24');
-  Object.assign(P.guide(d), { holds: 'arm', ...NSR_ARM, hingeOwn: true, press: 'cable' });
+  Object.assign(P.guide(d), { holds: 'arm', ...DROP_ARM, hingeOwn: true, press: 'cable' });
   postsOffArm(d);
   const b = build(d);
   assert.deepEqual(faults(d, b).filter((t) => !/test-fit/.test(t)), []);
@@ -378,7 +378,7 @@ test("NSR's own arm: bars and a screw place in the chassis, no arm exported, and
   assert.equal(b.extras.find((e) => e.name === 'guide arm')!.own, true);
   assert.deepEqual(engine.fitPiece(d).items.map((q) => q.what), ['motor', 'screws', 'bars', 'guide']);
   const s = newDesign('1/32');
-  Object.assign(P.guide(s), { holds: 'arm', ...NSR_ARM, hingeOwn: true, press: 'cable' });
+  Object.assign(P.guide(s), { holds: 'arm', ...DROP_ARM, hingeOwn: true, press: 'cable' });
   assert.ok(faults(s, build(s)).some((t) => /hinge lies in the motor pod/.test(t)));
 });
 

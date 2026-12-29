@@ -36,7 +36,7 @@ import type { Design, Feature, FeatureType, GuideParams, Check, Point, SeatParam
 import type { AnvilChange, AnvilFile } from './anvil.ts';
 import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
-import { newCarrera124, blankCarrera, guideArm, headOf, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM, NSR_ARM } from './carrera.ts';
+import { newCarrera124, blankCarrera, guideArm, headOf, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM, DROP_ARM } from './carrera.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
 import { TPU, cleanWing, isTail, legMaterialOf, reseat, seatKey, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
@@ -2409,9 +2409,9 @@ function armRows(d: Design, f: Feature<'guide'>) {
       <label class="f">Pressed down by</label>
       <div class="seg wide">${vee || clips ? '' : segBtn(P(f, 'press'), 'leaf', 'Leaf spring')}${segBtn(P(f, 'press'), 'coil', vee ? 'Springs' : 'Coil spring')}${segBtn(P(f, 'press'), 'cable', 'The cables')}${segBtn(P(f, 'press'), 'none', 'Nothing')}</div>
       <div class="hint">${PRESS[p.press]}</div>
-      ${vee && clips ? chk('I have this arm (NSR 1232, 1233, 1234): don’t export it', P(f, 'hingeOwn')) : !vee && !clips ? chk('I have this arm (Carrera 85372): don’t export it', P(f, 'hingeOwn')) : ''}
-      <div class="row"><button class="btn sm ghost" data-act="carreraarm">Carrera’s own sizes</button><button class="btn sm ghost" data-act="nsrarm">NSR’s own sizes</button></div>
-      <div class="hint">${mine ? 'The chassis gets raised bars for the hooks of NSR’s arm, which point up. ' : ''}Drag the round handle at the hinge in the Top view to move it. Both makers’ sizes are read off photos: Carrera’s to about 2 mm, NSR’s (64 mm long in all) to a few. Print the fit test piece first.</div>`, { open: true }) + armShapeRows(f);
+      ${vee && clips ? chk('I have a ready-made arm (64 mm, V-shaped): don’t export mine', P(f, 'hingeOwn')) : !vee && !clips ? chk('I have this arm (Carrera 85372): don’t export it', P(f, 'hingeOwn')) : ''}
+      <div class="row"><button class="btn sm ghost" data-act="carreraarm">Carrera’s own sizes</button><button class="btn sm ghost" data-act="droparm">64 mm drop arm</button></div>
+      <div class="hint">${mine ? 'The chassis gets raised bars for the hooks of your arm, which point up. ' : ''}Drag the round handle at the hinge in the Top view to move it. Both sets of sizes are read off photos: Carrera’s to about 2 mm, the 64 mm drop arm’s to a few. Print the fit test piece first.</div>`, { open: true }) + armShapeRows(f);
 }
 // The head round the guide and the legs or the neck behind it.
 function armShapeRows(f: Feature<'guide'>) {
@@ -2431,7 +2431,7 @@ function armShapeRows(f: Feature<'guide'>) {
       <div class="g2">${num(vee ? 'Head thickness' : 'Thickness', P(f, 'hingeT'), 'mm', { min: 1 })}</div>
       <label class="f">${vee ? 'Legs' : 'Neck'}</label>
       <div class="g2">${vee ? num('Leg width at the head', P(f, 'legW'), 'mm', { min: 1.5 }) + num('Leg width at the hinge (0: the same)', P(f, 'legEndW'), 'mm', { min: 0 }) + num('Leg thickness (0: as the head)', P(f, 'legT'), 'mm', { min: 0 }) + num('Legs apart at the hinge', P(f, 'legS'), 'mm', { min: 6 }) + num('Bowed out halfway', P(f, 'legBow'), 'mm', { min: -15 }) + num('Rounding between the legs', P(f, 'crotchR'), 'mm', { min: 0 }) : num('Width at the hinge', P(f, 'neckW'), 'mm', { min: 4 })}</div>
-      ${vee ? '<div class="hint">A negative bow pulls the legs in. A larger rounding makes the arm stiffer; as large as it fits, it becomes a half circle as on NSR’s arm.</div>' : ''}`, { open: true });
+      ${vee ? '<div class="hint">A negative bow pulls the legs in. A larger rounding makes the arm stiffer; as large as it fits, it becomes a half circle.</div>' : ''}`, { open: true });
 }
 
 function multi<T extends FeatureType>(type: T, eyebrow: string, title: string, text: string, body: (f: Feature<T>) => string) {
@@ -3930,9 +3930,9 @@ const ACTIONS = {
     p.headPts = headStart(p);
     commit();
   },
-  nsrarm() {
+  droparm() {
     const p = find(state.design.chassis, 'guide')!.params;
-    Object.assign(p, NSR_ARM, p.press === 'leaf' ? { press: 'coil' } : {});
+    Object.assign(p, DROP_ARM, p.press === 'leaf' ? { press: 'coil' } : {});
     if (postsOffArm(state.design)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
     commit();
   },

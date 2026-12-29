@@ -130,7 +130,7 @@ export interface GuideParams {
   // Of a V: legT thick (0: as the head), legEndW wide at the hinge (0: as at the head), bowed out by legBow halfway, and
   // the crotch rounded by crotchR.
   legT: number; legEndW: number; legBow: number; crotchR: number;
-  // armShape 'vee': two legs legW wide that run out to legS apart at the hinge, open between them, as NSR's drop arm.
+  // armShape 'vee': two legs legW wide that run out to legS apart at the hinge, open between them.
   // hingeBy 'clips': hooks on the arm that snap onto bars (rodD) in the chassis, without a pin (clipPlay: how much wider the hooks are bored). armScrew (always with a
   // V): a bar on the chassis over the arm, armScrewX behind the guide, with a screw (armScrewD) down through it into
   // the arm: its head stops the arm's drop. armSpring: room under the bar for a coil spring round the screw.

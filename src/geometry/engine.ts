@@ -661,7 +661,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       else notes.push({ ok: true, title: `The guide slides ${gp.back.toFixed(1)} mm back and ${gp.forward.toFixed(1)} mm forward`, text: `Guide lead ${(d.car.wheelbase - p.along - gp.back).toFixed(1)} to ${(d.car.wheelbase - p.along + gp.forward).toFixed(1)} mm.${gp.steps ? ' The holes lie further apart than the slot is long: some places in between cannot be set.' : ''} Export › Chassis STL writes the plate as a part of its own.` });
     } else if (arm) {
       // The arm hangs on a steel pin through ears on the plate, or clips onto a bar in its opening. Its underside is
-      // level with the chassis's. (An arm you have, with hooks that point up as NSR's, hangs from bars over it.)
+      // level with the chassis's. (An arm you have, with hooks that point up, hangs from bars over it.)
       const p = arm.p, y = p.side, vee = p.armShape === 'vee', clip = p.hingeBy === 'clips', under = clip && p.hingeOwn, zt = z0 + p.hingeT, X = arm.hinge, legT = armLegT(arm);
       // The arm flat on the bed: a V's legs may be thicker or thinner than its head.
       const flat = () => (vee ? u3([ext(poly2(arm.shapes[0]), p.hingeT, z0), ext(u2(arm.shapes.slice(1).map(poly2)), legT, z0)]) : ext(armShape!, p.hingeT, z0));
