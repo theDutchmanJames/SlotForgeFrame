@@ -6,6 +6,7 @@
 //
 // Anvil → Chassis: the body, exported from Anvil as an STL, shown here as a ghost.
 
+import { carreraParts } from './carrera.ts';
 import { kickedAt, postHeight, find, on, summary, rideClearance, VERSION, moveRear, postsOffTongue } from './model.ts';
 import { moveRearAxle } from './onepiece.ts';
 import { encodeSTL } from './geometry/stl.ts';
@@ -116,13 +117,14 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     // moves. Anvil keeps it as it is and only passes it through cleanDesign. The body is Anvil's, so it is left out.
     // Not for a plate built in areas, or for mounts with heights, rails or recesses of their own: Anvil's copy of the
     // builder may not know them, and would leave them out.
-    ...(areasOf(d) || ownMounts(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
+    ...(areasOf(d) || ownMounts(d) || carreraParts(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
   };
   const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
   if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
+  if (!areasOf(d) && !ownMounts(d) && carreraParts(d)) warnings.push('It has parts Anvil does not know yet (a hinged guide arm, a loose axle bar, a decoder on posts), so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   if (!areasOf(d) && ownMounts(d)) warnings.push('Its mounts have heights, rails or recesses of their own, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   if (areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };

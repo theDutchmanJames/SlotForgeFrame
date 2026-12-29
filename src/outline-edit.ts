@@ -138,7 +138,7 @@ export function snapPoint(d: Design, i: number, x: number, w: number, tol: numbe
   const pod = podExtent(podTop);
   if (pod) ws.push([r2(pod.half), d.pod.features.length && find(d.pod, 'base')?.params.builtIn ? 'The motor seat' : 'The pod']);
   const fa = find(d.chassis, 'frontAxle');
-  if (on(fa)) { const p = fa.params, hy = p.mount === 'bearing' ? p.bThick / 2 : p.thick / 2; ws.push([r2(p.spread / 2 + hy), 'Front axle uprights']); }
+  if (on(fa)) { const p = fa.params, hy = p.mount !== 'bracket' ? p.bThick / 2 : p.thick / 2; ws.push([r2(p.spread / 2 + hy), 'Front axle uprights']); }
   if (on(find(d.pod, 'uprights')) && !d.pod.imported) ws.push([r2(uprightSpread(d) / 2), 'Rear axle uprights']);
   const xs: [number, string][] = [[0, 'Front axle'], [d.car.wheelbase, 'Rear axle']];
   for (const room of tyreRooms(d)) xs.push([room.x0, `Ahead of the ${room.wheel} tyres`], [room.x1, `Behind the ${room.wheel} tyres`]);
@@ -212,8 +212,8 @@ export function startShape(d: Design, kind: StartShape, o: WrapOptions = { margi
   // narrow as they allow with the margin round them.
   const m = Math.max(0, o.margin), g = find(d.chassis, 'guide'), fa = find(d.chassis, 'frontAxle');
   const gx = on(g) ? g.params.along : noseX + 8, gr = on(g) ? g.params.padD / 2 : 3;
-  const fp = on(fa) ? fa.params : null, fhx = fp ? (fp.mount === 'bearing' ? holderSize(fp) / 2 + fp.wall : fp.width / 2) : 3;
-  const fOut = fp ? fp.spread / 2 + (fp.mount === 'bearing' ? fp.bThick / 2 : fp.thick / 2) + m : 6 + m;
+  const fp = on(fa) ? fa.params : null, fhx = fp ? (fp.mount !== 'bracket' ? holderSize(fp) / 2 + fp.wall : fp.width / 2) : 3;
+  const fOut = fp ? fp.spread / 2 + (fp.mount !== 'bracket' ? fp.bThick / 2 : fp.thick / 2) + m : 6 + m;
   const pod = podExtent(podTop), wbRear = on(find(d.pod, 'uprights')) && !d.pod.imported ? uprightSpread(d) / 2 : 6;
   const holderHalf = 6, nose = Math.min(gx - gr - m - 1, noseX + 2);
   const pts: Point[] = [[nose, 0], [nose, o.nose === 'point' ? 2 : gr + m, 0, o.nose === 'point' ? 0 : 1.5], [gx + gr + 2, gr + m + 1, 0, 3],

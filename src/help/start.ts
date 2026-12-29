@@ -17,7 +17,7 @@ export default [
     words: 'start begin tutorial guide quick steps how new first beginner',
     related: ['guided', 'homepage', 'wheels', 'outline', 'drivetrain'],
     body: `<ol class="help-howto">
-      <li>On <b>Home</b>, under <b>Start a new chassis</b>, pick the scale: <b>1/32</b>, <b>1/24</b>, <b>1/43</b> or <b>1/64 HO</b>. Each starts with matching values for that scale. Then choose <b>Free</b>, or <b>Guided setup</b> to be taken through the steps below one at a time (see <b>The guided setup</b>).</li>
+      <li>On <b>Home</b>, under <b>Start a new chassis</b>, pick the scale: <b>1/32</b>, <b>1/24</b>, <b>1/43</b> or <b>1/64 HO</b>, or <b>Carrera 124</b> for Carrera's 1:24 cars. Each starts with matching values for that scale. Then choose <b>Free</b>, or <b>Guided setup</b> to be taken through the steps below one at a time (see <b>The guided setup</b>).</li>
       <li>Under <b>Car › Wheels and axles</b>, type the wheelbase, the tyre and wheel sizes front and rear, and how far each wheel sits from the centre line. These are the bought parts the chassis is built around; they show as the blue preview.</li>
       <li>Under <b>Outline › Draw</b>, drag the points in the top view to shape one side. The other side mirrors it. With a body from Anvil, use <b>Outline › From body</b> to trace it instead.</li>
       <li>Under <b>Pod › Drivetrain</b>, choose the <b>Layout</b> (inline, sidewinder or anglewinder), the <b>Motor</b> and the <b>Gear set</b>. The pod is built round them.</li>
@@ -28,6 +28,27 @@ export default [
     </ol>
     <p>Shape, the other features, inserts and wings can wait until you need them. Every step can be changed later: the parts are built again each time.</p>
     <p class="help-tip"><b>Tip:</b> Frame keeps your design as you work, so it is there on Home next time. Choose <b>Save</b> as well, to have a <b>.frame</b> file you can back up or move to another computer.</p>`,
+  },
+  {
+    id: 'carrera',
+    title: 'Carrera 1:24 cars',
+    note: 'A chassis for Carrera Digital 124 cars, with their motor, gears, decoder and hinged guide arm.',
+    words: 'carrera digital 124 d124 exclusiv 1:24 1/24 85426 85494 85372 20763 fc-280 18d motor holder swing arm decoder replacement chassis',
+    related: ['guide', 'chip', 'uprights', 'frontAxle', 'base', 'fitpiece'],
+    body: `<p>On <b>Home</b>, pick <b>Carrera 124</b> and start. You get a chassis with Carrera's motor lying across the car, 10 / 50 gears, 3 mm axles in 3 × 6 mm bearings, the decoder behind the front axle and the guide on a hinged arm.</p>
+    <ol class="help-howto">
+      <li>Under <b>Library › Car presets</b>, use your car for its wheelbase, or type it in <b>Car › Wheels and axles</b>.</li>
+      <li>For the BMW M1, pick the 46 / 14 gears in <b>Pod › Drivetrain</b>. Every pair adds up to 60 teeth, so the rest stays as it is.</li>
+      <li>Shape the outline, and place the body mounts for your body.</li>
+      <li>Print the <b>Fit test piece</b> (menu <b>Print</b>) and try your parts in it.</li>
+    </ol>
+    <h4>What you print and what you add</h4>
+    <p><b>Export</b> writes the chassis, the motor holder, the axle bar, the motor strap, the guide arm and the front axle bar. You add the motor, the gears, both axles, four 3 × 6 mm bearings, a 1.5 mm steel pin, a leaf spring, the guide, the decoder and the screws.</p>
+    <h4>With Carrera's own parts</h4>
+    <p>To use Carrera's own motor holder, tick <b>I have this holder</b> in <b>Pod › Base plate</b>. For Carrera's own guide arm, tick <b>I have this arm</b> in <b>Features › Guide holder</b>. They are then left out of the export.</p>
+    <h4>How sure the sizes are</h4>
+    <p>The gears, the bearings and the motor's type (a Mabuchi FC-280) come from datasheets and shops. The screw places of the holder, the guide arm and the decoder's windows were worked out from photos, and can be 1 to 2 mm off. All of them can be changed.</p>
+    <p class="help-tip"><b>Tip:</b> the motor gets warm in its holder. Print the holder in PETG or ASA rather than PLA.</p>`,
   },
   {
     id: 'guided',

@@ -29,6 +29,11 @@ export const MOTORS: Record<string, Motor> = {
   fk130p: { name: 'Short can, FK-130 with plastic endbell (FK-130RD, FC-140)', length: 25.0, width: 20.4, height: 15.4, bossD: 6.15, bossL: 1.6, endD: 10.0, endL: 3.0, shaftD: 2.0, shaftOut: 9.6, pitch: 12.4, screwTilt: 0, tabSpan: 14, tabAngle: 35, tabW: 2, tabOut: 3, confirmed: false },
   ff130: { name: 'Short can, long shaft (FF-130SH)', length: 25.1, width: 20.4, height: 15.4, bossD: 6.15, bossL: 1.6, endD: 6.15, endL: 2.1, shaftD: 2.0, shaftOut: 11.55, pitch: 12.4, screwTilt: 0, tabSpan: 14, tabAngle: 35, tabW: 2, tabOut: 3, confirmed: true },
   fk180: { name: 'Long can (FK-180 · Slot.it Boxer, NSR King, Scaleauto Sprinter)', length: 32.1, width: 20.4, height: 15.4, bossD: 6.15, bossL: 1.6, endD: 6.15, endL: 2.1, shaftD: 2.0, shaftOut: 8.55, pitch: 12.4, screwTilt: 0, tabSpan: 14, tabAngle: 35, tabW: 2, tabOut: 3, confirmed: true },
+  // 1:24. Mabuchi's FC-280PC/SC drawing: no screw holes. Carrera's own (85426 in most Digital 124 cars, 85494 in the
+  // BMW M1) is the same type: 31 × 23.8 × 18.2 in schrauberbude.de's motor list; its shaft, boss and tabs are read off
+  // shop photos.
+  fc280: { name: '18D can (FC-280)', length: 30.5, width: 24.2, height: 18.3, bossD: 6.15, bossL: 1.6, endD: 8.5, endL: 2.0, shaftD: 2.0, shaftOut: 11.45, pitch: 0, screwTilt: 0, tabSpan: 19.1, tabAngle: 0, tabW: 2, tabOut: 3, confirmed: true },
+  cr85426: { name: 'Carrera Digital 124 (85426, 85494 · FC-280 type)', length: 31.0, width: 24.2, height: 18.3, bossD: 8.5, bossL: 2.0, endD: 6.15, endL: 1.6, shaftD: 2.0, shaftOut: 8.5, pitch: 0, screwTilt: 0, tabSpan: 19.1, tabAngle: 0, tabW: 2, tabOut: 3, confirmed: false },
   ff050: { name: 'Slimline (FF-050)', length: 26.9, width: 15.5, height: 12.0, bossD: 4.7, bossL: 1.4, endD: 4.7, endL: 1.9, shaftD: 1.5, shaftOut: 11.0, pitch: 10.0, screwTilt: -30, tabSpan: 10, tabAngle: 0, tabW: 1.6, tabOut: 2.5, confirmed: true },
   ff050l: { name: 'Slimline, long shaft (FF-050, about 14.2 mm)', length: 26.9, width: 15.5, height: 12.0, bossD: 4.7, bossL: 1.4, endD: 4.7, endL: 1.9, shaftD: 1.5, shaftOut: 14.2, pitch: 10.0, screwTilt: -30, tabSpan: 10, tabAngle: 0, tabW: 1.6, tabOut: 2.5, confirmed: false },
   ff030: { name: 'Short slimline (FF-030 · 1:43 SCX Compact, Carrera GO!!!)', length: 18.6, width: 15.5, height: 12.0, bossD: 4.7, bossL: 1.5, endD: 5.0, endL: 0.7, shaftD: 1.5, shaftOut: 7.0, pitch: 10.0, screwTilt: -30, tabSpan: 10, tabAngle: 0, tabW: 1.6, tabOut: 2.5, confirmed: true },
@@ -61,6 +66,10 @@ export const GEARS: Record<string, Gear[]> = {
     { id: 'nsr-sw-31-13', name: 'NSR Hypercar sidewinder · spur 31 / pinion 13', gearD: 16.8, gearT: 31, pinionD: 7.5, pinionT: 13, confirmed: true },
     { id: 'sp-sw-32-12', name: 'Sloting Plus sidewinder · spur 32 / pinion 12', gearD: 18.0, gearT: 32, pinionD: 7.0, pinionT: 12, confirmed: true },
     { id: 'sc-sw-30-11', name: 'Scaleauto sidewinder · spur 30 / pinion 11', gearD: 16.5, gearT: 30, pinionD: 6.5, pinionT: 11, confirmed: true },
+    // Carrera Digital 124: module 0.5, always 60 teeth together, so 15 mm between the shafts (Frankenslot).
+    { id: 'cr24-sw-50-10', name: 'Carrera 1/24 sidewinder · spur 50 / pinion 10', gearD: 26.0, gearT: 50, pinionD: 6.0, pinionT: 10, discT: 3, bossL: 2, confirmed: true },
+    { id: 'cr24-sw-48-12', name: 'Carrera 1/24 sidewinder · spur 48 / pinion 12', gearD: 25.0, gearT: 48, pinionD: 7.0, pinionT: 12, discT: 3, bossL: 2, confirmed: true },
+    { id: 'cr24-sw-46-14', name: 'Carrera 1/24 sidewinder · spur 46 / pinion 14 (BMW M1)', gearD: 24.0, gearT: 46, pinionD: 8.0, pinionT: 14, discT: 3, bossL: 2, confirmed: true },
   ],
   anglewinder: [
     { id: 'si-aw-28-11', name: 'Slot.it anglewinder 25° · crown 28 / pinion 11', gearD: 16.0, gearT: 28, pinionD: 6.5, pinionT: 11, angle: 25, confirmed: true },
@@ -105,7 +114,7 @@ export const GUIDES: Record<string, Guide> = {
   sloting: { name: 'Sloting Plus SP101003', hole: 3.7, bladeL: 24, confirmed: true },
   scaleauto: { name: 'Scaleauto universal (3.7 post)', hole: 3.8, bladeL: 24, confirmed: false },
   scalextric: { name: 'Scalextric (3.75 post)', hole: 3.85, bladeL: 27.6, confirmed: false },
-  carrera: { name: 'Carrera 1/32 (3.9 post)', hole: 4.0, bladeL: 25.4, confirmed: false },
+  carrera: { name: 'Carrera 1/32 and 1/24 (3.9 post)', hole: 4.0, bladeL: 25.4, confirmed: false },
   g24: { name: '1/24 guide, 3/16" post', hole: 4.9, bladeL: 24, confirmed: false },
   // 1/64 (HO): one guide pin, pressed or glued in. Its diameter is not published: measure yours.
   pin: { name: 'HO guide pin (1/64)', hole: 1.6, bladeL: 2, confirmed: false },
@@ -138,6 +147,7 @@ export const RULESETS: Record<string, RuleSet> = {
   hopra64: { name: 'HOPRA 1/64 (HO)', maxWidth: 33.3, maxLength: 76.2, maxHeight: 19, maxMagnets: 2, guideLeadMax: 60, minClearance: 0.4, confirmed: true },
   hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
   sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
+  carrera24: { name: 'Carrera 1/24, no class rules', maxWidth: 90, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 150, minClearance: 1.0, confirmed: true },
   bscra24: { name: 'BSCRA 1/24', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
 };
 
@@ -191,11 +201,19 @@ export const CARS = sized({
   'brm-f1gtr': { name: 'BRM McLaren F1 GTR', scale: '1/24', wheelbase: 115, length: 195, width: 86, tyreFD: 26, tyreFW: 12, tyreRD: 27, tyreRW: 14, weight: 195, confirmed: false },
   'tts-t33': { name: 'TTS Alfa Romeo T33/3', scale: '1/24', wheelbase: 93, length: 157, width: 78, tyreFD: 22.5, tyreFW: 11.5, tyreRD: 25.5, tyreRW: 15.5, weight: 143, confirmed: false },
   // Carrera Digital 124: the technical data in the test reports on Carrera's own site (wheelbase, length, track, weight).
-  'cr24-capri': { name: 'Carrera D124 Ford Capri Zakspeed Turbo', scale: '1/24', wheelbase: 106, length: 210, trackF: 75.5, trackR: 81, weight: 230, confirmed: false },
-  'cr24-911rsr': { name: 'Carrera D124 Porsche 911 RSR (991)', scale: '1/24', wheelbase: 105.5, length: 202, trackF: 83, trackR: 83, weight: 250, confirmed: false },
-  'cr24-c63': { name: 'Carrera D124 Mercedes-AMG C 63 DTM', scale: '1/24', wheelbase: 115, length: 210, trackF: 80, trackR: 81, weight: 240, confirmed: false },
-  'cr24-rs5': { name: 'Carrera D124 Audi RS5 DTM', scale: '1/24', wheelbase: 115, length: 213, trackF: 80, trackR: 80, weight: 243, confirmed: false },
-  'cr24-cheetah': { name: 'Carrera D124 Bill Thomas Cheetah', scale: '1/24', wheelbase: 95, length: 157, trackF: 70, trackR: 82, weight: 210, confirmed: false },
+  // Its track is taken over the outside of the tyres: between their centres it would make the 911 RSR 96 mm wide, where
+  // 1:24 of the real car is 85. So a tyre's width is taken off (13 at the rear: Super Tires, Ortmann; 9 in front, from
+  // photos). The cars after them: wheelbases from a German forum's list.
+  'cr24-capri': { name: 'Carrera D124 Ford Capri Zakspeed Turbo', scale: '1/24', wheelbase: 106, length: 210, trackF: 66.5, trackR: 68, tyreRD: 28, tyreRW: 13, weight: 230, confirmed: false },
+  'cr24-911rsr': { name: 'Carrera D124 Porsche 911 RSR (991)', scale: '1/24', wheelbase: 105.5, length: 202, trackF: 74, trackR: 70, tyreRD: 28, tyreRW: 13, weight: 250, confirmed: false },
+  'cr24-c63': { name: 'Carrera D124 Mercedes-AMG C 63 DTM', scale: '1/24', wheelbase: 115, length: 210, trackF: 71, trackR: 68, tyreRD: 28, tyreRW: 13, weight: 240, confirmed: false },
+  'cr24-rs5': { name: 'Carrera D124 Audi RS5 DTM', scale: '1/24', wheelbase: 115, length: 213, trackF: 71, trackR: 67, tyreRD: 28, tyreRW: 13, weight: 243, confirmed: false },
+  'cr24-cheetah': { name: 'Carrera D124 Bill Thomas Cheetah', scale: '1/24', wheelbase: 95, length: 157, trackF: 61, trackR: 69, tyreRD: 28, tyreRW: 13, weight: 210, confirmed: false },
+  'cr24-gt40': { name: 'Carrera D124 Ford GT40 MkII', scale: '1/24', wheelbase: 100.5, tyreRD: 28, tyreRW: 13, confirmed: false },
+  'cr24-575': { name: 'Carrera D124 Ferrari 575 GTC', scale: '1/24', wheelbase: 111, tyreRD: 28, tyreRW: 13, confirmed: false },
+  'cr24-c6r': { name: 'Carrera D124 Corvette C6R', scale: '1/24', wheelbase: 111, tyreRD: 28, tyreRW: 13, confirmed: false },
+  'cr24-dbr9': { name: 'Carrera D124 Aston Martin DBR9', scale: '1/24', wheelbase: 115, tyreRD: 28, tyreRW: 13, confirmed: false },
+  'cr24-rsspyder': { name: 'Carrera D124 Porsche RS Spyder', scale: '1/24', wheelbase: 119.5, tyreRD: 28, tyreRW: 13, confirmed: false },
   // Scaleauto, as a retailer quotes it.
   'sc-huracan': { name: 'Scaleauto Lamborghini Huracán GT3', scale: '1/24', wheelbase: 110, length: 186, width: 86, tyreFD: 25.5, tyreFW: 8, tyreRD: 27.5, tyreRW: 13, confirmed: false },
   'sc-lmp': { name: 'Scaleauto 1/24 LMP', scale: '1/24', wheelbase: 124, confirmed: true },

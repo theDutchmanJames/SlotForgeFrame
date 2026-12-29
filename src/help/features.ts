@@ -5,8 +5,8 @@ export default [
     id: 'guide',
     tool: 'guide',
     title: 'Guide holder',
-    note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, or on a sprung tongue that lets it rise over bumps.',
-    words: 'guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
+    note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, on a sprung tongue that lets it rise over bumps, or on a hinged arm as in Carrera’s 1:24 cars.',
+    words: 'hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
     related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
     body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
     <h4>Guide</h4>
@@ -14,7 +14,7 @@ export default [
       <li><b>Guide</b>: the guide you use, from the library. <b>Guides in the library</b> opens the list; add your own there.</li>
       <li><b>Ahead of the front axle</b> and <b>Side, from centre</b> place the holder. You can also drag its handle in the top view.</li>
       <li><b>Hole</b>: comes with the guide you pick. It is marked <b>unconfirmed</b> until someone has measured that guide.</li>
-      <li><b>The guide is held in</b>: <b>A boss</b>, <b>A guide plate</b> or <b>A sprung tongue</b>.</li>
+      <li><b>The guide is held in</b>: <b>A boss</b>, <b>A guide plate</b>, <b>A sprung tongue</b> or <b>A hinged arm</b>.</li>
     </ul>
     <h4>A boss</h4>
     <p>A round post on a pad. Set its <b>Boss diameter</b>, <b>Boss height</b> and <b>Pad diameter</b>. The chassis always keeps a ring round the guide's post, even where the outline is narrower: as large as the pad, but never into the braid feeder's reach.</p>
@@ -36,6 +36,15 @@ export default [
     <h4>A sprung tongue</h4>
     <p>The boss sits on a strip joined to the plate behind the guide, with a gap all round. It bends, so the guide can rise over a bump without lifting the car. Set <b>Length, guide to root</b>, <b>Width</b>, <b>Thickness</b> and <b>Gap round it</b>. A tongue thinner than the plate is thinned from below and bends more easily.</p>
     <p>When you choose the tongue, or move or resize it, a body post that stands on it moves back behind its root, so the body does not move with the guide.</p>
+    <h4>A hinged arm</h4>
+    <p>As in Carrera's Digital 124 cars: the guide sits on an arm of its own that lies in an opening in the plate, passes under the front axle and hinges on a steel pin behind it. A bar across the arm rests on the plate, so the arm can't drop further than you allow.</p>
+    <ul class="help-list">
+      <li><b>Hinge to guide</b>, the widths, <b>Thickness</b> and <b>Gap round it</b> shape the arm. In the Top view, drag the round handle to move the hinge.</li>
+      <li><b>The guide drops</b> and <b>rises, at most</b>: Final check moves the arm all the way up and down and says when it touches the front axle, the decoder or the chassis.</li>
+      <li><b>Pressed down by</b>: a V-shaped leaf spring under the bar over the hinge (as Carrera has it), a coil spring, the motor's cables, or nothing.</li>
+      <li><b>I have this arm</b>: the chassis is made for Carrera's own arm, and no arm is exported. <b>Carrera's own sizes</b> puts in the sizes of arm 85372, read off photos to about 2 mm.</li>
+    </ul>
+    <p>Put the arm in from above, before the front axle, and push the pin through both ears. Body posts in the way of the arm move out to the sides when you choose it. <b>Export › Chassis STL</b> writes the arm as a file of its own.</p>
     <h4>Final check</h4>
     <ul class="help-list">
       <li>The guide lead against your rules.</li>
@@ -78,8 +87,8 @@ export default [
     id: 'frontAxle',
     tool: 'frontAxle',
     title: 'Front axle',
-    note: 'The two uprights that carry the front axle: a plain hole or slot, or a bearing in each, with stub axles and camber if you want them. You also set the front ride height here.',
-    words: 'front axle bracket uprights bearing bushing bearings stub axle camber ride height raise lower grub screw shim plafit brm spherical flange eccentric axle tube',
+    note: 'The two uprights that carry the front axle: a plain hole or slot, or a bearing in each, with stub axles and camber if you want them, or a loose bar over the axle. You also set the front ride height here.',
+    words: 'loose bar cap saddle carrera digital 124 exclusiv spring front axle bracket uprights bearing bushing bearings stub axle camber ride height raise lower grub screw shim plafit brm spherical flange eccentric axle tube',
     related: ['uprights', 'wheels', 'frontEnd', 'check'],
     body: `<p>Under <b>The axle runs</b>, choose <b>In the uprights</b> (a hole or slot in a printed bracket) or <b>In bearings</b> (a bearing or bushing in each upright, as on metal chassis). A new 1:24 design starts in flanged 3 × 6 mm bearings.</p>
     <p>If the chassis outline is narrower than the uprights, so that one stands mostly past the plate, Frame does not leave it loose: the plate reaches out to both in a bar across the car under the front axle, and Final check says so. Draw the outline out to them to shape that part yourself.</p>
@@ -100,6 +109,8 @@ export default [
       <li><b>Axle</b>: one axle, <b>One axle tube through both uprights</b>, or <b>Each front wheel on its own stub axle</b> with its <b>Stub length, from the outside of the wheel</b> and <b>Camber</b>. Negative camber leans the wheel's top in; the wheels lean in 3D too.</li>
       <li><b>Cross brace under the axle</b> and <b>Lube hole under each seat</b>.</li>
     </ul>
+    <h4>Under a loose bar</h4>
+    <p>As in Carrera's 1:24 cars: the bearings lie in two saddles that are open at the top, and one bar with two screws holds both down. Set the <b>Bearing</b>, where the screws go, and under <b>The axle can rise</b> how much the axle may move, with a pocket for a spring above it if you like. <b>Export › Chassis STL</b> writes the bar as a file of its own.</p>
     <h4>Ride height</h4>
     <p><b>Move the axle hole up (+) or down (−)</b>. Up lowers the front of the chassis by as much, as BRM does with shims or taller holders. In 3D the chassis stays level and the front wheels move.</p>
     <h4>Final check</h4>
@@ -317,8 +328,8 @@ export default [
     id: 'chip',
     tool: 'chip',
     title: 'Chip mount',
-    note: 'A low tray on the plate that a digital chip lies in, open at the sides for its wires.',
-    words: 'chip mount digital chip decoder carrera digital scalextric digital ssd tray holder',
+    note: 'Holds a digital chip: in a low tray on the plate, or on two screw posts above it, with windows for its light and switch.',
+    words: '20763 20762 posts board infrared led light window switch chip mount digital chip decoder carrera digital scalextric digital ssd tray holder',
     related: ['wire', 'arrange', 'check'],
     body: `<p>For digital racing the car carries a chip. The chip mount is a tray with low walls that holds it in place. You can have as many as you like. <b>Add chip mount</b> adds one; pick one in the list to set it, switch it off with the eye, or delete it with the bin.</p>
     <ul class="help-list">
@@ -327,7 +338,10 @@ export default [
       <li><b>Wall height</b> and <b>Wall thickness</b>.</li>
       <li><b>Play round the chip</b>: room so it drops in.</li>
     </ul>
-    <p>No chip is built in, because the makers' sizes differ. Measure yours and type it in.</p>
+    <h4>On two screw posts</h4>
+    <p>Tick <b>On two screw posts, above the plate</b> for a larger board, such as Carrera's. Set the <b>Post height</b>, how far <b>apart</b> the posts are, and how far <b>behind the front edge</b> of the board. The board then lies free above the plate, and above the hinged guide arm if you have one.</p>
+    <p><b>Window for the light underneath</b> and <b>Window for the switch</b> cut holes in the plate. The track reads a digital car through that light, so its window has to stay open.</p>
+    <p><b>Carrera 20763</b> fills in Carrera's Digital 124 decoder: a board of 42 × 38 mm with its posts and windows. The windows are read off a photo, to about a millimetre. For another chip, measure yours and type it in.</p>
     <p class="help-tip"><b>Tip:</b> check the chip clears the body and the motor. With a body loaded, <b>Print › Clearance inspection</b> can measure the gap between the body and the chassis.</p>`,
   },
   {

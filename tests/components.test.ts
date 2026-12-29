@@ -24,7 +24,8 @@ test('a car preset carries the sizes its maker publishes, and 0 for what it does
   const brm = builtins('car').find((c) => c.id === 'brm-917')!, carrera = builtins('car').find((c) => c.id === 'cr24-capri')!;
   assert.deepEqual([brm.wheelbase, brm.length, brm.tyreRD, brm.tyreRW, brm.weight], [90, 175, 26.5, 17, 172]);
   assert.equal(brm.trackR, 0, 'BRM publishes no track');
-  assert.deepEqual([carrera.trackF, carrera.trackR], [75.5, 81]);
+  assert.deepEqual([carrera.trackF, carrera.trackR], [66.5, 68], 'Carrera gives it over the outside of the tyres');
+  for (const c of builtins('car').filter((q) => q.id.startsWith('cr24-') && Number(q.trackR) > 0)) assert.ok(Number(c.trackR) + Number(c.tyreRW) <= 83, `${c.id}: no wider than Carrera says`);
   // Your own car keeps them too, and an old one without them gets 0.
   assert.equal(cleanComponent('car', { name: 'Mine', wheelbase: 90, length: 150, tyreRD: 21 }).tyreRD, 21);
   assert.equal(cleanComponent('car', { name: 'Old', wheelbase: 90 }).length, 0);

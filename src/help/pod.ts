@@ -57,7 +57,7 @@ export default [
     tool: 'base',
     title: 'Base plate',
     note: 'The floor of the pod, and whether the motor mount is a separate pod or built into the chassis.',
-    words: 'base plate pod floor podless no pod narrow open wheel stands on the chassis plate built in motor mount one part plafit scholer metal chassis separate pod on top rests rails drop sideways offset width thickness',
+    words: 'own holder carrera original motor holder base plate pod floor podless no pod narrow open wheel stands on the chassis plate built in motor mount one part plafit scholer metal chassis separate pod on top rests rails drop sideways offset width thickness',
     related: ['drivetrain', 'lugs', 'podOpening', 'podMounts'],
     body: `<p>First choose <b>How the motor mount is held</b>:</p>
     <ul class="help-list">
@@ -70,6 +70,8 @@ export default [
       <li><b>Width</b> and <b>Thickness</b> of the pod's floor. The base is never narrower than the bearing holders or the motor need, and its length follows the screw pattern.</li>
       <li><b>Move the pod sideways</b>: moves the whole pod with its motor, gear, holders and screws, to the right (+) or the left (−). When the gear comes too close to a rear tyre, a note gives the distance that clears it: <b>Move it there</b> sets it.</li>
     </ul>
+    <h4>Printed, or yours</h4>
+    <p>For a chassis that takes a motor holder you already have, such as Carrera's own: tick <b>I have this holder</b>. The pod you see then stands for yours: the chassis is made to fit it and the checks count it, but only the chassis is exported. The pod mounts get slots 2 mm longer than round, because the places of such screws are seldom known exactly (<b>Features › Pod mounts › Slots</b>).</p>
     <h4>On top of the chassis</h4>
     <p>For a separate pod only. Tick <b>The pod sits on top of the chassis</b> and the pod rests on the chassis rails instead of dropping into its opening, as on the makers' chassis.</p>
     <ul class="help-list">
@@ -128,7 +130,7 @@ export default [
     tool: 'uprights',
     title: 'Axle uprights',
     note: 'The two holders for the rear axle, with seats for your bearings or bushings. Both seats are cut in one pass, so they are always in line.',
-    words: 'uprights bearing holders bearing bushing bushings seat ball bearing spherical ch14 sloting plus flange flanged eccentric shoulder snap-in clamp closed axle tube combi spread ride height raise lower gear sets spare holes slot spacers brace buttress lube',
+    words: 'loose bar axle bar backlash gear play mesh carrera digital 124 solder tab notch uprights bearing holders bearing bushing bushings seat ball bearing spherical ch14 sloting plus flange flanged eccentric shoulder snap-in clamp closed axle tube combi spread ride height raise lower gear sets spare holes slot spacers brace buttress lube',
     related: ['drivetrain', 'coupon', 'frontAxle', 'printer'],
     body: `<h4>Seat</h4>
     <ul class="help-list">
@@ -141,10 +143,12 @@ export default [
     <p><b>Spread, outside</b> sets how far apart the uprights stand; the motor always fits between them. <b>One axle tube through both uprights</b> (such as a Sloting Plus Combi Plus) lets the tube's length set the spread instead. A tube cannot be used with an inline motor.</p>
     <h4>Ride height</h4>
     <p><b>Move the axle hole up (+) or down (−)</b>. Up lowers the rear of the chassis by as much. The motor moves with the axle, so the gears still mesh.</p>
+    <h4>Loose bar</h4>
+    <p>For a motor that lies across the car. <b>The two holders on a loose bar</b> makes them a part of their own, held by two screws in slots, as in Carrera's 1:24 cars. Loosen the screws, lay a strip of paper between the gears, press the axle towards the motor and tighten: that sets the play. The pod gets a tail that lies on the chassis plate behind the axle, where the screws bite. <b>Export › Pod STL</b> writes the bar as a file of its own.</p>
     <h4>Room for other gear sets</h4>
     <p><b>Spare axle holes</b> puts the same seat again further back (+) or nearer the motor (−), as <b>Separate holes</b> or <b>A slot with spacers</b>, printed for each place. <b>Motor slides</b> (sidewinder only) turns the motor's screw holes into slots. <b>Add a place</b>, or add one for a gear set from the library; the panel lists the gear sets that fit each place.</p>
     <h4>Extras</h4>
-    <p><b>Cross brace under the axle</b>, <b>Buttress on the motor side</b> and <b>Lube hole under each seat</b>.</p>
+    <p><b>Cross brace under the axle</b>, <b>Buttress on the motor side</b>, <b>Lube hole under each seat</b> and <b>Room for the motor's solder tab</b>: a notch in the holder where a tab of a motor across the car would meet it.</p>
     <p>The brace's <b>top, above the floor</b> is worked out when left at 0: 1.2 mm under the axle, 5 mm at most. Set your own height and <b>width, along the car</b> to make it stiffer or lower. On an inline the crown gear turns over the brace with its hub towards the upright, so the brace is cut away under the crown and its hub, with <b>Room round the gear and its hub</b> round them, whatever its height.</p>
     <p class="help-tip"><b>Tip:</b> the printer's fix for sideways holes is added to the seat. Print the calibration coupon to find it. Sizes marked unconfirmed are worth measuring.</p>`,
   },
@@ -158,6 +162,7 @@ export default [
     body: `<p>The lugs are where the pod is screwed to the chassis. The chassis's pod mounts follow them. With the motor mount built into the chassis (<b>Pod › Base plate</b>) they are not used. Untick <b>Build the lugs</b> to leave them off.</p>
     <ul class="help-list">
       <li><b>Pattern, along</b> and <b>Pattern, across</b>: the distance between the screws. The default 63.2 × 20 was measured on printed Slot.it-compatible chassis and pods.</li>
+      <li><b>Front screws, apart</b>: when they are closer together or wider apart than the rear ones, as on Carrera's holder. 0 keeps them the same.</li>
       <li><b>Rear screws behind the axle</b>: where the pattern sits along the pod.</li>
       <li><b>Lug diameter</b> and <b>Lug thickness</b>.</li>
       <li><b>Screw hole</b>: the hole through each lug. The printer's fix for upright holes is added to it.</li>

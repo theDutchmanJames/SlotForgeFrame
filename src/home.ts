@@ -183,6 +183,7 @@ export function shownDesigns<T extends DesignCard>(list: T[], { scale = 'all', q
 export const NEW_SCALES: [scale: string, title: string, kind: string, about: string][] = [
   ['1/32', '1/32', 'Chassis + pod', 'Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.'],
   ['1/24', '1/24', 'Chassis + pod', 'Larger motors, 3 mm axles and flanged bearings.'],
+  ['c124', 'Carrera 124', 'Chassis + holder', 'For Carrera Digital 124 cars: their motor, gears, decoder and hinged guide arm.'],
   ['1/43', '1/43', 'One part', 'One part, with a mount built in for an FF-030 slimline can.'],
   ['1/64', '1/64 HO', 'One part', 'One part with an N20 can: pickup shoes, a guide pin and traction magnets.'],
 ];

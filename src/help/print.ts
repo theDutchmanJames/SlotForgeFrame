@@ -39,6 +39,21 @@ export default [
     <p class="help-tip"><b>Tip:</b> the fixes belong to this design. Save them as a printer under <b>Library › Printers</b> to use them in other designs.</p>`,
   },
   {
+    id: 'fitpiece',
+    tool: 'fitpiece',
+    title: 'Fit test piece',
+    note: 'Your motor, pod screws, hinge pin, guide and decoder on one small plate, to try them before you print a whole chassis.',
+    words: 'fit test piece try parts motor seat screws hinge pin guide decoder posts carrera digital 124 unconfirmed sizes',
+    related: ['coupon', 'carrera', 'motorSeat', 'lugs'],
+    body: `<p>Some sizes come from photos or from sellers, not from a drawing. This small print tells you whether they are right for your parts. It has what your design uses, in this order: the motor's seat, the places of the pod's screws, three holes for the hinge pin, the guide's hole and the decoder's posts.</p>
+    <ol class="help-howto">
+      <li><b>Export the test piece</b> and print it with the settings you use for the chassis.</li>
+      <li>Try your motor, guide and pin in it, and lay the decoder and your own motor holder on it.</li>
+      <li>Change what doesn't fit where the list in the panel says, and print it again if you want to be sure.</li>
+    </ol>
+    <p>The <b>Calibration coupon</b> is something else: it finds how much smaller your printer makes every hole.</p>`,
+  },
+  {
     id: 'inspect',
     tool: 'inspect',
     title: 'Clearance inspection',

@@ -766,14 +766,14 @@ export const checks: BrowserCheck[] = [
     await app.tool('pod', 'drivetrain');
     await page.click('#panel [data-act=library][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
-    assert.equal(await rows(), 11, 'eleven built-in motors');
+    assert.equal(await rows(), 13, 'thirteen built-in motors');
     assert.match(await page.locator('#dialog .detail').innerText(), /built in/i);
     assert.equal(await page.locator('#dialog [data-d=delete]').isDisabled(), true, 'a built-in entry cannot be deleted');
     assert.equal(await page.locator('#dialog [data-d=cfield]').count(), 0, 'or edited');
     // Duplicate the long can and change the copy.
     await page.locator('#dialog .plist .prow', { hasText: 'Long can' }).click();
     await page.click('#dialog [data-d=dup]');
-    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 12);
+    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 14);
     assert.match(await page.locator('#dialog .plist .prow.cur').innerText(), /Long can \(FK-180[^)]*\) \(copy\)[\s\S]*Yours[\s\S]*Unconfirmed/);
     await page.locator('#dialog [data-d=cname]').fill('Club long can');
     await page.locator('#dialog [data-d=cname]').press('Tab');
@@ -824,10 +824,10 @@ export const checks: BrowserCheck[] = [
     await page.click('[data-act=pop][data-pop=file]'); await page.click('.popmenu [data-act=library]');
     await page.click('#dialog [data-d=kind][data-kind=motor]');
     await page.waitForSelector('#dialog .plist .prow');
-    assert.equal(await rows(), 11, 'their motor list is still only the built-in ones');
+    assert.equal(await rows(), 13, 'their motor list is still only the built-in ones');
     // Opening the motor's own file adds it to the list.
     await page.setInputFiles('input[type=file][accept=".framelib,.json"]', await app.tempFile(motorFile.name, motorFile.bytes));
-    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 12);
+    await page.waitForFunction(() => document.querySelectorAll('#dialog .plist .prow').length === 14);
     await page.click('#dialog [data-d=close]');
   }],
 
@@ -872,7 +872,7 @@ export const checks: BrowserCheck[] = [
     const big = (await app.design()).car;
     assert.deepEqual([big.wheelbase, big.front.tyreD, big.front.tyreW, big.rear.tyreD, big.rear.tyreW], [90, 24.5, 12.5, 26.5, 17]);
     await use('car', 'Carrera D124 Ford Capri');
-    assert.deepEqual([(await app.design()).car.front.inOut, (await app.design()).car.rear.inOut], [37.75, 40.5], 'half the track each side');
+    assert.deepEqual([(await app.design()).car.front.inOut, (await app.design()).car.rear.inOut], [33.25, 34], 'half the track each side');
     app.answer(true);
     await page.click('[data-act=pop][data-pop=file]');
     await page.click('[data-act=new][data-scale="1/32"]');

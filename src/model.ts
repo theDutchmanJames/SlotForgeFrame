@@ -15,7 +15,9 @@ export const FORMAT = 'slotforge-frame-project';
 export const VERSION = 1;
 // Files whose chassis is built in areas: an older Frame would drop the areas without a word, so it is made to refuse them.
 const AREAS_VERSION = 2;
-export const fileVersion = (d: Design) => (find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
+// The same for the parts a Carrera 1:24 chassis is made of (carrera.ts): a loose axle bar, a hinged guide arm and the rest.
+const PARTS_VERSION = 3;
+export const fileVersion = (d: Design) => (carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -27,6 +29,7 @@ import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.ts';
 import { newWing, cleanWing } from './wings.ts';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.ts';
 import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
+import { axleBar, carreraParts } from './carrera.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
 // ------------------------------------------------------------ the shapes of a design
@@ -109,13 +112,18 @@ export interface FillParams {
 export interface GuideParams {
   guide: string; along: number; side: number; hole: number; bossD: number; bossH: number; padD: number;
   tongueL: number; tongueW: number; tongueT: number; tongueGap: number;
-  holds: 'boss' | 'plate' | 'tongue'; plateL: number; plateW: number; plateT: number; plateSlot: number; plateSlotW: number;
+  holds: 'boss' | 'plate' | 'tongue' | 'arm'; plateL: number; plateW: number; plateT: number; plateSlot: number; plateSlotW: number;
   plateSlotEnd: number; plateScrew: number; plateHoles: number; platePitch: number; plateHoleFrom: number;
   // The raised braid feeder on the guide, just in front of its post, and the room it sweeps as the guide turns: kept
   // free of the plate ('window': an opening round it; 'nose': the chassis ends at a ring round the guide's post,
   // nothing ahead of it; 'none': nothing kept free). clipR: post to the feeder's near face; clipL: its depth along
   // the car; clipW: its width across, with the braid's ends; clipTurn: the guide turns that far each way.
   free: 'window' | 'nose' | 'none'; clipR: number; clipL: number; clipW: number; clipTurn: number;
+  // A hinged arm of its own under the front axle, as in Carrera's 1:24 cars: the guide sits hingeL ahead of a steel pin
+  // (hingeD). neckW wide at the hinge, headW round the guide, hingeT thick, hingeGap free all round. It drops hingeDrop
+  // and rises hingeRise at the guide, pressed down by `press`. hingeOwn: the arm is Carrera's, not printed.
+  hingeL: number; hingeD: number; neckW: number; headW: number; hingeT: number; hingeGap: number; hingeDrop: number; hingeRise: number;
+  press: 'leaf' | 'coil' | 'cable' | 'none'; hingeOwn: boolean;
 }
 export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
@@ -123,13 +131,18 @@ export interface ShoesParams {
 }
 export interface FrontAxleParams extends SeatParams {
   along: number; spread: number; width: number; slot: boolean; grub: number; travel: number; grubTop: boolean; independent: boolean;
-  mount: 'bracket' | 'bearing'; bThick: number; camber: number; stubLen: number;
+  mount: 'bracket' | 'bearing' | 'bar'; bThick: number; camber: number; stubLen: number;
+  // 'bar': the bearings lie in open saddles under one loose bar, held by two screws capS apart, capAhead ahead of the
+  // axle. capTravel: the axle can rise that far, against a spring in a pocket (capSpring across, 0: none) in the bar.
+  capAhead: number; capS: number; capScrew: number; capTravel: number; capSpring: number;
 }
 // padH: how far the mounts stand above the plate, and mountAround how much wider than the pads that is. Rails between the
 // mounts (along each side, across at the ends, or both) are mountRailW wide and mountRailH above the plate. The recess
 // is for a screw head under the chassis.
 export type MountRails = 'none' | 'sides' | 'ends' | 'all';
-export interface PodMountsParams { hole: number; padD: number; recessD: number; recessDepth: number; padH: number; mountAround: number; mountRails: MountRails; mountRailW: number; mountRailH: number }
+export interface PodMountsParams { hole: number; padD: number; recessD: number; recessDepth: number; padH: number; mountAround: number; mountRails: MountRails; mountRailW: number; mountRailH: number;
+  // slotL: the screw holes are slots that much longer than round, along the car.
+  slotL: number }
 export interface BodyMountsParams { posts: Post[]; padD: number; hole: number; recessD: number; recessDepth: number; height: number }
 export interface KickParams { fold: number; angle: number; strakes: number; strakeT: number; fillFloor: boolean; zone: KickZone; zoneHalf: number }
 export interface ProfileParams { points: Point[] }
@@ -146,7 +159,9 @@ export interface FrontEndParams {
   along: number; gap: number; armSide: number; armW: number; armT: number; armLen: number; armRoot: number;
   slotLen: number; slotW: number; slotEnd: number; screw: number; holes: number; pitch: number; holeFrom: number; channel: number; play: number;
 }
-export interface BaseParams { width: number; thickness: number; sideways: number; onTop: boolean; rest: number; drop: number; builtIn: boolean; onPlate: boolean }
+export interface BaseParams { width: number; thickness: number; sideways: number; onTop: boolean; rest: number; drop: number; builtIn: boolean; onPlate: boolean;
+  // own: the pod stands for a holder you have (Carrera's own): shown and checked, not exported.
+  own: boolean }
 export interface MotorSeatParams {
   wall: number; clear: number; strap: boolean; strapAt: number; strapW: number; strapT: number; strapClear: number;
   strapEar: number; strapHole: number; strapScrew: number;
@@ -163,8 +178,13 @@ export interface MotorSeatParams {
 export interface UprightsParams extends SeatParams {
   spread: number; buttress: boolean;
   gearMove: 'none' | 'axle' | 'motor'; offsets: number[]; axleForm: 'holes' | 'slot'; spacerPlay: number;
+  // bar: the two bearing holders on a loose bar behind the axle, screwed to the pod's tail with two screws barS apart,
+  // barBack behind the axle, in slots barSlot longer than round: slide it to set the play between the gears.
+  // tabNotch: room in the bearing holder for the motor's solder tab.
+  bar: boolean; barS: number; barBack: number; barSlot: number; barScrew: number; barT: number; tabNotch: boolean;
 }
-export interface LugsParams { patternX: number; patternY: number; rearBehindAxle: number; lugD: number; lugT: number; hole: number; float: number }
+// frontY: the front screws' own spacing across (0: as the rear ones, patternY).
+export interface LugsParams { patternX: number; patternY: number; frontY: number; rearBehindAxle: number; lugD: number; lugT: number; hole: number; float: number }
 // The shaping features (MULTI).
 export interface RibParams { points: Point[]; width: number; h0: number; h1: number; side: 'top' | 'under'; root: number; mirror: boolean }
 export interface WallParams { from: number; to: number; height: number; thick: number; lean: number; root: number; mirror: boolean }
@@ -178,7 +198,13 @@ export interface HolderParams {
   deep: number; wall: number; floor: number; mass: number; mirror: boolean; mould: boolean; mouldWall: number; mouldPlay: number;
 }
 export interface WireParams { along: number; side: number; gap: number; height: number; length: number; wall: number; mirror: boolean }
-export interface ChipParams { along: number; side: number; length: number; width: number; height: number; wall: number; clear: number }
+export interface ChipParams {
+  along: number; side: number; length: number; width: number; height: number; wall: number; clear: number;
+  // onPosts: the board on two screw posts instead of in a tray: postX behind its front edge, postY apart, postH high.
+  onPosts: boolean; postX: number; postY: number; postH: number; postD: number; postHole: number;
+  // Windows in the plate for the light and the switch underneath: from the board's front edge and its middle.
+  led: boolean; ledX: number; ledY: number; ledD: number; sw: boolean; swX: number; swY: number; swL: number; swW: number;
+}
 export interface TabParams { along: number; length: number; reach: number; rise: number; mirror: boolean }
 export interface CutoutParams { points: Point[]; sink: number; round: number; mirror: boolean }
 
@@ -377,7 +403,8 @@ export function newShape<T extends ShapeType>(type: T, d: Design): Feature<T> {
     // Two small posts that hold a lead wire between them.
     wire: { along: 8, side: 11, gap: 1.4, height: 3, length: 3, wall: 1, mirror: true },
     // A low tray that a digital chip lies in.
-    chip: { along: 15, side: 0, length: 20, width: 13, height: 2.5, wall: 1, clear: 0.3 },
+    chip: { along: 15, side: 0, length: 20, width: 13, height: 2.5, wall: 1, clear: 0.3,
+      onPosts: false, postX: 3.7, postY: 37.8, postH: 6.5, postD: 4.4, postHole: 1.8, led: false, ledX: 14.5, ledY: -13, ledD: 5, sw: false, swX: 16.3, swY: 14, swL: 8, swW: 4.5 },
     // A tab that reaches out from the edge of the plate for the body to rest on; rise: a block on it, up to the body.
     tab: { along: mid, length: 10, reach: 3, rise: 0, mirror: true },
     // A free shape cut out of the plate, or sunk into it. sink: 0 cuts through.
@@ -543,7 +570,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // and tongueT thick (thinner than the plate, from below: softer), with tongueGap round it. It bends to let the guide rise.
       tongueL: S(14, 18), tongueW: S(6.5, 8), tongueT: S(1.0, 1.4), tongueGap: 0.8,
       holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5),
-      free: H('none', 'window'), clipR: S(3.6, 4.5), clipL: S(3.5, 4.5), clipW: S(8, 10), clipTurn: 40 }),
+      free: H('none', 'window'), clipR: S(3.6, 4.5), clipL: S(3.5, 4.5), clipW: S(8, 10), clipTurn: 40,
+      hingeL: S(36, 48), hingeD: 1.5, neckW: S(10, 14), headW: S(18, 26), hingeT: S(3, 4), hingeGap: 0.5, hingeDrop: S(3, 4), hingeRise: S(1, 1.5), press: 'leaf', hingeOwn: false }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -556,10 +584,11 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // In bearings with a stub axle per wheel (BRM S-411k/a), each stub is stubLen long from the outside of its wheel
       // (BRM S-416: 15.5, 17.5, 20 mm), and its seat may lean by `camber` degrees: negative leans the wheel's top in.
       camber: 0, stubLen: S(15.5, 17.5),
+      capAhead: S(6, 7), capS: S(28, 40), capScrew: 1.8, capTravel: 0, capSpring: 0,
       // raise: the axle's hole moved up (+) or down (−) in the mounts from where the front tyres put it. Up lowers
       // the front of the chassis by as much (the ride height BRM sets with shims or taller holders), down lifts it.
       raise: 0 }),
-    feature('podMounts', { hole: 1.8, padD: 5.8, recessD: 4.5, recessDepth: 0, padH: 0, mountAround: 0, mountRails: 'none', mountRailW: 3, mountRailH: 1 }),
+    feature('podMounts', { hole: 1.8, padD: 5.8, recessD: 4.5, recessDepth: 0, padH: 0, mountAround: 0, mountRails: 'none', mountRailW: 3, mountRailH: 1, slotL: 0 }),
     // One mount on the centre line between the guide and the front axle, one on it behind the rear axle.
     feature('bodyMounts', { posts: [{ along: S(-9.5, -12), side: 0 }, { along: wb + 16.6, side: 0 }], padD: 6.6, hole: 2.5, recessD: 4.5, recessDepth: 1.0, height: 4 }),
     feature('kickup', { fold: wb + 12.1, angle: 12, strakes: 7, strakeT: 0.8, fillFloor: true, zone: 'full', zoneHalf: S(12, 16) }),
@@ -598,7 +627,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // onTop: the pod sits on top of the chassis, resting on it by `rest` all round, where otherwise it drops into its opening.
     // drop: the motor and the axle moved up (+) or down (−) in the pod, through its floor.
     // builtIn: the pod is not a part of its own but built into the chassis, as on metal chassis: one part, no lugs or screws.
-    feature('base', { width: S(25.4, 30), thickness: 1.5, sideways: 0, onTop: false, rest: 2, drop: 0, builtIn: false, onPlate: false }),
+    feature('base', { width: S(25.4, 30), thickness: 1.5, sideways: 0, onTop: false, rest: 2, drop: 0, builtIn: false, onPlate: false, own: false }),
     // strap: a strap of its own over the motor's top (as on the GT40 conversion's motor mount), strapW wide along the
     // motor at strapAt from its middle, strapT thick, strapClear above the motor, with an ear each side reaching
     // strapEar past the seat's wall, screwed (strapHole) into a block on the pod drilled strapScrew.
@@ -624,9 +653,10 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // and the axle are at each spare place; the drawn place is 0. axleForm: spare axle places as separate holes, or as
       // one slot along the car with printed spacers ahead of and behind the bearing for each place (spacerPlay smaller
       // all round than the slot).
-      gearMove: 'none', offsets: [], axleForm: 'holes', spacerPlay: 0.1 }),
+      gearMove: 'none', offsets: [], axleForm: 'holes', spacerPlay: 0.1,
+      bar: false, barS: S(10, 14), barBack: S(6, 7), barSlot: 1.6, barScrew: 1.8, barT: 2, tabNotch: false }),
     // float: play for a pod that hangs on loosened screws: its screw holes are that much larger.
-    feature('lugs', { patternX: 63.2, patternY: 20, rearBehindAxle: 6.6, lugD: 4.6, lugT: 2.0, hole: 2.3, float: 0 }),
+    feature('lugs', { patternX: 63.2, patternY: 20, frontY: 0, rearBehindAxle: 6.6, lugD: 4.6, lugT: 2.0, hole: 2.3, float: 0 }),
   ];
   // At 1:24 the front axle starts in flanged 3 × 6 bearings, as on BRM, Plafit and Scaleauto chassis.
   if (big) { const fa = find(design.chassis, 'frontAxle')!.params; Object.assign(fa, { mount: 'bearing', bearing: 'mf63' }); useFrontBearing(fa, BEARINGS.mf63); }
@@ -694,6 +724,7 @@ export function gearPlaces(d: Design) {
   const up = find(d.pod, 'uprights');
   if (!on(up) || d.onePiece || d.pod.imported) return null;
   const p = up.params, mode = p.gearMove;
+  if (mode === 'axle' && axleBar(d)) return null;
   if (mode !== 'axle' && !(mode === 'motor' && d.drivetrain.layout === 'sidewinder')) return null;
   const offsets = [...new Set([0, ...(p.offsets ?? []).map((o) => round(o, 3))])].sort((a, b) => a - b);
   return { mode, offsets, lo: offsets[0], hi: offsets.at(-1)! };
@@ -744,7 +775,7 @@ export function guidePlate(d: Design) {
 // A pod built into the chassis: one part, as on metal chassis (Plafit, Schöler).
 export const builtIn = (d: Design) => !d.onePiece && !d.pod.imported && find(d.pod, 'base')?.params.builtIn === true;
 // The front axle in bearings: a bearing picked from the library sets the seat and the flange.
-export const frontBearings = (d: Design) => { const f = find(d.chassis, 'frontAxle'); return on(f) && f.params.mount === 'bearing' ? f.params : null; };
+export const frontBearings = (d: Design) => { const f = find(d.chassis, 'frontAxle'); return on(f) && f.params.mount !== 'bracket' ? f.params : null; };
 export function useFrontBearing(p: FrontAxleParams, b: Bearing | null | undefined) {
   if (!b) return;
   p.seat = b.seat;
@@ -761,7 +792,7 @@ export function useFrontBearing(p: FrontAxleParams, b: Bearing | null | undefine
 // Front stub axles in bearings: where each stub ends inside (from the centre line), and the camber its seat gives.
 export const frontStubs = (d: Design) => { const f = frontBearings(d); return f?.independent ? { inner: round(d.car.front.inOut + d.car.front.tyreW / 2 - f.stubLen, 3), camber: f.camber || 0, pivot: f.spread / 2 } : null; };
 // One axle tube needs one through axle.
-export const frontTube = (p: FrontAxleParams) => p.tube === true && p.independent !== true;
+export const frontTube = (p: FrontAxleParams) => p.mount !== 'bar' && p.tube === true && p.independent !== true;
 export const frontTubeSpread = (p: FrontAxleParams) => round((p.form === 'sphere' ? p.tubeLen - p.ballW + p.bThick : p.tubeLen) - p.bThick, 3);
 
 // A one-piece design: the chassis and the motor bay in one part (onepiece.ts). It starts as Peter's 1:43 chassis.
@@ -1209,7 +1240,7 @@ export function podLayout(d: Design): PodLayout {
   }
   const lugs = find(d.pod, 'lugs')!.params, base = find(d.pod, 'base')!.params;
   const rearX = d.car.wheelbase + lugs.rearBehindAxle, frontX = rearX - lugs.patternX;
-  const hy = lugs.patternY / 2;
+  const hy = lugs.patternY / 2, fy = lugs.frontY > 0 ? lugs.frontY / 2 : hy, bar = axleBar(d);
   const m = motorOf(d), place = motorPlace(d);
   const rad = (place.angle * Math.PI) / 180;
   const seat = find(d.pod, 'motorSeat')?.params ?? { wall: 2, clear: 0.3 };
@@ -1225,9 +1256,10 @@ export function podLayout(d: Design): PodLayout {
     : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => { const v = b * half[1] + (b > 0 ? slide[1] : slide[0]); return [place.x + Math.cos(rad) * a * half[0] - Math.sin(rad) * v, place.y + Math.sin(rad) * a * half[0] + Math.cos(rad) * v]; });
   const behind = (on(up) ? holderSize(up.params) / 2 + up.params.wall + 0.1 : 0) + (gp?.mode === 'axle' ? Math.max(0, gp.hi) : 0);
   return {
-    points: [[frontX, hy], [frontX, -hy], [rearX, hy], [rearX, -hy]],
+    points: [[frontX, fy], [frontX, -fy], [rearX, hy], [rearX, -hy]],
     x0: frontX + 3,
-    x1: Math.max(rearX - 3, d.car.wheelbase + behind),
+    // With a loose axle bar the floor ends just behind the axle: the pod's tail lies on the plate from there.
+    x1: bar ? d.car.wheelbase + Math.min(2.5, Math.max(1, lugs.rearBehindAxle - lugs.lugD / 2 - 1)) : Math.max(rearX - 3, d.car.wheelbase + behind),
     width,
     cy: 0, // the middle of the pod across the car
     seatFoot,
@@ -1239,7 +1271,7 @@ export function podLayout(d: Design): PodLayout {
 export function frontStub(d: Design) {
   const f = find(d.chassis, 'frontAxle');
   if (on(f) && f.params.independent && f.params.mount === 'bearing') return Math.max(0.3, frontStubs(d)!.inner);
-  return on(f) && f.params.independent && f.params.mount !== 'bearing' ? Math.max(1, f.params.spread / 2 - Math.max(f.params.thick, 5) / 2 - 1) : null;
+  return on(f) && f.params.independent && f.params.mount === 'bracket' ? Math.max(1, f.params.spread / 2 - Math.max(f.params.thick, 5) / 2 - 1) : null;
 }
 // The middle of a closed mesh's weight and its volume: { x, y, z, volume }.
 export function centroidOf(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }) {
@@ -1463,7 +1495,7 @@ export function startDrive(d: Design): string[] {
       if (short > 0.01 && b.inset > 0) { b.inset = round(Math.max(0, b.inset - short), 2); said.push('the pulleys moved out, clear of the pod’s uprights'); }
     }
     // The front mounts stand clear of the front pulley.
-    const bl = beltLayout(d)!, t = fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick, edge = Math.abs(bl.y) - b.pulleyW / 2 - b.room - 0.3;
+    const bl = beltLayout(d)!, t = fa.params.mount !== 'bracket' ? fa.params.bThick : fa.params.thick, edge = Math.abs(bl.y) - b.pulleyW / 2 - b.room - 0.3;
     if (fa.params.spread / 2 + t / 2 > edge) { fa.params.spread = round(Math.max(8, 2 * (edge - t / 2)), 1); said.push('the front axle mounts moved in, to make room for the pulley'); }
     b.tensAt = round(d.car.wheelbase / 2, 1);
     // The front pulley that runs the front wheels the least faster than the rear ones.
@@ -1607,7 +1639,7 @@ function driveChecks(d: Design, add: AddCheck) {
     return;
   }
   // The span of the front axle's mounts along the car, for the motor and the guide to clear.
-  const axleReach = on(fa) ? (fa.params.mount === 'bearing' ? holderSize(fa.params) / 2 + fa.params.wall : fa.params.width / 2) : 0;
+  const axleReach = on(fa) ? (fa.params.mount !== 'bracket' ? holderSize(fa.params) / 2 + fa.params.wall : fa.params.width / 2) : 0;
   const fm = shaftLayout(d);
   if (fm) {
     const p = fm.p, front = fm.motor.x - m.length / 2, back = fm.motor.x + m.length / 2;
@@ -1632,7 +1664,7 @@ function driveChecks(d: Design, add: AddCheck) {
     if (Math.abs(fs.offset - dt.offset) > 0.3) add(false, 'The front crown does not meet its pinion', `The front axle sits ${fs.offset.toFixed(2)} mm above the shaft; the crown asks for ${dt.offset.toFixed(2)}, as at the rear. Raise or lower the front axle in its mounts (Features › Front axle bracket), or change the front tyres.`);
     else add(true, 'The front crown meets its pinion', `The front axle sits ${fs.offset.toFixed(2)} mm above the shaft, as the rear one does.`);
     if (on(fa) && fa.params.independent) add(false, 'A driven front axle needs to run through', 'The front crown sits on the axle: use one through axle, not a stub per wheel (Features › Front axle bracket).');
-    if (on(fa) && Math.abs(fs.crown.y) + 1.5 > fa.params.spread / 2 - (fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick) / 2) add(false, 'The front crown runs into an axle mount', 'Spread the front axle mounts further apart.');
+    if (on(fa) && Math.abs(fs.crown.y) + 1.5 > fa.params.spread / 2 - (fa.params.mount !== 'bracket' ? fa.params.bThick : fa.params.thick) / 2) add(false, 'The front crown runs into an axle mount', 'Spread the front axle mounts further apart.');
     out_soft(add, 'The motor needs a shaft out of its endbell', `The front shaft is driven from a second shaft ${dt.shaft.backOut} mm out of the endbell. Few motors have one: check yours, or set its length (Pod › Drivetrain › Four-wheel drive).`);
     add(true, `Front runs ${fs.over >= 0 ? '+' : ''}${fs.over.toFixed(1)} %`, `Front ${fs.g.pinionT}:${fs.g.gearT}, rear ${gearOf(d).pinionT}:${gearOf(d).gearT}, with the tyres: how much faster the front wheels run over the ground than the rear ones. Racers run the front slightly faster (a few percent), so it pulls rather than drags.`);
   }
@@ -1640,7 +1672,7 @@ function driveChecks(d: Design, add: AddCheck) {
   if (bl) {
     if (on(fa) && fa.params.independent) add(false, 'A belt-driven front axle needs to run through', 'The front pulley sits on the axle: use one through axle, not a stub per wheel (Features › Front axle bracket).');
     const half = bl.b.pulleyW / 2 + bl.b.room, edge = Math.abs(bl.y) - half;
-    if (on(fa)) { const t = fa.params.mount === 'bearing' ? fa.params.bThick : fa.params.thick; if (fa.params.spread / 2 + t / 2 > edge) add(false, 'The front pulley runs into an axle mount', `The pulley needs the mount's outer face at ${edge.toFixed(1)} mm from the centre line; it is at ${(fa.params.spread / 2 + t / 2).toFixed(1)}. Bring the mounts closer together (Features › Front axle bracket), or the pulley out (less inset).`); }
+    if (on(fa)) { const t = fa.params.mount !== 'bracket' ? fa.params.bThick : fa.params.thick; if (fa.params.spread / 2 + t / 2 > edge) add(false, 'The front pulley runs into an axle mount', `The pulley needs the mount's outer face at ${edge.toFixed(1)} mm from the centre line; it is at ${(fa.params.spread / 2 + t / 2).toFixed(1)}. Bring the mounts closer together (Features › Front axle bracket), or the pulley out (less inset).`); }
     const up = find(d.pod, 'uprights');
     if (on(up) && uprightSpread(d) / 2 + flangeProud(up.params, 'out') > edge + podShift(d) * -Math.sign(bl.y)) add(false, 'The rear pulley runs into an axle upright', 'Bring the uprights closer together (Pod › Axle uprights), the pulley out (less inset), or use a narrower pulley. A sidewinder’s uprights stand far apart: an anglewinder or inline motor leaves more room.');
     const gs = gearSide(d);
@@ -1919,7 +1951,7 @@ export function decodeProject(text: string): Design {
     throw Error('This is not a SlotForge Frame file.');
   }
   if (d?.format !== FORMAT) throw Error('This is not a SlotForge Frame file.');
-  if (d.version > AREAS_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
+  if (d.version > PARTS_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
   if (!d.chassis?.features || !d.pod?.features || !d.car || !d.drivetrain) throw Error('This file is incomplete.');
   return cleanDesign(d);
 }
@@ -1932,12 +1964,16 @@ export function decodeProject(text: string): Design {
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
   mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing'], holds: ['boss', 'plate', 'tongue'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
+  hingeL: [10, 120], hingeD: [0.8, 4], neckW: [4, 40], headW: [6, 50], hingeT: [1, 12], hingeGap: [0.2, 3], hingeDrop: [0, 15], hingeRise: [0, 10],
+  capAhead: [3, 20], capS: [6, 80], capScrew: [0.8, 4], capTravel: [0, 6], capSpring: [0, 10],
+  barS: [4, 60], barBack: [4, 20], barSlot: [0, 5], barScrew: [0.8, 4], barT: [1, 6], frontY: [0, 100], slotL: [0, 6],
+  postX: [0, 100], postY: [4, 100], ledX: [0, 120], ledY: [-60, 60], ledD: [1, 20], swX: [0, 120], swY: [-60, 60], swL: [1, 30], swW: [1, 30],
   padH: [0, 15], mountAround: [0, 15], mountRailW: [0.4, 20], mountRailH: [0, 15],
   outerH: [0, 20], bulge: [0, 85], tongueL: [3, 60], tongueW: [1, 30], tongueT: [0.3, 10], tongueGap: [0.2, 5], clipR: [0.3, 40], clipL: [0.3, 30], clipW: [0.3, 40], clipTurn: [0, 90],
   shoeL: [2, 40], shoeW: [0.5, 10], shoeSink: [0, 3], shoePlay: [0, 1], hookL: [0, 10], springD: [0, 10], springAt: [0, 40], springDeep: [0, 10], wireD: [0, 3],

@@ -157,7 +157,7 @@ export function magnets(d: Design): Magnet[] {
   }
   const a = find(d.chassis, 'frontAxle'), g = find(d.chassis, 'guide'), b = find(d.chassis, 'bodyMounts');
   if (on(a)) {
-    const p = a.params, x = bracketX(d, p.along), bear = p.mount === 'bearing', w = (bear ? p.seat + 2 * p.wall : p.width) / 2, h = (bear ? p.bThick : p.thick) / 2;
+    const p = a.params, x = bracketX(d, p.along), bear = p.mount !== 'bracket', w = (bear ? p.seat + 2 * p.wall : p.width) / 2, h = (bear ? p.bThick : p.thick) / 2;
     put('a', x, p.spread / 2, 'Front axle mount');
     put('af', x - w, p.spread / 2 - h, 'Corner of the front axle mount');
     put('ab', x + w, p.spread / 2 - h, 'Corner of the front axle mount');
