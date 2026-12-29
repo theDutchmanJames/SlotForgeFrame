@@ -20,7 +20,7 @@ export const checks: BrowserCheck[] = [
   ['the app starts, builds the default design and passes its checks', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
     assert.equal(await page.locator('.brand').getAttribute('aria-label'), 'SlotForge Frame');
-    assert.equal(await page.locator('#menus [data-act=menu]').count(), 10);
+    assert.equal(await page.locator('#menus [data-act=menu]').count(), 11);
     assert.ok((await page.locator('#topview path.plate').count()) >= 1, 'the top view shows the plate');
     assert.match(await page.locator('#chk').innerText(), /Ready to print/);
     assert.deepEqual((await app.notes()).filter((n) => !n.ok && n.title !== 'The chassis is open beside the gear'), []);
@@ -1934,7 +1934,7 @@ export const checks: BrowserCheck[] = [
     await page.click('#top [data-act=help]');
     assert.equal(await page.locator('dialog.help-dialog').isVisible(), true);
     assert.equal(await page.locator('.help-startcard h3').innerText(), 'YOUR FIRST CHASSIS, STEP BY STEP');
-    assert.equal(await page.locator('.help-tile').count(), 12);
+    assert.equal(await page.locator('.help-tile').count(), 13);
     await page.fill('[data-help-search]', 'kick-up');
     assert.ok((await page.locator('.help-hit strong').allInnerTexts()).includes('Kick-up'));
     await page.click('.help-hit >> text=Kick-up');

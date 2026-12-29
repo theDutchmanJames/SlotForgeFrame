@@ -24,6 +24,7 @@ import { usualOutline } from './model.ts';
 import { frontRaise, rearRaise } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
+import { createExperimentsUI } from './experiments-ui.ts';
 import { areasOf, syncAreas } from './plate-areas.ts';
 import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, outlineSpots, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
@@ -229,11 +230,12 @@ const MENUS = [
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
   ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
   ['wings', 'Wings', 'wing', [['wing', 'Start and place', 'wing'], ['wingShape', 'Shape', 'profile'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and fixing', 'lug'], ['wingPrint', 'Print', 'print']]],
+  ['experiments', 'Experiments', 'final', [['centre', 'Moving centre', 'split'], ['flex', 'Flex test', 'ruler']]],
   ['print', 'Print', 'print', [['printer', 'Printer', 'print'], ['coupon', 'Calibration coupon', 'coupon'], ['fitpiece', 'Fit test piece', 'coupon'], ['inspect', 'Clearance inspection', 'ruler']]],
 ] as Menu[];
 const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs']);
 // A one-piece design has no drawn chassis and no pod: the One piece menu takes their place.
-const DRAWN_MENUS = new Set(['outline', 'shape', 'fill', 'features', 'pod']);
+const DRAWN_MENUS = new Set(['outline', 'shape', 'fill', 'features', 'pod', 'experiments']);
 // A new design from one of Home's tiles: a scale, or Carrera's 1:24 cars.
 const startDesign = (pick: string | undefined): Design => (isRally(pick) ? newRally(pick) : pick === 'c124' ? newCarrera124() : newDesign((pick as Scale) || '1/32'));
 const ownPod = (d: Design) => !d.pod.imported && !builtIn(d) && find(d.pod, 'base')?.params.own === true;
@@ -895,7 +897,7 @@ function weight(part: 'chassis' | 'pod') {
 
 // The menus, in groups down the left; the open menu's tools under it. The guided setup lists its steps there
 // instead (renderGuide), with the step's tools under the step you are at.
-const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece']], ['Extras', ['body', 'inserts', 'wings']], ['Output', ['print']]];
+const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece']], ['Extras', ['body', 'inserts', 'wings']], ['Try out', ['experiments']], ['Output', ['print']]];
 // What a tool is set to, beside its name: the feature's own short line.
 function toolLine(tool: string) {
   const f = featureOf(tool);
@@ -1644,6 +1646,8 @@ function driveSections(d: Design) {
 }
 
 const PANELS: Record<string, (d: Design) => string> = {
+  centre: (d) => expUI.panels.centre(d),
+  flex: (d) => expUI.panels.flex(d),
   wing: wingPanel('wing'),
   wingShape: wingPanel('wingShape'),
   wingPlates: wingPanel('wingPlates'),
@@ -2299,7 +2303,7 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   'g-extras'() {
     const names = Object.fromEntries(MENUS.flatMap((m) => m[3]).map(([id, n, i]) => [id, [n, i]]));
-    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']]];
+    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']], ['Experiments', ['centre', 'flex']]];
     return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
   },
   'g-check'(d) { return checkPanel(d, true); },
@@ -2545,6 +2549,14 @@ const areasUI = createAreasUI({
   grams: (v) => `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g`, weight: () => (weight('chassis') ? `${weight('chassis')} in ${MATERIALS[state.design.printer.material].name}` : ''), round: () => roundPod(),
   esc, ico, f1, f2, num, chk, sel, tiles, S, head, about, kv, P, zl,
 });
+const expUI = createExperimentsUI({
+  design: () => state.design, built: () => state.built, busy: () => !!state.busy, failed: () => !!state.error, rear: () => rearZero(), tool: () => state.tool,
+  commit: () => commit(), panel: () => renderPanel(), view: () => { if (state.view === 'top') topSVG(); }, sync: () => { if (state.view === '3d') syncViewport(); }, toast: (...a) => toast(...a),
+  save: (name, mesh) => download(encodeSTL(mesh, `SlotForge Frame ${name}`), `${name}.stl`, 'model/stl'), open: (tool) => { setTool(tool); render(); },
+  inches: () => inches(), name: () => shownName(state.design), esc, f1, f2, num, S, head, about, kv, P,
+  tilesOf: (list: string[][], now: string, what: string) => `<div class="tiles t3">${list.map(([v, label, svg]) => `<button class="tile ${v === now ? 'on' : ''}" data-act="exp" data-do="${what}" data-v="${v}" aria-pressed="${v === now}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`,
+});
+let posedAs = '';
 // The drawing tools over the top view (Inside › Layout and areas).
 function renderDrawbar() {
   const el = $('#drawbar'), html = partMode() || opMode() ? '' : areasUI.bar(state.view === 'top');
@@ -2573,6 +2585,8 @@ function renderPanel() {
     if (c && c.textContent!.trim().toLowerCase() === step) c.hidden = true;
   }
   if (active) $(`#panel [data-path="${active}"]`)?.focus();
+  // The chassis stands as built again when a tool that moves it is closed.
+  if (expUI.pose() !== posedAs) { posedAs = expUI.pose(); if (viewport) syncViewport(); }
 }
 
 // ------------------------------------------------------------ feature list, status
@@ -2590,6 +2604,7 @@ function describe(f: Feature, d: Design) {
     case 'kickup':
     case 'kickfront': return `${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre only' : 'sides only'} · ${p.strakes} strakes`;
     case 'profile': return `${p.points.length} points · up to ${f2(Math.max(...p.points.map((q: Point) => q[1])))} lift`;
+    case 'centre': return expUI.describe(f.params);
     case 'bodyPlate': return `${f2(p.length)} × ${f2(p.width)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`;
     case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
     case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
@@ -2777,6 +2792,7 @@ function topSVG() {
   const platePick = guided() ? 'data-pick="outline" ' : '';
   if (built) out.push(`<path ${platePick}class="plate fill" d="${ringPath(built.chassis)}"/>`);
   else if (!fixed) out.push(`<path ${platePick}class="plate fill" d="${ringPath([outlineRing(pts)])}"/>`);
+  out.push(expUI.over());
   if (on(guide)) {
     const p = guide.params;
     const gp = guidePlate(d);
@@ -3033,7 +3049,8 @@ function syncViewport() {
   viewport!.setInsert((insMode() ? state.insBuilt?.data?.mesh : wingMode() ? state.wingBuilt?.data?.mesh : null) ?? null);
   syncWing();
   if (!state.built) return;
-  viewport!.set({ chassis: state.built.chassis, pod: state.built.pod, parts: partsLayout(state.design), target: state.design.car.wheelbase / 2 });
+  const pose = expUI.posed(), parts = partsLayout(state.design);
+  viewport!.set({ chassis: pose?.chassis ?? state.built.chassis, pod: pose ? pose.pod : state.built.pod, parts: pose?.guide && parts.guide ? { ...parts, guide: { ...parts.guide, up: pose.guide } } : parts, target: state.design.car.wheelbase / 2 });
   carWheels();
 }
 // A warning under the car's front or rear wheels when their insert does not fit a wheel of that size.
@@ -3995,6 +4012,9 @@ const ACTIONS = {
   dellist(el: Acted) { getPath(el.dataset.path).splice(+el.dataset.i, 1); commit(); },
   sameposts() { for (const q of find(state.design.chassis, 'bodyMounts')!.params.posts) delete q.h; commit(); },
   rideway(el: Acted) { Object.assign(state.ride, { way: el.dataset.v === 'up' ? 'up' : 'stay', from: null, rises: 0 }); renderPanel(); },
+  exp(el: Acted) { expUI.act(el as Parameters<typeof expUI.act>[0]); },
+  centremounts() { if (expUI.mounts()) commit(); },
+  centreopen() { setTool('centre'); render(); },
   ridepose(el: Acted) { state.ride.pose = el.dataset.v === 'hang' ? 'hang' : 'run'; renderPanel(); },
   spacerfit() { fitGuide(state.design); commit(); },
   headadd() {
@@ -4191,6 +4211,7 @@ function onChange(e: Event) {
     (state.inspection as Record<string, unknown>)[k]=v;if(k==='pair'||k==='range'){state.inspection.result=null;state.inspection.error=null;state.inspection.busy=false;state.inspection.reset++;}
     syncEditorViewport();renderPanel();return;
   }
+  if (el.dataset.exp) return expUI.field(el, false);
   if (el.dataset.ride) {
     if (el.dataset.ride === 'follow') { state.ride.follow = el.checked; if (el.checked) rideTo(state.ride.way === 'stay' ? state.design.car.clearance : state.design.car.rear.tyreD, false); else renderPanel(); return; }
     return rideTo(parseFloat(el.value.replace(',', '.')) * (inches() && el.type !== 'range' ? 25.4 : 1), false);
@@ -4451,6 +4472,7 @@ function wire() {
   // Home: finding, ordering and renaming designs.
   app.addEventListener('input', (e) => {
     if ((e.target as FieldEl).id === 'homeq') { state.homeFilter.query = (e.target as FieldEl).value; renderHomePage(); }
+    if ((e.target as FieldEl).dataset.exp && (e.target as FieldEl).type === 'range') expUI.field(e.target as HTMLInputElement, true);
     if ((e.target as FieldEl).dataset.ride && (e.target as FieldEl).type === 'range') rideTo(+(e.target as FieldEl).value, true);
   });
   app.addEventListener('keydown', (e) => {

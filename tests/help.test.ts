@@ -35,5 +35,5 @@ test('article ids are unique, every related id exists, and each article has its 
   assert.ok(!all.has('home'), '"home" is the start page of Help itself, not an article');
   assert.ok(all.has('first-chassis'), 'the guide the start page opens');
   for (const id of ['homepage', 'wheels', 'outline', 'drivetrain', 'check']) assert.ok(all.has(id), `first step ${id}`);
-  assert.equal(GROUPS.length, 12);
+  assert.equal(GROUPS.length, 13);
 });

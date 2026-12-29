@@ -19,8 +19,10 @@ const AREAS_VERSION = 2;
 const PARTS_VERSION = 3;
 // 4: a spacer under the guide.
 const SPACER_VERSION = 4;
+// 5: a moving centre.
+const CENTRE_VERSION = 5;
 export const hasSpacer = (d: Design) => { const g = d.onePiece ? null : find(d.chassis, 'guide'); return on(g) && !d.chassis.imported && g.params.spacerH > 0.05 && ['arm', 'boss', 'tongue'].includes(g.params.holds); };
-export const fileVersion = (d: Design) => (hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
+export const fileVersion = (d: Design) => (centreOn(d) ? CENTRE_VERSION : hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -34,6 +36,7 @@ import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout
 import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
 import { axleBar, carreraParts } from './carrera.ts';
 import { guideChecks, spineChecks } from './rally.ts';
+import { centreOn, centreChecks, type CentreParams } from './centre.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
 // ------------------------------------------------------------ the shapes of a design
@@ -230,7 +233,7 @@ export interface CutoutParams { points: Point[]; sink: number; round: number; mi
 export interface FeatureParamsMap {
   outline: OutlineParams; podOpening: PodOpeningParams; fill: FillParams; guide: GuideParams; shoes: ShoesParams;
   frontAxle: FrontAxleParams; podMounts: PodMountsParams; bodyMounts: BodyMountsParams; kickup: KickParams;
-  profile: ProfileParams; kickfront: KickParams; split: SplitParams; frontEnd: FrontEndParams; bodyPlate: BodyPlateParams;
+  profile: ProfileParams; kickfront: KickParams; split: SplitParams; frontEnd: FrontEndParams; bodyPlate: BodyPlateParams; centre: CentreParams;
   base: BaseParams; motorSeat: MotorSeatParams; uprights: UprightsParams; lugs: LugsParams;
   rib: RibParams; wall: WallParams; tunnel: TunnelParams; panel: PanelParams; level: LevelParams; window: WindowParams;
   rail: RailParams; holder: HolderParams; wire: WireParams; chip: ChipParams; tab: TabParams; cutout: CutoutParams;
@@ -333,7 +336,7 @@ export interface PartsLayout {
   back?: { x0: number; y0: number; x1: number; y1: number; z: number; d: number };
   pinion: { x: number; y: number; z: number; angle: number; d: number; length: number };
   gear: { x: number; y: number; z: number; d: number; width: number } | null;
-  guide: { x: number; y: number; length: number } | null;
+  guide: { x: number; y: number; length: number; up?: number } | null;
   shoes?: { x: number; y: number; length: number; width: number; z: number }[];
   bushes: { x: number; y: number; z: number; d: number; w: number; flange?: boolean; tilt?: number; py?: number; pz?: number }[];
   gearBoss: { x: number; y: number; z: number; d: number; width: number } | null;
@@ -382,6 +385,7 @@ export const FEATURE_NAMES: Record<FeatureType, string> = {
   split: 'Split part',
   frontEnd: 'Sliding front end',
   bodyPlate: 'Body plate',
+  centre: 'Moving centre',
   base: 'Base plate',
   motorSeat: 'Motor seat',
   uprights: 'Axle uprights',
@@ -627,6 +631,9 @@ export function newDesign(scale: Scale = '1/32'): Design {
       posts: [], postD: S(5.5, 6.5), postH: S(6, 8), postHole: 2.5,
       mould: false, mouldWall: 3, mouldPlay: 0.2,
       bracket: false, bracketL: S(34, 45), bracketH: S(10, 13), bracketT: 1.6, pinD: 1.6, pinEnd: 5, pinDown: 3 }, { enabled: false }),
+    // A middle that moves: see centre.ts.
+    feature('centre', { cKind: 'across', cNeck: S(18, 22), cEdge: 3, cGap: 0.8, pinX: 0, cPin: 1.5, cRise: 0.8, cDrop: S(3, 3.75), barX: S(10, 12), cScrew: 2, cTail: 'auto',
+      cutL: 16, twRail: 2, twAt: S(7, 8), twThick: 1, twTurn: 3 }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
     // off at `along` with `gap` of room behind it. Two arms (armW wide, armT thick, armLen behind the cut, armSide
@@ -1920,6 +1927,7 @@ export function checks(d: Design): Check[] {
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   guideChecks(d, add);
   spineChecks(d, add);
+  out.push(...centreChecks(d));
   if (!d.pod.imported && d.drivetrain.layout === 'inline' && d.drivetrain.offset < -1.55) add(false, 'The motor sits high above the axle', `${round(-d.drivetrain.offset, 2)} mm: a crown gear hardly reaches its pinion there. Turn the motor across the car (Pod › Motor and gears), or lower the chassis.`, true);
   driveChecks(d, add);
   shaftChecks(d, s, add);
@@ -1974,7 +1982,7 @@ export function decodeProject(text: string): Design {
     throw Error('This is not a SlotForge Frame file.');
   }
   if (d?.format !== FORMAT) throw Error('This is not a SlotForge Frame file.');
-  if (d.version > SPACER_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
+  if (d.version > CENTRE_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
   if (!d.chassis?.features || !d.pod?.features || !d.car || !d.drivetrain) throw Error('This file is incomplete.');
   return cleanDesign(d);
 }
@@ -1986,11 +1994,13 @@ export function decodeProject(text: string): Design {
 
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
+  cKind: ['across', 'twist'], cTail: ['auto', 'inner', 'outer'],
   mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
   holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], armShape: ['solid', 'vee'], hingeBy: ['pin', 'clips'], headForm: ['angled', 'round', 'square', 'own'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
+  cNeck: [6, 80], cEdge: [2, 12], cGap: [0.3, 3], pinX: [0, 200], cPin: [0.8, 4], cRise: [0.1, 5], cDrop: [0, 15], barX: [0, 80], cScrew: [1, 4], cutL: [6, 60], twRail: [0.8, 10], twAt: [4, 30], twThick: [0.4, 10], twTurn: [0.5, 15],
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
   legW: [1.5, 15], legS: [6, 100], rodD: [1.6, 4], clipPlay: [0, 0.8], headFront: [0, 60], headBack: [0, 100], legT: [0, 20], legEndW: [0, 20], legBow: [-15, 15], crotchR: [0, 30], armScrewD: [1, 3], armScrewX: [3, 80], armSpring: [0.5, 10], spacerH: [0, 15], spacerD: [4, 30],

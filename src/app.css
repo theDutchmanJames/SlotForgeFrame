@@ -385,6 +385,12 @@
 .arside text { fill: var(--muted); font: 10.5px var(--font-mono); text-anchor: middle; }
 
 /* The car from the side (Car: chassis height, Guide holder: guide spacer). Millimetres. */
+.flexnums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 8px; }
+.flexnums > div { display: grid; gap: 1px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--inset); }
+.flexnums b { font: 600 22px var(--font-mono); } .flexnums span { color: var(--muted); font-size: 12px; } .flexnums i { font-style: normal; font-size: 12px; font-weight: 600; }
+.flexbar { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+.flexbar i { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(70 130 200 / .4), rgb(255 195 50 / .8), rgb(255 30 30)); }
+.centreslide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); } .centreslide input { width: 100%; accent-color: var(--c-sel); }
 .ridesvg { display: block; width: 100%; margin: 2px 0 10px; border-radius: 8px; background: var(--inset); touch-action: none; }
 .ridesvg text { font: 600 4.4px var(--font-ui); fill: var(--ink); paint-order: stroke; stroke: var(--inset); stroke-width: 1.2px; }
 .ridesvg .rtrack { fill: var(--d-track); } .ridesvg .rslot { fill: var(--d-slot); opacity: .6; }

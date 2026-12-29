@@ -19,7 +19,7 @@ export interface GuideStep {
 }
 
 // What the step called Extras offers, as tools of the usual menus.
-export const EXTRA_TOOLS = ['kickup', 'kickfront', 'profile', 'rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'cutout', 'rail', 'split', 'holder', 'wire', 'chip', 'tab', 'shoes', 'frontAxle', 'frontEnd', 'bodyPlate', 'podMounts', 'podOpening'];
+export const EXTRA_TOOLS = ['kickup', 'kickfront', 'profile', 'rib', 'wall', 'tunnel', 'panel', 'level', 'window', 'cutout', 'rail', 'split', 'holder', 'wire', 'chip', 'tab', 'shoes', 'frontAxle', 'frontEnd', 'bodyPlate', 'centre', 'flex', 'podMounts', 'podOpening'];
 
 export const GUIDE_STEPS: GuideStep[] = [
   { id: 'scale', name: 'Scale', tools: ['g-scale'],

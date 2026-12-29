@@ -13,6 +13,7 @@ import ONEPIECE from './help/onepiece.ts';
 import BODY from './help/body.ts';
 import INSERTS from './help/inserts.ts';
 import WINGS from './help/wings.ts';
+import EXPERIMENTS from './help/experiments.ts';
 import PRINT from './help/print.ts';
 
 // Each group: its id, its title in the list, a line for its tile on the start page, and its articles.
@@ -45,6 +46,7 @@ export const GROUPS: HelpGroup[] = [
   { id: 'body', title: 'Body', words: 'Your body from Anvil on the chassis', topics: BODY },
   { id: 'inserts', title: 'Inserts', words: 'Wheel inserts and the calibration ring', topics: INSERTS },
   { id: 'wings', title: 'Wings', words: 'A rear wing for the body', topics: WINGS },
+  { id: 'experiments', title: 'Experiments', words: 'A moving centre and the flex test', topics: EXPERIMENTS },
   { id: 'print', title: 'Print', words: 'Printer, coupon and clearance', topics: PRINT },
 ];
 

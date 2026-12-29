@@ -15,6 +15,7 @@ import { editorChecks } from './browser/editor-checks.ts';
 import { areaChecks } from './browser/areas-checks.ts';
 import { carreraChecks } from './browser/carrera-checks.ts';
 import { rallyChecks } from './browser/rally-checks.ts';
+import { experimentsChecks } from './browser/experiments-checks.ts';
 
 const artifact = new URL('../dist/index.html', import.meta.url);
 if (!existsSync(artifact)) throw Error('Build the app with npm run build before running the browser test.');
@@ -132,7 +133,7 @@ try {
     assert,
   };
 
-  for (const [name, check] of [...checks,...editorChecks, ...areaChecks, ...carreraChecks, ...rallyChecks]) {
+  for (const [name, check] of [...checks,...editorChecks, ...areaChecks, ...carreraChecks, ...rallyChecks, ...experimentsChecks]) {
     if (only && !name.toLowerCase().includes(only)) continue;
     if (part && at++ % +part[2] !== +part[1] - 1) continue;
     ran++;

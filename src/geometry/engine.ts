@@ -3,6 +3,8 @@
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
 import { holderUp } from '../rally.ts';
+import { FEATURE_NAMES } from '../model.ts';
+import { centreOf, neckHalf, tailOn, twistHead, podFront, railStrain, railMost, type CentreInfo } from '../centre.ts';
 import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
 import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
 } from '../model.ts';
@@ -1605,6 +1607,142 @@ export function createEngine(wasm: ManifoldToplevel) {
   // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
   // channels on the rear part's top, each with a slot for a screw into a row of holes. Returns the whole
   // (both parts as they go together, for the views) and the two print parts.
+  // ------------------------------------------------------------ a moving centre
+  // Two parts on two short pins (across), or one part on two thin rails with a pin along it (twist).
+  type Centre = { solid: Manifold; extras: { name: string; solid: Manifold; show?: boolean }[]; info: CentreInfo; flex: Manifold | null; poses?: { front: Manifold; rear: Manifold; rails: Manifold } };
+  const aboutY = (s: Manifold, x: number, z: number, deg: number) => K(K(K(s.translate([-x, 0, -z])).rotate([0, deg, 0])).translate([x, 0, z]));
+  const aboutX = (s: Manifold, z: number, deg: number) => K(K(K(s.translate([0, 0, -z])).rotate([deg, 0, 0])).translate([0, 0, z]));
+  const MOVE = 'Experiments › Moving centre';
+  // `full` gives the same chassis with a closed plate: plastic is only added where that has it, so holes and pockets stay open.
+  function movingCentre(d: Design, whole: Manifold, full: () => Manifold, pod: Manifold, others: Manifold[], notes: Check[]): Centre | null {
+    const p = centreOf(d); // (Where it cannot go, checks() says why.)
+    if (!p) return null;
+    return p.cKind === 'across' ? centreAcross(d, whole, full(), pod, others, notes) : centreTwist(d, whole, full(), others, notes);
+  }
+  // What the gap or the cut goes through: a feature that loses something above or below the plate, or has its pocket opened.
+  function cutThrough(d: Design, whole: Manifold, kept: Manifold[], gone: CrossSection, z0: number, top: number, notes: Check[]) {
+    const lost = K(whole.subtract(u3(kept))), bits = [K(lost.trimByPlane([0, 0, 1], top + 0.1)), K(lost.trimByPlane([0, 0, -1], -(z0 - 0.1)))].flatMap((s) => (s.isEmpty() ? [] : s.decompose().map(K))).filter((s) => s.volume() > 1).map((s) => s.boundingBox());
+    for (const f of d.chassis.features) {
+      if (!on(f)) continue;
+      const boxes: [number, number, number, number][] = [], round = (x: number, y: number, a: number, b: number) => boxes.push([x - a, y - b, x + a, y + b]);
+      if (f.type === 'holder') { const q = f.params, bar = q.shape === 'bar'; round(q.along, q.side, (bar ? q.length : q.d) / 2 + q.wall, (bar ? q.width : q.d) / 2 + q.wall); }
+      else if (f.type === 'chip') round(f.params.along, f.params.side, f.params.length / 2 + f.params.wall, f.params.width / 2 + f.params.wall);
+      else if (f.type === 'wire') round(f.params.along, f.params.side, f.params.length / 2, f.params.gap / 2 + f.params.wall);
+      else if (f.type === 'tunnel') round((f.params.x0 + f.params.x1) / 2, f.params.side, Math.abs(f.params.x1 - f.params.x0) / 2, f.params.width / 2 + f.params.wall);
+      else if (f.type === 'panel') round(f.params.along, 0, f.params.thick, f.params.width / 2);
+      else if (f.type === 'level') boxes.push([Math.min(f.params.x0, f.params.x1), Math.min(f.params.y0, f.params.y1), Math.max(f.params.x0, f.params.x1), Math.max(f.params.y0, f.params.y1)]);
+      else if (f.type === 'rib') f.params.points.forEach((q, i, all) => { const n = all[i + 1], w = f.params.width / 2; if (n) boxes.push([Math.min(q[0], n[0]) - w, Math.min(q[1], n[1]) - w, Math.max(q[0], n[0]) + w, Math.max(q[1], n[1]) + w]); });
+      else continue;
+      if ('mirror' in f.params && f.params.mirror) boxes.push(...boxes.map(([a, b, x, y]): [number, number, number, number] => [a, -y, x, -b]));
+      if (boxes.some(([a, b, x, y]) => ((f.type === 'holder' || f.type === 'chip' || f.type === 'level') && K(gone.intersect(rect(a, b, x, y))).area() > 0.3) || bits.some((s) => s.min[0] < x && s.max[0] > a && s.min[1] < y && s.max[1] > b)))
+        notes.push({ ok: false, title: `The moving centre cuts through: ${FEATURE_NAMES[f.type].toLowerCase()}`, text: 'Move it wholly onto one of the two parts that move.' });
+    }
+  }
+  function centreAcross(d: Design, whole: Manifold, full: Manifold, pod: Manifold, others: Manifold[], notes: Check[]): Centre {
+    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, wb = d.car.wheelbase, tr = d.car.rear.tyreD / 2, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, lay = podLayout(d), L = partsLayout(d);
+    const g = find(d.chassis, 'guide')!.params, fa = find(d.chassis, 'frontAxle')!.params, bm = find(d.chassis, 'bodyMounts'), neck = neckHalf(d), half = lay.width / 2 + p.cEdge, cy0 = lay.cy ?? 0, x0 = podFront(d), x1 = Math.max(...lay.points.map((q) => q[0])) + 5, gap = p.cGap, ear = 3, tail = tailOn(d);
+    const tall = (c: CrossSection) => ext(c, 2 * BIG, -BIG), slab = (c: CrossSection) => ext(c, t, z0), grow = (c: CrossSection, by: number) => K(c.offset(by, by < 0 ? 'Miter' : 'Round'));
+    // The plate as if it were closed: extra plastic goes no further than this.
+    const shape = u2([poly(outlinePoints(find(d.chassis, 'outline')!.params.points)), K(whole.slice(z0 + Math.min(0.3, t / 2)))]);
+    // The inner part from above: the guide's nose, the ring round the pod, and the motor's corners.
+    let inner = u2([poly([[g.along - neck, -neck], [x0 - 6, -neck], [x0, cy0 - half], [x1, cy0 - half], [x1, cy0 + half], [x0, cy0 + half], [x0 - 6, neck], [g.along - neck, neck]].map(([x, y]) => [x, y])), disc(g.along, g.side, neck + 0.5), K(grow(K(pod.project()), p.cEdge).intersect(rect(x0, -BIG, wb - tr - 2, BIG)))]);
+    if (tail === 'inner') inner = u2([inner, K(shape.intersect(rect(wb - tr - 2, -BIG, BIG, BIG)))]);
+    // How far a shape reaches at one side (s), at a place along the car.
+    const reach = (c: CrossSection, x: number, s: number) => { const q = K(c.intersect(rect(x - 0.2, -BIG, x + 0.2, BIG))).toPolygons().flat().map((v) => s * v[1]); return q.length ? Math.max(...q) : 0; };
+    const wide = (x: number, s: number) => Math.max(...[-4, 0, 4].map((e) => reach(inner, x + e, s))), left = (x: number) => Math.min(...[1, -1].map((s) => Math.min(reach(shape, x - 4, s), reach(shape, x + 4, s)) - wide(x, s))) - gap - ear;
+    let px = p.pinX > 0 ? p.pinX : wb - tr - 7;
+    if (!(p.pinX > 0)) while (px > x0 + 6 && left(px) < 2) px -= 1;
+    if (left(px) < 1.9) notes.push({ ok: false, title: 'The pins of the moving centre have too little plate beside them', text: `Each needs an ear of ${ear} mm and 2 mm of plate outside the inner part. Widen the outline beside the pod, move the pins, or turn the motor along the car (${MOVE}).` });
+    if (px + 4 > wb - tr) notes.push({ ok: false, title: 'The pins of the moving centre are beside the rear tyres', text: `Move them forward (${MOVE} › Pins).` });
+    const at = [1, -1].map((s) => ({ s, h: wide(px, s) }));
+    inner = u2([inner, ...at.map(({ s, h }) => (s > 0 ? rect(px - 3, h - ear, px + 3, h) : rect(px - 3, -h, px + 3, -h + ear)))]);
+    const far = grow(inner, gap), pr = p.cPin / 2, zh = top + pr + 0.4, earTop = zh + pr + 1.4, bx = Math.max(p.barX, fa.along + 3), bh = p.cScrew / 2 + 1.5;
+    // Plastic of its own, whatever the filling: along both sides of the gap, under the bar's feet and round the ears.
+    const podRoom = grow(K(pod.project()), 0.5), bandIn = K(K(inner.subtract(grow(inner, -3))).subtract(podRoom)), bandOut = K(grow(far, 3.2).subtract(far)), feet = u2([rect(bx - bh - 1.5, -neck - gap - 6, bx + bh + 1.5, neck + gap + 6), ...at.map(({ s, h }) => (s > 0 ? rect(px - 5, h + gap, px + 5, h + gap + ear + 2) : rect(px - 5, -h - gap - ear - 2, px + 5, -h - gap)))]);
+    let A = K(K(whole.intersect(tall(inner))).add(K(full.intersect(slab(bandIn))))), B = K(K(whole.subtract(tall(far))).add(K(full.intersect(slab(K(u2([bandOut, feet]).subtract(far)))))));
+    // Ahead of the guide only a thin strip would be left of the outer part: it is open at the nose. And behind, when the tail went along.
+    const open = [rect(-BIG, -neck - gap - 2.9, g.along + 4, neck + gap + 2.9), ...(tail === 'inner' ? [rect(wb - tr - 2 - gap, -BIG, BIG, BIG)] : [])];
+    B = K(B.subtract(tall(u2(open))));
+    for (const { s, h } of at) {
+      const side = (a: number, b: number): [number, number] => (s > 0 ? [a, b] : [-b, -a]), [a0, a1] = side(h - ear, h), [b0, b1] = side(h + gap, h + gap + ear), [c0, c1] = side(h - ear - 1, h + gap + ear + 1);
+      A = K(K(A.add(K(box(px - 3, a0, z0, px + 3, a1, earTop).subtract(tall(podRoom))))).subtract(cylY(px, zh, c0, c1, holeR(p.cPin + 0.2, bfix))));
+      B = K(K(B.add(box(px - 3, b0, z0, px + 3, b1, earTop))).subtract(cylY(px, zh, c0, c1, holeR(p.cPin, bfix))));
+    }
+    // The stop: a bar of the outer part over the inner one, just above the highest thing under it, with a screw down into it.
+    const under = K(A.intersect(box(bx - bh - 0.7, -neck, z0 - 1, bx + bh + 0.7, neck, BIG))), hi = under.isEmpty() ? top : Math.max(top, under.boundingBox().max[2]), per = wb / (wb - g.along), lift = p.cRise * per * ((px - bx) / px), bz = hi + lift, turnMost = Math.atan2(p.cDrop * per, px), headGap = p.cDrop * per * ((px - bx) / px), lean = Math.sin(turnMost) * (bz + 2 - zh) + 0.2;
+    const barShape = K(box(bx - bh, -neck - gap - 0.1, bz, bx + bh, neck + gap + 0.1, bz + 2).add(u3([1, -1].map((s) => box(bx - bh, Math.min(s * (neck + gap), s * (neck + gap + 3)), z0, bx + bh, Math.max(s * (neck + gap), s * (neck + gap + 3)), bz + 2)))));
+    const sr = holeR(p.cScrew + 0.3, fix), slot = u3([cylZ(bx - lean, 0, bz - 1, bz + 3, sr), cylZ(bx + lean, 0, bz - 1, bz + 3, sr), box(bx - lean, -sr, bz - 1, bx + lean, sr, bz + 3)]);
+    B = K(K(B.add(barShape)).subtract(slot));
+    // Solid round the screw, also in a frame or a lattice.
+    const screwed = slab(disc(bx, 0, p.cScrew / 2 + 2)), firm = K(full.intersect(screwed));
+    if (firm.volume() < 0.8 * screwed.volume()) notes.push({ ok: false, title: 'The screw of the stop bar has too little plate under it', text: `An opening is in its place. Move the bar (${MOVE} › Pins and stop).` });
+    A = K(K(A.add(firm)).subtract(cylZ(bx, 0, z0 - 1, bz + 1, holeR(p.cScrew - 0.4, fix))));
+    const [one, inBits] = tidy(A), [two, outBits] = tidy(B);
+    if (inBits > 1) notes.push({ ok: false, title: `The inner part of the moving centre is in ${inBits} pieces`, text: `Something cuts it apart. Close a window or an area there, or make its edge wider (${MOVE}).` });
+    if (outBits > 1) notes.push({ ok: false, title: `The outer part of the moving centre is in ${outBits} pieces`, text: `There is too little plate beside the pod to hold it together. Widen the outline, or let the tail go with the inner part (${MOVE}).` });
+    if (gap < 1.2 * d.printer.nozzle) notes.push({ ok: false, title: 'The gap of the moving centre is very small', text: `${gap} mm may close up in the print: at least ${(1.2 * d.printer.nozzle).toFixed(1)} mm with a ${d.printer.nozzle} nozzle (${MOVE}).` });
+    // Does it run free from all the way up to all the way down, and does it stop there? The inner part stays, the outer one turns.
+    const head = cylZ(bx, 0, bz + 2 + headGap + 0.05, bz + 2 + headGap + p.cScrew * 0.8, p.cScrew * 0.95), rearTyres = u3(L.wheels.filter((q) => q.x > wb / 2).map((q) => cylY(q.x, q.z, q.y - q.w / 2, q.y + q.w / 2, q.d / 2))), frontAxle = cylY(L.axles[0].x, L.axles[0].z, -L.axles[0].half, L.axles[0].half, L.axles[0].d / 2), deg = (up: number) => -(Math.atan2(up * per, px) * 180) / Math.PI;
+    const touch = (a: Manifold, b: Manifold) => K(a.intersect(b)).volume() > 0.4, seen = new Set<string>();
+    for (const up of [0.96 * p.cRise, 0, -0.5 * p.cDrop, -0.98 * p.cDrop]) {
+      const out = aboutY(two, px, zh, deg(up)), axle = aboutY(frontAxle, px, zh, deg(up)), loose = others.map((o) => aboutY(o, px, zh, deg(up)));
+      if (touch(out, one)) seen.add('its two parts touch');
+      if (touch(out, pod) || loose.some((o) => touch(o, pod))) seen.add('the outer part touches the pod');
+      if (touch(out, rearTyres)) seen.add('the outer part touches a rear tyre');
+      if (touch(axle, one) || touch(axle, head)) seen.add('the front axle touches the inner part or the screw');
+      if (loose.some((o) => touch(o, one) || touch(o, head))) seen.add('something on the outer part touches the inner part or the screw');
+    }
+    if (touch(frontAxle, barShape)) seen.add('the front axle runs into the stop bar');
+    // The pins go in from the sides: nothing may stand between their holes and the edge.
+    if (at.some(({ s, h }) => { const y = h + gap + ear + 0.2, path = cylY(px, zh, Math.min(s * y, s * BIG), Math.max(s * y, s * BIG), pr * 0.95); return K(path.intersect(two)).volume() > 0.2 || others.some((o) => K(path.intersect(o)).volume() > 0.2); }))
+      notes.push({ ok: false, title: 'A body mount or something else stands in the way of the pins', text: `The pins go in from the sides, ${px.toFixed(1)} mm behind the front axle. Keep that line free, or move the pins (${MOVE} › Pins and stop).` });
+    if (seen.size) notes.push({ ok: false, title: 'The moving centre does not run free', text: `Between all the way up and all the way down, ${[...seen].join(', and ')}. Give it more room, or let it move less (${MOVE}).` });
+    // Everything that carries the body belongs on the outer part.
+    if (on(bm) && bm.params.posts.some((q) => (q.side > 0.01 ? [1, -1] : [1]).some((s) => K(far.intersect(disc(q.along, s * q.side, bm.params.padD / 2))).area() > 0.3 || K(u2(open).intersect(disc(q.along, s * q.side, bm.params.padD / 2))).area() > 0.3)))
+      notes.push({ ok: false, title: 'A body mount stands on the inner part of the moving centre, or in its gap', text: `The body belongs on the outer part, with the front axle. Move the mount out to the side (${MOVE} › Move the body mounts out).` });
+    const bp = find(d.chassis, 'bodyPlate');
+    if (on(bp)) { const q = bp.params, spots = [1, -1].flatMap((a) => [1, -1].map((b) => disc(q.along + (a * q.mountX) / 2, (b * q.mountY) / 2, q.mountD / 2))); if (spots.some((s) => K(u2([far, ...open]).intersect(s)).area() > 0.3)) notes.push({ ok: false, title: 'The body plate stands on the inner part of the moving centre, or in its gap', text: 'Its four mounts belong on the outer part: set them further apart (Features › Body plate).' }); }
+    cutThrough(d, whole, [one, two], u2([K(far.subtract(inner)), K(u2(open).subtract(inner))]), z0, top, notes);
+    notes.push({ ok: true, title: `The guide drops ${p.cDrop} and rises ${p.cRise} mm with the moving centre`, text: `It prints as two parts, joined by two steel pins of ${p.cPin} x ${(2 * ear + gap).toFixed(0)} mm, with an M${p.cScrew} screw through the bar that sets the drop. Runs best on fast, flowing tracks: on tight ones such a car does not recover once it starts to tip.` });
+    const lock = K(box(bx - bh, -Math.min(4, neck + gap - 0.3), hi, bx + bh, Math.min(4, neck + gap - 0.3), bz).subtract(cylZ(bx, 0, hi - 1, bz + 1, sr)));
+    return { solid: two, extras: [{ name: 'moving centre', solid: one }, ...(lift > 0.15 ? [{ name: 'lock block', solid: lock, show: false }] : [])], info: { kind: 'across', x: px, z: zh, tail, pins: 2 * ear + gap, screw: { long: bz + 2 + headGap - z0, lock: bz + 2 - z0, gap: headGap } }, flex: null };
+  }
+  function centreTwist(d: Design, whole: Manifold, full: Manifold, others: Manifold[], notes: Check[]): Centre {
+    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, g = find(d.chassis, 'guide')!.params, fa = find(d.chassis, 'frontAxle')!.params, bm = find(d.chassis, 'bodyMounts');
+    const hx = fa.mount === 'bracket' ? fa.width / 2 : holderSize(fa) / 2 + fa.wall, c1 = podFront(d) - 1, first = fa.along + hx + 1, cut = Math.min(p.cutL, c1 - first), c0 = c1 - cut, at = p.twAt, inside = at - p.twRail / 2, neck = Math.min(4.5, inside - 0.8), head = twistHead(d), room = 0.8;
+    if (cut < 6) { notes.push({ ok: false, title: 'There is no room for the twisting centre', text: `Between the front axle mounts and the pod there is ${Math.max(0, c1 - first).toFixed(1)} mm; it needs at least 6. Use a longer wheelbase or a shorter pod.` }); return { solid: whole, extras: [], info: { kind: 'twist', x: c1, z: top }, flex: null }; }
+    if (neck < 2.5 || head < 4) notes.push({ ok: false, title: 'The rails of the twisting centre are too close together', text: `The tongue between them needs at least 5 mm. Move the rails out (${MOVE}).` });
+    // The front plate gets a notch for the tongue of the rear one, under a bar that holds the pin and stops the twist.
+    const xn = Math.max(g.along + g.bossD / 2 + 7.5, fa.along - 8.5), pr = p.cPin / 2, play = Math.max(0.05, head * Math.sin((p.twTurn * Math.PI) / 180)), bz = top + play, kz = bz + 1.2 + pr, bt = kz + pr + 1.2;
+    const strip = (y0: number, y1: number, up = BIG) => box(c0, y0, z0 - 1, c1, y1, up);
+    let plain = K(whole.subtract(u3([strip(-inside, inside), strip(at + p.twRail / 2, BIG), strip(-BIG, -at - p.twRail / 2), ...(p.twThick < t - 0.01 ? [box(c0, -BIG, z0 + p.twThick, c1, BIG, BIG)] : [])])));
+    // The rails and the plate at both their ends are solid, whatever the filling.
+    const shape = u2([poly(outlinePoints(find(d.chassis, 'outline')!.params.points)), K(whole.slice(z0 + Math.min(0.3, t / 2)))]), wide = Math.max(at + p.twRail / 2 + 3, head + room + 4.5);
+    const extra = u3([...[1, -1].map((s) => box(c0 - 0.5, Math.min(s * inside, s * (at + p.twRail / 2)), z0, c1 + 0.5, Math.max(s * inside, s * (at + p.twRail / 2)), z0 + Math.min(t, p.twThick))), ext(K(rect(xn - 5.5, -wide, c0, wide).intersect(shape)), t, z0), ext(K(rect(c1, -wide, c1 + 3, wide).intersect(shape)), t, z0),
+      // And a closed edge along the cut, so no rail of the frame ends in the air.
+      ext(K(u2([rect(c0 - 2, -BIG, c0, BIG), rect(c1, -BIG, c1 + 2, BIG)]).intersect(shape)), t, z0)]);
+    plain = K(plain.add(K(full.intersect(extra))));
+    const notch = u3([box(xn, -head - room, z0 - 1, xn + 7.6, head + room, bt + 0.01), box(xn + 7, -neck - room, z0 - 1, c0 + 0.01, neck + room, top + 0.01)]);
+    const tongue = u3([box(xn + 0.8, -head, z0, xn + 6.8, head, top), box(xn + 6, -neck, z0, c1 + 0.5, neck, top), box(c1 - 6, -3, z0, c1 + 1.5, 3, bt)]);
+    const bar = u3([box(xn + 1.3, -head - room - 0.1, bz, xn + 5.8, head + room + 0.1, bt), ...[1, -1].map((s) => box(xn + 1.3, Math.min(s * (head + room), s * (head + room + 3.5)), z0, xn + 5.8, Math.max(s * (head + room), s * (head + room + 3.5)), bt)), box(xn - 4.8, -3, z0, xn - 0.6, 3, bt)]);
+    const [y0x, y1x] = [xn - 6, c1 + 3], pinFront = cylX(0, kz, y0x, xn + 6.5, holeR(p.cPin, bfix)), pinRear = cylX(0, kz, c1 - 7, y1x, holeR(p.cPin + 0.2, bfix));
+    const front = K(K(K(K(plain.trimByPlane([-1, 0, 0], -c0)).subtract(notch)).add(bar)).subtract(pinFront)), rear = K(K(K(plain.trimByPlane([1, 0, 0], c1)).add(tongue)).subtract(pinRear)), rails = K(K(plain.trimByPlane([-1, 0, 0], -c1 - 0.02)).trimByPlane([1, 0, 0], c0 - 0.02));
+    const [solid, bits] = tidy(u3([front, rear, rails]));
+    if (bits > 1) notes.push({ ok: false, title: `The twisting centre falls into ${bits} pieces`, text: `The rails do not reach plate at both ends. Bring them closer together (${MOVE}).` });
+    cutThrough(d, whole, [solid], K(K(shape.intersect(u2([rect(c0, -BIG, c1, BIG), rect(xn, -head - room, xn + 7.6, head + room)]))).subtract(K(solid.slice(z0 + Math.min(0.2, t / 3))))), z0, top, notes);
+    const long = c1 + 1.5 - xn + 4.8, path = cylX(0, kz, xn - 4.5, c1 + long + 3, pr * 0.95);
+    if (K(path.intersect(solid)).volume() > 0.2 || others.some((o) => K(path.intersect(o)).volume() > 0.2)) notes.push({ ok: false, title: 'Something stands in the way of the pin of the twisting centre', text: `It goes in from behind, along the middle, with the pod out: keep the middle free from the nose to ${(c1 + long).toFixed(0)} mm behind the front axle.` });
+    const flex = K(plain.subtract(notch)), strain = railStrain(p, t, cut);
+    // Free up to the stop, both ways.
+    const f2 = K(K(front.trimByPlane([1, 0, 0], xn - 5)).add(none3()));
+    if ([0.96, -0.96].some((q) => K(aboutX(rear, kz, q * p.twTurn).intersect(f2)).volume() > 0.4)) notes.push({ ok: false, title: 'The twisting centre does not run free', text: `Something touches before the stop at ${p.twTurn} degrees. Let it twist less, or move what stands beside it (${MOVE}).` });
+    if (strain > 1) notes.push({ ok: false, title: `The rails of the twisting centre bend too far (${strain.toFixed(1)} %)`, text: `At the stop they would break sooner or later. At most ${railMost(p, t, cut).toFixed(1)} degrees with these rails; thinner, closer together or a longer cut allows more (${MOVE}).` });
+    if (play < d.printer.nozzle * 0.6) notes.push({ ok: false, soft: true, title: 'The stop of the twisting centre has very little room', text: `${play.toFixed(2)} mm under the bar is about one layer: it may print shut. ${p.twTurn} degrees is little; 3 or more is a good start.` });
+    if (cut < p.cutL - 0.05) notes.push({ ok: true, title: `The twisting centre is cut ${cut.toFixed(1)} mm long`, text: `There is no room for ${p.cutL} mm between the front axle and the pod.` });
+    if (on(bm) && bm.params.posts.some((q) => { const r = bm.params.padD / 2; return q.along + r > xn - 5 && q.along - r < c1 && (q.along + r > c0 || q.side - r < head + room + 3.5); })) notes.push({ ok: false, title: 'A body mount stands where the twisting centre moves', text: `Move it out to the side (${MOVE} › Move the body mounts out).` });
+    notes.push({ ok: true, title: `The front and the rear twist ${p.twTurn} degrees each way`, text: `One print, with a steel pin of ${p.cPin} x ${(c1 + 1.5 - xn + 4.8).toFixed(0)} mm along the middle. Push it in from behind, with the pod out.` });
+    return { solid, extras: [], info: { kind: 'twist', x: c1, z: kz, cut: [c0, c1], strain, pins: c1 + 1.5 - xn + 4.8 }, flex, poses: { front, rear, rails } };
+  }
   function slideFront(d: Design, notes: Check[], solid: Manifold, fe: FrontEnd, z0: number, top: number, t: number, fix: number, hole2: CrossSection): { solid: Manifold; split: { front: Manifold; rear: Manifold } | null } {
     const p = fe.p, ys = [fe.y, -fe.y], deep = Math.max(0, Math.min(p.channel, t - 0.4)), zb = top - deep, zt = zb + p.armT;
     const sr = holeR(p.slotW, 0), back = p.along + p.armLen + p.gap + p.play + 0.5;
@@ -2435,17 +2573,22 @@ export function createEngine(wasm: ManifoldToplevel) {
       boardNotes(design, pod.solid, notes, chassis.swept);
       const bar = pod.spacers.find((e) => e.name === 'axle bar');
       if (bar && K(bar.solid.intersect(chassis.solid)).volume() > 0.3) notes.push({ ok: false, title: 'The axle bar runs into the chassis', text: 'Make the wall round the bearings thinner, or move what stands beside it.' });
-      const overlap = K(chassis.solid.intersect(pod.solid)).volume();
+      const said = notes.length;
+      const mid = movingCentre(design, chassis.solid, () => buildChassis({ ...design, chassis: { ...design.chassis, features: design.chassis.features.map((f) => (f.type === 'fill' ? { ...f, params: { ...f.params, style: 'closed', areas: null } } : f)) } }, [], podFootprint(design)).solid, pod.solid, chassis.extras.filter((e) => e.show !== false && e.name !== 'guide spacer').map((e) => e.solid), notes);
+      for (const n of notes.slice(said)) if (!n.ok) n.act = /body mount/i.test(n.title) ? { label: 'Move the body mounts out', act: 'centremounts' } : { label: 'Go to Moving centre', act: 'centreopen' };
+      if (mid) { chassis.solid = mid.solid; chassis.extras.push(...mid.extras); chassis.split = null; chassis.top = polysOf(K(u3([mid.solid, ...mid.extras.filter((e) => e.show !== false).map((e) => e.solid)]).project())); }
+      const overlap = K((mid ? u3([chassis.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid).intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
+        ...(mid ? { centre: mid.info, flex: mid.flex ? meshOf(mid.flex) : null, poses: mid.poses ? { front: meshOf(mid.poses.front), rear: meshOf(mid.poses.rear), rails: meshOf(mid.poses.rails) } : null } : {}),
         // chassis and pod are for the eye: with the loose parts in their place. These are the parts as they are printed.
         print: { chassis: meshOf(chassis.solid), pod: meshOf(pod.solid) },
         chassis: meshOf(chassis.extras.some((e) => e.show !== false) ? u3([chassis.solid, ...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid)]) : chassis.solid),
         pod: meshOf(u3([pod.solid, ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)])),
         // Small parts printed on their own, such as a guide plate, and the part they go with.
-        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
+        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', show: e.show !== false, ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
         top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas, lugZ },

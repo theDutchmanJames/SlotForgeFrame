@@ -203,7 +203,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       // A guide pin (HO) goes straight down into the slot; a blade reaches back along it.
       const pin = p.guide.length <= 3;
       const blade = new THREE.Mesh(pin ? new THREE.BoxGeometry(p.guide.length, p.guide.length, 4) : new THREE.BoxGeometry(p.guide.length, 1.8, 7), mats.part);
-      blade.position.set(pin ? p.guide.x : p.guide.x - 2, p.guide.y, pin ? -1.5 : -3.5);
+      blade.position.set(pin ? p.guide.x : p.guide.x - 2, p.guide.y, (pin ? -1.5 : -3.5) + (p.guide.up ?? 0));
       g.add(blade);
     }
     for (const s of p.shoes ?? []) {
