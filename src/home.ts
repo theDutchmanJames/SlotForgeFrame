@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  '<b>Carrera 1:24</b>: a ready-made start with Carrera’s motor, gears, decoder and a hinged guide arm',
-  '<b>Drop arm</b>: solid or V-shaped, on a pin or clips, with a screw for its height and a head and legs you shape yourself',
-  '<b>Fit test piece</b>: a small print to try your motor, screws and guide in first',
+  '<b>Rally and raid</b>: four ready-made starts with four-wheel drive, a sprung front axle, a drop arm and a stiff spine',
+  '<b>Chassis height</b>: raise the chassis in a side view, and the motor, the guide and the body mounts follow',
+  '<b>Guide spacer</b>: brings the guide down to the track on a high car, and Final check says how deep it sits in the slot',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
