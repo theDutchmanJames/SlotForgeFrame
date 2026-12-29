@@ -124,6 +124,17 @@ export interface GuideParams {
   // and rises hingeRise at the guide, pressed down by `press`. hingeOwn: the arm is Carrera's, not printed.
   hingeL: number; hingeD: number; neckW: number; headW: number; hingeT: number; hingeGap: number; hingeDrop: number; hingeRise: number;
   press: 'leaf' | 'coil' | 'cable' | 'none'; hingeOwn: boolean;
+  // The head round the guide: its form, headFront ahead of the guide and headBack behind it (0: by its width); 'own' is
+  // drawn: headPts from its nose to its back, [along from the guide, half the width there].
+  headForm: 'angled' | 'round' | 'square' | 'own'; headFront: number; headBack: number; headPts: Point[];
+  // Of a V: legT thick (0: as the head), legEndW wide at the hinge (0: as at the head), bowed out by legBow halfway, and
+  // the crotch rounded by crotchR.
+  legT: number; legEndW: number; legBow: number; crotchR: number;
+  // armShape 'vee': two legs legW wide that run out to legS apart at the hinge, open between them, as NSR's drop arm.
+  // hingeBy 'clips': hooks on the arm that snap onto bars (rodD) in the chassis, without a pin (clipPlay: how much wider the hooks are bored). armScrew (always with a
+  // V): a bar on the chassis over the arm, armScrewX behind the guide, with a screw (armScrewD) down through it into
+  // the arm: its head stops the arm's drop. armSpring: room under the bar for a coil spring round the screw.
+  armShape: 'solid' | 'vee'; legW: number; legS: number; hingeBy: 'pin' | 'clips'; rodD: number; clipPlay: number; armScrew: boolean; armScrewD: number; armScrewX: number; armSpring: number;
 }
 export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
@@ -571,7 +582,8 @@ export function newDesign(scale: Scale = '1/32'): Design {
       tongueL: S(14, 18), tongueW: S(6.5, 8), tongueT: S(1.0, 1.4), tongueGap: 0.8,
       holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5),
       free: H('none', 'window'), clipR: S(3.6, 4.5), clipL: S(3.5, 4.5), clipW: S(8, 10), clipTurn: 40,
-      hingeL: S(36, 48), hingeD: 1.5, neckW: S(10, 14), headW: S(18, 26), hingeT: S(3, 4), hingeGap: 0.5, hingeDrop: S(3, 4), hingeRise: S(1, 1.5), press: 'leaf', hingeOwn: false }),
+      hingeL: S(36, 48), hingeD: 1.5, neckW: S(10, 14), headW: S(18, 26), hingeT: S(3, 4), hingeGap: 0.5, hingeDrop: S(3, 4), hingeRise: S(1, 1.5), press: 'leaf', hingeOwn: false,
+      armShape: 'solid', legW: S(3.5, 4.5), legS: S(24, 34), hingeBy: 'pin', rodD: 2, clipPlay: 0.2, headForm: 'angled', headFront: 0, headBack: 0, headPts: [], legT: 0, legEndW: 0, legBow: 0, crotchR: 3, armScrew: false, armScrewD: 2, armScrewX: 10, armSpring: 2.5 }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -1964,12 +1976,13 @@ export function decodeProject(text: string): Design {
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
   mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], armShape: ['solid', 'vee'], hingeBy: ['pin', 'clips'], headForm: ['angled', 'round', 'square', 'own'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
+  legW: [1.5, 15], legS: [6, 100], rodD: [1.6, 4], clipPlay: [0, 0.8], headFront: [0, 60], headBack: [0, 100], legT: [0, 20], legEndW: [0, 20], legBow: [-15, 15], crotchR: [0, 30], armScrewD: [1, 3], armScrewX: [3, 80], armSpring: [0.5, 10],
   hingeL: [10, 120], hingeD: [0.8, 4], neckW: [4, 40], headW: [6, 50], hingeT: [1, 12], hingeGap: [0.2, 3], hingeDrop: [0, 15], hingeRise: [0, 10],
   capAhead: [3, 20], capS: [6, 80], capScrew: [0.8, 4], capTravel: [0, 6], capSpring: [0, 10],
   barS: [4, 60], barBack: [4, 20], barSlot: [0, 5], barScrew: [0.8, 4], barT: [1, 6], frontY: [0, 100], slotL: [0, 6],
@@ -2008,7 +2021,8 @@ function cleanParams(def: AnyParams, raw: any, type: FeatureType): AnyParams {
         return xy;
       }).filter(Boolean) : [];
       out.points = pts.length >= (type === 'outline' ? 3 : 2) ? pts : dv.map((p: Point) => [...p]);
-    } else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
+    } else if (key === 'headPts') out.headPts = Array.isArray(v) ? v.slice(0, 40).map(pair).filter((q): q is number[] => !!q).map(([x, y]) => [Math.min(120, Math.max(-60, x)), Math.min(60, Math.max(0, y))]) : [];
+    else if ((key === 'cross' || key === 'length' || key === 'offsets') && Array.isArray(dv)) out[key] = Array.isArray(v) ? v.slice(0, 40).filter(Number.isFinite).map((x) => numIn(x, 0)) : [...dv];
     else if (key === 'posts') out.posts = Array.isArray(v) ? v.slice(0, 40).filter((q) => q && Number.isFinite(q.along) && Number.isFinite(q.side)).map((q) => ({ along: numIn(q.along, 0), side: Math.abs(numIn(q.side, 0)), ...(type === 'bodyMounts' && Number.isFinite(q.h) ? { h: Math.min(40, Math.max(0, q.h)) } : {}) })) : dv.map((q: Post) => ({ ...q }));
     else if (key === 'areas') out.areas = null; // cleanDesign reads it, once the rest of the design is there
     else if (typeof dv === 'boolean') out[key] = typeof v === 'boolean' ? v : dv;

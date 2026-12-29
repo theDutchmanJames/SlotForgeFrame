@@ -2,7 +2,7 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { axleBar, guideArm, chipBoard } from '../carrera.ts';
+import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
 import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
@@ -315,9 +315,16 @@ export function createEngine(wasm: ManifoldToplevel) {
     const guide = find(c, 'guide'), axle = find(c, 'frontAxle'), mounts = find(c, 'podMounts'), posts = find(c, 'bodyMounts');
     // A guide on a hinged arm: solid plate round the arm's opening, wide enough for the hinge's ears and for the bar
     // that stops the arm to rest on.
-    const arm = imp ? null : guideArm(d), armGap = arm ? Math.max(0.2, arm.p.hingeGap) : 0, armShape = arm ? poly(ringArea(arm.shape) > 0 ? arm.shape : arm.shape.slice().reverse()) : null;
-    const EAR = 3, armEarX = arm ? arm.hub + 1.2 : 0, armW = arm ? arm.p.neckW / 2 + armGap : 0;
-    if (arm) pads.push(K(armShape!.offset(armGap + Math.max(d.printer.minWall, 2.6), 'Round')), rect(arm.hinge - armEarX - margin, arm.p.side - armW - EAR - margin * 0.5, arm.hinge + armEarX + margin, arm.p.side + armW + EAR + margin * 0.5));
+    const arm = imp ? null : guideArm(d), armGap = arm ? Math.max(0.2, arm.p.hingeGap) : 0, armShape = arm ? u2(arm.shapes.map(poly2)) : null;
+    const EAR = 3, armEarX = arm ? arm.hub + 1.2 : 0;
+    const lipAt = arm ? Math.max(...[-1.5, 0, 1.5].map((dx) => armHalf(arm, arm.stopAt + dx))) + armGap : 0, lipW = 1.8;
+    // The bar over the arm, from one side of its opening to the other.
+    const barX = arm?.screwX ?? null, armBar = arm && barX !== null ? overArm(arm, z0, top, armGap) : null;
+    if (arm) {
+      pads.push(K(armShape!.offset(armGap + Math.max(d.printer.minWall, 2.6), 'Round')));
+      for (const [a, b] of arm.spans) pads.push(rect(arm.hinge - armEarX - margin, a - armGap - EAR - margin * 0.5, arm.hinge + armEarX + margin, b + armGap + EAR + margin * 0.5));
+      if (armBar) pads.push(rect(armBar.x0 - margin * 0.5, arm.p.side - armBar.half - EAR - margin * 0.5, armBar.x1 + margin * 0.5, arm.p.side + armBar.half + EAR + margin * 0.5));
+    }
     if (on(guide) && !arm) pads.push(disc(guide.params.along, guide.params.side, swing ? swing.ring.r : guide.params.padD / 2));
     // A body plate's mounts stand on solid plate.
     const bp = imp ? null : bodyPlate(d);
@@ -637,6 +644,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     }
     let plateSolid = null;
     const loose: Extra[] = [], swept: { name: string; solid: Manifold }[] = [];
+    let bridge: Manifold | null = null;
     if (gp) {
       // The guide in a plate of its own on the chassis: screw holes for it in the chassis, and a slot through
       // the chassis for the guide's post, as far as the plate slides.
@@ -652,37 +660,81 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (!gp.fits) notes.push({ ok: false, title: "No screw hole lines up with the guide plate's slot", text: 'Where the guide is now, the screw cannot reach a hole through the slot. Move the holes ("First hole behind the guide"), or lengthen the slot.' });
       else notes.push({ ok: true, title: `The guide slides ${gp.back.toFixed(1)} mm back and ${gp.forward.toFixed(1)} mm forward`, text: `Guide lead ${(d.car.wheelbase - p.along - gp.back).toFixed(1)} to ${(d.car.wheelbase - p.along + gp.forward).toFixed(1)} mm.${gp.steps ? ' The holes lie further apart than the slot is long: some places in between cannot be set.' : ''} Export › Chassis STL writes the plate as a part of its own.` });
     } else if (arm) {
-      // The arm hangs on a steel pin through two ears on the plate. Its underside is level with the chassis's.
-      const p = arm.p, y = p.side, W = p.neckW / 2, zh = top + p.hingeD / 2 + 0.3, zt = z0 + p.hingeT, pin = holeR(p.hingeD, bfix), leaf = p.press === 'leaf', coil = p.press === 'coil';
-      const hubTop = Math.max(zt, zh + arm.hub), barAt = coil ? arm.hinge - arm.hub - 6 : arm.hinge, barT = 1.6;
+      // The arm hangs on a steel pin through ears on the plate, or clips onto a bar in its opening. Its underside is
+      // level with the chassis's. (An arm you have, with hooks that point up as NSR's, hangs from bars over it.)
+      const p = arm.p, y = p.side, vee = p.armShape === 'vee', clip = p.hingeBy === 'clips', under = clip && p.hingeOwn, zt = z0 + p.hingeT, X = arm.hinge, legT = armLegT(arm);
+      // The arm flat on the bed: a V's legs may be thicker or thinner than its head.
+      const flat = () => (vee ? u3([ext(poly2(arm.shapes[0]), p.hingeT, z0), ext(u2(arm.shapes.slice(1).map(poly2)), legT, z0)]) : ext(armShape!, p.hingeT, z0));
+      const zh = armHinge(arm, z0, top);
+      // A V has no neck for a leaf to push on, and a bar for one would keep hooks from going on; and with a bar over the arm, the coil sits round its screw.
+      const leaf = p.press === 'leaf' && !vee && !clip, coil = p.press === 'coil' && barX === null, hubTop = Math.max(zt, zh + arm.hub), barAt = coil ? X - arm.hub - 6 : X, barT = 1.6;
       // What the leaf spring or the coil pushes against: a bar over the arm from ear to ear.
-      const barZ = coil ? zt + 3 + (p.hingeRise * (arm.hinge - barAt)) / p.hingeL : hubTop + 0.9, earTop = leaf ? barZ + barT : zh + p.hingeD / 2 + 1.6;
-      cut.push(ext(K(armShape!.offset(armGap, 'Round')), BIG, z0 - 1));
-      for (const s of [1, -1]) {
-        const a = y + s * armW, b = y + s * (armW + EAR);
-        add.push(box(arm.hinge - armEarX, Math.min(a, b), z0, arm.hinge + armEarX, Math.max(a, b), earTop));
-        if (coil) add.push(box(barAt - 2.2, Math.min(a, b), z0, barAt + 2.2, Math.max(a, b), barZ + barT));
+      const barZ = coil ? zt + 3 + (p.hingeRise * (X - barAt)) / p.hingeL : hubTop + 0.9, earTop = leaf ? barZ + barT : clip ? zh + p.rodD / 2 : zh + p.hingeD / 2 + 1.6;
+      const later: Manifold[] = [], opening2 = K(armShape!.offset(armGap, 'Round'));
+      cut.push(ext(opening2, BIG, z0 - 1));
+      for (const [a, b] of arm.spans) for (const [u, v] of [[a - armGap - EAR, a - armGap], [b + armGap, b + armGap + EAR]]) {
+        if (!clip || leaf || under) add.push(box(X - armEarX, u, z0, X + armEarX, v, earTop));
+        if (coil) add.push(box(barAt - 2.2, u, z0, barAt + 2.2, v, barZ + barT));
       }
-      const later: Manifold[] = [];
-      if (leaf || coil) later.push(box(barAt - (coil ? 2.2 : 1.5), y - armW - 0.01, barZ, barAt + (coil ? 2.2 : 1.5), y + armW + 0.01, barZ + barT));
+      for (const [a, b] of arm.spans) {
+        if (leaf || coil) later.push(box(barAt - (coil ? 2.2 : 1.5), a - armGap - 0.01, barZ, barAt + (coil ? 2.2 : 1.5), b + armGap + 0.01, barZ + barT));
+        // The bar the hooks hold: round, with a flat foot on the print bed.
+        if (clip) later.push(cylY(X, zh, a - armGap - 1, b + armGap + 1, p.rodD / 2), ...(under ? [] : [box(X - p.rodD * 0.28, a - armGap - 1, z0, X + p.rodD * 0.28, b + armGap + 1, zh)]));
+      }
+      if (!clip) { const all = arm.spans.flat(); cut.push(cylY(X, zh, Math.min(...all) - armGap - EAR - 1, Math.max(...all) + armGap + EAR + 1, holeR(p.hingeD, bfix))); }
+      const boss = cylZ(p.along, y, z0, Math.max(zt, top + p.bossH), p.bossD / 2), hole = cylZ(p.along, y, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix));
+      let solidArm: Manifold;
+      if (under) {
+        // The arm you have, as far as its photo shows it: hooks up, round the bars.
+        const hooks = arm.clips.flatMap(([a, b]) => [K(cylY(X, zh, a, b, arm.hub).subtract(u3([cylY(X, zh, a - 1, b + 1, p.rodD / 2 + 0.15), box(X - p.rodD * 0.44, a - 1, zh, X + p.rodD * 0.44, b + 1, BIG), box(X - BIG, a - 1, zh + p.rodD * 0.3, X + BIG, b + 1, BIG)])))]);
+        solidArm = K(u3([K(flat().subtract(u3(arm.clips.map(([a, b]) => cylY(X, zh, a - 1, b + 1, p.rodD / 2 + 0.15))))), ...hooks, boss]).subtract(hole));
+      } else {
+        // The arm: its shape, the hub round the pin or the hooks, the guide's boss, and without a screw a bar across that
+        // comes to rest on the plate when the arm is all the way down.
+        const stopZ = top + Math.max(0.2, arm.stopUp), sx = arm.stopAt, reach = lipAt + lipW, parts = [flat(), boss];
+        if (barX === null) parts.push(box(sx - 1.5, y - reach, stopZ, sx + 1.5, y + reach, Math.max(stopZ + 1.4, zt + 0.8)), ext(K(armShape!.intersect(rect(sx - 1.5, -BIG, sx + 1.5, BIG))), Math.max(stopZ + 0.5, zt) - z0, z0));
+        const gone = clip ? [hole, box(X - arm.hub - 1, -BIG, z0 - BIG, X + arm.hub + 1, BIG, z0)] : [hole];
+        for (const [a, b] of clip ? arm.clips : arm.spans) parts.push(cylY(X, zh, a, b, arm.hub), box(X - arm.hub * 1.6, a, z0, X, b, Math.max(zh, z0 + 0.4)));
+        for (const [a, b] of arm.spans) {
+          if (clip) {
+            // The hooks: open downwards, a little narrower than the bar, so that they snap over it; and nothing of
+            // the arm beside them within the bar's reach.
+            const r = (p.rodD + p.clipPlay) / 2, mouth = hookMouth(p.rodD);
+            gone.push(cylY(X, zh, a - 1, b + 1, r), box(X - mouth, a - 1, z0 - BIG, X + mouth, b + 1, zh));
+            for (const [u, v] of arm.clips.length > arm.spans.length ? [[arm.clips[0][1], arm.clips[1][0]]] : []) gone.push(box(X - arm.hub - 0.4, u, z0 - 1, X + arm.hub + 1, v, BIG));
+          } else gone.push(cylY(X, zh, a - 1, b + 1, holeR(p.hingeD + 0.2, bfix)), box(X, a - 1, z0 - BIG, X + arm.hub + 1, b + 1, zh - arm.hub * 0.8));
+        }
+        if (coil) gone.push(cylZ(barAt, y, zt - Math.min(1.6, p.hingeT * 0.4), zt + 9, 2.1));
+        if (barX !== null) gone.push(cylZ(barX, y, z0 - 1, zt + 1, holeR(p.armScrewD - 0.4, fix)));
+        const [one, bits] = tidy(K(u3(parts).subtract(u3(gone))));
+        solidArm = one;
+        if (bits > 1) notes.push({ ok: false, title: 'The guide arm falls apart', text: 'Its hinge or its screw takes too much of it away. Make it wider or thicker there (Features › Guide holder › Hinged arm).' });
+      }
+      if (barX !== null) {
+        // The bar on the chassis over the arm. The screw stands in the arm and leans with it: the hole is a slot along the car.
+        const { x0: b0, x1: b1, s0, s1, over, half: w } = armBar!, hr = holeR(p.armScrewD + 0.3, fix);
+        for (const s of [1, -1]) add.push(box(b0, Math.min(y + s * w, y + s * (w + EAR)), z0, b1, Math.max(y + s * w, y + s * (w + EAR)), over + 2));
+        later.push(K(box(b0, y - w - 0.01, over, b1, y + w + 0.01, over + 2).subtract(u3([cylZ(s0, y, over - 1, over + 3, hr), cylZ(s1, y, over - 1, over + 3, hr), box(s0, y - hr, over - 1, s1, y + hr, over + 3)]))));
+        // With the screw's head, as high as the arm lifts it.
+        bridge = K(box(b0, y - w - EAR, top, b1, y + w + EAR, over + 2).add(cylZ(barX, y, over + 2, over + 2 + p.armScrewD * 0.8 + (p.hingeRise * (X - barX)) / p.hingeL, p.armScrewD * 0.95)));
+        const place = 'Features › Guide holder › Hinged arm › Bar and screw, behind the guide';
+        if (b0 < p.along + p.bossD / 2 + 0.3) notes.push({ ok: false, title: 'The bar over the guide arm runs into the guide\'s boss', text: `Move it back (${place}).` });
+        if (b1 > X - armEarX) notes.push({ ok: false, title: 'The bar over the guide arm is at its hinge', text: `Move it forward (${place}).` });
+        else if (K(disc(barX, y, p.armScrewD / 2 + 1).subtract(armShape!)).area() > 0.05) notes.push({ ok: false, title: 'The guide arm\'s screw is at the edge of the arm', text: `It has no plastic round it there. Move it forward (${place}).` });
+        if (on(posts) && postPts.some(([x, y2]) => [1, -1].some((s) => K(rect(b0, Math.min(y + s * w, y + s * (w + EAR)), b1, Math.max(y + s * w, y + s * (w + EAR))).intersect(disc(x, y2, posts.params.padD / 2))).area() > 0.05))) notes.push({ ok: false, title: 'A body mount stands in the bar over the guide arm', text: `Move the mount out to the side (Features › Body mounts), or the bar along the arm (${place}).` });
+        if (hits3(cylZ(barX, y, over + 2, over + 40, p.armScrewD), cylY(AX(on(axle) ? axle.params.along : 0), z0 + h.frontAxle, -BIG, BIG, frontAxleD(d) / 2))) notes.push({ ok: false, soft: true, title: 'The front axle is over the guide arm\'s screw', text: `You can only turn the screw with the axle out. Or move it (${place}).` });
+      }
+      if (p.press === 'leaf' && !leaf) notes.push({ ok: false, soft: true, title: 'The guide arm has no leaf spring here', text: 'A V-shaped arm and one that clips on have no place for it. Choose a coil spring or the cables (Features › Guide holder › Hinged arm).' });
       if (later.length) loose.push({ name: 'later', solid: u3(later) });
-      cut.push(cylY(arm.hinge, zh, y - armW - EAR - 1, y + armW + EAR + 1, pin));
-      // The arm: head and neck, the hub round the pin, the guide's boss, and a bar across that rests on the plate
-      // when the arm is all the way down.
-      const lip = 1.8, stopZ = top + Math.max(0.2, arm.stopUp), sx = arm.stopAt, neck = K(armShape!.intersect(rect(sx - 1.5, -BIG, sx + 1.5, BIG)));
-      const reach = Math.max(W, (neck.isEmpty() ? W : Math.max(...neck.toPolygons().flat().map((q) => Math.abs(q[1] - y))))) + armGap + lip;
-      const parts = [ext(armShape!, p.hingeT, z0), K(cylY(arm.hinge, zh, y - W, y + W, arm.hub).add(box(arm.hinge - arm.hub * 1.6, y - W, z0, arm.hinge, y + W, zh))),
-        cylZ(p.along, y, z0, Math.max(zt, top + p.bossH), p.bossD / 2), box(sx - 1.5, y - reach, stopZ, sx + 1.5, y + reach, Math.max(stopZ + 1.4, zt + 0.8)), ext(neck, Math.max(stopZ + 0.5, zt) - z0, z0)];
-      const gone = [cylZ(p.along, y, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)), cylY(arm.hinge, zh, y - W - 1, y + W + 1, holeR(p.hingeD + 0.2, bfix)), box(arm.hinge, y - W - 1, z0 - BIG, arm.hinge + arm.hub + 1, y + W + 1, zh - arm.hub * 0.8)];
-      if (coil) gone.push(cylZ(barAt, y, zt - Math.min(1.6, p.hingeT * 0.4), zt + 9, 2.1));
-      const solidArm = K(u3(parts).subtract(u3(gone)));
       loose.push({ name: 'guide arm', solid: solidArm, own: p.hingeOwn });
       // All the way up and nearly all the way down, for the check that it runs free.
-      const turnBy = (lift: number) => K(K(K(solidArm.translate([-arm.hinge, 0, -zh])).rotate([0, (Math.atan2(lift, p.hingeL) * 180) / Math.PI, 0])).translate([arm.hinge, 0, zh]));
+      const turnBy = (lift: number) => K(K(K(solidArm.translate([-X, 0, -zh])).rotate([0, (Math.atan2(lift, p.hingeL) * 180) / Math.PI, 0])).translate([X, 0, zh]));
       swept.push({ name: 'up', solid: turnBy(p.hingeRise) }, { name: 'down', solid: turnBy(-0.9 * p.hingeDrop) });
-      if (p.headW > 0 && p.bossD > Math.min(p.headW, 2 * W + p.headW)) notes.push({ ok: false, title: 'The guide arm is narrower than its boss', text: 'Make the arm wider round the guide, or the boss thinner.' });
-      if (on(posts) && postPts.some(([x, y2]) => K(K(armShape!.offset(armGap, 'Round')).intersect(disc(x, y2, posts.params.padD / 2))).area() > 0.05)) notes.push({ ok: false, title: 'A body mount stands in the guide arm\'s opening', text: 'Move it out to the side, or behind the hinge (Features › Body mounts).' });
-      if (p.hingeT < 2 * d.printer.nozzle) notes.push({ ok: false, title: 'The guide arm is very thin', text: `${p.hingeT} mm bends and breaks easily.` });
+      if (clip && !under && p.rodD < 1.6) notes.push({ ok: false, soft: true, title: 'The guide arm\'s bars are thin', text: `Bars of Ø${p.rodD} mm break easily: 2 mm is a good start.` });
+      if (vee && Math.min(p.legW, p.legEndW || p.legW) < 2 * d.printer.nozzle) notes.push({ ok: false, title: 'The guide arm\'s legs are very thin', text: `${Math.min(p.legW, p.legEndW || p.legW)} mm is less than two lines wide.` });
+      if (K(disc(p.along, y, p.bossD / 2).subtract(armShape!)).area() > 0.3) notes.push({ ok: false, title: 'The guide arm is narrower than its boss', text: 'Make the arm wider round the guide, or the boss thinner.' });
+      if (on(posts) && postPts.some(([x, y2]) => K(opening2.intersect(disc(x, y2, posts.params.padD / 2))).area() > 0.05)) notes.push({ ok: false, title: 'A body mount stands in the guide arm\'s opening', text: 'Move it out to the side, or behind the hinge (Features › Body mounts).' });
+      if (Math.min(p.hingeT, legT) < 2 * d.printer.nozzle) notes.push({ ok: false, title: 'The guide arm is very thin', text: `${Math.min(p.hingeT, legT)} mm bends and breaks easily.` });
       if (p.press === 'none') notes.push({ ok: false, soft: true, title: 'Nothing presses the guide down', text: 'Only the arm\'s own weight does. Choose a spring, or let the cables press (Features › Guide holder › Hinged arm).' });
     } else if (on(guide)) {
       const p = guide.params;
@@ -1290,7 +1342,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     // The bar the guide arm's spring pushes against goes in after the opening is cut.
     const later = loose.filter((e) => e.name === 'later'), parts2 = loose.filter((e) => e.name !== 'later');
     if (later.length) solid = K(solid.add(u3(later.map((e) => e.solid))));
-    carreraNotes(d, solid, parts2, swept, top, notes);
+    carreraNotes(d, solid, parts2, swept, bridge, top, notes);
     let pieces: number;
     [solid, pieces] = tidy(solid);
     // A motor mount standing on the plate may be what joins it: buildBuiltIn counts the pieces with the mount in.
@@ -1329,7 +1381,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       const p = bp.p, play = Math.max(0, p.mouldPlay);
       moulds.push(castMould(rect(-p.pocketL / 2 + play, -p.pocketW / 2 + play, p.pocketL / 2 - play, p.pocketW / 2 - play), Math.min(p.pocketDeep, p.thick - 0.4), p.mouldWall, 'body plate weight mould', notes));
     }
-    return { solid, top: polysOf(base), areas: areaInfo && { cells: areaInfo.cells, free: areaInfo.free, loose: areaInfo.loose, volume: areaInfo.volume, big: areaInfo.big, tops: areaInfo.tops }, split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...parts2, ...floatParts, ...(moulds.filter(Boolean) as Extra[]), ...driveExtras] };
+    return { solid, swept: swept.map((q) => q.solid), top: polysOf(base), areas: areaInfo && { cells: areaInfo.cells, free: areaInfo.free, loose: areaInfo.loose, volume: areaInfo.volume, big: areaInfo.big, tops: areaInfo.tops }, split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...parts2, ...floatParts, ...(moulds.filter(Boolean) as Extra[]), ...driveExtras] };
   }
 
   // The decoders' boards that stand on posts, as they lie on the car.
@@ -1337,12 +1389,30 @@ export function createEngine(wasm: ManifoldToplevel) {
     const b = chipBoard(f.params), top = d.car.clearance + find(d.chassis, 'outline')!.params.thickness + f.params.postH;
     return box(b.x0, b.y0, top, b.x1, b.y1, top + 1.6);
   }));
-  function boardNotes(d: Design, pod: Manifold, notes: Check[]) {
+  function boardNotes(d: Design, pod: Manifold, notes: Check[], swept: Manifold[] = []) {
     const m = partsLayout(d).motor, can = K(K(box(-m.length / 2, -m.width / 2, -m.height / 2, m.length / 2, m.width / 2, m.height / 2).rotate([0, 0, m.angle])).translate([m.x, m.y, m.z]));
+    if (swept.some((a) => K(a.intersect(can)).volume() > 0.3 || K(a.intersect(pod)).volume() > 0.3)) notes.push({ ok: false, title: 'The guide arm runs into the motor mount', text: 'Make the arm shorter, or its legs further apart so that they pass beside it (Features › Guide holder › Hinged arm).' });
     if (boardsOn(d).some((b) => K(b.intersect(can)).volume() > 0.3 || K(b.intersect(pod)).volume() > 0.3)) notes.push({ ok: false, title: 'The decoder runs into the motor mount', text: 'Move it forward (Features › Chip mount).' });
   }
+  // The middle of the hinged arm's hinge: on a pin over the plate; on a bar in the arm's opening; or, for an arm you have
+  // whose hooks point up, on a bar over the arm.
+  const HOOK_UP = 0.6;
+  const armLegT = (arm: GuideArm) => (arm.p.armShape === 'vee' && arm.p.legT ? arm.p.legT : arm.p.hingeT);
+  const poly2 = (q: Point[]) => poly(ringArea(q) > 0 ? q : q.slice().reverse());
+  const armHinge = (arm: GuideArm, z0: number, top: number) => (arm.p.hingeBy !== 'clips' ? top + arm.p.hingeD / 2 + 0.3 : arm.p.hingeOwn ? z0 + armLegT(arm) + arm.p.rodD / 2 + 0.2 : z0 + arm.p.rodD / 2 + HOOK_UP);
+  // Half the opening of a hook that snaps over a bar: at least 0.35 mm narrower than the bar.
+  const hookMouth = (rod: number) => (rod - Math.max(0.35, rod * 0.18)) / 2;
+  const hits3 = (a: Manifold, b: Manifold) => K(a.intersect(b)).volume() > 0.05;
+  // The bar on the chassis over the arm: its height, for the arm's rise and a spring; the slot the screw needs in it as
+  // it leans with the arm, all the way up to all the way down; and how long and wide that makes the bar.
+  function overArm(arm: GuideArm, z0: number, top: number, gap: number) {
+    const p = arm.p, L = arm.hinge - arm.screwX!, zh = armHinge(arm, z0, top), over = z0 + Math.max(p.hingeT, armLegT(arm)) + (p.hingeRise * L) / p.hingeL + 0.4 + (p.press === 'coil' ? p.armSpring : 0);
+    const at = [-p.hingeRise, 0, p.hingeDrop].flatMap((drop) => { const q = Math.atan2(drop, p.hingeL); return [over, over + 2].map((z) => arm.hinge - L * Math.cos(q) - ((z - zh + L * Math.sin(q)) / Math.cos(q)) * Math.sin(q)); });
+    const s0 = Math.min(...at) - 0.1, s1 = Math.max(...at) + 0.1, r = p.armScrewD / 2 + 0.3 + 1.2, x0 = Math.min(arm.screwX! - 2.5, s0 - r), x1 = Math.max(arm.screwX! + 2.5, s1 + r);
+    return { over, s0, s1, x0, x1, half: Math.max(armHalf(arm, x0), armHalf(arm, x1), armHalf(arm, arm.screwX!)) + gap };
+  }
   // Do the guide arm, the front axle and the decoder's board keep clear of each other and of the chassis?
-  function carreraNotes(d: Design, solid: Manifold, parts: Extra[], swept: { name: string; solid: Manifold }[], top: number, notes: Check[]) {
+  function carreraNotes(d: Design, solid: Manifold, parts: Extra[], swept: { name: string; solid: Manifold }[], bridge: Manifold | null, top: number, notes: Check[]) {
     const L = partsLayout(d), fa = L.axles[0], wb = d.car.wheelbase, axles = [fa, L.axles[1]].filter(Boolean).map((a) => cylY(a.x, a.z, -a.half, a.half, a.d / 2));
     const boards = d.chassis.features.filter((f): f is Feature<'chip'> => f.type === 'chip' && on(f) && f.params.onPosts).map((f) => { const b = chipBoard(f.params); return { f, solid: box(b.x0, b.y0, top + f.params.postH, b.x1, b.y1, top + f.params.postH + 1.6) }; });
     const hits = (a: Manifold, b: Manifold) => K(a.intersect(b)).volume() > 0.3;
@@ -1353,11 +1423,15 @@ export function createEngine(wasm: ManifoldToplevel) {
       const [up, down] = swept.map((q) => q.solid), arm = guideArm(d)!, m = L.motor, bar = parts.find((e) => e.name === 'front axle bar');
       const at = Math.min(...[up, down].map((s) => s.boundingBox().min[2]));
       if (hits(up, axles[0])) notes.push({ ok: false, title: 'The guide arm runs into the front axle', text: 'All the way up it touches the axle. Make it thinner, let it rise less, or use larger front tyres (Features › Guide holder › Hinged arm).' });
+      if (hits(up, tyres) || hits(down, tyres)) notes.push({ ok: false, title: 'The guide arm runs into a front tyre', text: 'Make it narrower (Features › Guide holder › Hinged arm).' });
+      if (bridge && (hits(bridge, axles[0]) || hits(bridge, tyres) || (bar && hits(bridge, bar.solid)) || boards.some((b) => hits(bridge, b.solid)))) notes.push({ ok: false, title: 'The bar over the guide arm runs into something', text: 'The front axle, its bar, a tyre or the decoder is in the way of the bar or of the screw\'s head. Lower the bar: let the cables press instead of a spring, or let the guide rise less. Or move the bar along the arm (Features › Guide holder › Hinged arm › Bar and screw, behind the guide).' });
+      const lay = d.pod.imported ? null : podLayout(d), room = lay ? Math.min(lay.x0, ...lay.points.map((q) => q[0] - 3)) - arm.hub - 1.5 : Infinity, ends = arm.spans.flat();
+      if (lay && arm.hinge > room && Math.min(...ends.map((q) => Math.abs(q - (lay.cy ?? 0)))) < lay.width / 2 + 4) notes.push({ ok: false, title: 'The guide arm\'s hinge lies in the motor pod\'s place', text: arm.p.hingeOwn ? `This arm needs its hinge ${arm.p.hingeL} mm behind the guide; the pod leaves ${Math.floor(room - arm.p.along)} mm. Use a longer wheelbase or a pod that starts further back, or let Frame make a shorter arm.` : `Make the arm shorter: at most ${Math.floor(room - arm.p.along)} mm from hinge to guide (Features › Guide holder › Hinged arm).` });
       if (boards.some((b) => hits(up, b.solid))) notes.push({ ok: false, title: 'The guide arm runs into the decoder', text: 'Put the decoder on higher posts, or let the arm rise less.' });
       if (hits(up, solid) || hits(down, solid) || (bar && hits(up, bar.solid))) notes.push({ ok: false, title: 'The guide arm catches on the chassis', text: 'Between all the way up and all the way down it touches something. Give it more room round it, or move what stands beside it.' });
-      if (arm.hinge + arm.hub + 1 > m.x - m.width / 2 - 2 && Math.abs(m.angle) > 45) notes.push({ ok: false, title: 'The guide arm\'s hinge runs into the motor mount', text: 'Move the hinge forward (Features › Guide holder › Hinged arm).' });
+      if (arm.p.armShape !== 'vee' && arm.hinge + arm.hub + 1 > m.x - m.width / 2 - 2 && Math.abs(m.angle) > 45) notes.push({ ok: false, title: 'The guide arm\'s hinge runs into the motor mount', text: 'Move the hinge forward (Features › Guide holder › Hinged arm).' });
       if (arm.hinge > wb) notes.push({ ok: false, title: 'The guide arm\'s hinge is behind the rear axle', text: 'Make the arm shorter.' });
-      if (!notes.some((n) => !n.ok && n.title.startsWith('The guide arm'))) notes.push({ ok: true, title: `The guide drops ${arm.p.hingeDrop} and rises ${arm.p.hingeRise} mm on its arm`, text: `${at < 0.3 && at > -20 ? 'Down, the arm reaches the track: the slot and the track stop it first. ' : ''}${arm.p.hingeOwn ? 'The arm shown is Carrera\'s own, so it is not exported.' : 'Export › Chassis STL writes the arm as a file of its own. It goes in from above, before the front axle; push the pin through both ears.'}` });
+      if (!notes.some((n) => !n.ok && n.title.startsWith('The guide arm'))) notes.push({ ok: true, title: `The guide drops ${arm.p.hingeDrop} and rises ${arm.p.hingeRise} mm on its arm`, text: `${at < 0.3 && at > -20 ? 'Down, the arm reaches the track: the slot and the track stop it first. ' : ''}${arm.p.hingeOwn ? 'The arm shown is the one you have, so it is not exported.' : 'Export › Chassis STL writes the arm as a file of its own. ' + (arm.screwX === null ? 'It goes in from above, before the front axle; ' : arm.p.hingeBy === 'clips' ? 'It goes in from below: legs first, up through the opening, then swing the guide up; ' : 'It goes in from below; ') + (arm.p.hingeBy === 'clips' ? 'press its hooks over the bars.' : 'push the pin through the ears.')}` });
     }
     for (const b of boards) {
       if (axles.some((a) => hits(b.solid, a))) notes.push({ ok: false, title: 'The decoder runs into an axle', text: 'Move it along the car, or change the height of its posts (Features › Chip mount).' });
@@ -2087,10 +2161,10 @@ export function createEngine(wasm: ManifoldToplevel) {
     try {
       const fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, T = 2, wall = Math.max(1.6, 2 * d.printer.minWall), m = motorOf(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3, arm = guideArm(d);
       const lugs = find(d.pod, 'lugs'), chip = d.chassis.features.find((f): f is Feature<'chip'> => f.type === 'chip' && on(f) && f.params.onPosts);
-      const add: Manifold[] = [], cut: Manifold[] = [], items: { what: 'motor' | 'screws' | 'pin' | 'guide' | 'board'; x: number; w: number }[] = [];
+      const add: Manifold[] = [], cut: Manifold[] = [], items: { what: 'motor' | 'screws' | 'pin' | 'bars' | 'guide' | 'board'; x: number; w: number }[] = [];
       let x = 0, deep = 0;
       const room = (what: (typeof items)[number]['what'], w: number, dy: number) => { const x0 = x; items.push({ what, x: x0, w }); x += w; deep = Math.max(deep, dy); return x0 + w / 2; };
-      const put: (() => void)[] = [];
+      const put: (() => void)[] = [], bars: Manifold[] = [], apart: Manifold[] = [];
       if (!d.pod.imported) {
         const w = m.width + 2 * clear, l = m.length + 2 * clear, cx = room('motor', w + 2 * wall + 4, l + 2 * wall + 4);
         put.push(() => { add.push(K(box(cx - w / 2 - wall, -l / 2 - wall, 0, cx + w / 2 + wall, l / 2 + wall, T + 6).subtract(box(cx - w / 2, -l / 2, -1, cx + w / 2, l / 2, T + 7)))); cut.push(box(cx - w / 2, -l / 2, -1, cx + w / 2, l / 2, T + 1)); const r = m.bossD / 2 + 0.4; for (const s of [1, -1]) cut.push(box(cx - r, s * l / 2 - wall - 1, T, cx + r, s * l / 2 + wall + 1, T + 7)); });
@@ -2100,8 +2174,25 @@ export function createEngine(wasm: ManifoldToplevel) {
         put.push(() => { for (const [px, py] of pts) cut.push(cylZ(cx - long / 2 + px - x0, py - (podLayout(d).cy ?? 0), -1, T + 1, holeR(h, fix))); });
       }
       if (arm) {
-        const p = arm.p, cx = room('pin', 26, 14);
-        put.push(() => [0, 0.1, 0.2].forEach((more, i) => { const px = cx + (i - 1) * 8, z = T + p.hingeD / 2 + 1; add.push(box(px - 3, -4, 0, px + 3, 4, z + p.hingeD / 2 + 1.6)); cut.push(cylY(px, z, -5, 5, holeR(p.hingeD + more, bfix))); }));
+        const p = arm.p, clip = p.hingeBy === 'clips', cx = room(clip ? 'bars' : 'pin', 26, 14);
+        // For an arm you have: bars at three sizes, for its hooks. For a printed one: a bar as in the chassis, and three
+        // loose hooks with more and more play to try on it, marked with one to three notches.
+        if (clip) put.push(() => {
+          const zb = p.hingeOwn ? T + p.rodD / 2 + 2 : p.rodD / 2 + HOOK_UP;
+          (p.hingeOwn ? [-0.2, 0, 0.2] : [0, 0, 0]).forEach((more, i) => {
+            const px = cx + (i - 1) * 8, r = (p.rodD + more) / 2;
+            cut.push(box(px - 3, -3.5, -1, px + 3, 3.5, T + 1));
+            for (const s of [1, -1]) add.push(box(px - 2.2, s > 0 ? 3.5 : -6, 0, px + 2.2, s > 0 ? 6 : -3.5, zb + r));
+            bars.push(cylY(px, zb, -4, 4, r), ...(p.hingeOwn ? [] : [box(px - r * 0.56, -4, 0, px + r * 0.56, 4, zb)]));
+          });
+          if (p.hingeOwn) return;
+          const w = Math.min(4.5, p.armShape === 'vee' ? p.legW : 4) / 2, zh = p.rodD / 2 + HOOK_UP, mouth = hookMouth(p.rodD);
+          [-0.1, 0, 0.1].forEach((more, i) => {
+            const y = deep / 2 + 6 + i * (2 * w + 3), r = (p.rodD + Math.max(0, p.clipPlay + more)) / 2;
+            apart.push(K(u3([cylY(cx, zh, y - w, y + w, arm.hub), box(cx - 14, y - w, 0, cx, y + w, Math.max(armLegT(arm), zh))]).subtract(u3([cylY(cx, zh, y - w - 1, y + w + 1, r), box(cx - mouth, y - w - 1, -9, cx + mouth, y + w + 1, zh), box(cx - 20, y - 99, -9, cx + 9, y + 99, 0), ...Array.from({ length: i + 1 }, (_, k) => box(cx - 13 + k * 2, y - w - 1, -1, cx - 12 + k * 2, y - w + 0.6, 20))]))));
+          });
+        });
+        else put.push(() => [0, 0.1, 0.2].forEach((more, i) => { const px = cx + (i - 1) * 8, z = T + p.hingeD / 2 + 1; add.push(box(px - 3, -4, 0, px + 3, 4, z + p.hingeD / 2 + 1.6)); cut.push(cylY(px, z, -5, 5, holeR(p.hingeD + more, bfix))); }));
       }
       const g = find(d.chassis, 'guide');
       if (on(g)) { const p = g.params, cx = room('guide', p.bossD + 5, p.bossD + 5); put.push(() => { add.push(cylZ(cx, 0, 0, T + Math.min(4, p.bossH), p.bossD / 2)); cut.push(cylZ(cx, 0, -1, T + 9, holeR(p.hole, fix))); }); }
@@ -2109,7 +2200,8 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (!items.length) throw Error('This design has no parts to try.');
       add.push(box(0, -deep / 2, 0, x, deep / 2, T));
       for (const fn of put) fn();
-      const [solid] = tidy(K(u3(add).subtract(u3(cut))));
+      const [plate] = tidy(K(K(u3(add).subtract(u3(cut))).add(bars.length ? u3(bars) : box(0, 0, 0, 1, 1, T / 2))));
+      const solid = apart.length ? u3([plate, ...apart]) : plate;
       if (solid.status() !== 'NoError' || solid.isEmpty()) throw Error('The test piece could not be built.');
       const b = solid.boundingBox();
       return { mesh: meshOf(solid), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), items };
@@ -2283,7 +2375,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         : `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
-    boardNotes(d, pod.solid, notes);
+    boardNotes(d, pod.solid, notes, chassis.swept);
     return { print: { chassis: meshOf(solid), pod: null }, chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
   }
 
@@ -2330,7 +2422,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       heightNote(design, [chassis.solid, pod.solid], notes);
       tabNote(design, [chassis.solid, pod.solid], notes);
       drillNote(design, notes);
-      boardNotes(design, pod.solid, notes);
+      boardNotes(design, pod.solid, notes, chassis.swept);
       const bar = pod.spacers.find((e) => e.name === 'axle bar');
       if (bar && K(bar.solid.intersect(chassis.solid)).volume() > 0.3) notes.push({ ok: false, title: 'The axle bar runs into the chassis', text: 'Make the wall round the bearings thinner, or move what stands beside it.' });
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, gearsFor, newOnePieceDesign, newShape, find, checks, decodeProject, encodeProject, partsLayout, podLayout, moveRear, cleanPart, type Built as FrameBuilt, type Check, type Design, type Feature } from '../src/model.ts';
-import { newCarrera124, blankCarrera, guideArm, chipBoard, axleBar, postsOffArm, carreraParts, CARRERA_CHIP } from '../src/carrera.ts';
+import { newCarrera124, blankCarrera, guideArm, chipBoard, axleBar, postsOffArm, carreraParts, CARRERA_CHIP, NSR_ARM } from '../src/carrera.ts';
 import { anvilChassis } from '../src/anvil.ts';
 
 const wasm = await Module();
@@ -269,6 +269,123 @@ test('the new parts work in other scales, tray and all', () => {
     assert.ok(inOnePiece(arm));
     assert.ok(!b.notes.some((n) => /catches|falls apart|separate pieces/.test(n.title)), b.notes.filter((n) => !n.ok).map((n) => n.title).join());
   }
+});
+
+// Something turned about the arm's hinge until the guide is `lift` higher.
+function turned(d: Design, what: ReturnType<typeof solidOf>, lift: number) {
+  const a = guideArm(d)!, p = a.p, z0 = d.car.clearance, z = p.hingeBy !== 'clips' ? z0 + find(d.chassis, 'outline')!.params.thickness + p.hingeD / 2 + 0.3 : p.hingeOwn ? z0 + p.hingeT + p.rodD / 2 + 0.2 : z0 + p.rodD / 2 + 0.6;
+  return what.translate([-a.hinge, 0, -z]).rotate([0, (Math.atan2(lift, p.hingeL) * 180) / Math.PI, 0]).translate([a.hinge, 0, z]);
+}
+const veeOn = (d: Design, more: object = {}) => {
+  Object.assign(P.guide(d), { holds: 'arm', armShape: 'vee', hingeBy: 'clips', press: 'coil' }, more);
+  postsOffArm(d);
+  return d;
+};
+
+test('a V-shaped arm swings freely with its screw in it, from all the way up to all the way down', () => {
+  const c124 = { press: 'cable', hingeRise: 1 };
+  for (const [d, spring] of [[veeOn(newDesign('1/32')), 2.5], [veeOn(newDesign('1/24'), { hingeBy: 'pin' }), 2.5], [veeOn(newCarrera124(), c124), 0]] as [Design, number][]) {
+    const b = build(d), a = guideArm(d)!, p = a.p, arm = extra(b, 'guide arm'), { chassis } = bare(b);
+    assert.deepEqual(faults(d, b).filter((t) => !/test-fit/.test(t)), []);
+    assert.ok(inOnePiece(arm) && inOnePiece(chassis));
+    // Open between the legs.
+    const mid = (p.along + p.armScrewX + 5 + a.hinge) / 2;
+    assert.equal(arm.intersect(box(mid - 1, -2, -5, mid + 1, 2, 30)).volume(), 0);
+    const x = a.screwX!, screw = wasm.Manifold.cylinder(25, p.armScrewD / 2, p.armScrewD / 2, 24).translate([x, 0, d.car.clearance + 1]);
+    for (const lift of [p.hingeRise, 0, -p.hingeDrop / 2, -p.hingeDrop]) {
+      assert.ok(turned(d, screw, lift).intersect(chassis).volume() < 0.01, `the screw at ${lift}`);
+      assert.ok(turned(d, arm, lift).intersect(chassis).volume() < 0.1, `the arm at ${lift}`);
+    }
+    assert.ok(screw.intersect(arm).volume() > 0.5, 'the screw bites in the arm');
+    const over = chassis.intersect(box(x - 1, 2.5, -5, x + 1, 4, 40)).boundingBox(), under = arm.intersect(box(x - 1, 2.5, -5, x + 1, 4, 40)).boundingBox();
+    assert.ok(over.min[2] > under.max[2] + spring, 'room for the spring');
+  }
+});
+
+test('the hooks snap over the bar, hold it and print flat', () => {
+  for (const rodD of [1.6, 2, 3]) {
+    const d = veeOn(newDesign('1/32'), { rodD }), b = build(d), a = guideArm(d)!, arm = extra(b, 'guide arm'), z0 = d.car.clearance, z = z0 + rodD / 2 + 0.6, y = (a.clips[0][0] + a.clips[0][1]) / 2;
+    const bar = (dia: number) => across(a.hinge, z, 1, dia).translate([0, y, 0]);
+    assert.ok(arm.intersect(bar(rodD)).volume() < 0.01, 'the bar turns in the hook');
+    assert.ok(bare(b).chassis.intersect(bar(rodD)).volume() > 0.95 * bar(rodD).volume(), 'the bar is there');
+    const out = (dia: number) => [0.2, 0.5, 0.8, 1.2, 2].every((dz) => arm.intersect(bar(dia).translate([0, 0, -dz])).volume() < 0.002);
+    assert.ok(!out(rodD - 0.25) && out(rodD - 0.8), 'about 0.35 mm tighter than the bar');
+    assert.ok(Math.abs(arm.boundingBox().min[2] - z0) < 1e-3);
+  }
+});
+
+test('a solid arm on clips, and one with a bar and screw', () => {
+  for (const more of [{ hingeBy: 'clips', press: 'coil' }, { armScrew: true, press: 'coil' }]) {
+    const d = newDesign('1/32');
+    Object.assign(P.guide(d), { holds: 'arm', ...more });
+    postsOffArm(d);
+    const b = build(d);
+    assert.deepEqual(faults(d, b).filter((t) => !/test-fit/.test(t)), []);
+    assert.ok(inOnePiece(extra(b, 'guide arm')) && inOnePiece(bare(b).chassis));
+  }
+});
+
+test('what is in the way of the bar over the arm is said', () => {
+  const said = (d: Design, re: RegExp) => assert.ok(build(d).notes.some((n) => !n.ok && re.test(n.title)), String(re));
+  said(veeOn(newDesign('1/32'), { armScrewX: 18, press: 'cable' }), /front axle is over|runs into something/);
+  said(veeOn(newDesign('1/32'), { armScrewX: 29 }), /edge of the arm|at its hinge/);
+  said(veeOn(newDesign('1/32'), { press: 'leaf' }), /no leaf spring/);
+  said(veeOn(newCarrera124()), /runs into something/);
+  const d = veeOn(newDesign('1/32')), a = guideArm(d)!, post = find(d.chassis, 'bodyMounts')!.params.posts[0];
+  Object.assign(post, { along: a.screwX!, side: 12 });
+  said(d, /body mount stands in the/i);
+});
+
+test('the head and the legs of the arm take the shape you give them', () => {
+  const armWith = (more: object) => { const d = veeOn(newDesign('1/32'), more), b = build(d); return { d, b, a: guideArm(d)!, arm: extra(b, 'guide arm') }; };
+  const wide = (m: ReturnType<typeof solidOf>, x: number) => { const s = m.intersect(box(x - 0.05, -40, -5, x + 0.05, 40, 60)); return s.isEmpty() ? 0 : s.boundingBox().max[1] - s.boundingBox().min[1]; };
+  const high = (m: ReturnType<typeof solidOf>, x: number, y: number) => { const q = m.intersect(box(x - 0.2, y - 0.2, -5, x + 0.2, y + 0.2, 60)).boundingBox(); return q.max[2] - q.min[2]; };
+  const plain = armWith({}), g = plain.a.p.along;
+  for (const headForm of ['angled', 'round', 'square']) {
+    const q = armWith({ headForm, headFront: 11, headBack: 18, headW: 20 });
+    assert.ok(inOnePiece(q.arm) && inOnePiece(bare(q.b).chassis), headForm);
+    assert.ok(Math.abs(q.arm.boundingBox().min[0] - (g - 11)) < 0.05 && Math.abs(wide(q.arm, g) - 20) < 0.1, headForm);
+    assert.ok(high(q.arm, g + 17, 0) > 2 && q.arm.intersect(box(g + 19, -1, -5, g + 20, 1, 30)).volume() === 0, `${headForm} ends 18 behind the guide`);
+  }
+  // Drawn: wide at the front, narrow at the back.
+  const own = armWith({ headForm: 'own', headPts: [[-9, 4], [-4, 12], [6, 6], [15, 7]] });
+  assert.ok(inOnePiece(own.arm) && Math.abs(wide(own.arm, g - 4) - 24) < 0.3 && Math.abs(wide(own.arm, g + 6) - 12) < 0.3);
+  // Legs: thinner and tapered, or bowed.
+  const thin = armWith({ legT: 2, legW: 5, legEndW: 3, hingeT: 4 }), mid = (thin.a.p.armScrewX + g + thin.a.hinge) / 2 + 2;
+  const leg = thin.arm.intersect(box(mid, 0, -5, mid + 0.1, 40, 60)).boundingBox();
+  assert.ok(Math.abs(leg.max[2] - leg.min[2] - 2) < 0.01 && leg.max[1] - leg.min[1] < 5 && leg.max[1] - leg.min[1] > 3);
+  assert.ok(Math.abs(high(thin.arm, g + 6, 5) - 4) < 0.01, 'the head stays as thick');
+  assert.ok(wide(armWith({ legBow: 3 }).arm, mid) > wide(plain.arm, mid) + 3);
+  // The rounding fills the corner behind the head, and only that.
+  assert.ok(armWith({ crotchR: 5 }).arm.volume() > armWith({ crotchR: 0 }).arm.volume() + 3);
+  // A solid arm takes the same heads.
+  const d = newCarrera124();
+  Object.assign(P.guide(d), { headForm: 'round', headFront: 12 });
+  assert.ok(inOnePiece(extra(build(d), 'guide arm')));
+  // What a file brings.
+  Object.assign(P.guide(d), { headForm: 'blob', headPts: [[1, -5], ['x', 2], [1e9, 1e9]], legBow: 1e9 });
+  const q = P.guide(decodeProject(encodeProject(d)));
+  assert.deepEqual([q.headForm, q.headPts, q.legBow], ['angled', [[1, 0], [120, 60]], 15]);
+});
+
+test("NSR's own arm: bars and a screw place in the chassis, no arm exported, and a warning where the pod is in its way", () => {
+  const d = newDesign('1/24');
+  Object.assign(P.guide(d), { holds: 'arm', ...NSR_ARM, hingeOwn: true, press: 'cable' });
+  postsOffArm(d);
+  const b = build(d);
+  assert.deepEqual(faults(d, b).filter((t) => !/test-fit/.test(t)), []);
+  assert.ok(inOnePiece(bare(b).chassis));
+  assert.equal(b.extras.find((e) => e.name === 'guide arm')!.own, true);
+  assert.deepEqual(engine.fitPiece(d).items.map((q) => q.what), ['motor', 'screws', 'bars', 'guide']);
+  const s = newDesign('1/32');
+  Object.assign(P.guide(s), { holds: 'arm', ...NSR_ARM, hingeOwn: true, press: 'cable' });
+  assert.ok(faults(s, build(s)).some((t) => /hinge lies in the motor pod/.test(t)));
+});
+
+test('a design saved before the V-shaped arm opens the same', () => {
+  const d = newCarrera124(), old = JSON.parse(encodeProject(d)), g = old.chassis.features.find((f: { type: string }) => f.type === 'guide').params;
+  for (const k of ['headForm', 'headFront', 'headBack', 'headPts', 'legT', 'legEndW', 'legBow', 'crotchR', 'armShape', 'legW', 'legS', 'hingeBy', 'rodD', 'clipPlay', 'armScrew', 'armScrewD', 'armScrewX', 'armSpring']) delete g[k];
+  assert.deepEqual(P.guide(decodeProject(JSON.stringify(old))), P.guide(d));
 });
 
 test('Anvil gets it as a finished model', () => {

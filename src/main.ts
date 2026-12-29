@@ -32,11 +32,11 @@ import {
   postHeight, newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
-import type { Design, Feature, FeatureType, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
+import type { Design, Feature, FeatureType, GuideParams, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
 import type { AnvilChange, AnvilFile } from './anvil.ts';
 import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
-import { newCarrera124, blankCarrera, guideArm, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM } from './carrera.ts';
+import { newCarrera124, blankCarrera, guideArm, headOf, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM, NSR_ARM } from './carrera.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
 import { TPU, cleanWing, isTail, legMaterialOf, reseat, seatKey, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
@@ -1862,6 +1862,7 @@ const PANELS: Record<string, (d: Design) => string> = {
     const WHAT: Record<string, [string, string]> = {
       motor: ['Motor seat', `The motor should drop in. Too tight or too loose: Pod › Motor seat › Play.`],
       screws: ['Pod screws', `${lay.points.length} holes where the pod's screws go. Lay your own holder on them, if you have one, and set the places in Pod › Mount lugs.`],
+      bars: ['Hinge bars', !arm ? '' : arm.p.hingeOwn ? `Three bars: Ø${f2(arm.p.rodD - 0.2)}, ${f2(arm.p.rodD)} and ${f2(arm.p.rodD + 0.2)}. Try your arm’s hooks on them, and type the one they turn on freely in Features › Guide holder › Bars it clips on.` : `Bars as in the chassis, and three loose hooks with one, two and three notches: ${f2(Math.max(0, arm.p.clipPlay - 0.1))}, ${f2(arm.p.clipPlay)} and ${f2(arm.p.clipPlay + 0.1)} play. Type the play of the hook that snaps on and turns freely in Features › Guide holder › Play in the hooks.`],
       pin: ['Hinge pin', arm ? `Three blocks: Ø${f2(arm.p.hingeD)}, ${f2(arm.p.hingeD + 0.1)} and ${f2(arm.p.hingeD + 0.2)}. Type the one in which the pin sits firmly in Features › Guide holder.` : ''],
       guide: ['Guide', 'The guide\'s post should turn freely without wobbling.'],
       board: ['Decoder', 'The two posts for the decoder\'s screws.'],
@@ -2385,17 +2386,54 @@ function tallestPlate(mesh: Mesh) {
 
 // The panel of a shaping tool: the list of its features, and the chosen one's settings.
 // The settings of a guide on a hinged arm.
+// A drawn head starts from the angled one. (A solid arm's neck is added behind it.)
+const headStart = (p: GuideParams) => { const q = headOf({ ...p, headForm: 'angled' }); return (p.armShape === 'vee' ? q : q.slice(0, -1)).map(([x, y]) => [round(x, 1), round(y, 1)]); };
 function armRows(d: Design, f: Feature<'guide'>) {
-  const p = f.params, a = guideArm(d);
-  return S('arm', 'The hinged arm', `${f2(p.hingeL)} long · drops ${f2(p.hingeDrop)}`, `
-      <div class="g2">${num('Hinge to guide', P(f, 'hingeL'), 'mm', { min: 10 })}${num('Hinge pin Ø', P(f, 'hingeD'), 'mm', { min: 0.8, max: 4 })}${num('Width at the hinge', P(f, 'neckW'), 'mm', { min: 4 })}${num('Width round the guide', P(f, 'headW'), 'mm', { min: 6 })}${num('Thickness', P(f, 'hingeT'), 'mm', { min: 1 })}${num('Gap round it', P(f, 'hingeGap'), 'mm', { min: 0.2, max: 3 })}${num('The guide drops, at most', P(f, 'hingeDrop'), 'mm', { min: 0, max: 15 })}${num('The guide rises, at most', P(f, 'hingeRise'), 'mm', { min: 0, max: 10 })}</div>
+  const p = f.params, a = guideArm(d), vee = p.armShape === 'vee', clips = p.hingeBy === 'clips', mine = clips && p.hingeOwn;
+  const PRESS: Record<string, string> = vee
+    ? { leaf: 'A small coil spring round the screw, between the bar and the arm.', coil: 'A small coil spring round the screw, between the bar and the arm.', cable: 'The two motor leads, led over the front axle, push the arm down.', none: 'Only the arm’s own weight presses the guide into the slot.' }
+    : { leaf: 'A V-shaped strip, one leg under the bar over the hinge, the other on the arm, as in Carrera’s cars.', coil: p.armScrew ? 'A small coil spring round the screw, between the bar and the arm.' : 'A coil spring about 4 mm across, in the pocket in the arm, under the bar.', cable: 'The two motor leads, led over the front axle, push the arm down.', none: 'Only the arm’s own weight presses the guide into the slot.' };
+  return S('arm', 'The hinged arm', `${vee ? 'V' : 'solid'} · ${clips ? 'clips on' : 'on a pin'} · ${f2(p.hingeL)} long`, `
+      <label class="f">Shape</label>` + tiles(P(f, 'armShape'), [
+        ['solid', 'Solid', '<path d="M4 12l4-6h6l6 3h10v6H20l-6 3H8z"/><circle cx="10" cy="12" r="2"/>'],
+        ['vee', 'V-shaped', '<path d="M4 12l3-4h6l17-4M4 12l3 4h6l17 4M13 8c3 2 3 6 0 8"/><circle cx="9" cy="12" r="2"/>'],
+      ], 2) + `<label class="f">Hinge</label>` + tiles(P(f, 'hingeBy'), [
+        ['pin', 'A steel pin', '<path d="M4 14h18"/><circle cx="25" cy="14" r="5"/><circle cx="25" cy="14" r="1.6"/>'],
+        ['clips', 'Clips on', '<path d="M4 8h16a6 6 0 0 1 9 7M20 15a6 6 0 0 0 1 1"/><circle cx="24" cy="13" r="2.4"/>'],
+      ], 2) + `
+      <div class="g2">${num('Hinge to guide', P(f, 'hingeL'), 'mm', { min: 10 })}${clips ? num('Bars it clips on, Ø', P(f, 'rodD'), 'mm', { min: 1.6, max: 4 }) + (mine ? '' : num('Play in the hooks', P(f, 'clipPlay'), 'mm', { min: 0, max: 0.8 })) : num('Hinge pin Ø', P(f, 'hingeD'), 'mm', { min: 0.8, max: 4 })}${num('Gap round it', P(f, 'hingeGap'), 'mm', { min: 0.2, max: 3 })}${num('The guide drops, at most', P(f, 'hingeDrop'), 'mm', { min: 0, max: 15 })}${num('The guide rises, at most', P(f, 'hingeRise'), 'mm', { min: 0, max: 10 })}</div>
       ${a ? kv([['Hinge, behind the front axle', f2(a.hinge)]]) : ''}
+      ${vee ? '' : chk('Bar over the arm, with a screw', P(f, 'armScrew'))}
+      ${a?.screwX != null ? `<div class="g2">${num('Bar and screw, behind the guide', P(f, 'armScrewX'), 'mm', { min: 3 })}${num('Screw size', P(f, 'armScrewD'), 'mm', { min: 1, max: 3 })}${p.press === 'coil' ? num('Room for the spring, pressed in', P(f, 'armSpring'), 'mm', { min: 0.5, max: 10 }) : ''}</div>` : ''}
+      <div class="hint">${a?.screwX != null ? 'The bar is part of the chassis. The screw goes down through it, loose, and bites in the arm: the arm drops until the screw’s head meets the bar. Turn it in for less drop; all the way in, it holds the arm up. Washers between bar and arm lock it lower.' : 'Sets how far the guide drops with a screwdriver. Without it, a bar across the arm lands on the plate at the drop you typed.'}</div>
       <label class="f">Pressed down by</label>
-      <div class="seg wide">${segBtn(P(f, 'press'), 'leaf', 'Leaf spring')}${segBtn(P(f, 'press'), 'coil', 'Coil spring')}${segBtn(P(f, 'press'), 'cable', 'The cables')}${segBtn(P(f, 'press'), 'none', 'Nothing')}</div>
-      ${chk('I have this arm (Carrera 85372): don’t export it', P(f, 'hingeOwn'))}
-      <div class="row"><button class="btn sm ghost" data-act="carreraarm">Carrera’s own sizes</button></div>
-      <div class="hint">${{ leaf: 'A V-shaped strip, one leg under the bar over the hinge, the other on the arm, as in Carrera’s cars.', coil: 'A coil spring about 4 mm across, in the pocket in the arm, under the bar.', cable: 'The two motor leads, led over the front axle, push the arm down.', none: 'Only the arm’s own weight presses the guide into the slot.' }[p.press]} Drag the round handle at the hinge in the Top view to move it. Carrera’s sizes are read off photos, to about 2 mm.</div>`, { open: true });
+      <div class="seg wide">${vee || clips ? '' : segBtn(P(f, 'press'), 'leaf', 'Leaf spring')}${segBtn(P(f, 'press'), 'coil', vee ? 'Springs' : 'Coil spring')}${segBtn(P(f, 'press'), 'cable', 'The cables')}${segBtn(P(f, 'press'), 'none', 'Nothing')}</div>
+      <div class="hint">${PRESS[p.press]}</div>
+      ${vee && clips ? chk('I have this arm (NSR 1232, 1233, 1234): don’t export it', P(f, 'hingeOwn')) : !vee && !clips ? chk('I have this arm (Carrera 85372): don’t export it', P(f, 'hingeOwn')) : ''}
+      <div class="row"><button class="btn sm ghost" data-act="carreraarm">Carrera’s own sizes</button><button class="btn sm ghost" data-act="nsrarm">NSR’s own sizes</button></div>
+      <div class="hint">${mine ? 'The chassis gets raised bars for the hooks of NSR’s arm, which point up. ' : ''}Drag the round handle at the hinge in the Top view to move it. Both makers’ sizes are read off photos: Carrera’s to about 2 mm, NSR’s (64 mm long in all) to a few. Print the fit test piece first.</div>`, { open: true }) + armShapeRows(f);
 }
+// The head round the guide and the legs or the neck behind it.
+function armShapeRows(f: Feature<'guide'>) {
+  const p = f.params, vee = p.armShape === 'vee', own = p.headForm === 'own', W: Record<string, string> = { angled: 'angled', round: 'round', square: 'square', own: 'drawn' };
+  return S('armshape', 'Shape of the head and the legs', `${W[p.headForm]} head · ${f2(p.hingeT)} thick`, `
+      <label class="f">Head, round the guide</label>` + tiles(P(f, 'headForm'), [
+        ['angled', 'Angled', '<path d="M5 9l5-4h15v14H10l-5-4z"/><circle cx="13" cy="12" r="2"/>'],
+        ['round', 'Round', '<path d="M25 5H13a7 7 0 0 0 0 14h12z"/><circle cx="13" cy="12" r="2"/>'],
+        ['square', 'Square', '<path d="M6 5h19v14H6z"/><circle cx="13" cy="12" r="2"/>'],
+        ['own', 'Drawn', '<path d="M5 12l6-7 5 3 9-3v14l-9-3-5 3z"/><circle cx="13" cy="12" r="2"/>'],
+      ], 4) + (own ? `
+      <div class="lst"><div class="hdr"><span></span><span>Behind the guide</span><span>Width there</span><span></span></div>
+      ${p.headPts.map((q, i) => `<div class="li"><span class="n">${i + 1}</span><span class="num"><input data-path="${P(f, `headPts.${i}.0`)}" value="${f2(q[0])}"></span><span class="num"><input data-path="${P(f, `headPts.${i}.1`)}" data-dbl="1" data-min="0" value="${f2(2 * q[1])}"></span><button class="iconbtn" data-act="dellist" data-path="${P(f, 'headPts')}" data-i="${i}" title="Remove" ${p.headPts.length <= 3 ? 'disabled' : ''}>${ico('x')}</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="headadd">${ico('plus')}Add a point</button><button class="btn sm ghost" data-act="headreset">Start again</button></div>
+      <div class="hint">Drag the points in the Top view; both sides stay the same. The first is at the nose, the last where the ${vee ? 'legs begin' : 'neck begins'}. Less than 0 is ahead of the guide.</div>` : `
+      <div class="g2">${num('Width round the guide', P(f, 'headW'), 'mm', { min: 6 })}${num('Ahead of the guide (0: by its width)', P(f, 'headFront'), 'mm', { min: 0 })}${num('Behind the guide (0: by its width)', P(f, 'headBack'), 'mm', { min: 0 })}</div>`) + `
+      <div class="g2">${num(vee ? 'Head thickness' : 'Thickness', P(f, 'hingeT'), 'mm', { min: 1 })}</div>
+      <label class="f">${vee ? 'Legs' : 'Neck'}</label>
+      <div class="g2">${vee ? num('Leg width at the head', P(f, 'legW'), 'mm', { min: 1.5 }) + num('Leg width at the hinge (0: the same)', P(f, 'legEndW'), 'mm', { min: 0 }) + num('Leg thickness (0: as the head)', P(f, 'legT'), 'mm', { min: 0 }) + num('Legs apart at the hinge', P(f, 'legS'), 'mm', { min: 6 }) + num('Bowed out halfway', P(f, 'legBow'), 'mm', { min: -15 }) + num('Rounding between the legs', P(f, 'crotchR'), 'mm', { min: 0 }) : num('Width at the hinge', P(f, 'neckW'), 'mm', { min: 4 })}</div>
+      ${vee ? '<div class="hint">A negative bow pulls the legs in. A larger rounding makes the arm stiffer; as large as it fits, it becomes a half circle as on NSR’s arm.</div>' : ''}`, { open: true });
+}
+
 function multi<T extends FeatureType>(type: T, eyebrow: string, title: string, text: string, body: (f: Feature<T>) => string) {
   const list = shapesOf(state.design, type), cur = chosen(type);
   return head(eyebrow, title, text) + `
@@ -2683,9 +2721,10 @@ function topSVG() {
   // The hinged guide arm, its pin and its boss; the front axle's bar, and the rear one with its screws.
   const armT = guideArm(d);
   if (armT) {
-    const p = armT.p, w = p.neckW / 2 + p.hingeGap + 3;
-    over.push(`<g data-pick="guide"><polygon class="shp area ${tool === 'guide' ? 'cur' : ''}" points="${armT.shape.map((q) => `${q[0]},${q[1]}`).join(' ')}"/><line class="fold" x1="${armT.hinge}" y1="${p.side - w}" x2="${armT.hinge}" y2="${p.side + w}"/><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
+    const p = armT.p, ends = armT.spans.flat(), w0 = Math.min(...ends) - p.hingeGap - 3, w1 = Math.max(...ends) + p.hingeGap + 3;
+    over.push(`<g data-pick="guide">${armT.shapes.map((ring) => `<polygon class="shp area ${tool === 'guide' ? 'cur' : ''}" points="${ring.map((q) => `${q[0]},${q[1]}`).join(' ')}"/>`).join('')}<line class="fold" x1="${armT.hinge}" y1="${w0}" x2="${armT.hinge}" y2="${w1}"/><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
     if (tool === 'guide') over.push(`<circle class="hd" data-drag="hinge" cx="${armT.hinge}" cy="${p.side}" r="1.4"><title>Drag the hinge</title></circle>`);
+    if (tool === 'guide' && p.headForm === 'own') p.headPts.forEach((q, i) => [1, -1].forEach((s) => over.push(`<rect class="hd" data-drag="head" data-i="${i}" x="${p.along + q[0] - 0.9}" y="${p.side + s * q[1] - 0.9}" width="1.8" height="1.8"><title>Drag to shape the head</title></rect>`)));
   }
   if (on(axle) && axle.params.mount === 'bar') for (const sg of [1, -1]) out.push(`<circle data-pick="frontAxle" class="hole" cx="${bracketX(d, axle.params.along) - axle.params.capAhead}" cy="${(sg * axle.params.capS) / 2}" r="${axle.params.capScrew / 2}"/>`);
   const barT = axleBar(d);
@@ -3877,6 +3916,26 @@ const ACTIONS = {
   },
   dellist(el: Acted) { getPath(el.dataset.path).splice(+el.dataset.i, 1); commit(); },
   sameposts() { for (const q of find(state.design.chassis, 'bodyMounts')!.params.posts) delete q.h; commit(); },
+  headadd() {
+    // Halfway along the longest stretch.
+    const pts = find(state.design.chassis, 'guide')!.params.headPts;
+    let at = 0, most = -1;
+    for (let i = 0; i + 1 < pts.length; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); if (l > most) { most = l; at = i; } }
+    if (pts.length < 2 || pts.length >= 40) return;
+    pts.splice(at + 1, 0, [round((pts[at][0] + pts[at + 1][0]) / 2, 1), round((pts[at][1] + pts[at + 1][1]) / 2, 1)]);
+    commit();
+  },
+  headreset() {
+    const p = find(state.design.chassis, 'guide')!.params;
+    p.headPts = headStart(p);
+    commit();
+  },
+  nsrarm() {
+    const p = find(state.design.chassis, 'guide')!.params;
+    Object.assign(p, NSR_ARM, p.press === 'leaf' ? { press: 'coil' } : {});
+    if (postsOffArm(state.design)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
+    commit();
+  },
   carreraarm() {
     Object.assign(find(state.design.chassis, 'guide')!.params, CARRERA_ARM);
     if (postsOffArm(state.design)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
@@ -3974,7 +4033,11 @@ function afterChange(path: string) {
   }
   // The guide on a sprung tongue takes the body posts on it back behind its root.
   { const g = find(d.chassis, 'guide'); if (g && path.startsWith(`f.${g.id}.`) && /\.(holds|along|side|tongueL|tongueW|tongueGap)$/.test(path)) postsOffTongue(d); }
-  if (path === `f.${find(d.chassis, 'guide')?.id}.holds` && postsOffArm(d)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
+  // A V-shaped arm, or one that clips on, has no place for a leaf spring; and the makers' own arms are one kind each.
+  const armP = find(d.chassis, 'guide')?.params, ofArm = `f.${find(d.chassis, 'guide')?.id}.`;
+  if (armP && (path === `${ofArm}armShape` || path === `${ofArm}hingeBy`)) { armP.hingeOwn = false; if ((armP.armShape === 'vee' || armP.hingeBy === 'clips') && armP.press === 'leaf') armP.press = 'coil'; }
+  if (armP && path === `${ofArm}headForm` && armP.headForm === 'own' && armP.headPts.length < 2) armP.headPts = headStart(armP);
+  if (armP && path.startsWith(ofArm) && /\.(holds|along|side|armShape|hingeL|legS|legW|legEndW|legBow|crotchR|headW|headForm|headFront|headBack|headPts\.\d+\.[01]|neckW|hingeGap|armScrew|armScrewX)$/.test(path) && postsOffArm(d)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
   // A holder you have: slots for its screws, whose places are seldom known to the tenth. And round holes again without it.
   if (path === `f.${find(d.pod, 'base')?.id}.own`) find(d.chassis, 'podMounts')!.params.slotL = find(d.pod, 'base')!.params.own ? 2 : 0;
   if (path.endsWith('.guide')) { const f = find(d.chassis, 'guide')!; f.params.hole = guideOf(d, f.params.guide)?.hole ?? f.params.hole; }
@@ -4240,6 +4303,7 @@ function startDrag(e: PointerEvent, el: Acted) {
       const p = carAt(ev), q = find(d.chassis, 'outline')!.params.points[i];
       const r = Math.round(Math.hypot(p.x - q[0], Math.abs(p.y) - q[1]) * 2) / 2;
       setCorner(q, r >= 0.5 ? 'round' : 'corner', r);
+    } else if (kind === 'head') { const p = find(d.chassis, 'guide')!.params; if (p.headPts[i]) p.headPts[i] = [round(Math.min(p.hingeL - 6, Math.max(-60, x - p.along)), 1), round(Math.min(60, Math.abs(y - p.side)), 1)];
     } else if (kind === 'hinge') { const p = find(d.chassis, 'guide')!.params; p.hingeL = round(Math.min(120, Math.max(10, x - p.along)), 1); } else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { along: x, side: Math.abs(y) < 0.6 ? 0 : y });
     else if (kind === 'post') Object.assign(find(d.chassis, 'bodyMounts')!.params.posts[i], { along: x, side: Math.abs(y) < 0.6 ? 0 : Math.abs(y) });
     else if (kind === 'cross') find(d.chassis, 'fill')!.params.cross[i] = x;
@@ -4262,6 +4326,7 @@ function startDrag(e: PointerEvent, el: Acted) {
     state.olSnap = null;
     wingHold = null;
     if (sheet && moved) afterChange('wing.drag');
+    if (moved && (kind === 'head' || kind === 'hinge') && postsOffArm(d)) toast('The body mounts where the arm lies moved out to the sides (Features › Body mounts).');
     if (moved || el.dataset.added) commit();
     else topSVG();
   };

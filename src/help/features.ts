@@ -5,8 +5,8 @@ export default [
     id: 'guide',
     tool: 'guide',
     title: 'Guide holder',
-    note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, on a sprung tongue that lets it rise over bumps, or on a hinged arm as in Carrera’s 1:24 cars.',
-    words: 'hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
+    note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, on a sprung tongue that lets it rise over bumps, or on a hinged arm: solid as in Carrera’s 1:24 cars, or V-shaped as NSR’s drop arm.',
+    words: 'hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm nsr 1232 1233 1234 v-shaped clips hooks guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
     related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
     body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
     <h4>Guide</h4>
@@ -37,14 +37,20 @@ export default [
     <p>The boss sits on a strip joined to the plate behind the guide, with a gap all round. It bends, so the guide can rise over a bump without lifting the car. Set <b>Length, guide to root</b>, <b>Width</b>, <b>Thickness</b> and <b>Gap round it</b>. A tongue thinner than the plate is thinned from below and bends more easily.</p>
     <p>When you choose the tongue, or move or resize it, a body post that stands on it moves back behind its root, so the body does not move with the guide.</p>
     <h4>A hinged arm</h4>
-    <p>As in Carrera's Digital 124 cars: the guide sits on an arm of its own that lies in an opening in the plate, passes under the front axle and hinges on a steel pin behind it. A bar across the arm rests on the plate, so the arm can't drop further than you allow.</p>
+    <p>The guide sits on an arm of its own that lies in an opening in the plate, passes under the front axle and hinges behind it, so the guide stays in the slot when the car lifts.</p>
     <ul class="help-list">
-      <li><b>Hinge to guide</b>, the widths, <b>Thickness</b> and <b>Gap round it</b> shape the arm. In the Top view, drag the round handle to move the hinge.</li>
+      <li><b>Shape</b>: <b>Solid</b>, as in Carrera's Digital 124 cars, or <b>V-shaped</b>, as NSR's drop arm: two legs with the middle left open.</li>
+      <li><b>Hinge</b>: <b>A steel pin</b> through ears on the plate, or <b>Clips on</b>: hooks on the arm that snap over round bars in the chassis, without a pin. <b>Play in the hooks</b> is how much wider they are than the bar; the fit test piece has three to try. Print an arm with hooks in PETG or nylon; PLA hooks break.</li>
+      <li><b>Bar over the arm, with a screw</b> (always there on a V-shaped arm): a fixed bar on the chassis over the arm. The screw goes loosely through the bar and bites in the arm, so the arm drops until the screw's head meets the bar. Turn it in for less drop, or all the way in to hold the arm up. <b>Bar and screw, behind the guide</b> sets its place. Under a front axle bar, as on the Carrera start, there is no room for a spring: let the cables press and let the guide rise 1 mm at most. Without this bar, a bar across the arm lands on the plate at the drop you typed.</li>
+      <li><b>Hinge to guide</b> and <b>Gap round it</b>. In the Top view, drag the round handle to move the hinge.</li>
+      <li><b>Head, round the guide</b>: <b>Angled</b>, <b>Round</b>, <b>Square</b> or <b>Drawn</b>, with its width, its length ahead of and behind the guide, and its thickness. A drawn head has points you drag in the Top view, or type; add and remove as many as you like.</li>
+      <li><b>Legs</b> of a V-shaped arm: their width at the head and at the hinge, their thickness, how far apart they end, how much they bow out or in, and <b>Rounding between the legs</b>. A solid arm has a <b>Neck</b> with its width at the hinge.</li>
       <li><b>The guide drops</b> and <b>rises, at most</b>: Final check moves the arm all the way up and down and says when it touches the front axle, the decoder or the chassis.</li>
-      <li><b>Pressed down by</b>: a V-shaped leaf spring under the bar over the hinge (as Carrera has it), a coil spring, the motor's cables, or nothing.</li>
-      <li><b>I have this arm</b>: the chassis is made for Carrera's own arm, and no arm is exported. <b>Carrera's own sizes</b> puts in the sizes of arm 85372, read off photos to about 2 mm.</li>
+      <li><b>Pressed down by</b>: a V-shaped leaf spring under a bar over the hinge (as Carrera has it, for a solid arm on a pin), a coil spring (round the screw, if there is one), the motor's cables, or nothing.</li>
+      <li><b>I have this arm</b>: the chassis is made for the arm you have, and no arm is exported: Carrera's with a steel pin, NSR's (1232, 1233 or 1234) with clips. <b>Carrera's own sizes</b> puts in the sizes of arm 85372, read off photos to about 2 mm; <b>NSR's own sizes</b> those of NSR's 64 mm arm, read off a photo to a few millimetres.</li>
+      <li>NSR's arm needs its hinge about 55 mm behind the guide. On a short 1/32 chassis the motor pod is in the way there, and Final check says so. Let Frame make a shorter V-shaped arm instead.</li>
     </ul>
-    <p>Put the arm in from above, before the front axle, and push the pin through both ears. Body posts in the way of the arm move out to the sides when you choose it. <b>Export › Chassis STL</b> writes the arm as a file of its own.</p>
+    <p>Without the bar over it, the arm goes in from above, before the front axle. With that bar it goes in from below; if it clips on, put the legs up through the opening first and then swing the guide up. Push the pin through the ears or press the hooks over the bars. Body posts in the way of the arm move out to the sides when you choose it. <b>Export › Chassis STL</b> writes the arm as a file of its own.</p>
     <h4>Final check</h4>
     <ul class="help-list">
       <li>The guide lead against your rules.</li>

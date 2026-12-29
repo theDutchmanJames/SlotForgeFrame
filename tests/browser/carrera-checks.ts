@@ -123,7 +123,32 @@ export const carreraChecks: BrowserCheck[] = [
     await app.idle();
     assert.equal((await params<GuideParams>(app, 'guide')).holds, 'arm');
     assert.ok(!(await faults(app)).some((t) => /catches|separate/.test(t)));
-    await page.click('[data-act=undo]');
+    // A V-shaped arm that clips on, as NSR's drop arm.
+    await page.click('#panel [data-act=tile][data-v=vee]');
+    await page.click('#panel [data-act=tile][data-v=clips]');
+    await app.idle();
+    assert.ok(!(await faults(app)).some((t) => /guide arm|separate/.test(t)));
+    assert.equal(await page.locator('#panel input[data-path$=".armScrewX"]').count(), 1);
+    // The head, drawn: its points can be dragged in the top view.
+    await page.click('#panel [data-act=tile][data-v=own]');
+    await app.idle();
+    const headPts = async () => (await params<GuideParams>(app, 'guide')).headPts, before = await headPts();
+    await page.click('#panel [data-act=headadd]');
+    await app.idle();
+    assert.equal((await headPts()).length, before.length + 1);
+    const spot = (await page.locator('#topview [data-drag=head][data-i="1"]').first().boundingBox())!;
+    await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(spot.x + 12, spot.y + 14, { steps: 4 });
+    await page.mouse.up();
+    await app.idle();
+    assert.notDeepEqual((await headPts())[1], before[1]);
+    for (let i = 0; i < 3; i++) await page.click('[data-act=undo]');
+    await app.idle();
+    await page.click('#panel [data-act=nsrarm]');
+    await app.idle();
+    assert.ok((await faults(app)).some((t) => /hinge lies in the motor pod/.test(t)));
+    for (let i = 0; i < 4; i++) await page.click('[data-act=undo]');
     await app.idle();
     assert.equal((await params<GuideParams>(app, 'guide')).holds, 'boss');
   }],
