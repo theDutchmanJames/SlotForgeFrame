@@ -6,7 +6,7 @@ export default [
     tool: 'wheels',
     title: 'Wheels and axles',
     note: 'The bought parts the chassis is built around: wheelbase, ground clearance, axles, tyres, wheels and track. They show as the blue preview.',
-    words: 'open wheels open-wheel f1 formula indy wheels outside body wheelbase clearance ride height axle diameter tyre tire wheel rim aluminium track width centre to side rails ho drill ream car preset',
+    words: 'chassis height raise raised lift ride height rally raid bigger tyres slot depth open wheels open-wheel f1 formula indy wheels outside body wheelbase clearance ride height axle diameter tyre tire wheel rim aluminium track width centre to side rails ho drill ream car preset',
     related: ['rules', 'drivetrain', 'frontAxle', 'check'],
     body: `<h4>1 Car</h4>
     <ul class="help-list">
@@ -16,16 +16,25 @@ export default [
       <li><b>Axle diameter</b> the rear axle, and the front axle too unless you set <b>Front axle, if thinner (0: the same)</b>.</li>
       <li><b>Axle holes printed small, to drill (0: as drawn)</b> prints the axle holes and bearing seats this much under size, to drill or ream to size afterwards, as HO builders do.</li>
     </ul>
-    <h4>2 Front wheels and 3 Rear wheels</h4>
+    <h4>2 Chassis height</h4>
+    <p>For a car that stands higher, such as a rally or raid car. The drawing shows it from the side, on the track.</p>
+    <ul class="help-list">
+      <li><b>Raise the chassis</b>: the tyres and the body stay where they are, and the chassis goes up between them. Use the slider, type the clearance, or drag the chassis in the drawing. The text says how high these tyres and this motor allow.</li>
+      <li><b>Bigger tyres</b>: the front and rear tyres grow by as much, and the whole car goes up by half of that.</li>
+      <li><b>Let the rest follow</b>: the motor moves up or down with its offset, so that it stays above the underside; the guide gets a spacer; the drop of a hinged arm and the height of the body mounts change along. The table shows each before and now. All of them stay yours to change.</li>
+    </ul>
+    <p>With the motor along the car, the pinion can be 1.5 mm above the axle at most. To go higher, turn the motor across the car. A motor above or below the axle also moves a little along the car, so that the gears stay as far apart as they should. The tool isn't there for a pod from an STL or a one-piece chassis: their axles are where they are.</p>
+    <h4>3 Front wheels and 4 Rear wheels</h4>
     <ul class="help-list">
       <li><b>Tyre Ø</b> the outside of the tyre.</li>
       <li><b>Wheel Ø (aluminium)</b> the outside of the wheel under the tyre. In 3D the rubber runs from it out to the tyre Ø.</li>
       <li><b>Tyre width</b> across the tread.</li>
       <li><b>Centre to side</b> from the car's centre line to the middle of the tyre: half the track.</li>
     </ul>
-    <h4>4 Track</h4>
+    <h4>5 Track</h4>
     <ul class="help-list">
       <li><b>Rail centre, from the middle of the slot</b> and <b>Rail height above the track</b>, for pickup shoes and magnets over the rails.</li>
+      <li><b>Slot depth (0: not known)</b>: with it, Final check says when the guide's blade touches the bottom of the slot.</li>
     </ul>
     <p>Below, the panel shows the front and rear axle heights above the underside and the overall width. The axle heights follow from the tyre size and the clearance. <b>Car presets in the library</b> sets the wheelbase, and the tyres and track where the maker publishes them.</p>
     <p>Final check warns when a tyre touches the chassis or the pod, when the motor hangs below the underside, when the clearance is under your rules, and, with pickup shoes, when the underside would ride on the rails. The panel warns when an insert is too big for the wheel.</p>

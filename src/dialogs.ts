@@ -7,6 +7,7 @@ import { cleanInsert, LAYER_NAMES, MODELS, MODEL_IDS, modelOf, modelInsert } fro
 import { cleanWing, ENDPLATES, FIXINGS, isTail, KINDS, LEG_KINDS, legYs, swapWing } from './wings.ts';
 import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, useFrontBearing, FEATURE_NAMES } from './model.ts';
 import { KINDS as COMPONENTS, COMPONENT_KINDS, builtins } from './components.ts';
+import { meshAlong } from './rally.ts';
 import { newOnePiece, outlineOf, changedFromPeter, PETER, fitCradle } from './onepiece.ts';
 import type { MeshArrays, Thumb } from './library-core.ts';
 import type { TriMesh } from './geometry/stl-read.ts';
@@ -344,7 +345,10 @@ export function createDialogs(ctx: DialogsContext) {
     const d = ctx.state.design, kind = row.kind, c = cleanPart(kind, row.data) as ComponentValues, id = row.builtin ? row.id.slice(8) : row.id;
     if (!row.builtin) adopt(d, kind, id, c);
     if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c as unknown as Motor); }
-    else if (kind === 'gear') Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c as unknown as Gear, c.layout as string)), angle: null });
+    else if (kind === 'gear') {
+      Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c as unknown as Gear, c.layout as string)), angle: null });
+      if (c.layout !== 'inline') d.drivetrain.centre = meshAlong(d);
+    }
     // A bearing picked from the front axle's page goes to the front uprights; otherwise to the rear.
     else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && (find(d.chassis, 'frontAxle')?.params.mount ?? 'bracket') !== 'bracket') { const p = find(d.chassis, 'frontAxle')!.params; p.bearing = id; useFrontBearing(p, c as unknown as Bearing); }
     else if (kind === 'bearing') { const p = find(d.pod, 'uprights')!.params; p.bearing = id; useBearing(p, c as unknown as Bearing); }

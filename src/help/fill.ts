@@ -15,6 +15,7 @@ export default [
 <li><b>Frame</b> an outer rail with cross rails and length rails, like the makers' rail-frame chassis. Its own settings are below.</li>
 <li><b>Fully open</b> only the edge, the ring round the pod and the mounts. Draw the rest yourself.</li>
 <li><b>Closed ends, lattice between</b>, <b>Closed at the motor</b>, <b>Lattice at the motor</b>, <b>Lattice all over</b> and <b>Side pans open</b> closed plate and openings together.</li>
+<li><b>Rally spine</b>: a middle as thick as the plate with an edge along each side, and thinner plates beside it, as on printed rally chassis. Set its <b>Spine width</b>, <b>Edges, above the plate</b>, <b>Edge thickness</b> and <b>Side plates, thickness</b>; <b>Fit it to this car</b> keeps it clear of a drop arm and under the front axle. It is made of an area, a shape and a line: change those and it is yours.</li>
 </ul>
 <h4>Areas</h4>
 <ul class="help-list">

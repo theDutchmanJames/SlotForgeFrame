@@ -21,6 +21,7 @@ import { library } from './library.ts';
 import { createHelp, topicOfTool } from './help.ts';
 import { GUIDE_STEPS, LAST as GLAST, newGuide, goStep, stepOfTool, stepOfCheck, guideMarks, plateSize, setPlateSize, startRect, leastReach, tyreRoom, tyreInner, archAt, cutArch, fitArch, runsForward } from './guide.ts';
 import { usualOutline } from './model.ts';
+import { frontRaise, rearRaise } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
 import { areasOf, syncAreas } from './plate-areas.ts';
@@ -37,6 +38,7 @@ import type { AnvilChange, AnvilFile } from './anvil.ts';
 import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
 import { newCarrera124, blankCarrera, guideArm, headOf, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM, DROP_ARM } from './carrera.ts';
+import { newRally, blankRally, isRally, guideSeat, guideSizes, spacerFor, fitGuide, meshAlong, keepMesh, canRaise, motorUp, mostClearance, setHeight, moveSpine } from './rally.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
 import { TPU, cleanWing, isTail, legMaterialOf, reseat, seatKey, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
@@ -131,6 +133,8 @@ interface AppState {
   inspection: { axis: string; at: number; flip: boolean; pointMode: boolean; distance: number | null; pair: string; range: number; result: Reply | null; error: string | null; busy: boolean; reset: number };
   sel: Record<string, string>;
   coupon: { key?: string; asked?: string; data?: Reply; error?: string } | null;
+  // from: the design before its height was changed; rises: how much the body came up.
+  ride: { way: 'stay' | 'up'; follow: boolean; pose: 'run' | 'hang'; from: Design | null; rises: number };
   fitpiece: { key?: string; asked?: string; data?: Reply; error?: string } | null;
   measure: { on: boolean; a: number[] | null; b: number[] | null };
   ui: { trace: { mode: string; extend: number; edge: number; gap: number; band: number; wellSide: number; wellEnd: number; headroom: number }; insZone?: { centre: number; ring: number }; wingReal: { span: number; chord: number; height: number } };
@@ -187,6 +191,7 @@ const state: AppState = {
   arrange: {dx:10,dy:0,name:'My assembly'},
   inspection: {axis:'',at:0,flip:false,pointMode:false,distance:null,pair:'pod',range:20,result:null,error:null,busy:false,reset:0},
   sel: {}, // the chosen one of each shaping feature: { rib: id, … }
+  ride: { way: 'stay', follow: true, pose: 'run', from: null, rises: 0 }, // Car › Chassis height
   fitpiece: null, // the test piece for bought parts, once built
   coupon: null, // the calibration coupon for this design, once built: { key, data }
   measure: { on: false, a: null, b: null }, // the measuring tool in the top view: two points
@@ -230,7 +235,7 @@ const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs'
 // A one-piece design has no drawn chassis and no pod: the One piece menu takes their place.
 const DRAWN_MENUS = new Set(['outline', 'shape', 'fill', 'features', 'pod']);
 // A new design from one of Home's tiles: a scale, or Carrera's 1:24 cars.
-const startDesign = (pick: string | undefined): Design => (pick === 'c124' ? newCarrera124() : newDesign((pick as Scale) || '1/32'));
+const startDesign = (pick: string | undefined): Design => (isRally(pick) ? newRally(pick) : pick === 'c124' ? newCarrera124() : newDesign((pick as Scale) || '1/32'));
 const ownPod = (d: Design) => !d.pod.imported && !builtIn(d) && find(d.pod, 'base')?.params.own === true;
 const menusFor = (d: Design) => MENUS.filter(([id]) => (d.onePiece ? !DRAWN_MENUS.has(id) : id !== 'onepiece'));
 const opMode = () => state.menu === 'onepiece' && !!state.design.onePiece;
@@ -388,6 +393,7 @@ const mountsIn = (snap: string) => find((JSON.parse(snap) as Design).chassis, 'b
 function commit() {
   syncReferences(state.design);
   // (Areas and outline both other than they were: another chassis was put in its place, whose edge is right already.)
+  if (areasOf(state.design)) moveSpine(state.design, JSON.parse(lastSnap));
   if (areasOf(state.design)) syncAreas(state.design, JSON.stringify(areasOf(JSON.parse(lastSnap))) === JSON.stringify(areasOf(state.design)) ? outlineIn(lastSnap) : null, mountsIn(lastSnap));
   const before = carPart(JSON.parse(lastSnap));
   history.push(lastSnap);
@@ -414,6 +420,7 @@ function restore(snap: string | null | undefined) {
   else delete state.design.guide;
   lastSnap = snap;
   areasUI.undone();
+  Object.assign(state.ride, { from: null, rises: 0 });
   state.saved = false;
   state.touched = true;
   state.changedAt = Date.now();
@@ -437,6 +444,7 @@ function replaceDesign(design: Design, from: { id?: string; saved?: boolean; eve
   state.saved = from.saved ?? true;
   state.selPoint = 0;
   state.sel = {};
+  Object.assign(state.ride, { from: null, rises: 0 });
   areasUI.clear();
   state.editorSelection = [];
   history.clear(); // undo never reaches back into another design
@@ -836,7 +844,7 @@ function renderTop() {
     <div class="end">
       <span class="pop"><button class="btn quiet" data-act="pop" data-pop="file" title="New, Open, Import and the Library">${ico('file')}File${ico('chev', 'cv')}</button>${state.pop === 'file' ? `<div class="popmenu filemenu">
         <span class="plbl">New chassis</span>
-        <button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="c124">${ico('car')}Carrera 124</button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece<small>Peter's 1:43 Chassis</small></button>
+        <button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="c124">${ico('car')}Carrera 124</button><button data-act="newrally">${ico('car')}Rally or raid<small>1/32 and 1/24, on Home</small></button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece<small>Peter's 1:43 Chassis</small></button>
         <span class="psep"></span>
         <button data-act="open">${ico('open')}Open…<small>a .frame file, or an .anvilchassis from Anvil</small><kbd>Ctrl O</kbd></button>
         <span class="psep"></span><span class="plbl">Import</span>
@@ -1651,8 +1659,9 @@ const PANELS: Record<string, (d: Design) => string> = {
       S('car', 'Car', `${f2(c.wheelbase)} · clearance ${f2(c.clearance)} · axle ${f2(c.axleD)}${c.frontAxleD > 0 ? ` · front ${f2(c.frontAxleD)}` : ''}${c.openWheels ? ' · open wheels' : ''}`, `<label class="f">The wheels</label>
         <div class="seg olcorner" role="group" aria-label="The wheels">${([[0, 'Covered by the body'], [1, 'Open wheels']] as const).map(([v, t]) => `<button class="${!!c.openWheels === !!v ? 'on' : ''}" data-act="openwheels" data-v="${v}" aria-pressed="${!!c.openWheels === !!v}">${t}</button>`).join('')}</div>
         <div class="hint">${c.openWheels ? 'An open-wheel car, as an F1 or Indy car: the wheels may stand outside the body, and the width over the tyres is shown as something to look at rather than a problem.' : 'The body covers the wheels: Final check says when a tyre reaches past the body.'}</div><div class="g2">${num('Wheelbase', 'car.wheelbase', 'mm', { min: 20, max: 300 })}${num('Ground clearance', 'car.clearance', 'mm', { min: 0 })}${num('Axle diameter', 'car.axleD', 'mm', { min: 0.5 })}${num('Front axle, if thinner (0: the same)', 'car.frontAxleD', 'mm', { min: 0, max: 10 })}${num('Axle holes printed small, to drill (0: as drawn)', 'car.drillUnder', 'mm', { min: 0, max: 1 })}</div>`, { open: true }) +
+      rideRows(d) +
       (['front', 'rear'] as const).map((w) => S(w, w === 'front' ? 'Front wheels' : 'Rear wheels', w2(w), `<div class="g2">${num('Tyre Ø', `car.${w}.tyreD`, '', { min: 5, len: 1 })}${num('Wheel Ø (aluminium)', `car.${w}.wheelD`, '', { min: 2, max: d.car[w].tyreD - 1, len: 1 })}${num('Tyre width', `car.${w}.tyreW`, '', { min: 1, len: 1 })}${num('Centre to side', `car.${w}.inOut`, '', { min: 5, len: 1 })}</div>${wheelFit(d, w)}`, { open: true })).join('') + `
-      ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}</div>
+      ${S('track', 'Track', `rails ±${f2(d.track.rail)} · ${f2(d.track.railH)} high`, `<div class="g2">${num('Rail centre, from the middle of the slot', 'track.rail', 'mm', { min: 0, max: 40 })}${num('Rail height above the track', 'track.railH', 'mm', { min: 0, max: 3 })}${num('Slot depth (0: not known)', 'track.slot', 'mm', { min: 0, max: 20 })}</div>
         <div class="note">The pickup shoes and the magnets over the rails go here. No HO track maker publishes its rail spacing: measure your track from the middle of the slot to the middle of a rail.</div>`)}
       ${kv([['Front axle above underside', f2(h.frontAxle)], ['Rear axle above underside', f2(h.axle)], ['Overall width', f1(summary(d).width)]])}
       <button class="btn sm ghost" data-act="library" data-kind="car">${ico('library')}Car presets in the library</button>` +
@@ -1843,7 +1852,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
         ['tongue', 'A sprung tongue', '<path d="M3 17h28"/><path d="M8 17c0-6 4-6 6-6h12"/><rect x="11" y="7" width="6" height="6" rx="1"/><path d="M14 4v12"/>'],
         ['arm', 'A hinged arm', '<path d="M5 16l20-4"/><circle cx="26" cy="12" r="3"/><path d="M9 9v13M30 17h2M3 21h3"/>'],
-      ], 2), { open: true }) + (p.holds === 'arm' ? armRows(d, f) : '') + plateRows + clipRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
+      ], 2), { open: true }) + spacerRows(d, f) + (p.holds === 'arm' ? armRows(d, f) : '') + plateRows + clipRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
       <div class="g2">${num('Length, guide to root', P(f, 'tongueL'), 'mm', { min: 3 })}${num('Width', P(f, 'tongueW'), 'mm', { min: 1 })}${num('Thickness', P(f, 'tongueT'), 'mm', { min: 0.3 })}${num('Gap round it', P(f, 'tongueGap'), 'mm', { min: 0.2 })}</div>
       <div class="note">The boss sits on a tongue joined to the plate behind it, with a gap all round, so the guide can rise over a bump in the track without lifting the car. Thinner than the plate, from below, it bends more easily. Final check says how far it rises for a light push.</div>`, { open: true }) : '') + `
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
@@ -2386,6 +2395,74 @@ function tallestPlate(mesh: Mesh) {
 
 // The panel of a shaping tool: the list of its features, and the chosen one's settings.
 // The settings of a guide on a hinged arm.
+// ------------------------------------------------------------ the chassis's height
+interface Ride { clearance: number; tyre: number; offset: number; spacer: number; drop: number; boss: number; post: number }
+const rideNow = (d: Design): Ride => { const g = find(d.chassis, 'guide')!.params; return { clearance: d.car.clearance, tyre: d.car.rear.tyreD, offset: d.drivetrain.offset, spacer: g.spacerH, drop: g.hingeDrop, boss: g.bossH, post: find(d.chassis, 'bodyMounts')!.params.height }; };
+// The car from the side, on its track: the chassis, the motor, the wheels, and the guide with what holds it.
+function rideSVG(d: Design, drag: boolean) {
+  const z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, wb = d.car.wheelbase, L = partsLayout(d), pts = find(d.chassis, 'outline')!.params.points, x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0]));
+  const g = find(d.chassis, 'guide')!, p = g.params, hang = state.ride.pose === 'hang', seat = guideSeat(d, hang), z = guideSizes(d), a = guideArm(d), slot = d.track.slot || 7, off = hang && !drag ? 6 : 0;
+  const box = (ax: number, az: number, bx: number, bz: number, cls: string, more = '') => `<rect class="${cls}" x="${f3(Math.min(ax, bx))}" y="${f3(-Math.max(az, bz))}" width="${f3(Math.abs(bx - ax))}" height="${f3(Math.abs(bz - az))}" ${more}/>`;
+  const m = L.motor, turn = Math.abs(Math.sin((m.angle * Math.PI) / 180)), long = m.length * (1 - turn) + m.width * turn, top = Math.max(m.z + m.height / 2, d.car.front.tyreD, d.car.rear.tyreD) + 3;
+  // Shown from ahead of the guide to behind the rear tyres.
+  const v0 = Math.max(x0 - 8, (seat ? p.along : 0) - 18), v1 = wb + d.car.rear.tyreD / 2 + 5;
+  let s = box(x0 - 14, -off, x1 + 14, -off - 11, 'rtrack') + box(x0 - 14, -off, x1 + 14, -off - slot, 'rslot');
+  for (const [x, w, zc] of [[0, d.car.front, L.axles[0].z], [wb, d.car.rear, L.axles[1].z]] as const) s += `<circle class="rtyre" cx="${x}" cy="${f3(-zc)}" r="${f3(w.tyreD / 2)}"/>` + box(x - 2.4, z0 + t, x + 2.4, zc + 2.4, x ? 'rpod' : 'rmount') + `<circle class="raxle" cx="${x}" cy="${f3(-zc)}" r="1.3"/>`;
+  s += box(m.x - long / 2, m.z - m.height / 2, m.x + long / 2, m.z + m.height / 2, motorUp(d) < -0.1 ? 'rmotor bad' : 'rmotor', 'rx="1.2"');
+  const bm = find(d.chassis, 'bodyMounts')!;
+  if (on(bm)) for (const q of bm.params.posts) s += box(q.along - 2, z0 + t, q.along + 2, z0 + t + (q.h ?? bm.params.height), 'rmount');
+  s += `<g ${drag ? 'data-ridedrag="1" class="rgrab"' : ''}>${box(x0, z0, x1, z0 + t, 'rplate')}${drag ? box(x0, z0 - 3, x1, z0 + t + 3, 'rhit') : ''}</g>`;
+  if (seat && on(g)) {
+    const y = p.along, bl = L.guide?.length ?? 21, sp = ['arm', 'boss', 'tongue'].includes(p.holds) ? p.spacerH : 0, base = a ? z0 : seat.under;
+    const body = box(y - p.bossD / 2, base, y + p.bossD / 2, base + t + p.bossH, a ? 'rarm' : 'rplate') + (sp > 0 ? box(y - p.spacerD / 2, base, y + p.spacerD / 2, base - sp, 'rspacer') : '') + box(y - 6, base - sp, y + 5, base - sp - z.flange, 'rguide') + box(y - bl * 0.6, base - sp - z.flange, y + bl * 0.4, base - sp - z.flange - z.depth, 'rguide');
+    s += a ? `<g transform="rotate(${f3(-seat.tilt)} ${f3(a.hinge)} ${f3(-z0)})">${box(y - 5, z0, a.hinge + a.hub, z0 + p.hingeT, 'rarm')}${body}</g><circle class="raxle" cx="${f3(a.hinge)}" cy="${f3(-z0 - 1.5)}" r="1.1"/>` : body;
+  }
+  const cx = wb * 0.42;
+  if (!off && z0 > 0.6) s += `<path class="rdim" d="M${f3(cx)} 0V${f3(-z0)}M${f3(cx - 1.6)} 0h3.2M${f3(cx - 1.6)} ${f3(-z0)}h3.2"/><text x="${f3(cx + 2.6)}" y="${f3(-z0 / 2 + 1.4)}">${lenText(z0)}</text>`;
+  return `<svg class="ridesvg" viewBox="${f3(v0)} ${f3(-top)} ${f3(v1 - v0)} ${f3(top + 10 + off)}" role="img" aria-label="The car from the side, on the track">${s}</svg>`;
+}
+const f3 = (v: number) => String(Math.round(v * 100) / 100);
+function rideTable(d: Design) {
+  const n = rideNow(d), w = state.ride.from ? rideNow(state.ride.from) : null, g = find(d.chassis, 'guide')!, arm = on(g) && g.params.holds === 'arm', rows: [string, number, number][] = [['Motor above the axle', w ? -w.offset : -n.offset, -n.offset]];
+  if (on(g) && ['arm', 'boss', 'tongue'].includes(g.params.holds)) rows.push(['Guide spacer', w?.spacer ?? n.spacer, n.spacer]);
+  if (arm) rows.push(['Arm drops, at most', w?.drop ?? n.drop, n.drop]);
+  if (on(find(d.chassis, 'bodyMounts'))) rows.push(['Body mounts', w?.post ?? n.post, n.post]);
+  return `<table class="ridetab"><tr><th></th><th>before</th><th>now</th></tr>${rows.map(([l, a, b]) => `<tr><td>${l}</td><td>${lenText(a)}</td><td class="${Math.abs(a - b) > 0.005 ? 'ch' : ''}">${lenText(b)}</td></tr>`).join('')}</table>` + (state.ride.rises > 0.05 ? `<div class="hint warn">The body mounts are at their lowest, 2 mm, so the body comes up ${lenText(state.ride.rises)}.</div>` : '');
+}
+const lenText = (v: number) => (inches() ? `${Math.round((v / 25.4) * 1000) / 1000} in` : `${f2(v)} mm`);
+function rideRows(d: Design) {
+  if (!canRaise(d) || d.scale === '1/64') return '';
+  const r = state.ride, c = d.car, stay = r.way === 'stay', high = mostClearance(r.from && r.way === 'stay' ? r.from : d), most = r.follow ? Math.max(c.clearance, high) : 15, ends = Math.abs(frontRaise(d) - rearRaise(d)) > 0.05;
+  return S('height', 'Chassis height', `${lenText(c.clearance)} over the track${motorUp(d) < -0.1 ? ' · motor hangs below' : ''}`, `<div id="ridebox">${rideSVG(d, true)}</div>
+    <div class="seg olcorner" role="group" aria-label="What goes up">${([['stay', 'Raise the chassis'], ['up', 'Bigger tyres']] as const).map(([v, l]) => `<button class="${r.way === v ? 'on' : ''}" data-act="rideway" data-v="${v}" aria-pressed="${r.way === v}">${l}</button>`).join('')}</div>
+    <div class="olrange">${stay ? `<input type="range" min="0.3" max="${f2(most)}" step="0.1" value="${f2(c.clearance)}" data-ride="cl" aria-label="Clearance"><span class="num"><input data-ride="cl" ${lv(c.clearance)} inputmode="decimal" aria-label="Clearance"><small>${lenUnit()}</small></span>` : `<input type="range" min="${d.scale === '1/24' ? 22 : 16}" max="${d.scale === '1/24' ? 40 : 32}" step="0.5" value="${f2(c.rear.tyreD)}" data-ride="tyre" aria-label="Rear tyres"><span class="num"><input data-ride="tyre" ${lv(c.rear.tyreD)} inputmode="decimal" aria-label="Rear tyres"><small>${lenUnit()}</small></span>`}</div>
+    <div class="hint">${stay ? `The tyres and the body stay; the chassis goes up between them, to ${lenText(high)} at most with these tyres and parts. Or drag the chassis in the drawing.` : 'The front and rear tyres grow by as much, and the whole car goes up by half of that, the body too.'}${ends ? ' The axle holes are moved up or down in their mounts, so the front and the rear ride at different heights; that stays.' : ''}</div>
+    <label class="chk"><input type="checkbox" data-ride="follow" ${r.follow ? 'checked' : ''}>Let the rest follow</label>
+    <div id="ridetab">${rideTable(d)}</div><div class="hint">Each of these stays yours to change: the motor under Pod, the guide and the body mounts under Features.</div>`, { open: true });
+}
+// The height changed: v is the clearance, or the rear tyres' diameter. live: while it is dragged.
+function rideTo(v: number, live: boolean) {
+  const d = state.design, r = state.ride;
+  if (!Number.isFinite(v)) return renderPanel();
+  // Worked out from the design as it was before, at every step: there and back is the same design again.
+  r.from ??= structuredClone(d);
+  r.rises = setHeight(d, r.from, r.way === 'stay' ? { clearance: Math.min(v, r.follow ? Math.max(mostClearance(r.from), 0.3) : 15) } : { tyre: Math.min(60, v) }, r.follow);
+  if (!live) return commit();
+  $('#ridebox').innerHTML = rideSVG(d, true);
+  $('#ridetab').innerHTML = rideTable(d);
+  for (const el of document.querySelectorAll<HTMLInputElement>(`[data-ride="${r.way === 'stay' ? 'cl' : 'tyre'}"]`)) if (el !== document.activeElement || el.type !== 'range') el.value = String(inches() && el.type !== 'range' ? round((r.way === 'stay' ? d.car.clearance : d.car.rear.tyreD) / 25.4, 3) : r.way === 'stay' ? d.car.clearance : d.car.rear.tyreD);
+}
+// The guide's spacer, and how the guide sits in the slot.
+function spacerRows(d: Design, f: Feature<'guide'>) {
+  const p = f.params, g = guideSeat(d), z = guideSizes(d);
+  if (!g || p.holds === 'plate') return '';
+  const need = spacerFor(d);
+  return S('spacer', 'Guide spacer', `${p.spacerH > 0.05 ? `${lenText(p.spacerH)} high` : 'none'} · ${lenText(Math.max(0, g.inSlot))} in the slot`, `${rideSVG(d, false)}
+    ${g.arm ? `<div class="seg olcorner" role="group" aria-label="The car">${([['run', 'On the track'], ['hang', 'Lifted off']] as const).map(([v, l]) => `<button class="${state.ride.pose === v ? 'on' : ''}" data-act="ridepose" data-v="${v}" aria-pressed="${state.ride.pose === v}">${l}</button>`).join('')}</div>` : ''}
+    <div class="g2">${num('Height (0: none)', P(f, 'spacerH'), 'mm', { min: 0, max: 15 })}${num('Diameter', P(f, 'spacerD'), 'mm', { min: 4, max: 30 })}</div>
+    <div class="row"><button class="btn sm ghost" data-act="spacerfit">${need > 0 ? `Fit it: ${lenText(need)}` : 'None needed'}</button></div>
+    <div class="hint">A loose printed ring between the guide and what holds it, for a car that stands high. It puts the guide's flange on the track${g.arm ? ' and keeps the arm level' : ''}. Your guide reaches ${lenText(z.depth)} below its flange, which is ${lenText(z.flange)} thick (Library › Guides)${z.post ? '' : '; how long its post is, is not known, so check that it reaches through'}.</div>`, { open: p.spacerH > 0.05 || need > 0 });
+}
 // A drawn head starts from the angled one. (A solid arm's neck is added behind it.)
 const headStart = (p: GuideParams) => { const q = headOf({ ...p, headForm: 'angled' }); return (p.armShape === 'vee' ? q : q.slice(0, -1)).map(([x, y]) => [round(x, 1), round(y, 1)]); };
 function armRows(d: Design, f: Feature<'guide'>) {
@@ -3591,7 +3668,7 @@ const ACTIONS = {
   },
   // Home › Blank: a plain plate for a universal or test chassis, in Free with the outline tool open.
   async homeblank(el: Acted) {
-    if (!(await startNew(() => (el.dataset.scale === 'c124' ? blankCarrera() : blankDesign((el.dataset.scale as Scale) || '1/32'))))) return;
+    if (!(await startNew(() => (isRally(el.dataset.scale) ? blankRally(el.dataset.scale) : el.dataset.scale === 'c124' ? blankCarrera() : blankDesign((el.dataset.scale as Scale) || '1/32'))))) return;
     showHome(false);
     setTool('outline');
     render();
@@ -3633,6 +3710,7 @@ const ACTIONS = {
     dialogs!.openLibrary('chassis');
   },
   homebodynew(el: Acted) { bodyForNew = el.dataset.scale || '1/32'; $('#bodyfile').click(); },
+  newrally() { state.homePick = isRally(state.homePick) ? state.homePick : 'r32t'; showHome(true); },
   homepick(el: Acted) { state.homePick = el.dataset.scale; renderHomePage(); },
   homenews() { try { localStorage.setItem(NEWS_SEEN, VERSION); } catch { /* shown again next time */ } renderHomePage(); },
   homeprinter() { showHome(false); setTool('printer'); render(); },
@@ -3916,6 +3994,9 @@ const ACTIONS = {
   },
   dellist(el: Acted) { getPath(el.dataset.path).splice(+el.dataset.i, 1); commit(); },
   sameposts() { for (const q of find(state.design.chassis, 'bodyMounts')!.params.posts) delete q.h; commit(); },
+  rideway(el: Acted) { Object.assign(state.ride, { way: el.dataset.v === 'up' ? 'up' : 'stay', from: null, rises: 0 }); renderPanel(); },
+  ridepose(el: Acted) { state.ride.pose = el.dataset.v === 'hang' ? 'hang' : 'run'; renderPanel(); },
+  spacerfit() { fitGuide(state.design); commit(); },
   headadd() {
     // Halfway along the longest stretch.
     const pts = find(state.design.chassis, 'guide')!.params.headPts;
@@ -3983,10 +4064,12 @@ function shiftWalls(at: number, by: number) {
 function afterChange(path: string) {
   const d = state.design;
   areasUI.after(path);
+  // Heights typed elsewhere are where the height tool starts from.
+  Object.assign(state.ride, { from: null, rises: 0 });
   // A drive layout picked: it starts from values that build and mesh (startDrive), and says what it moved.
   if (path === 'drivetrain.driven' || path === 'drivetrain.motorAt' || path === 'drivetrain.fourBy') {
     const was = d.drivetrain.layout, said = startDrive(d);
-    if (d.drivetrain.layout !== was) { d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout)); d.drivetrain.angle = null; }
+    if (d.drivetrain.layout !== was) { d.drivetrain.centre = d.drivetrain.layout === 'inline' ? round(meshCentre(gearOf(d), d.drivetrain.layout)) : meshAlong(d); d.drivetrain.angle = null; }
     if (said.length) toast(said.join('; ').replace(/^./, (c) => c.toUpperCase()) + '.');
   }
   // An inline motor's pinion sits at its shaft's end: a longer shaft moves the motor forward, so the pinion stays on the crown.
@@ -4008,8 +4091,9 @@ function afterChange(path: string) {
   }
   if (path === 'drivetrain.layout') d.drivetrain.gear = gearsFor(d)[0].id;
   // New gears bring their own shaft-to-axle distance.
+  if (path === 'drivetrain.offset') keepMesh(d, (JSON.parse(lastSnap) as Design).drivetrain.offset);
   if (path === 'drivetrain.layout' || path === 'drivetrain.gear') {
-    d.drivetrain.centre = round(meshCentre(gearOf(d), d.drivetrain.layout));
+    d.drivetrain.centre = d.drivetrain.layout === 'inline' ? round(meshCentre(gearOf(d), d.drivetrain.layout)) : meshAlong(d);
     d.drivetrain.angle = null; // and their own angle
   }
   // A body mount typed back to the height they all share follows it again.
@@ -4106,6 +4190,10 @@ function onChange(e: Event) {
     if(typeof v==='number'&&(!Number.isFinite(v)||el.value.trim()===''||(k==='range'&&(v<=0||v>100))))return renderPanel();
     (state.inspection as Record<string, unknown>)[k]=v;if(k==='pair'||k==='range'){state.inspection.result=null;state.inspection.error=null;state.inspection.busy=false;state.inspection.reset++;}
     syncEditorViewport();renderPanel();return;
+  }
+  if (el.dataset.ride) {
+    if (el.dataset.ride === 'follow') { state.ride.follow = el.checked; if (el.checked) rideTo(state.ride.way === 'stay' ? state.design.car.clearance : state.design.car.rear.tyreD, false); else renderPanel(); return; }
+    return rideTo(parseFloat(el.value.replace(',', '.')) * (inches() && el.type !== 'range' ? 25.4 : 1), false);
   }
   if (el.dataset.guide) return guideField(el);
   if (el.id === 'name') { state.design.name = el.value.trim() || 'New chassis'; return commit(); }
@@ -4363,6 +4451,7 @@ function wire() {
   // Home: finding, ordering and renaming designs.
   app.addEventListener('input', (e) => {
     if ((e.target as FieldEl).id === 'homeq') { state.homeFilter.query = (e.target as FieldEl).value; renderHomePage(); }
+    if ((e.target as FieldEl).dataset.ride && (e.target as FieldEl).type === 'range') rideTo(+(e.target as FieldEl).value, true);
   });
   app.addEventListener('keydown', (e) => {
     if ((e.target as FieldEl).id !== 'homename') return;
@@ -4449,6 +4538,16 @@ function wire() {
   });
   app.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return; // the other buttons move the view
+    const lift = (e.target as Element).closest?.('[data-ridedrag]');
+    if (lift && state.ride.way === 'stay') {
+      const scale = lift.closest('svg')!.getScreenCTM()!.a, y0 = e.clientY, from = state.design.car.clearance;
+      let moved = false;
+      const move = (v: PointerEvent) => { moved = true; rideTo(round(from + (y0 - v.clientY) / scale, 1), true); };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) commit(); };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+      return e.preventDefault();
+    }
     if (state.view === 'top' && !state.measure.on && !partMode() && areasUI.down(e)) return;
     const el = (e.target as FieldEl).closest?.('[data-drag]');
     if (el && (!state.measure.on || partMode())) return startDrag(e, el as Acted);

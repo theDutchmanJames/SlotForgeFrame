@@ -184,10 +184,16 @@ export const NEW_SCALES: [scale: string, title: string, kind: string, about: str
   ['1/32', '1/32', 'Chassis + pod', 'Slot.it, NSR and Scaleauto pods, or the motor built into the chassis.'],
   ['1/24', '1/24', 'Chassis + pod', 'Larger motors, 3 mm axles and flanged bearings.'],
   ['c124', 'Carrera 124', 'Chassis + holder', 'For Carrera Digital 124 cars: their motor, gears, decoder and hinged guide arm.'],
+  ['rally', 'Rally', '1/32 and 1/24', 'Four-wheel drive by belt, a sprung front axle and a drop arm for the guide, on a stiff spine.'],
   ['1/43', '1/43', 'One part', 'One part, with a mount built in for an FF-030 slimline can.'],
   ['1/64', '1/64 HO', 'One part', 'One part with an N20 can: pickup shoes, a guide pin and traction magnets.'],
 ];
 
+// The four rally starts, under one choice: what the tile picks, and what each is.
+export const RALLY_PICKS: [pick: string, title: string, about: string][] = [
+  ['r32t', '1/32 tarmac', 'Low, for plastic and wooden tracks: 20 mm tyres, 1.5 mm clearance.'], ['r32r', '1/32 raid', 'High, for rough tracks: 26 mm tyres, 5 mm clearance. Its sizes are a first guess: no maker publishes them.'],
+  ['r24t', '1/24 tarmac', 'Low, for plastic and wooden tracks: 27 mm tyres, 2 mm clearance.'], ['r24r', '1/24 raid', 'High, for rough tracks: 32 mm tyres, 6 mm clearance. Its sizes are a first guess: no maker publishes them.'],
+];
 export function renderHome(h: HomeView) {
   // Continue: the open design, once, with where it stands in full (build, final check, saved) and its numbers.
   const o = h.open;
@@ -206,15 +212,16 @@ export function renderHome(h: HomeView) {
     </div>
   </article>`;
   // Start: the scale once, then one of five ways in: three from scratch (no body needed), two from what you have.
-  const pick = NEW_SCALES.some(([k]) => k === h.pick) ? h.pick! : '1/32', about = NEW_SCALES.find(([k]) => k === pick)![3];
-  const shown1 = NEW_SCALES.find(([k]) => k === pick)![1], oneParter = pick === '1/43' || pick === '1/64';
+  const rally = RALLY_PICKS.find(([k]) => k === h.pick), pick = rally || (h.pick !== 'rally' && NEW_SCALES.some(([k]) => k === h.pick)) ? h.pick! : '1/32', tile = rally ? 'rally' : pick, about = NEW_SCALES.find(([k]) => k === tile)![3];
+  const shown1 = rally ? rally[1] : NEW_SCALES.find(([k]) => k === tile)![1], oneParter = pick === '1/43' || pick === '1/64';
   // Guided is the red first-time card only while there is nothing else; then Continue is Home's one red.
   const first = h.list.length <= 1;
   const start = `<div class="start">
     <div class="scalepick">
       <span class="eyebrow">1 · Scale</span>
-      <div class="scales" role="radiogroup" aria-label="Scale for a new design">${NEW_SCALES.map(([k, t, kind]) => `<button class="sc ${k === pick ? 'on' : ''}" role="radio" aria-checked="${k === pick}" data-act="homepick" data-scale="${k}"><b>${t}</b><span>${kind}</span></button>`).join('')}</div>
-      <p class="about">${esc(about)}</p>
+      <div class="scales" role="radiogroup" aria-label="Scale for a new design">${NEW_SCALES.map(([k, t, kind]) => `<button class="sc ${k === tile ? 'on' : ''}" role="radio" aria-checked="${k === tile}" data-act="homepick" data-scale="${k === 'rally' ? (rally ? pick : 'r32t') : k}"><b>${t}</b><span>${kind}</span></button>`).join('')}</div>
+      ${rally ? `<div class="seg rallypick" role="radiogroup" aria-label="Which rally car">${RALLY_PICKS.map(([k, n]) => `<button class="${k === pick ? 'on' : ''}" role="radio" aria-checked="${k === pick}" data-act="homepick" data-scale="${k}">${n}</button>`).join('')}</div>` : ''}
+      <p class="about">${esc(about)}${rally ? ` ${esc(rally[2])}` : ''}</p>
     </div>
     <div class="waysbox">
       <span class="eyebrow">2 · How to start</span>

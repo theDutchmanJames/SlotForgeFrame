@@ -17,7 +17,7 @@ export default [
     words: 'start begin tutorial guide quick steps how new first beginner',
     related: ['guided', 'homepage', 'wheels', 'outline', 'drivetrain'],
     body: `<ol class="help-howto">
-      <li>On <b>Home</b>, under <b>Start a new chassis</b>, pick the scale: <b>1/32</b>, <b>1/24</b>, <b>1/43</b> or <b>1/64 HO</b>, or <b>Carrera 124</b> for Carrera's 1:24 cars. Each starts with matching values for that scale. Then choose <b>Free</b>, or <b>Guided setup</b> to be taken through the steps below one at a time (see <b>The guided setup</b>).</li>
+      <li>On <b>Home</b>, under <b>Start a new chassis</b>, pick the scale: <b>1/32</b>, <b>1/24</b>, <b>1/43</b> or <b>1/64 HO</b>, or <b>Carrera 124</b> for Carrera's 1:24 cars, or <b>Rally</b> for rally and raid cars. Each starts with matching values for that scale. Then choose <b>Free</b>, or <b>Guided setup</b> to be taken through the steps below one at a time (see <b>The guided setup</b>).</li>
       <li>Under <b>Car › Wheels and axles</b>, type the wheelbase, the tyre and wheel sizes front and rear, and how far each wheel sits from the centre line. These are the bought parts the chassis is built around; they show as the blue preview.</li>
       <li>Under <b>Outline › Draw</b>, drag the points in the top view to shape one side. The other side mirrors it. With a body from Anvil, use <b>Outline › From body</b> to trace it instead.</li>
       <li>Under <b>Pod › Drivetrain</b>, choose the <b>Layout</b> (inline, sidewinder or anglewinder), the <b>Motor</b> and the <b>Gear set</b>. The pod is built round them.</li>
@@ -49,6 +49,24 @@ export default [
     <h4>How sure the sizes are</h4>
     <p>The gears, the bearings and the motor's type (a Mabuchi FC-280) come from datasheets and shops. The screw places of the holder, the guide arm and the decoder's windows were worked out from photos, and can be 1 to 2 mm off. All of them can be changed.</p>
     <p class="help-tip"><b>Tip:</b> the motor gets warm in its holder. Print the holder in PETG or ASA rather than PLA.</p>`,
+  },
+  {
+    id: 'rally',
+    title: 'Rally and raid cars',
+    note: 'A chassis with four-wheel drive, a sprung front axle, a drop arm and a stiff spine: low for tarmac, high for rough tracks.',
+    words: 'rally raid dakar wrc 4wd 4x4 four wheel drive belt tarmac snow off-road raised high ride height clearance suspension spine scaleauto montecarlo',
+    related: ['wheels', 'guide', 'fill', 'frontAxle', 'drivetrain'],
+    body: `<p>On <b>Home</b>, pick <b>Rally</b>, then one of four: <b>tarmac</b> or <b>raid</b>, in 1/32 or 1/24. Tarmac cars run low, on plastic or wooden tracks. Raid cars stand high, for rough tracks.</p>
+    <ol class="help-howto">
+      <li>Set the wheelbase for your body in <b>Car › Wheels and axles</b>, and shape the outline.</li>
+      <li>Set the height in <b>Chassis height</b> on the same page. The motor, the guide and the body mounts follow.</li>
+      <li>For rear-wheel drive, choose <b>Rear</b> in <b>Pod › Drivetrain</b>.</li>
+      <li>Look at <b>Features › Guide holder › Guide spacer</b>: how deep your guide sits in the slot.</li>
+    </ol>
+    <h4>What you print and what you add</h4>
+    <p><b>Export</b> writes the chassis, the pod, the front axle bar, the guide arm and, when the car needs one, the guide spacer. You add the motor, the gears, the axles and bearings, two pulleys and a belt, a steel pin for the arm, up to two small springs over the front axle, the guide and the screws.</p>
+    <h4>How sure the sizes are</h4>
+    <p>Rally rules in Spain and Portugal ask for about 1 mm of clearance, and tarmac tyres are common sizes. No maker says how high its raid cars stand or how large their tyres are, so those starts are a first guess: measure your own wheels and body.</p>`,
   },
   {
     id: 'guided',

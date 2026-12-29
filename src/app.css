@@ -300,7 +300,7 @@
 .olnav { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .olcorner { display: flex; }
 .olcorner button { flex: 1; }
-.olrange { display: grid; grid-template-columns: 1fr 88px; gap: 8px; align-items: center; }
+.olrange { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; align-items: center; }
 .olrange input[type=range] { accent-color: var(--c-sel); width: 100%; }
 .ollist .hdr.ol, .ollist .li.ol { grid-template-columns: 18px 1fr 52px 52px 26px; }
 .ollist .hdr.ol span:nth-child(3), .ollist .hdr.ol span:nth-child(4) { text-align: right; }
@@ -383,3 +383,19 @@
 .arside .hd { fill: var(--panel); stroke: var(--c-sel); stroke-width: 2; cursor: move; }
 .arside .hd:hover { fill: var(--c-sel); }
 .arside text { fill: var(--muted); font: 10.5px var(--font-mono); text-anchor: middle; }
+
+/* The car from the side (Car: chassis height, Guide holder: guide spacer). Millimetres. */
+.ridesvg { display: block; width: 100%; margin: 2px 0 10px; border-radius: 8px; background: var(--inset); touch-action: none; }
+.ridesvg text { font: 600 4.4px var(--font-ui); fill: var(--ink); paint-order: stroke; stroke: var(--inset); stroke-width: 1.2px; }
+.ridesvg .rtrack { fill: var(--d-track); } .ridesvg .rslot { fill: var(--d-slot); opacity: .6; }
+.ridesvg .rtyre { fill: color-mix(in srgb, var(--ink) 14%, transparent); stroke: var(--muted); stroke-width: .5; }
+.ridesvg .raxle { fill: var(--panel); stroke: var(--ink); stroke-width: .5; }
+.ridesvg .rplate { fill: color-mix(in srgb, var(--ink) 48%, var(--bg)); } .ridesvg .rmount { fill: color-mix(in srgb, var(--ink) 34%, var(--bg)); }
+.ridesvg .rpod { fill: var(--accent); opacity: .75; } .ridesvg .rmotor { fill: var(--focus); opacity: .6; } .ridesvg .rmotor.bad { fill: var(--accent); opacity: .9; }
+.ridesvg .rarm { fill: var(--warn); } .ridesvg .rspacer { fill: var(--good); } .ridesvg .rguide { fill: color-mix(in srgb, var(--ink) 78%, var(--bg)); }
+.ridesvg .rdim { fill: none; stroke: var(--ink); stroke-width: .5; } .ridesvg .rhit { fill: transparent; } .ridesvg > :not(.rgrab) { pointer-events: none; } .ridesvg .rgrab { cursor: ns-resize; } .ridesvg .rgrab:hover .rplate { fill: var(--ink); }
+.ridetab { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12.5px; }
+.ridetab :is(th, td) { padding: 4px 2px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; color: var(--muted); }
+.ridetab :is(th, td):first-child { text-align: left; color: var(--ink); } .ridetab .ch { color: var(--ink); font-weight: 600; }
+.hint.warn { color: var(--warn-text); }
+.olrange .num { min-width: 0; } .olrange .num input { min-width: 0; width: 100%; }

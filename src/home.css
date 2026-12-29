@@ -44,6 +44,7 @@
 .start { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
 .scalepick { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
 .scalepick .eyebrow, .waysbox .eyebrow { margin: 0; }
+.rallypick { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; }
 .scales { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sc { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--box); color: var(--ink); text-align: left; cursor: pointer; }
 .sc:hover { background: var(--hover); }

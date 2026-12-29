@@ -17,7 +17,10 @@ export const VERSION = 1;
 const AREAS_VERSION = 2;
 // The same for the parts a Carrera 1:24 chassis is made of (carrera.ts): a loose axle bar, a hinged guide arm and the rest.
 const PARTS_VERSION = 3;
-export const fileVersion = (d: Design) => (carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
+// 4: a spacer under the guide.
+const SPACER_VERSION = 4;
+export const hasSpacer = (d: Design) => { const g = d.onePiece ? null : find(d.chassis, 'guide'); return on(g) && !d.chassis.imported && g.params.spacerH > 0.05 && ['arm', 'boss', 'tongue'].includes(g.params.holds); };
+export const fileVersion = (d: Design) => (hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -30,6 +33,7 @@ import { newWing, cleanWing } from './wings.ts';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.ts';
 import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
 import { axleBar, carreraParts } from './carrera.ts';
+import { guideChecks, spineChecks } from './rally.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
 // ------------------------------------------------------------ the shapes of a design
@@ -70,7 +74,8 @@ export interface Gear {
   layout?: Layout; discT?: number; bossL?: number; bossD?: number; boss?: 'in' | 'out';
 }
 export interface Bearing { name: string; seat: number; width: number; flangeD: number; flangeT: number; flanges: number; ecc: number; confirmed?: boolean }
-export interface Guide { name: string; hole: number; bladeL: number; confirmed?: boolean }
+// depth: from the flange to the bottom of the blade; flange: its thickness; post: its length above the flange (0: not known).
+export interface Guide { name: string; hole: number; bladeL: number; depth?: number; flange?: number; post?: number; confirmed?: boolean }
 export interface Material { name: string; density: number }
 // The kinds of component a design can carry its own of.
 export interface CustomComponents {
@@ -135,6 +140,8 @@ export interface GuideParams {
   // V): a bar on the chassis over the arm, armScrewX behind the guide, with a screw (armScrewD) down through it into
   // the arm: its head stops the arm's drop. armSpring: room under the bar for a coil spring round the screw.
   armShape: 'solid' | 'vee'; legW: number; legS: number; hingeBy: 'pin' | 'clips'; rodD: number; clipPlay: number; armScrew: boolean; armScrewD: number; armScrewX: number; armSpring: number;
+  // A loose ring under what holds the guide, spacerH high (0: none), that brings it down to the track on a high car.
+  spacerH: number; spacerD: number;
 }
 export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
@@ -254,7 +261,8 @@ export interface Rules { maxWidth: number; maxLength: number; maxHeight: number;
 export interface Wheel { tyreD: number; wheelD: number; tyreW: number; inOut: number }
 // openWheels: the wheels stand outside the body, as on an F1 or Indy car (left out of the file when not).
 export interface Car { wheelbase: number; clearance: number; axleD: number; frontAxleD: number; drillUnder: number; front: Wheel; rear: Wheel; openWheels?: boolean }
-export interface Track { rail: number; railH: number }
+// slot: how deep the slot is (0: not known).
+export interface Track { rail: number; railH: number; slot: number }
 export interface Drivetrain {
   layout: Layout; motor: string; gear: string; offset: number; faceGap: number; centre: number; shiftX: number; shiftY: number;
   reverse: boolean; drives: 'left' | 'right'; angle: number | null;
@@ -542,7 +550,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     },
     // The track: how far each rail lies from the middle of the slot, and how high it stands proud of the surface.
     // Used by the pickup shoes and the magnets over the rails. Not published for any HO track: measure yours.
-    track: { rail: H(4.5, S(8, 10)), railH: 0.3 },
+    track: { rail: H(4.5, S(8, 10)), railH: 0.3, slot: 0 },
     drivetrain: {
       layout: 'inline',
       motor: big ? 'fk180' : small ? 'ff030' : tiny ? 'n20' : 'fc130',
@@ -583,7 +591,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       holds: 'boss', plateL: S(24, 30), plateW: S(8, 10), plateT: S(2.5, 3), plateSlot: S(14, 18), plateSlotW: 2.2, plateSlotEnd: 1.5, plateScrew: 1.8, plateHoles: 3, platePitch: S(5, 6), plateHoleFrom: S(6.5, 8.5),
       free: H('none', 'window'), clipR: S(3.6, 4.5), clipL: S(3.5, 4.5), clipW: S(8, 10), clipTurn: 40,
       hingeL: S(36, 48), hingeD: 1.5, neckW: S(10, 14), headW: S(18, 26), hingeT: S(3, 4), hingeGap: 0.5, hingeDrop: S(3, 4), hingeRise: S(1, 1.5), press: 'leaf', hingeOwn: false,
-      armShape: 'solid', legW: S(3.5, 4.5), legS: S(24, 34), hingeBy: 'pin', rodD: 2, clipPlay: 0.2, headForm: 'angled', headFront: 0, headBack: 0, headPts: [], legT: 0, legEndW: 0, legBow: 0, crotchR: 3, armScrew: false, armScrewD: 2, armScrewX: 10, armSpring: 2.5 }),
+      armShape: 'solid', legW: S(3.5, 4.5), legS: S(24, 34), hingeBy: 'pin', rodD: 2, clipPlay: 0.2, headForm: 'angled', headFront: 0, headBack: 0, headPts: [], legT: 0, legEndW: 0, legBow: 0, crotchR: 3, armScrew: false, armScrewD: 2, armScrewX: 10, armSpring: 2.5, spacerH: 0, spacerD: S(9, 11) }),
     // travel: how far the axle can move up and down in its slot; grubTop: a second grub screw from above; independent: a stub axle per wheel.
     // mount: the axle in a hole or slot of the uprights ('bracket'), or in bearings ('bearing') as on metal chassis:
     // a seat for the bearing (from the library), bThick thick along the axle, with `wall` round it. In bearings the front
@@ -1910,6 +1918,9 @@ export function checks(d: Design): Check[] {
   widthCheck(d, s, add);
   lengthChecks(d, s, add);
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
+  guideChecks(d, add);
+  spineChecks(d, add);
+  if (!d.pod.imported && d.drivetrain.layout === 'inline' && d.drivetrain.offset < -1.55) add(false, 'The motor sits high above the axle', `${round(-d.drivetrain.offset, 2)} mm: a crown gear hardly reaches its pinion there. Turn the motor across the car (Pod › Motor and gears), or lower the chassis.`, true);
   driveChecks(d, add);
   shaftChecks(d, s, add);
   if (!d.pod.imported && d.drivetrain.layout !== 'inline') {
@@ -1918,9 +1929,9 @@ export function checks(d: Design): Check[] {
     if (d.drivetrain.layout === 'anglewinder' && Math.abs(motorAngle(d) - gearAngle(d)) > 0.5)
       add(false, 'Motor angle differs from the gears', `The motor is set at ${round(motorAngle(d), 1)}° to the axle; these gears are cut for ${gearAngle(d)}°. They will not mesh cleanly unless the gears match the angle.`);
     const parts = partsLayout(q), want = meshCentre(g, d.drivetrain.layout);
-    const got = q.car.wheelbase - parts.pinion.x, off = Math.abs(got - want);
+    const along = q.car.wheelbase - parts.pinion.x, got = Math.sign(along || 1) * Math.hypot(along, d.drivetrain.offset), off = Math.abs(got - want);
     add(off <= 0.6, off <= 0.6 ? 'Pinion meets the gear' : 'Pinion does not meet the gear',
-      `These gears ask for the pinion ${want.toFixed(2)} mm ahead of the axle; it sits at ${got.toFixed(2)} mm.`);
+      `These gears ask for ${want.toFixed(2)} mm between the pinion's and the axle's middle; it is ${got.toFixed(2)} mm.`);
     // A sidewinder's can lies along the axle with its round side towards it, as close as the gears put it.
     if (d.drivetrain.layout === 'sidewinder') {
       const ax = parts.axles[1], gap = canGap(motorOf(q), ax.x - parts.motor.x, ax.z - parts.motor.z) - ax.d / 2;
@@ -1963,7 +1974,7 @@ export function decodeProject(text: string): Design {
     throw Error('This is not a SlotForge Frame file.');
   }
   if (d?.format !== FORMAT) throw Error('This is not a SlotForge Frame file.');
-  if (d.version > PARTS_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
+  if (d.version > SPACER_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
   if (!d.chassis?.features || !d.pod?.features || !d.car || !d.drivetrain) throw Error('This file is incomplete.');
   return cleanDesign(d);
 }
@@ -1982,7 +1993,7 @@ const CHOICES: Record<string, string[]> = {
 const RANGE: Record<string, number[]> = {
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],
-  legW: [1.5, 15], legS: [6, 100], rodD: [1.6, 4], clipPlay: [0, 0.8], headFront: [0, 60], headBack: [0, 100], legT: [0, 20], legEndW: [0, 20], legBow: [-15, 15], crotchR: [0, 30], armScrewD: [1, 3], armScrewX: [3, 80], armSpring: [0.5, 10],
+  legW: [1.5, 15], legS: [6, 100], rodD: [1.6, 4], clipPlay: [0, 0.8], headFront: [0, 60], headBack: [0, 100], legT: [0, 20], legEndW: [0, 20], legBow: [-15, 15], crotchR: [0, 30], armScrewD: [1, 3], armScrewX: [3, 80], armSpring: [0.5, 10], spacerH: [0, 15], spacerD: [4, 30],
   hingeL: [10, 120], hingeD: [0.8, 4], neckW: [4, 40], headW: [6, 50], hingeT: [1, 12], hingeGap: [0.2, 3], hingeDrop: [0, 15], hingeRise: [0, 10],
   capAhead: [3, 20], capS: [6, 80], capScrew: [0.8, 4], capTravel: [0, 6], capSpring: [0, 10],
   barS: [4, 60], barBack: [4, 20], barSlot: [0, 5], barScrew: [0.8, 4], barT: [1, 6], frontY: [0, 100], slotL: [0, 6],
@@ -2091,7 +2102,7 @@ export function cleanDesign(raw: any): Design {
   if (Object.hasOwn(MATERIALS, raw.printer?.material)) d.printer.material = raw.printer.material;
   d.printer.name = label(raw.printer?.name, d.printer.name);
   section(d.rules, raw.rules, { maxWidth: [1, 500], maxLength: [0, 1000], maxHeight: [0, 500], maxMagnets: [0, 20], guideLeadMax: [1, 1000], minClearance: [0, 50] });
-  section(d.track, raw.track, { rail: [0, 40], railH: [0, 3] });
+  section(d.track, raw.track, { rail: [0, 40], railH: [0, 3], slot: [0, 20] });
   section(d.car, raw.car, { wheelbase: [20, 300], clearance: [0, 30], axleD: [0.5, 10], frontAxleD: [0, 10], drillUnder: [0, 1] });
   const tyre = { tyreD: [4, 100], wheelD: [2, 100], tyreW: [1, 60], inOut: [2, 200] };
   section(d.car.front, raw.car?.front, tyre);

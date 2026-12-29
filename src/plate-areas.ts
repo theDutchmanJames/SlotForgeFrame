@@ -2,6 +2,7 @@
 // place to place, and the magnets they pull to. No geometry kernel here: the engine and the screens both use it.
 import type { Design, Point } from './model.ts';
 import { find, on, podLayout, podToCar, bracketX, shaftLayout, motorOf } from './model.ts';
+import { spinePlan } from './rally.ts';
 
 export type AreaFillKind = 'closed' | 'lattice' | 'frame' | 'open';
 export type Pattern = 'diamond' | 'triangle' | 'honey' | 'square' | 'ribs';
@@ -62,9 +63,9 @@ const plan = (d: Design, areas: Area[], cuts: AreaCut[] = [], shapes: AreaShape[
   ({ areas, cuts, shapes, lines: [], border: Math.max(d.printer.minWall, Math.round(14 * size(d)) / 10), edge: [] });
 export const box4 = (x0: number, y0: number, x1: number, y1: number): Spot[] => [[r2(x0), r2(y0)], [r2(x1), r2(y0)], [r2(x1), r2(y1)], [r2(x0), r2(y1)]];
 
-export type LayoutId = 'closed' | 'frame' | 'open' | 'ends' | 'motor' | 'light' | 'all' | 'pans';
+export type LayoutId = 'closed' | 'frame' | 'open' | 'ends' | 'motor' | 'light' | 'all' | 'pans' | 'spine';
 // 'closed' and 'frame' are the plain fill styles: they need no areas, so older versions of Frame read them too.
-export const LAYOUTS: [id: LayoutId, name: string][] = [['closed', 'Closed'], ['frame', 'Frame'], ['open', 'Fully open'], ['ends', 'Closed ends, lattice between'], ['motor', 'Closed at the motor'], ['light', 'Lattice at the motor'], ['all', 'Lattice all over'], ['pans', 'Side pans open']];
+export const LAYOUTS: [id: LayoutId, name: string][] = [['closed', 'Closed'], ['frame', 'Frame'], ['open', 'Fully open'], ['ends', 'Closed ends, lattice between'], ['motor', 'Closed at the motor'], ['light', 'Lattice at the motor'], ['all', 'Lattice all over'], ['pans', 'Side pans open'], ['spine', 'Rally spine']];
 export function layoutPlan(d: Design, id: LayoutId): PlateAreas | null {
   const f = size(d), lat = (name: string, more: Partial<Area> = {}) => newArea(d, name, 'lattice', more), shut = (name: string) => newArea(d, name);
   const behindFront = r2(d.car.front.tyreD / 2 + 4 * f), aheadRear = -r2(d.car.rear.tyreD / 2 + 3 * f), refs = cutRefs(d);
@@ -76,6 +77,7 @@ export function layoutPlan(d: Design, id: LayoutId): PlateAreas | null {
     const half = fm ? motorOf(d).length / 2 : 0, x0 = (fm ? fm.motor.x - half : refs.podFront) - 4 * f, x1 = (fm ? fm.motor.x + half : refs.podBack) + 4 * f, rest = id === 'motor' ? lat : shut;
     return plan(d, [rest('Nose'), id === 'motor' ? shut('Motor') : lat('Motor', { pattern: 'honey' }), rest('Tail')], [{ from: 'front', off: r2(x0), vee: 0 }, { from: 'front', off: r2(x1), vee: 0 }]);
   }
+  if (id === 'spine') return spinePlan(d);
   if (id === 'open') return plan(d, [newArea(d, 'Plate', 'open')]);
   if (id === 'ends') return plan(d, [shut('Nose'), lat('Middle'), shut('Tail')], [{ from: 'front', off: behindFront, vee: 0 }, { from: 'rear', off: aheadRear, vee: 0 }]);
   if (id === 'motor') return plan(d, [lat('Front'), shut('Motor and tail')], [motor]);

@@ -2,8 +2,10 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
+import { holderUp } from '../rally.ts';
 import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
-import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner } from '../model.ts';
+import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
+} from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
 import type { BoltsLayer, NutsLayer, SpokesLayer } from '../inserts.ts';
@@ -759,6 +761,14 @@ export function createEngine(wasm: ManifoldToplevel) {
           notes.push({ ok: false, soft: true, title: 'A body post stands on the guide tongue', text: 'The body would move with the guide. Move the post (Features › Body mounts) behind the tongue, or make the tongue shorter.' });
         if (p.tongueW < p.bossD) notes.push({ ok: false, soft: true, title: 'The guide tongue is narrower than its boss', text: `The boss is Ø${p.bossD}; the tongue ${p.tongueW} mm wide.` });
       }
+    }
+    if (!imp && hasSpacer(d)) {
+      // The ring under what holds the guide: loose, and as wide as you like round the post's hole.
+      const p = guide!.params, zs = z0 + holderUp(d), r = holeR(p.hole, fix), R0 = Math.max(p.spacerD / 2, r + 0.4);
+      loose.push({ name: 'guide spacer', solid: K(cylZ(p.along, p.side, zs - p.spacerH, zs, R0).subtract(cylZ(p.along, p.side, zs - p.spacerH - 1, zs + 1, r))) });
+      if (R0 - r < 1) notes.push({ ok: false, soft: true, title: 'The guide spacer has a thin wall', text: `${(R0 - r).toFixed(2)} mm round the guide's hole. Make it wider (Features › Guide holder › Guide spacer).` });
+      if (tongue && 2 * R0 > p.tongueW + 0.05) notes.push({ ok: false, title: 'The guide spacer is wider than the tongue', text: `It would catch on the plate as the guide rises: at most ${p.tongueW} mm (Features › Guide holder › Guide spacer).` });
+      if (arm && K(disc(p.along, p.side, R0).subtract(armShape!)).area() > 0.3) notes.push({ ok: false, title: 'The guide spacer is wider than the arm', text: 'It would catch on the chassis as the arm rises. Make it narrower, or the arm wider round the guide (Features › Guide holder).' });
     }
     if (on(axle) && axle.params.mount === 'bar') {
       // The front axle under a loose bar: two saddles on the plate, open at the top, and a bar over both with a screw

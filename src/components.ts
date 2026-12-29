@@ -109,16 +109,16 @@ export const BEARINGS: Record<string, Bearing> = {
 };
 
 export const GUIDES: Record<string, Guide> = {
-  slotit: { name: 'Slot.it CH85 (screw-in)', hole: 3.7, bladeL: 21, confirmed: false },
-  nsr: { name: 'NSR 4844', hole: 3.5, bladeL: 21, confirmed: false },
-  sloting: { name: 'Sloting Plus SP101003', hole: 3.7, bladeL: 24, confirmed: true },
-  scaleauto: { name: 'Scaleauto universal (3.7 post)', hole: 3.8, bladeL: 24, confirmed: false },
-  scalextric: { name: 'Scalextric (3.75 post)', hole: 3.85, bladeL: 27.6, confirmed: false },
-  carrera: { name: 'Carrera 1/32 and 1/24 (3.9 post)', hole: 4.0, bladeL: 25.4, confirmed: false },
-  g24: { name: '1/24 guide, 3/16" post', hole: 4.9, bladeL: 24, confirmed: false },
+  slotit: { name: 'Slot.it CH85 (screw-in)', hole: 3.7, bladeL: 21, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
+  nsr: { name: 'NSR 4844', hole: 3.5, bladeL: 21, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
+  sloting: { name: 'Sloting Plus SP101003', hole: 3.7, bladeL: 24, depth: 6.4, flange: 1.5, post: 0, confirmed: true },
+  scaleauto: { name: 'Scaleauto universal (3.7 post)', hole: 3.8, bladeL: 24, depth: 8.3, flange: 1.5, post: 0, confirmed: false },
+  scalextric: { name: 'Scalextric (3.75 post)', hole: 3.85, bladeL: 27.6, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
+  carrera: { name: 'Carrera 1/32 and 1/24 (3.9 post)', hole: 4.0, bladeL: 25.4, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
+  g24: { name: '1/24 guide, 3/16" post', hole: 4.9, bladeL: 24, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
   // 1/64 (HO): one guide pin, pressed or glued in. Its diameter is not published: measure yours.
-  pin: { name: 'HO guide pin (1/64)', hole: 1.6, bladeL: 2, confirmed: false },
-  custom: { name: 'Custom', hole: 3.7, bladeL: 21, confirmed: false },
+  pin: { name: 'HO guide pin (1/64)', hole: 1.6, bladeL: 2, depth: 6.4, flange: 0.5, post: 0, confirmed: false },
+  custom: { name: 'Custom', hole: 3.7, bladeL: 21, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
 };
 
 export const MATERIALS: Record<string, Material> = {
@@ -146,6 +146,9 @@ export const RULESETS: Record<string, RuleSet> = {
   endurance025: { name: 'Endurance 1/32, 0.25 mm clearance', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 105, minClearance: 0.25, confirmed: true },
   hopra64: { name: 'HOPRA 1/64 (HO)', maxWidth: 33.3, maxLength: 76.2, maxHeight: 19, maxMagnets: 2, guideLeadMax: 60, minClearance: 0.4, confirmed: true },
   hypercar: { name: 'NSR Hypercar (66 mm track)', maxWidth: 66, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 0.5, confirmed: false },
+  // Spanish and Portuguese rally rules ask for 1 mm under the chassis and the motor; the widths and guide leads are Frame's usual ones.
+  rally32: { name: 'Rally 1/32, 1 mm clearance', maxWidth: 64, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 110, minClearance: 1.0, confirmed: false },
+  rally24: { name: 'Rally 1/24, 1 mm clearance', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 135, minClearance: 1.0, confirmed: false },
   sc24lmp: { name: 'Scaleauto 1/24 LMP', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 1.0, confirmed: true },
   carrera24: { name: 'Carrera 1/24, no class rules', maxWidth: 90, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 150, minClearance: 1.0, confirmed: true },
   bscra24: { name: 'BSCRA 1/24', maxWidth: 83, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 130, minClearance: 0.5, confirmed: true },
@@ -261,8 +264,9 @@ export const KINDS: Record<string, ComponentKind> = {
   },
   guide: {
     one: 'Guide', many: 'Guides', group: 'Components', inDesign: true,
-    fields: [['hole', 'Hole in the chassis', [0.5, 12], 'mm'], ['bladeL', 'Blade length (a pin: its diameter)', [1, 60], 'mm']],
-    fresh: { name: 'My guide', hole: 3.7, bladeL: 21, confirmed: false },
+    fields: [['hole', 'Hole in the chassis', [0.5, 12], 'mm'], ['bladeL', 'Blade length (a pin: its diameter)', [1, 60], 'mm'],
+      ['depth', 'Depth, from under its flange to the bottom of the blade', [0.5, 20], 'mm'], ['flange', 'Flange thickness', [0, 6], 'mm'], ['post', 'Post length, above the flange (0: not known)', [0, 40], 'mm']],
+    fresh: { name: 'My guide', hole: 3.7, bladeL: 21, depth: 6.4, flange: 1.5, post: 0, confirmed: false },
     line: (c: Guide & ComponentValues) => `hole Ø${c.hole} · blade ${c.bladeL}`,
   },
   printer: {

@@ -3,6 +3,7 @@
 import type { Design, Feature, Point } from './model.ts';
 import { find } from './model.ts';
 import { outlineRing } from './outline-ring.ts';
+import { spineOf, spineLeast, spineHighest, spineUsual, spinePlan, type SpineSizes } from './rally.ts';
 import {
   CURVES, CUT_FROM, FILL_NAMES, HIGHEST, curveAt, endHeights, newRise, risePoints, type Curve, type OwnLine, type Tops, LAYOUTS, MAX, PATTERN_NAMES, allAreas, areasOf, cutLine, cutPlaces, cutRefs, deleteArea, divide, inRing, inRings, joinLines, layoutPlan, looseEnds, magnets,
   moveCorner, newArea, planFromFill, plateHalf, snapSpot, spanOf, toHand, type Area, type AreaFillKind, type AreaInfo, type LayoutId, type PlateAreas, type Pull, type Spot,
@@ -33,6 +34,7 @@ const solid = (x: number, w: number) => `<rect x="${x}" y="4" width="${w}" heigh
 const LAYOUT_ICONS: Record<LayoutId, string> = {
   closed: FULL + R + POD, frame: R + '<path d="M3 12h14M9 4v16M28 4v16"/>' + POD, open: R + POD, ends: solid(3, 6) + solid(26, 5) + net(9, 16) + R + POD, motor: net(3, 12) + solid(15, 16) + R + POD,
   light: solid(3, 12) + net(15, 16) + R + POD, all: net(3, 28) + R + POD, pans: FULL + R + '<path d="M12 5.5h12M12 18.5h12" stroke="var(--panel)" stroke-width="2"/>' + POD,
+  spine: FULL + R + '<path d="M7 9h11M7 15h11" stroke-width="2"/>' + POD,
 };
 const FILL_ICONS: Record<AreaFillKind, string> = { closed: FULL + R, lattice: net(3, 28) + R, frame: R + '<path d="M3 12h28M12 4v16M22 4v16"/>', open: R };
 const PATTERN_ICONS: Record<string, string> = {
@@ -86,6 +88,9 @@ export function createAreasUI(q: AreasDeps) {
       `<div class="tiles t3 arlay">${LAYOUTS.map(([id, name]) => `<button class="tile ${same(id) ? 'on' : ''}" data-act="arlayout" data-v="${id}" aria-pressed="${same(id)}"><svg viewBox="0 0 34 24">${LAYOUT_ICONS[id]}</svg>${esc(name)}</button>`).join('')}</div>`;
     if (!p) return out + `<div class="row"><button class="btn sm ghost" data-act="ardivide">${ico('split')}Divide the plate</button></div><div class="hint">Or draw on it with the buttons above the chassis. ${f.params.style === 'closed' ? '' : 'Its rails then become areas and lines you can change one by one.'}</div>`;
     const k = st.sel?.k === 'line' ? -1 : curArea(p), n = p.areas.length, vol = (i: number) => (info?.volume[i] !== undefined ? q.grams(info.volume[i]) : '');
+    const sp = spineOf(d);
+    if (sp) out += S('spine', 'Rally spine', `${size(sp.w)} wide · edges ${size(sp.high)}`, `<div class="g2">${([['w', 'Spine width', 4, 60], ['high', 'Edges, above the plate', 0, 30], ['thick', 'Edge thickness', 0.6, 8], ['side', 'Side plates, thickness', 0.4, 10]] as const).map(([k, l, a, b]) => `<label class="fx">${l}<span class="num"><input data-spine="${k}" data-min="${a}" data-max="${b}" value="${size(sp[k])}" inputmode="decimal" spellcheck="false"><small>${q.inches() ? 'in' : 'mm'}</small></span></label>`).join('')}</div>
+      <div class="row"><button class="btn sm ghost" data-act="spinefit">Fit it to this car</button></div><div class="hint">The middle is as thick as the plate, with an edge along each side; the plates beside it are thinner, so the car stays light. At least ${size(spineLeast(d, sp.thick))} wide here${spineHighest(d) < 14 ? `, and edges of ${size(spineHighest(d))} at most, under the front axle` : ''}. Change it as areas and lines below, and this box goes away.</div>`, { open: true });
     if (info && info.loose.length > 1) out += `<div class="note warn"><b>${info.loose.length - 1} part${info.loose.length > 2 ? 's are' : ' is'} not joined to the rest</b> (orange in the drawing). Draw lines to ${info.loose.length > 2 ? 'them' : 'it'}, or: <button class="btn sm ghost" data-act="areaJoin">${ico('pen')}Join them for me</button></div>`;
     out += S('areas', 'Areas and shapes', `${n + p.shapes.length}`, `<div class="lst ollist">${p.areas.map((a, i) => row('area', i, k === i, a.name, fillLine(a), vol(i), n > 1 ? del('area', i, a.name) : '')).join('')}${p.shapes.map((s, i) => row('area', n + i, k === n + i, s.name, `${fillLine(s)} · ${s.both ? 'both sides' : 'one side'}`, vol(n + i), del('area', n + i, s.name))).join('')}</div>
       <div class="row"><button class="btn sm ghost" data-act="ardivide" ${p.cuts.length >= MAX.cuts ? 'disabled' : ''} title="Cut the chosen area in two, across the car">${ico('split')}Divide the plate</button><button class="btn sm ghost" data-act="ardraw" data-v="rect" ${p.shapes.length >= MAX.shapes ? 'disabled' : ''}>${ico('plus')}Draw a shape</button></div>
@@ -547,6 +552,12 @@ export function createAreasUI(q: AreasDeps) {
       if (had) q.toast('The new layout replaced what you changed. Undo brings it back.');
       changed(); q.bar();
     },
+    spinefit() {
+      const d = q.design(), was = spineOf(d), z = spineUsual(d);
+      if (!was) return;
+      fillOf(d).params.areas = spinePlan(d, { ...was, w: Math.max(was.w, spineLeast(d, was.thick)), high: Math.min(was.high || z.high, spineHighest(d)) });
+      changed();
+    },
     arsel(el) { const s = { k: el.dataset.k, i: +el.dataset.i } as Sel; st.sel = s; st.from = null; if (q.tool() === 'hand' && s?.k === 'area') { lastHand = s.i; st.adding = false; } show(); },
     ardel(el) { remove(el.dataset.k, +el.dataset.i); },
     ardivide() {
@@ -646,6 +657,11 @@ export function createAreasUI(q: AreasDeps) {
   // Fields of these screens that are not plain settings of the design. true: handled.
   function field(el: HTMLInputElement): boolean {
     const p = plan();
+    if (el.dataset.spine) {
+      const d = q.design(), was = spineOf(d), k = el.dataset.spine as keyof SpineSizes, v = parseFloat(el.value.replace(',', '.')) * (q.inches() ? 25.4 : 1);
+      if (was && Number.isFinite(v)) { fillOf(d).params.areas = spinePlan(d, { ...was, [k]: Math.min(+el.dataset.max!, Math.max(+el.dataset.min!, v)) }); changed(); } else q.panel();
+      return true;
+    }
     if (el.dataset.arname) {
       const at = el.dataset.arname.split('.'), a = p && (at[1] === 'shapes' ? p.shapes : p.areas)[+at[2]];
       if (a && el.value.trim() && el.value.trim() !== a.name) { a.name = el.value.trim().slice(0, 40); changed(); } else q.panel();

@@ -6,7 +6,7 @@ export default [
     tool: 'guide',
     title: 'Guide holder',
     note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, on a sprung tongue that lets it rise over bumps, or on a hinged arm: solid as in Carrera’s 1:24 cars, or a V-shaped drop arm.',
-    words: 'hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm v-shaped clips hooks guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
+    words: 'guide spacer slot depth flange post hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm v-shaped clips hooks guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
     related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
     body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
     <h4>Guide</h4>
@@ -16,6 +16,9 @@ export default [
       <li><b>Hole</b>: comes with the guide you pick. It is marked <b>unconfirmed</b> until someone has measured that guide.</li>
       <li><b>The guide is held in</b>: <b>A boss</b>, <b>A guide plate</b>, <b>A sprung tongue</b> or <b>A hinged arm</b>.</li>
     </ul>
+    <h4>Guide spacer</h4>
+    <p>On a car that stands high, the guide hangs too far above the track. A spacer is a loose printed ring between the guide and what holds it. <b>Fit it</b> makes it as high as the car needs, or says that none is needed: under about 2 mm of clearance the guide's own flange is enough. On a hinged arm it also keeps the arm level, so the guide stands upright; press <b>Lifted off</b> to see the arm drop.</p>
+    <p>Frame reckons with the guide's depth, flange and post from <b>Library › Guides</b>. Most of these are unconfirmed: put in your own guide's sizes there. When the post is known, <b>Fit it</b> also lowers the boss so that the post still reaches through. <b>Export › Chassis STL</b> writes the spacer as a file of its own.</p>
     <h4>A boss</h4>
     <p>A round post on a pad. Set its <b>Boss diameter</b>, <b>Boss height</b> and <b>Pad diameter</b>. The chassis always keeps a ring round the guide's post, even where the outline is narrower: as large as the pad, but never into the braid feeder's reach.</p>
     <h4>Braid feeder</h4>
@@ -54,6 +57,7 @@ export default [
     <h4>Final check</h4>
     <ul class="help-list">
       <li>The guide lead against your rules.</li>
+      <li>How deep the guide sits in the slot: a warning under 4 mm, a fault under 2. Also a spacer that lifts the nose, a guide that leans on its arm, a post that is too short, and a blade that touches the bottom of the slot.</li>
       <li>Guide plate: a slot too narrow for its screw, a slot that runs into the guide's hole, no screw hole that lines up with the slot, the plate sitting on something, or a screw hole off the chassis.</li>
       <li>Tongue: how far the guide rises under a light push (1 N, about 100 g). It warns when the tongue is <b>very thin</b> (less than two nozzle widths), narrower than its boss, or when a body post still stands on it.</li>
     </ul>

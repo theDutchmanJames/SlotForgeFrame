@@ -889,7 +889,7 @@ export const checks: BrowserCheck[] = [
     const dt = (await app.design()).drivetrain;
     assert.equal(dt.layout, 'sidewinder');
     assert.equal(dt.gear, 'nsr-sw-32-11');
-    assert.equal(dt.centre, 11.13);
+    assert.equal(dt.centre, 11.1); // 11.13 apart, with the axle 0.75 above the shaft
     assert.ok((await app.state(() => window.slotforgeFrame.state.error)) === null);
   }],
 
