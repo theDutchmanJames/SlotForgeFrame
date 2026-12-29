@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
-import { newDesign, newShape, find, checks, decodeProject, encodeProject, partsLayout, podLayout, moveRear, cleanPart, type Built as FrameBuilt, type Check, type Design, type Feature } from '../src/model.ts';
+import { newDesign, gearsFor, newOnePieceDesign, newShape, find, checks, decodeProject, encodeProject, partsLayout, podLayout, moveRear, cleanPart, type Built as FrameBuilt, type Check, type Design, type Feature } from '../src/model.ts';
 import { newCarrera124, blankCarrera, guideArm, chipBoard, axleBar, postsOffArm, carreraParts, CARRERA_CHIP } from '../src/carrera.ts';
 import { anvilChassis } from '../src/anvil.ts';
 
@@ -18,15 +18,13 @@ const P = {
   front: (d: Design) => find(d.chassis, 'frontAxle')!.params, base: (d: Design) => find(d.pod, 'base')!.params, chip: (d: Design) => (d.chassis.features.find((f) => f.type === 'chip') as Feature<'chip'>).params,
 };
 type Loose = { name: string; mesh: Tri; part: string; own?: boolean };
-type Built = { chassis: Tri; pod: Tri | null; extras: Loose[]; notes: Check[] };
+type Built = { chassis: Tri; pod: Tri | null; print: { chassis: Tri; pod: Tri | null }; extras: Loose[]; notes: Check[] };
 const build = (d: Design) => engine.build(d) as unknown as Built;
 const faults = (d: Design, b: Built) => [...b.notes, ...checks(d)].filter((n) => !n.ok && !n.soft).map((n) => n.title);
 const extra = (b: Built, name: string) => solidOf(b.extras.find((e) => e.name === name)!.mesh);
 // The chassis and the pod without the loose parts that are shown on them.
 function bare(b: Built) {
-  let chassis = solidOf(b.chassis), pod = solidOf(b.pod!);
-  for (const e of b.extras) if (e.part === 'pod') pod = pod.subtract(solidOf(e.mesh)); else chassis = chassis.subtract(solidOf(e.mesh));
-  return { chassis, pod };
+  return { chassis: solidOf(b.print.chassis), pod: solidOf(b.print.pod!) };
 }
 const inOnePiece = (m: ReturnType<typeof solidOf>) => m.decompose().filter((q) => q.volume() > 0.05).length === 1;
 
@@ -38,6 +36,82 @@ test('the Carrera 124 start builds without a fault, and so does its blank one', 
     const { chassis, pod } = bare(b);
     for (const [name, m] of [['chassis', chassis], ['pod', pod], ...b.extras.map((e) => [e.name, solidOf(e.mesh)] as const)] as const) assert.ok(inOnePiece(m), `${name} is in one piece`);
   }
+});
+
+// Everything on the car, printed and bought, against everything else.
+test('no two parts of the start stand in each other', () => {
+  const changes: [string, (d: Design) => void][] = [['as it starts', () => {}], ['gear left', (d) => { d.drivetrain.drives = 'left'; }], ['M1 gears', (d) => { d.drivetrain.gear = 'cr24-sw-46-14'; }], ['pod sideways', (d) => { P.base(d).sideways = -1; }]];
+  for (const [name, change] of changes) {
+    const d = newCarrera124();
+    change(d);
+    const b = build(d), L = partsLayout(d), z = d.car.clearance + 2 + P.chip(d).postH, c = chipBoard(P.chip(d));
+    const all: [string, ReturnType<typeof solidOf>][] = [['chassis', solidOf(b.print.chassis)], ['pod', solidOf(b.print.pod!)], ...b.extras.map((e) => [e.name, solidOf(e.mesh)] as [string, ReturnType<typeof solidOf>]),
+      ['front axle', across(0, L.axles[0].z, 40, 3)], ['rear axle', across(L.axles[1].x, L.axles[1].z, 40, 3)], ['decoder', box(c.x0, c.y0, z, c.x1, c.y1, z + 1.6)],
+      ['motor', box(L.motor.x - 12.1, L.motor.y - 15.5, L.motor.z - 7, L.motor.x + 12.1, L.motor.y + 15.5, L.motor.z + 7).add(box(L.motor.x - 7.9, L.motor.y - 15.5, L.motor.z - 9.15, L.motor.x + 7.9, L.motor.y + 15.5, L.motor.z + 9.15))],
+      ['gear', wasm.Manifold.cylinder(3, 13, 13, 48, true).rotate([90, 0, 0]).translate([L.gear!.x, L.gear!.y, L.gear!.z])],
+      ...L.wheels.map((w, i) => [`tyre ${i}`, wasm.Manifold.cylinder(w.w, w.d / 2, w.d / 2, 48, true).rotate([90, 0, 0]).translate([w.x, w.y, w.z])] as [string, ReturnType<typeof solidOf>])];
+    const bought = /axle$|gear|tyre|motor$/;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      if (bought.test(all[i][0]) && bought.test(all[j][0])) continue; // the gear on its axle, the axle in its wheels
+      const v = all[i][1].intersect(all[j][1]).volume();
+      assert.ok(v < 0.06, `${name}: ${all[i][0]} in ${all[j][0]}: ${v.toFixed(2)} mm³`);
+    }
+  }
+});
+
+test('nothing on the pod is too thin to print', () => {
+  // Cut level every half millimetre, no island narrower than two lines is left on its own.
+  const pod = solidOf(build(newCarrera124()).print.pod!), top = pod.boundingBox().max[2];
+  for (let z = 3; z < top; z += 0.5) for (const part of pod.slice(z).decompose()) assert.ok(!part.offset(-0.35, 'Round').isEmpty(), `a sliver of ${part.area().toFixed(2)} mm² at ${z}`);
+});
+
+test('what is printed is each part by itself', () => {
+  const plate = newDesign('1/32');
+  P.guide(plate).holds = 'plate';
+  find(plate.chassis, 'bodyMounts')!.enabled = false;
+  for (const d of [newCarrera124(), plate]) {
+    const b = build(d), whole = solidOf(b.chassis).volume();
+    assert.ok(inOnePiece(solidOf(b.print.chassis)) && inOnePiece(solidOf(b.print.pod!)));
+    const loose = b.extras.filter((e) => e.part !== 'pod').reduce((t, e) => t + solidOf(e.mesh).volume(), 0);
+    const printed = solidOf(b.print.chassis).volume();
+    assert.ok(loose > 1 && Math.abs(whole - loose - printed) < 1, `shown ${whole.toFixed(1)}, printed ${printed.toFixed(1)}, loose ${loose.toFixed(1)}: ${b.extras.map((e) => e.name)}`);
+  }
+});
+
+test('things in each other\'s way are reported', () => {
+  const said = (change: (d: Design) => void) => { const d = newCarrera124(); change(d); return faults(d, build(d)); };
+  for (const along of [58, 65]) assert.ok(said((d) => { P.chip(d).along = along; }).includes('The decoder runs into the motor mount'));
+  assert.ok(said((d) => { P.chip(d).side = 12; }).includes('The decoder runs into a tyre'));
+  assert.ok(said((d) => { P.front(d).capS = 60; }).includes('The front axle bar runs into a front tyre'));
+});
+
+test('a strap over the motor keeps clear of the rear axle in every layout', () => {
+  for (const scale of ['1/32', '1/24'] as const) for (const layout of ['inline', 'sidewinder', 'anglewinder'] as const) for (const builtIn of [false, true]) {
+    const d = newDesign(scale);
+    d.drivetrain.layout = layout;
+    d.drivetrain.gear = gearsFor(d)[0].id;
+    P.base(d).builtIn = builtIn;
+    find(d.pod, 'motorSeat')!.params.strap = true;
+    const strap = extra(build(d), 'motor strap'), L = partsLayout(d);
+    assert.ok(strap.intersect(across(L.axles[1].x, L.axles[1].z, 40, d.car.axleD)).volume() < 0.01, `${scale} ${layout} ${builtIn}`);
+    assert.ok(inOnePiece(strap));
+  }
+});
+
+test('the front bar leaves the axle free however far apart its screws are', () => {
+  for (const [capS, spread] of [[52, 46], [40, 34], [30, 46]]) {
+    const d = newCarrera124();
+    Object.assign(P.front(d), { capS, spread });
+    const b = build(d), axle = across(0, partsLayout(d).axles[0].z, 45, 3);
+    assert.ok(axle.intersect(extra(b, 'front axle bar')).volume() < 0.01 && axle.intersect(solidOf(b.print.chassis)).volume() < 0.01, `${capS} / ${spread}`);
+  }
+});
+
+test('a head recess is as long as its slot', () => {
+  const d = newCarrera124();
+  Object.assign(find(d.chassis, 'podMounts')!.params, { slotL: 2, recessD: 4.5, recessDepth: 1 });
+  const chassis = solidOf(build(d).print.chassis), [x, y] = podLayout(d).points[2];
+  for (const go of [-1, 0, 1]) assert.ok(chassis.intersect(wasm.Manifold.cylinder(0.9, 2.15, 2.15, 32).translate([x + go, y, d.car.clearance])).volume() < 0.01);
 });
 
 test('every gear pair, gear side, motor length and wheelbase fits', () => {
@@ -208,5 +282,6 @@ test('the fit test piece holds what the design uses', () => {
   assert.deepEqual(t.items.map((q) => q.what), ['motor', 'screws', 'pin', 'guide', 'board']);
   const m = solidOf(t.mesh);
   assert.ok(inOnePiece(m) && Math.abs(m.boundingBox().min[2]) < 1e-6);
+  assert.throws(() => engine.fitPiece(newOnePieceDesign()), /one-piece/);
   assert.deepEqual(engine.fitPiece(newDesign('1/32')).items.map((q) => q.what), ['motor', 'screws', 'guide']);
 });

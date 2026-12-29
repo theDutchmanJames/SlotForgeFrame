@@ -554,7 +554,7 @@ function showHome(on: boolean) {
     dispatchEvent(new Event('resize'));
   }
 }
-let bodyForNew: Scale | false = false; // the body file being chosen starts a new design at this scale (Home › From a body)
+let bodyForNew: string | false = false; // the body file being chosen starts a new design at this scale (Home › From a body)
 // The open design's numbers, on Home's Continue card.
 function homeStats(): [string, string][] {
   const d = state.design;
@@ -881,7 +881,7 @@ const autoName = (d: Design) => `${d.scale} ${detailOf(d)}`;
 const shownName = (d: Design) => (named(d) ? d.name : autoName(d));
 const layoutName = (d: Design) => ({ inline: 'Inline', sidewinder: 'Sidewinder', anglewinder: 'Anglewinder' })[d.drivetrain.layout];
 function weight(part: 'chassis' | 'pod') {
-  const v = state.built?.[part]?.volume;
+  const b = state.built, v = b?.print?.[part] ? b.print[part].volume + (b.extras ?? []).filter((e: { part?: string; own?: boolean }) => (e.part ?? 'chassis') === part && !e.own).reduce((t: number, e: { mesh: { volume: number } }) => t + e.mesh.volume, 0) : b?.[part]?.volume;
   return v ? `${((v / 1000) * MATERIALS[state.design.printer.material].density).toFixed(1)} g` : '';
 }
 
@@ -1852,7 +1852,8 @@ const PANELS: Record<string, (d: Design) => string> = {
         plate ? '<div class="note">The plate lies on the chassis with the guide’s post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>' : '');
   },
   fitpiece(d) {
-    const key = JSON.stringify([find(d.chassis, 'guide')?.params, find(d.pod, 'lugs')?.params, find(d.pod, 'motorSeat')?.params.clear, d.drivetrain.motor, d.custom, d.printer.holeFix, d.printer.boreFix, shapesOf(d, 'chip').map((f) => [on(f), f.params])]);
+    if (d.onePiece) return head('Print', 'Fit test piece', 'For chassis with bought parts of their own places.') + '<div class="note">Not for a one-piece chassis: that is one small print itself.</div>';
+    const key = JSON.stringify([d.chassis.features, d.pod, d.printer, d.drivetrain, d.custom, d.car]);
     if (state.fitpiece?.key !== key && state.fitpiece?.asked !== key) {
       state.fitpiece = { asked: key };
       call('fitPiece', d).then((data) => { state.fitpiece = { key, data }; }, (e) => { state.fitpiece = { key, error: e.message }; }).then(() => { if (state.tool === 'fitpiece') renderPanel(); });
@@ -1896,9 +1897,9 @@ const PANELS: Record<string, (d: Design) => string> = {
       const b = bearingOf(d, p.bearing);
       return head('Features', 'Front axle', 'The axle in two saddles, under a bar with two screws, as in Carrera’s 1:24 cars.') + enable(f, 'Use the front axle bar') + kind +
         S('place', 'Place', `at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · spread ${f2(p.spread)}`, `<div class="g2">${num('Along, from front axle', P(f, 'along'), 'mm', { ax: true })}${num('Spread, centre to centre', P(f, 'spread'), 'mm', { min: 4 })}</div>`, { open: true }) +
-        S('seat', 'Bearings', esc(b?.name ?? ''), sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<div class="g2">${num('Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Saddle thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div>`, { open: true }) +
+        S('seat', 'Bearings', esc(b?.name ?? ''), sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<div class="g2">${num('Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}${num('Saddle thickness', P(f, 'bThick'), 'mm', { min: 0.5 })}${num('Wall round the bearing', P(f, 'wall'), 'mm', { min: 0.2 })}</div><button class="btn sm ghost" data-act="library" data-kind="bearing">${ico('library')}Bearings in the library</button>`, { open: true }) +
         S('cap', 'The bar', `screws ${f2(p.capS)} apart`, `<div class="g2">${num('Screws, ahead of the axle', P(f, 'capAhead'), 'mm', { min: 3 })}${num('Screws, apart', P(f, 'capS'), 'mm', { min: 6 })}${num('Screw size', P(f, 'capScrew'), 'mm', { min: 0.8 })}${num('The axle can rise', P(f, 'capTravel'), 'mm', { min: 0, max: 6 })}${p.capTravel > 0 ? num('Spring Ø above the axle (0: none)', P(f, 'capSpring'), 'mm', { min: 0, max: 10 }) : ''}</div>
-        <div class="hint">The screws bite in pillars on the plate. <b>Export › Chassis STL</b> writes the bar as a file of its own; print it upside down.</div>`, { open: true }) + height + kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]]);
+        <div class="hint">The screws bite in pillars on the plate. <b>Export › Chassis STL</b> writes the bar as a file of its own; print it the way it is exported, on its flat side.</div>`, { open: true }) + height + kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]]);
     }
     if (p.mount === 'bearing') {
       // The same seats as the rear uprights.
@@ -2060,6 +2061,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       S('strap', 'Strap over the motor', p.strap ? `${f2(p.strapW)} × ${f2(p.strapT)} · gap ${f2(p.strapClear)}` : 'none', `
       ${chk('A strap over the motor, screwed down', P(f, 'strap'))}
       ${p.strap ? `<div class="g2">${num('Strap, from the motor\'s middle', P(f, 'strapAt'), 'mm')}${num('Strap width', P(f, 'strapW'), 'mm', { min: 1 })}${num('Strap thickness', P(f, 'strapT'), 'mm', { min: 0.4 })}${num('Gap above the motor', P(f, 'strapClear'), 'mm', { min: 0 })}${num('Ears past the wall', P(f, 'strapEar'), 'mm', { min: 1 })}${num('Hole in the strap', P(f, 'strapHole'), 'mm', { min: 0.3 })}${num('Screw hole in the pod', P(f, 'strapScrew'), 'mm', { min: 0.3 })}</div>
+      ${d.drivetrain.layout === 'inline' ? '' : '<div class="hint">Where the rear axle is too close behind the motor, the strap is held at the front only. From 9 mm wide it then gets two screws.</div>'}
       <div class="hint">The strap is a part of its own: it holds the motor down in its seat, so a motor without screw holes, or one you swap often, stays put. <b>Export › Pod STL</b> writes it as a file of its own.</div>` : ''}`) + `
       ${kv([['Motor', m.name], ['Front boss', 'Ø' + f2(m.bossD)]])}`;
   },
@@ -2087,8 +2089,8 @@ const PANELS: Record<string, (d: Design) => string> = {
       ${chk('The two holders on a loose bar', P(f, 'bar'))}
       ${p.bar ? `<div class="g2">${num('It slides, in all', P(f, 'barSlot'), 'mm', { min: 0, max: 5 })}${num('Screws, behind the axle', P(f, 'barBack'), 'mm', { min: 4 })}${num('Screws, apart', P(f, 'barS'), 'mm', { min: 4 })}${num('Screw size', P(f, 'barScrew'), 'mm', { min: 0.8 })}${num('Foot thickness', P(f, 'barT'), 'mm', { min: 1 })}</div>` : ''}
       <div class="hint">${p.bar ? 'Loosen the two screws, lay a strip of paper between the gears, press the axle towards the motor and tighten. The pod gets a tail on the chassis plate behind the axle, where the screws bite. Its thickness is that of the lugs (Pod › Mount lugs).' : 'As in Carrera’s 1:24 cars: slide the axle to set the play between the gears.'}</div>`)) +
-      S('gears', 'Room for other gear sets', p.gearMove === 'none' ? 'none' : `${p.gearMove === 'axle' ? (p.axleForm === 'slot' ? 'axle slot' : 'spare holes') : 'motor slides'} · ${p.offsets.length} place${p.offsets.length === 1 ? '' : 's'}`, gearPlaceRows(d, f)) +
-      S('extras', 'Extras', [p.brace && 'brace', p.buttress && 'buttress', p.lube && 'lube holes'].filter(Boolean).join(' · ') || 'none', `${chk('Cross brace under the axle', P(f, 'brace'))}${p.brace ? braceRows(f, true) : ''}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}${chk('Room for the motor’s solder tab', P(f, 'tabNotch'))}`) +
+      (axleBar(d) ? '' : S('gears', 'Room for other gear sets', p.gearMove === 'none' ? 'none' : `${p.gearMove === 'axle' ? (p.axleForm === 'slot' ? 'axle slot' : 'spare holes') : 'motor slides'} · ${p.offsets.length} place${p.offsets.length === 1 ? '' : 's'}`, gearPlaceRows(d, f))) +
+      S('extras', 'Extras', [!axleBar(d) && p.brace && 'brace', !axleBar(d) && p.buttress && 'buttress', !axleBar(d) && p.lube && 'lube holes', p.tabNotch && 'solder tab'].filter(Boolean).join(' · ') || 'none', `${axleBar(d) ? '<div class="hint">The brace, the buttress, the lube holes and spare places for other gears are for holders that are part of the pod. On a loose bar they are not used.</div>' : `${chk('Cross brace under the axle', P(f, 'brace'))}${p.brace ? braceRows(f, true) : ''}${chk('Buttress on the motor side', P(f, 'buttress'))}${chk('Lube hole under each seat', P(f, 'lube'))}`}${chk('Room for the motor’s solder tab', P(f, 'tabNotch'))}`) +
       about(`<div class="note">The printer's fix for sideways holes (${f2(d.printer.boreFix ?? d.printer.holeFix)} mm) is added to the seat when the part is built.</div>`);
   },
   lugs(d) {
@@ -3591,7 +3593,7 @@ const ACTIONS = {
     showHome(false);
     dialogs!.openLibrary('chassis');
   },
-  homebodynew(el: Acted) { bodyForNew = (el.dataset.scale as Scale) || '1/32'; $('#bodyfile').click(); },
+  homebodynew(el: Acted) { bodyForNew = el.dataset.scale || '1/32'; $('#bodyfile').click(); },
   homepick(el: Acted) { state.homePick = el.dataset.scale; renderHomePage(); },
   homenews() { try { localStorage.setItem(NEWS_SEEN, VERSION); } catch { /* shown again next time */ } renderHomePage(); },
   homeprinter() { showHome(false); setTool('printer'); render(); },
@@ -3773,7 +3775,7 @@ const ACTIONS = {
     const cutParts = state.built.split;
     const own = ownPod(state.design);
     for (const part of what === 'both' ? (own ? ['chassis'] : ['chassis', 'pod']) : [what]) {
-      const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built[part]]];
+      const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built.print?.[part] ?? state.built[part]]];
       // Small parts printed on their own go with the chassis, such as a guide plate.
       for (const e of state.built.extras ?? []) if ((e.part ?? 'chassis') === part && !e.own) files.push([e.name, e.mesh]);
       for (const [name, mesh] of files) download(encodeSTL(layFlat(mesh), `SlotForge Frame ${name}`), `${fileBase()} ${name}.stl`, 'model/stl');
@@ -4348,7 +4350,7 @@ function wire() {
       const mesh = readSTL(new Uint8Array(await file.arrayBuffer()));
       // Home › From a body: a new 1/32 design, with the body on it and the From body tool open.
       if (fresh) {
-        if (!(await startNew(() => newDesign(fresh)))) return;
+        if (!(await startNew(() => startDesign(fresh)))) return;
         showHome(false);
         setTool('trace');
       }

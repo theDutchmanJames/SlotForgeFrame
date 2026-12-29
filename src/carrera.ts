@@ -85,7 +85,7 @@ export function newCarrera124(wheelbase = 105.5): Design {
   useBearing(up, BEARINGS.ball3);
   Object.assign(up, { bearing: 'ball3', thick: 2.5, bar: true, tabNotch: true, brace: false, buttress: false });
   // The can is 31 mm in one source and up to 32 in photos: half a millimetre of room at each end, and a strap.
-  Object.assign(seat, { clear: 0.5, wall: 1.6, strap: true });
+  Object.assign(seat, { clear: 0.5, wall: 1.6, strap: true, strapW: 14, strapT: 2 });
   Object.assign(lugs, { patternX: S.along, patternY: S.rear, frontY: S.front, rearBehindAxle: S.behind, lugT: 3 });
   const guide = find(d.chassis, 'guide')!.params;
   Object.assign(guide, { guide: 'carrera', hole: GUIDES.carrera.hole, holds: 'arm', along: CARRERA124.hinge - CARRERA124.arm, ...CARRERA_ARM });

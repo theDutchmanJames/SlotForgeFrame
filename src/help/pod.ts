@@ -116,7 +116,7 @@ export default [
     <p>The built-in motors' tabs are estimates: no maker publishes where they are. Measure yours with calipers and set them here, or give your own motor its tabs in <b>Library › Motors</b>. The 3D view shows the tabs on the motor.</p>
     <p class="help-tip"><b>Tip:</b> Final check says when a solder tab runs into anything printed, the pod or the chassis. With the motor's estimated tabs it is a warning, since your motor's may sit elsewhere; with tabs you set here, or a closed end, it is a fault.</p>
     <h4>Strap over the motor</h4>
-    <p>Tick <b>A strap over the motor, screwed down</b> for a strap of its own that holds the motor in its seat. It helps with a motor without screw holes, or one you swap often.</p>
+    <p>Tick <b>A strap over the motor, screwed down</b> for a strap of its own that holds the motor in its seat. It helps with a motor without screw holes, or one you swap often. Where the rear axle is too close behind the motor, as on most sidewinders, the strap is held at the front only; from 9 mm wide it then gets two screws.</p>
     <ul class="help-list">
       <li><b>Strap, from the motor's middle</b>: where it crosses the motor.</li>
       <li><b>Strap width</b>, <b>Strap thickness</b> and <b>Gap above the motor</b>.</li>

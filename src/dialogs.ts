@@ -346,7 +346,7 @@ export function createDialogs(ctx: DialogsContext) {
     if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c as unknown as Motor); }
     else if (kind === 'gear') Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c as unknown as Gear, c.layout as string)), angle: null });
     // A bearing picked from the front axle's page goes to the front uprights; otherwise to the rear.
-    else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && find(d.chassis, 'frontAxle')?.params.mount === 'bearing') { const p = find(d.chassis, 'frontAxle')!.params; p.bearing = id; useFrontBearing(p, c as unknown as Bearing); }
+    else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && (find(d.chassis, 'frontAxle')?.params.mount ?? 'bracket') !== 'bracket') { const p = find(d.chassis, 'frontAxle')!.params; p.bearing = id; useFrontBearing(p, c as unknown as Bearing); }
     else if (kind === 'bearing') { const p = find(d.pod, 'uprights')!.params; p.bearing = id; useBearing(p, c as unknown as Bearing); }
     else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { guide: id, hole: c.hole });
     else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang } as Printer;

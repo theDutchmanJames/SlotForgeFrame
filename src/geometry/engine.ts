@@ -346,7 +346,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         notes.push({ ok: true, title: fwd ? 'The plate reaches out to the rear axle uprights' : 'The plate reaches out to the front axle uprights', text: 'They stand past the chassis outline, so a bar across under the front axle joins them to the chassis. Draw the outline out to them to shape it yourself.' });
       }
     }
-    if (on(mounts)) for (const [x, y] of lay.points.map(pp)) pads.push(disc(x, y, Math.max(mounts.params.padD / 2 + Math.max(0, mounts.params.mountAround) + Math.max(0, mounts.params.slotL) / 2, mounts.params.recessDepth > 0 ? mounts.params.recessD / 2 + d.printer.minWall : 0)));
+    if (on(mounts)) for (const [x, y] of lay.points.map(pp)) pads.push(disc(x, y, Math.max(mounts.params.padD / 2 + Math.max(0, mounts.params.mountAround) + Math.max(0, mounts.params.slotL) / 2, mounts.params.recessDepth > 0 ? mounts.params.recessD / 2 + d.printer.minWall + Math.max(0, mounts.params.slotL) / 2 : 0)));
     const postPts = on(posts) ? posts.params.posts.flatMap((p) => (Math.abs(p.side) > 0.01 ? [[p.along, p.side, postHeight(posts.params, p)], [p.along, -p.side, postHeight(posts.params, p)]] : [[p.along, 0, postHeight(posts.params, p)]])) : [];
     // Rails between the pod's mounts: along each side from one to the next, and across at the front and the back.
     const mountRails: CrossSection[] = [], mp = mounts?.params;
@@ -721,7 +721,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         cut.push(cylZ(px, (s * p.capS) / 2, z0 - 1, zc + 1, holeR(p.capScrew, fix)));
       }
       // The bar: a shelf from the screws to the axle, and a block over each bearing.
-      const wide = Math.max(yo, p.capS / 2 + ps), ar = frontAxleD(d) / 2 + 0.6, bits = [box(px - ps, -wide, zc, x + hw, wide, zc + 2), box(x - ar - 1.4, -yo, zc, x + ar + 1.4, yo, zc + up2 + ar + 1.4)], gone: Manifold[] = [];
+      const wide = Math.max(yo, p.capS / 2 + ps), ar = frontAxleD(d) / 2 + 0.6, bits = [box(px - ps, -wide, zc, x + hw, wide, zc + 2), box(x - ar - 1.4, -wide, zc, x + ar + 1.4, wide, zc + up2 + ar + 1.4)], gone: Manifold[] = [];
       for (const s of [1, -1]) {
         const y = (s * p.spread) / 2;
         bits.push(box(x - hw, y - p.bThick / 2, zc, x + hw, y + p.bThick / 2, zt));
@@ -730,8 +730,9 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
       const spring = up2 > 0.01 && p.capSpring > 0.5;
       if (spring) bits.push(cylZ(x, 0, zc, zc + up2 + ar + 5, p.capSpring / 2 + 1.4));
-      gone.push(cylY(x, zc, -yo + p.bThick - 0.01, yo - p.bThick + 0.01, ar), box(x - ar, -yo + p.bThick - 0.01, zc - 1, x + ar, yo - p.bThick + 0.01, zc + up2));
-      if (up2 > 0.01) gone.push(cylY(x, zc + up2, -yo + p.bThick - 0.01, yo - p.bThick + 0.01, ar));
+      gone.push(cylY(x, zc, -BIG, BIG, ar), box(x - ar, -BIG, zc - 1, x + ar, BIG, zc + up2));
+      if (up2 > 0.01) gone.push(cylY(x, zc + up2, -BIG, BIG, ar));
+      cut.push(cylY(x, zc, -BIG, BIG, ar));
       if (spring) gone.push(cylZ(x, 0, zc - 1, zc + up2 + ar + 3.6, holeR(p.capSpring + 0.3, fix)));
       const [bar, n] = tidy(K(u3(bits).subtract(u3(gone))));
       loose.push({ name: 'front axle bar', solid: bar });
@@ -833,7 +834,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       for (const [x, y] of pts) {
         const hr = holeR(d.pod.imported ? d.pod.imported.holeD : p.hole, fix), half = Math.max(0, p.slotL) / 2;
         cut.push(half > 0.01 ? K(Manifold.hull([cylZ(x - half, y, z0 - 1, top + up + 1, hr), cylZ(x + half, y, z0 - 1, top + up + 1, hr)])) : cylZ(x, y, z0 - 1, top + up + 1, hr));
-        if (sunk > 0.01) cut.push(cylZ(x, y, z0 - 1, z0 + sunk, p.recessD / 2));
+        if (sunk > 0.01) cut.push(half > 0.01 ? K(Manifold.hull([cylZ(x - half, y, z0 - 1, z0 + sunk, p.recessD / 2), cylZ(x + half, y, z0 - 1, z0 + sunk, p.recessD / 2)])) : cylZ(x, y, z0 - 1, z0 + sunk, p.recessD / 2));
       }
       if (sunk > 0.01 && t + up - sunk < 0.6) notes.push({ ok: false, title: 'The pod screws have too little left to hold', text: `The head recess leaves ${Math.max(0, t + up - sunk).toFixed(1)} mm of the mount. Make it shallower, or the mounts higher (Features › Pod mounts).` });
       if (sunk > 0.01 && p.recessD <= (d.pod.imported ? d.pod.imported.holeD : p.hole)) notes.push({ ok: false, title: 'The pod screw recess is no wider than its hole', text: 'Make the recess as wide as the screw\'s head (Features › Pod mounts).' });
@@ -1331,11 +1332,23 @@ export function createEngine(wasm: ManifoldToplevel) {
     return { solid, top: polysOf(base), areas: areaInfo && { cells: areaInfo.cells, free: areaInfo.free, loose: areaInfo.loose, volume: areaInfo.volume, big: areaInfo.big, tops: areaInfo.tops }, split, extras: [...(plateSolid ? [{ name: 'guide plate', solid: plateSolid }] : []), ...parts2, ...floatParts, ...(moulds.filter(Boolean) as Extra[]), ...driveExtras] };
   }
 
+  // The decoders' boards that stand on posts, as they lie on the car.
+  const boardsOn = (d: Design) => (d.chassis.imported ? [] : d.chassis.features.filter((f): f is Feature<'chip'> => f.type === 'chip' && on(f) && f.params.onPosts).map((f) => {
+    const b = chipBoard(f.params), top = d.car.clearance + find(d.chassis, 'outline')!.params.thickness + f.params.postH;
+    return box(b.x0, b.y0, top, b.x1, b.y1, top + 1.6);
+  }));
+  function boardNotes(d: Design, pod: Manifold, notes: Check[]) {
+    const m = partsLayout(d).motor, can = K(K(box(-m.length / 2, -m.width / 2, -m.height / 2, m.length / 2, m.width / 2, m.height / 2).rotate([0, 0, m.angle])).translate([m.x, m.y, m.z]));
+    if (boardsOn(d).some((b) => K(b.intersect(can)).volume() > 0.3 || K(b.intersect(pod)).volume() > 0.3)) notes.push({ ok: false, title: 'The decoder runs into the motor mount', text: 'Move it forward (Features › Chip mount).' });
+  }
   // Do the guide arm, the front axle and the decoder's board keep clear of each other and of the chassis?
   function carreraNotes(d: Design, solid: Manifold, parts: Extra[], swept: { name: string; solid: Manifold }[], top: number, notes: Check[]) {
     const L = partsLayout(d), fa = L.axles[0], wb = d.car.wheelbase, axles = [fa, L.axles[1]].filter(Boolean).map((a) => cylY(a.x, a.z, -a.half, a.half, a.d / 2));
     const boards = d.chassis.features.filter((f): f is Feature<'chip'> => f.type === 'chip' && on(f) && f.params.onPosts).map((f) => { const b = chipBoard(f.params); return { f, solid: box(b.x0, b.y0, top + f.params.postH, b.x1, b.y1, top + f.params.postH + 1.6) }; });
     const hits = (a: Manifold, b: Manifold) => K(a.intersect(b)).volume() > 0.3;
+    const tyres = u3(L.wheels.map((q) => cylY(q.x, q.z, q.y - q.w / 2, q.y + q.w / 2, q.d / 2))), cap = parts.find((e) => e.name === 'front axle bar');
+    if (cap && hits(cap.solid, tyres)) notes.push({ ok: false, title: 'The front axle bar runs into a front tyre', text: 'Bring its screws closer together (Features › Front axle › The bar), or move the wheels out.' });
+    for (const b of boards) if (hits(b.solid, tyres)) notes.push({ ok: false, title: 'The decoder runs into a tyre', text: 'Move it to the middle, or along the car (Features › Chip mount).' });
     if (swept.length) {
       const [up, down] = swept.map((q) => q.solid), arm = guideArm(d)!, m = L.motor, bar = parts.find((e) => e.name === 'front axle bar');
       const at = Math.min(...[up, down].map((s) => s.boundingBox().min[2]));
@@ -1349,7 +1362,6 @@ export function createEngine(wasm: ManifoldToplevel) {
     for (const b of boards) {
       if (axles.some((a) => hits(b.solid, a))) notes.push({ ok: false, title: 'The decoder runs into an axle', text: 'Move it along the car, or change the height of its posts (Features › Chip mount).' });
       if (hits(b.solid, solid)) notes.push({ ok: false, title: 'The decoder runs into the chassis', text: 'Something on the plate stands up into the board. Move it, or put the board on higher posts.' });
-      const cap = parts.find((e) => e.name === 'front axle bar');
       if (cap && hits(b.solid, cap.solid)) notes.push({ ok: false, title: 'The decoder runs into the front axle bar', text: 'Move the decoder back.' });
     }
   }
@@ -1690,22 +1702,26 @@ export function createEngine(wasm: ManifoldToplevel) {
       // A strap over the motor's top: a bar across, a leg down each side to the rail, and an ear on each side
       // screwed into a block on the pod.
       const sp = seat.params;
+      // Where the rear axle, or its loose bar, is right behind the motor there is no room for a leg and an ear at the
+      // back: the strap is held at the front only, by two screws when it is wide enough, and reaches past the middle of the motor.
+      const rearLeg = () => turn(box(sp.strapAt - sp.strapW / 2, -(W + wall + sp.strapEar), 0, sp.strapAt + sp.strapW / 2, -W, h.motorBottom + m.height + sp.strapClear + sp.strapT));
+      const oneSide = sp.strap && (!!axleBar(d) || K(rearLeg().intersect(cylY(wb, z0 + h.axle, -BIG, BIG, d.car.axleD / 2 + 0.2))).volume() > 0.01), sides = oneSide ? [1] : [1, -1], strapXs = oneSide && sp.strapW >= 3 * sp.strapHole + 2 ? [1, -1].map((s) => sp.strapAt + s * (sp.strapW / 2 - sp.strapHole / 2 - 1)) : [sp.strapAt];
       if (sp.strap && places?.mode === 'motor') notes.push({ ok: false, soft: true, title: 'No strap on a sliding motor', text: 'The strap is left off while the motor slides for other gear sets: its screws hold it.' });
       else if (sp.strap) {
         const x0 = sp.strapAt - sp.strapW / 2, x1 = sp.strapAt + sp.strapW / 2, out = W + wall, ear = out + sp.strapEar, hy = out + sp.strapEar / 2;
         // Heights in the motor's frame start at the pod's underside.
         const mt = h.motorBottom + m.height + sp.strapClear, zTop = mt + sp.strapT;
         // Where a block reaches past the pod's floor it starts above the chassis plate, so the pod still drops in.
-        const blocks = turn(u3([1, -1].map((s) => box(x0, s > 0 ? out - 0.01 : -ear, 0, x1, s > 0 ? ear : -out + 0.01, railH))));
+        const blocks = turn(u3(sides.map((s) => box(x0, s > 0 ? out - 0.01 : -ear, 0, x1, s > 0 ? ear : -out + 0.01, railH))));
         add.push(K(blocks.intersect(u3([ext(floorOf(d, lay), BIG, z0 - 1), box(-BIG, -BIG, onTop ? -BIG : d.car.clearance + plateT + 0.4, BIG, BIG, BIG)]))));
         if (!onTop && railH < plateT + 0.4 + drop + 1) notes.push({ ok: false, title: "The motor strap's blocks have no room beside the pod", text: 'The side rails are too low for the blocks the strap screws into to stand above the chassis. Make the pod wider, so the blocks stand on its floor.' });
-        cut.push(turn(u3([1, -1].map((s) => cylZ(sp.strapAt, s * hy, -1, railH + 1, holeR(sp.strapScrew, fix))))));
-        const bits = [box(x0, -out, mt, x1, out, zTop)];
-        for (const s of [1, -1]) bits.push(box(x0, s > 0 ? W : -out, railH, x1, s > 0 ? out : -W, zTop), box(x0, s > 0 ? out - 0.01 : -ear, railH, x1, s > 0 ? ear : -out + 0.01, railH + sp.strapT));
-        strap = turn(K(u3(bits).subtract(u3([1, -1].map((s) => cylZ(sp.strapAt, s * hy, railH - 1, railH + sp.strapT + 1, holeR(sp.strapHole, fix)))))));
+        cut.push(turn(u3(sides.flatMap((s) => strapXs.map((sx) => cylZ(sx, s * hy, -1, railH + 1, holeR(sp.strapScrew, fix)))))));
+        const bits = [box(x0, oneSide ? -m.width / 4 : -out, mt, x1, out, zTop)];
+        for (const s of sides) bits.push(box(x0, s > 0 ? W : -out, railH, x1, s > 0 ? out : -W, zTop), box(x0, s > 0 ? out - 0.01 : -ear, railH, x1, s > 0 ? ear : -out + 0.01, railH + sp.strapT));
+        strap = turn(K(u3(bits).subtract(u3(sides.flatMap((s) => strapXs.map((sx) => cylZ(sx, s * hy, railH - 1, railH + sp.strapT + 1, holeR(sp.strapHole, fix))))))));
         if (Math.abs(sp.strapAt) + sp.strapW / 2 > L - 0.3) notes.push({ ok: false, title: 'The motor strap runs into a bulkhead', text: `It reaches ${(Math.abs(sp.strapAt) + sp.strapW / 2 - L + 0.3).toFixed(1)} mm too far along the motor. Move it nearer the middle, or make it narrower.` });
         if (sp.strapHole < sp.strapScrew + 0.2) notes.push({ ok: false, title: "The motor strap's holes are too small for its screws", text: 'The screws have to pass through the strap and bite in the pod.' });
-        notes.push({ ok: true, title: 'The motor is held by a strap', text: 'Export › Pod STL writes the strap as a file of its own. Screw it down onto the motor; it stands proud of the pod by its thickness.' });
+        notes.push({ ok: true, title: 'The motor is held by a strap', text: `${oneSide ? 'It is held at the front only: at the back the axle is too close. ' : ''}Export › Pod STL writes the strap as a file of its own. Screw it down onto the motor; it stands proud of the pod by its thickness.` });
       }
     }
 
@@ -1836,13 +1852,14 @@ export function createEngine(wasm: ManifoldToplevel) {
         const [bar, bits] = tidy(K(K(u3([...addU, spine, foot])).subtract(u3([...cutU, ...screws2.map(K), ...reach]))));
         if (bits > 1) notes.push({ ok: false, title: 'The axle bar falls apart', text: 'Its screws take too much of it away. Move them back or closer together (Pod › Axle uprights › Loose bar).' });
         spacers.push({ name: 'axle bar', solid: bar, show: true });
+        if (strap && K(strap.intersect(bar)).volume() > 0.1) notes.push({ ok: false, title: 'The motor strap runs into the axle bar', text: 'Make the strap thinner or shorter (Pod › Motor seat › Strap).' });
         // Room in the pod for the bar, wherever it slides.
         const go = p.barSlot / 2 + 0.25, wide = flanged(p) && !p.flangeRecess ? p.flangeT : 0;
         for (const s of [1, -1]) cut.push(box(wb - hw - go, s > 0 ? yi - 0.25 - wide : -yo - 0.25, footZ - 0.01, wb + hw + go, s > 0 ? yo + 0.25 : -yi + 0.25 + wide, BIG));
         cut.push(box(x0 - go, -yo, footZ - 0.01, back + go, yo, BIG), box(wb - inner - go, -BIG, zc - inner, wb + inner + go, BIG, BIG));
         // What the motor seat's wall would leave between a solder tab's slot and the bar is too thin to print.
         const sTabs = solderTabs(d);
-        for (const t of partsLayout(d).tabs) if (t.x < wb && wb - t.x < hw + go + t.width / 2 + sTabs.play + 1.2) cut.push(box(t.x - t.width / 2, Math.min(t.y, Math.sign(t.y || 1) * (yo + 0.5)) - 0, footZ + 0.01, wb, Math.max(t.y, Math.sign(t.y || 1) * (yo + 0.5)), BIG));
+        for (const t of partsLayout(d).tabs) if (t.x < wb && wb - t.x < hw + go + t.width / 2 + sTabs.play + 1.2) { const s = Math.sign(t.y || 1), a = t.y - s * (t.length / 2 + 0.05), b = s * (yo + 0.5); cut.push(box(t.x - t.width / 2, Math.min(a, b), footZ + 0.01, wb, Math.max(a, b), BIG)); }
         // The pod's tail, on the chassis plate behind the opening, with the holes the bar's screws bite in.
         const rearY = Math.max(...lay.points.map(([, y]) => Math.abs(y))), deep = Math.max(half, on(lugs) ? rearY + lugs.params.lugD / 2 : 0), end = Math.max(back, on(lugs) ? wb + lugs.params.rearBehindAxle + lugs.params.lugD / 2 : back);
         add.push(box(lay.x1 - 2, -deep, z0, lay.x1, deep, footZ), box(lay.x1 - 2, -deep, tailZ, end, deep, footZ));
@@ -1854,6 +1871,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
     }
 
+    if (strap && K(strap.intersect(cylY(wb, z0 + h.axle, -BIG, BIG, d.car.axleD / 2 + 0.1))).volume() > 0.05) notes.push({ ok: false, title: 'The motor strap runs into the rear axle', text: 'Lower the gap above the motor or make the strap narrower (Pod › Motor seat › Strap), or hold the motor by its screws.' });
     // The drive shafts pass through the pod; a motor up front has its pinion held in mesh by a block in the pod.
     if (fm || fs) {
       const p = d.drivetrain.shaft, zc = z0 + h.shaft;
@@ -2064,6 +2082,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   // The motor's seat, the pod's screw places, the hinge's pin at three sizes with the guide's hole, and the decoder's
   // posts, on one thin plate: to try your own parts in before you print a chassis.
   function fitPiece(d: Design) {
+    if (d.onePiece) throw Error('A one-piece chassis has no test piece: it is one small print itself.');
     bin = [];
     try {
       const fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, T = 2, wall = Math.max(1.6, 2 * d.printer.minWall), m = motorOf(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3, arm = guideArm(d);
@@ -2264,7 +2283,8 @@ export function createEngine(wasm: ManifoldToplevel) {
         : `It comes out in ${pieces} pieces. Make the base plate wider, or the fill closed round the mount.` }
       : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
-    return { chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
+    boardNotes(d, pod.solid, notes);
+    return { print: { chassis: meshOf(solid), pod: null }, chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
   }
 
   // How high an imported pod's lugs lie above its underside, read round its screw holes: the lowest of them.
@@ -2310,6 +2330,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       heightNote(design, [chassis.solid, pod.solid], notes);
       tabNote(design, [chassis.solid, pod.solid], notes);
       drillNote(design, notes);
+      boardNotes(design, pod.solid, notes);
       const bar = pod.spacers.find((e) => e.name === 'axle bar');
       if (bar && K(bar.solid.intersect(chassis.solid)).volume() > 0.3) notes.push({ ok: false, title: 'The axle bar runs into the chassis', text: 'Make the wall round the bearings thinner, or move what stands beside it.' });
       const overlap = K(chassis.solid.intersect(pod.solid)).volume();
@@ -2317,6 +2338,8 @@ export function createEngine(wasm: ManifoldToplevel) {
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
+        // chassis and pod are for the eye: with the loose parts in their place. These are the parts as they are printed.
+        print: { chassis: meshOf(chassis.solid), pod: meshOf(pod.solid) },
         chassis: meshOf(chassis.extras.some((e) => e.show !== false) ? u3([chassis.solid, ...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid)]) : chassis.solid),
         pod: meshOf(u3([pod.solid, ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)])),
         // Small parts printed on their own, such as a guide plate, and the part they go with.

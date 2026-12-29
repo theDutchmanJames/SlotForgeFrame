@@ -69,6 +69,7 @@ export const carreraChecks: BrowserCheck[] = [
     const { page } = app, assert: App['assert'] = app.assert;
     await start(app);
     const exported = async (n: number) => (await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('.pop [data-what=both], [data-act=export][data-what=both]'); }, n)).map((f) => f.name.replace(/^.*?(chassis|pod|guide arm|front axle bar|motor strap|axle bar)\.stl$/, '$1')).sort();
+    // Each file holds one part by itself: the chassis file is not longer than the plate, and lighter than all together.
     assert.deepEqual(await exported(6), ['axle bar', 'chassis', 'front axle bar', 'guide arm', 'motor strap', 'pod'].sort());
     await app.tool('pod', 'base');
     await app.unfold();
@@ -88,6 +89,30 @@ export const carreraChecks: BrowserCheck[] = [
     await shot(app, 'fit');
     const [piece] = await app.downloads(() => page.click('#panel [data-act=exportfitpiece]'), 1);
     assert.ok(/fit test piece\.stl$/.test(piece.name) && piece.bytes.length > 1000);
+  }],
+  ['carrera: from a body, and a bearing from the library for the front axle', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await start(app);
+    await app.tool('features', 'frontAxle');
+    const rear = (await params<UprightsParams>(app, 'uprights')).bearing;
+    await page.click('#panel [data-act=library][data-kind=bearing]');
+    await page.waitForSelector('#dialog .plist .prow');
+    await page.locator('#dialog .plist .prow', { hasText: 'MF63ZZ' }).click();
+    await page.locator('#dialog [data-d=use]').click();
+    await app.idle();
+    assert.equal((await params<FrontAxleParams>(app, 'frontAxle')).bearing, 'mf63');
+    assert.equal((await params<UprightsParams>(app, 'uprights')).bearing, rear, 'the rear one stays');
+    // Home › Carrera 124 › From a body starts a Carrera chassis with the body on it.
+    const box = (s: number[]) => { const [x, y, z] = s, v = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0], [0, 0, z], [x, 0, z], [x, y, z], [0, y, z]], f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]; return `solid b\n${f.map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${v[i].join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid b`; };
+    const file = await app.tempFile('body.stl', box([200, 80, 40]));
+    await page.click('[data-act=home]');
+    await page.click('[data-act=homepick][data-scale=c124]');
+    app.answer(true);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-act=homebodynew]')]);
+    await chooser.setFiles(file);
+    await page.waitForFunction(() => !!window.slotforgeFrame.state.design.body);
+    await app.idle();
+    assert.equal((await app.design()).drivetrain.motor, 'cr85426');
   }],
   ['carrera: the hinged arm on another chassis, with the body posts out of its way', async (app) => {
     const { page } = app, assert: App['assert'] = app.assert;
