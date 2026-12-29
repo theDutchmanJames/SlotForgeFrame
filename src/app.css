@@ -385,6 +385,7 @@
 .arside text { fill: var(--muted); font: 10.5px var(--font-mono); text-anchor: middle; }
 
 /* The car from the side (Car: chassis height, Guide holder: guide spacer). Millimetres. */
+.ridesvg .rspring { fill: none; stroke: var(--ink); stroke-width: .35; stroke-linejoin: round; } .ridesvg .rroom { fill: var(--inset); }
 .flexnums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 8px; }
 .flexnums > div { display: grid; gap: 1px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--inset); }
 .flexnums b { font: 600 22px var(--font-mono); } .flexnums span { color: var(--muted); font-size: 12px; } .flexnums i { font-style: normal; font-size: 12px; font-weight: 600; }

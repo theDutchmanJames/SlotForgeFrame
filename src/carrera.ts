@@ -7,6 +7,7 @@ import {
 } from './model.ts';
 import { RULESETS } from './components.ts';
 import { centreOn } from './centre.ts';
+import { podSpringsOn, shocksOn } from './springs.ts';
 
 // The rear bearing holders on a bar of their own: its settings when the pod is built with one. Inline the crown gear
 // turns where the bar would run, so it is for motors that lie across the car.
@@ -122,7 +123,7 @@ export function postsOffArm(d: Design) {
 export function carreraParts(d: Design): boolean {
   if (d.onePiece || !d.chassis?.features) return false;
   const g = find(d.chassis, 'guide'), a = find(d.chassis, 'frontAxle'), m = find(d.chassis, 'podMounts'), up = find(d.pod, 'uprights'), l = find(d.pod, 'lugs'), b = find(d.pod, 'base');
-  return !!(hasSpacer(d) || centreOn(d) || (on(g) && g.params.holds === 'arm') || (on(a) && a.params.mount === 'bar') || (on(m) && m.params.slotL > 0) || (on(up) && (up.params.bar || up.params.tabNotch)) || (on(l) && l.params.frontY > 0)
+  return !!(hasSpacer(d) || centreOn(d) || podSpringsOn(d) || shocksOn(d) || (on(g) && g.params.holds === 'arm') || (on(a) && a.params.mount === 'bar') || (on(m) && m.params.slotL > 0) || (on(up) && (up.params.bar || up.params.tabNotch)) || (on(l) && l.params.frontY > 0)
     || b?.params.own || d.chassis.features.some((f) => f.type === 'chip' && on(f) && (f.params.onPosts || f.params.led || f.params.sw)));
 }
 

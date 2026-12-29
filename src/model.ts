@@ -19,10 +19,10 @@ const AREAS_VERSION = 2;
 const PARTS_VERSION = 3;
 // 4: a spacer under the guide.
 const SPACER_VERSION = 4;
-// 5: a moving centre.
+// 5: a moving centre, a sprung pod or shock absorbers.
 const CENTRE_VERSION = 5;
 export const hasSpacer = (d: Design) => { const g = d.onePiece ? null : find(d.chassis, 'guide'); return on(g) && !d.chassis.imported && g.params.spacerH > 0.05 && ['arm', 'boss', 'tongue'].includes(g.params.holds); };
-export const fileVersion = (d: Design) => (centreOn(d) ? CENTRE_VERSION : hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
+export const fileVersion = (d: Design) => (centreOn(d) || podSpringsOn(d) || shocksOn(d) ? CENTRE_VERSION : hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -37,6 +37,7 @@ import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitch
 import { axleBar, carreraParts } from './carrera.ts';
 import { guideChecks, spineChecks } from './rally.ts';
 import { centreOn, centreChecks, type CentreParams } from './centre.ts';
+import { podSpringsOn, shocksOn, springChecks, type PodSpringParams, type ShockParams } from './springs.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
 // ------------------------------------------------------------ the shapes of a design
@@ -150,9 +151,9 @@ export interface ShoesParams {
   along: number; side: number; shoeL: number; shoeW: number; shoeSink: number; shoePlay: number; hookL: number;
   springD: number; springAt: number; springDeep: number; wireD: number;
 }
-export interface FrontAxleParams extends SeatParams {
+export interface FrontAxleParams extends SeatParams, ShockParams {
   along: number; spread: number; width: number; slot: boolean; grub: number; travel: number; grubTop: boolean; independent: boolean;
-  mount: 'bracket' | 'bearing' | 'bar'; bThick: number; camber: number; stubLen: number;
+  mount: 'bracket' | 'bearing' | 'bar' | 'shock'; bThick: number; camber: number; stubLen: number;
   // 'bar': the bearings lie in open saddles under one loose bar, held by two screws capS apart, capAhead ahead of the
   // axle. capTravel: the axle can rise that far, against a spring in a pocket (capSpring across, 0: none) in the bar.
   capAhead: number; capS: number; capScrew: number; capTravel: number; capSpring: number;
@@ -233,7 +234,7 @@ export interface CutoutParams { points: Point[]; sink: number; round: number; mi
 export interface FeatureParamsMap {
   outline: OutlineParams; podOpening: PodOpeningParams; fill: FillParams; guide: GuideParams; shoes: ShoesParams;
   frontAxle: FrontAxleParams; podMounts: PodMountsParams; bodyMounts: BodyMountsParams; kickup: KickParams;
-  profile: ProfileParams; kickfront: KickParams; split: SplitParams; frontEnd: FrontEndParams; bodyPlate: BodyPlateParams; centre: CentreParams;
+  profile: ProfileParams; kickfront: KickParams; split: SplitParams; frontEnd: FrontEndParams; bodyPlate: BodyPlateParams; centre: CentreParams; podSprings: PodSpringParams;
   base: BaseParams; motorSeat: MotorSeatParams; uprights: UprightsParams; lugs: LugsParams;
   rib: RibParams; wall: WallParams; tunnel: TunnelParams; panel: PanelParams; level: LevelParams; window: WindowParams;
   rail: RailParams; holder: HolderParams; wire: WireParams; chip: ChipParams; tab: TabParams; cutout: CutoutParams;
@@ -386,6 +387,7 @@ export const FEATURE_NAMES: Record<FeatureType, string> = {
   frontEnd: 'Sliding front end',
   bodyPlate: 'Body plate',
   centre: 'Moving centre',
+  podSprings: 'Sprung pod',
   base: 'Base plate',
   motorSeat: 'Motor seat',
   uprights: 'Axle uprights',
@@ -609,6 +611,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
       // (BRM S-416: 15.5, 17.5, 20 mm), and its seat may lean by `camber` degrees: negative leans the wheel's top in.
       camber: 0, stubLen: S(15.5, 17.5),
       capAhead: S(6, 7), capS: S(28, 40), capScrew: 1.8, capTravel: 0, capSpring: 0,
+      shRise: S(0.8, 1), shDrop: 0.5, shWire: S(0.25, 0.3), shOD: S(4, 4.5), shFree: S(5, 6), shCoils: 5, shRate: 0, shLoad: S(25, 60), shShim: 0, shLook: 'plain',
       // raise: the axle's hole moved up (+) or down (−) in the mounts from where the front tyres put it. Up lowers
       // the front of the chassis by as much (the ride height BRM sets with shims or taller holders), down lifts it.
       raise: 0 }),
@@ -634,6 +637,9 @@ export function newDesign(scale: Scale = '1/32'): Design {
     // A middle that moves: see centre.ts.
     feature('centre', { cKind: 'across', cNeck: S(18, 22), cEdge: 3, cGap: 0.8, pinX: 0, cPin: 1.5, cRise: 0.8, cDrop: S(3, 3.75), barX: S(10, 12), cScrew: 2, cTail: 'auto',
       cutL: 16, twRail: 2, twAt: S(7, 8), twThick: 1, twTurn: 3 }, { enabled: false }),
+    // A pod on springs, and shock absorbers in the front axle's settings: see springs.ts.
+    feature('podSprings', { spFront: 'coil', spRear: 'coil', spTravel: 1, spFoot: 3.4, spWide: 4.2, spRoom: 4, spWire: S(0.3, 0.35), spOD: S(4.9, 5), spFree: 6, spCoils: 5, spRate: 0, spLoad: S(40, 80), spFrom: 'top',
+      mgD: 4, mgT: 1, mgGap: 2.5, mgX: 6.5, mgY: 5, stL: 18, stW: 5, stT: 0.8, stSlot: 0.6, stPre: 0.3 }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
     // off at `along` with `gap` of room behind it. Two arms (armW wide, armT thick, armLen behind the cut, armSide
@@ -1927,7 +1933,7 @@ export function checks(d: Design): Check[] {
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   guideChecks(d, add);
   spineChecks(d, add);
-  out.push(...centreChecks(d));
+  out.push(...centreChecks(d), ...springChecks(d));
   if (!d.pod.imported && d.drivetrain.layout === 'inline' && d.drivetrain.offset < -1.55) add(false, 'The motor sits high above the axle', `${round(-d.drivetrain.offset, 2)} mm: a crown gear hardly reaches its pinion there. Turn the motor across the car (Pod › Motor and gears), or lower the chassis.`, true);
   driveChecks(d, add);
   shaftChecks(d, s, add);
@@ -1994,12 +2000,15 @@ export function decodeProject(text: string): Design {
 
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
+  spFront: ['coil', 'strip', 'magnet', 'none'], spRear: ['coil', 'none'], spFrom: ['top', 'below'], shLook: ['plain', 'coil'],
   cKind: ['across', 'twist'], cTail: ['auto', 'inner', 'outer'],
   mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
-  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], armShape: ['solid', 'vee'], hingeBy: ['pin', 'clips'], headForm: ['angled', 'round', 'square', 'own'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
+  holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar', 'shock'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], armShape: ['solid', 'vee'], hingeBy: ['pin', 'clips'], headForm: ['angled', 'round', 'square', 'own'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
+  spTravel: [0.2, 2], spFoot: [2.6, 5], spWide: [3, 8], spRoom: [1.5, 12], spWire: [0.1, 1], spOD: [2, 10], spFree: [2, 20], spCoils: [1, 20], spRate: [0, 2000], spLoad: [5, 500], mgD: [2, 10], mgT: [0.5, 5], mgGap: [0.5, 8], mgX: [2, 40], mgY: [3, 20], stL: [8, 40], stW: [2, 12], stT: [0.4, 4], stSlot: [0.3, 2], stPre: [0, 1.5],
+  shRise: [0.2, 6], shDrop: [0, 4], shWire: [0.1, 1], shOD: [2, 10], shFree: [2, 20], shCoils: [1, 20], shRate: [0, 2000], shLoad: [2, 500], shShim: [0, 3],
   cNeck: [6, 80], cEdge: [2, 12], cGap: [0.3, 3], pinX: [0, 200], cPin: [0.8, 4], cRise: [0.1, 5], cDrop: [0, 15], barX: [0, 80], cScrew: [1, 4], cutL: [6, 60], twRail: [0.8, 10], twAt: [4, 30], twThick: [0.4, 10], twTurn: [0.5, 15],
   tabA1: [-30, 30], tabU1: [-30, 30], tabA2: [-30, 30], tabU2: [-30, 30], tabW: [0.2, 10], tabH: [0.2, 10], tabOut: [0, 15], tabPlay: [0, 5],
   screwPitch: [0, 40], screwLine: [-90, 90], screwHole: [0.3, 6], screwAcross: [-15, 15], screwUp: [-15, 15],

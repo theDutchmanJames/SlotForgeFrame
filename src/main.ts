@@ -25,6 +25,7 @@ import { frontRaise, rearRaise } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
 import { createExperimentsUI } from './experiments-ui.ts';
+import { toShocks, fromShocks } from './springs.ts';
 import { areasOf, syncAreas } from './plate-areas.ts';
 import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, outlineSpots, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
@@ -230,7 +231,7 @@ const MENUS = [
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
   ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
   ['wings', 'Wings', 'wing', [['wing', 'Start and place', 'wing'], ['wingShape', 'Shape', 'profile'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and fixing', 'lug'], ['wingPrint', 'Print', 'print']]],
-  ['experiments', 'Experiments', 'final', [['centre', 'Moving centre', 'split'], ['flex', 'Flex test', 'ruler']]],
+  ['experiments', 'Experiments', 'final', [['centre', 'Moving centre', 'split'], ['springs', 'Sprung pod', 'pod'], ['shocks', 'Shock absorbers', 'axle'], ['flex', 'Flex test', 'ruler']]],
   ['print', 'Print', 'print', [['printer', 'Printer', 'print'], ['coupon', 'Calibration coupon', 'coupon'], ['fitpiece', 'Fit test piece', 'coupon'], ['inspect', 'Clearance inspection', 'ruler']]],
 ] as Menu[];
 const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs']);
@@ -1648,6 +1649,8 @@ function driveSections(d: Design) {
 const PANELS: Record<string, (d: Design) => string> = {
   centre: (d) => expUI.panels.centre(d),
   flex: (d) => expUI.panels.flex(d),
+  springs: (d) => expUI.panels.springs(d),
+  shocks: (d) => expUI.panels.shocks(d),
   wing: wingPanel('wing'),
   wingShape: wingPanel('wingShape'),
   wingPlates: wingPanel('wingPlates'),
@@ -1904,9 +1907,14 @@ const PANELS: Record<string, (d: Design) => string> = {
       ['bracket', 'In the uprights', '<rect x="6" y="6" width="5" height="12"/><rect x="23" y="6" width="5" height="12"/><path d="M3 10h28"/>'],
       ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
       ['bar', 'Under a loose bar', '<path d="M5 18v-6h7v6M22 18v-6h7v6"/><rect x="3" y="6" width="28" height="4" rx="1"/><path d="M8 3v10M26 3v10"/>'],
-    ], 3);
+      ['shock', 'On shock absorbers', '<path d="M6 20V9h8v11M20 20V9h8v11M4 15h26M7 8l6-1M7 5l6-1M21 8l6-1M21 5l6-1"/>'],
+    ], 4);
     const raiseNote = Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="hint">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>';
     const height = S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)} · axle ${f2(h.frontAxle)} up`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>${raiseNote}`);
+    if (p.mount === 'shock') {
+      const b = bearingOf(d, p.bearing);
+      return head('Features', 'Front axle', 'Each front wheel on a spring of its own, in a tower on the chassis.') + enable(f, 'Use the front axle') + kind + sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<div class="g2">${num('Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}</div><div class="row"><button class="btn sm" data-act="shocksopen">Springs, towers and travel</button></div>` + height + kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]]);
+    }
     if (p.mount === 'bar') {
       const b = bearingOf(d, p.bearing);
       return head('Features', 'Front axle', 'The axle in two saddles, under a bar with two screws, as in Carrera’s 1:24 cars.') + enable(f, 'Use the front axle bar') + kind +
@@ -2303,7 +2311,7 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   'g-extras'() {
     const names = Object.fromEntries(MENUS.flatMap((m) => m[3]).map(([id, n, i]) => [id, [n, i]]));
-    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']], ['Experiments', ['centre', 'flex']]];
+    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']], ['Experiments', ['centre', 'springs', 'shocks', 'flex']]];
     return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
   },
   'g-check'(d) { return checkPanel(d, true); },
@@ -2605,6 +2613,7 @@ function describe(f: Feature, d: Design) {
     case 'kickfront': return `${f2(p.angle)}° · ${p.zone === 'full' ? 'full width' : p.zone === 'centre' ? 'centre only' : 'sides only'} · ${p.strakes} strakes`;
     case 'profile': return `${p.points.length} points · up to ${f2(Math.max(...p.points.map((q: Point) => q[1])))} lift`;
     case 'centre': return expUI.describe(f.params);
+    case 'podSprings': return expUI.describeSprings(f.params);
     case 'bodyPlate': return `${f2(p.length)} × ${f2(p.width)} · floats ${f2(Math.max(0, (p.plateHole - p.screw) / 2))}`;
     case 'frontEnd': { const fe = frontEnd(d); return fe ? (fe.fits ? `wheelbase ${f2(d.car.wheelbase - fe.shorter)} to ${f2(d.car.wheelbase + fe.longer)}` : 'screws miss the holes') : `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)}`; }
     case 'split': return `cut at ${f2(rearZero() ? d.car.wheelbase - p.along : p.along)} · ${p.tabs} key${p.tabs === 1 ? '' : 's'}`;
@@ -2634,7 +2643,7 @@ function renderSteps() {
   const d = state.design;
   $('#tabs').innerHTML = (['chassis', 'pod'] as const).map((t) => `<button class="${state.tab === t ? 'on' : ''}" data-act="tab" data-tab="${t}">${t === 'chassis' ? 'Chassis' : 'Pod'} · ${d[t].features.length}</button>`).join('');
   $('#steps').innerHTML = d[state.tab].features.map((f, i) => `
-    <div class="sp ${state.tool === f.type && (!MULTI.includes(f.type) || chosen(f.type) === f) ? 'cur' : ''} ${on(f) ? '' : 'off'}" data-act="tool" data-tool="${f.type}" data-id="${f.id}">
+    <div class="sp ${state.tool === (f.type === 'podSprings' ? 'springs' : f.type) && (!MULTI.includes(f.type) || chosen(f.type) === f) ? 'cur' : ''} ${on(f) ? '' : 'off'}" data-act="tool" data-tool="${f.type}" data-id="${f.id}">
       <span class="n">${i + 1}</span><span class="t">${esc(f.editor?.name||FEATURE_NAMES[f.type])}${f.editor?.group?` <small>${esc(f.editor.groupName)}</small>`:''}<small>${on(f) ? esc(describe(f, d)) : 'switched off'}</small></span><span></span>
       ${['outline', 'fill', 'base'].includes(f.type) ? '<span></span>' : `<button data-act="toggle" data-f="${f.id}" title="${on(f) ? 'Switch off' : 'Switch on'}">${ico('eye')}</button>`}
     </div>`).join('');
@@ -3161,6 +3170,8 @@ function moveEditorFeature(id: string | null | undefined,dx: number,dy: number){
 // A tool chosen anywhere (the menus, the drawing, the 3D view, Help, Final check). In the guided setup it takes
 // you to the step that shows it; a tool no step shows closes the guide (Free editing).
 function setTool(tool: string) {
+  // The parts list names the feature; its page is in the Experiments menu.
+  if (tool === 'podSprings') tool = 'springs';
   if (guided()) {
     const g = state.design.guide!, i = stepOfTool(tool);
     if (tool === 'check') tool = 'g-check';
@@ -3911,7 +3922,7 @@ const ACTIONS = {
     for (const part of what === 'both' ? (own ? ['chassis'] : ['chassis', 'pod']) : [what]) {
       const files = part === 'chassis' && cutParts ? [['chassis front', cutParts.front], ['chassis rear', cutParts.rear]] : [[part, state.built.print?.[part] ?? state.built[part]]];
       // Small parts printed on their own go with the chassis, such as a guide plate.
-      for (const e of state.built.extras ?? []) if ((e.part ?? 'chassis') === part && !e.own) files.push([e.name, e.mesh]);
+      for (const e of state.built.extras ?? []) if ((e.part ?? 'chassis') === part && !e.own) files.push([e.name, e.print ?? e.mesh]);
       for (const [name, mesh] of files) download(encodeSTL(layFlat(mesh), `SlotForge Frame ${name}`), `${fileBase()} ${name}.stl`, 'model/stl');
     }
     const chassisText = cutParts ? 'the chassis in two parts' : 'the chassis';
@@ -4014,6 +4025,8 @@ const ACTIONS = {
   rideway(el: Acted) { Object.assign(state.ride, { way: el.dataset.v === 'up' ? 'up' : 'stay', from: null, rises: 0 }); renderPanel(); },
   exp(el: Acted) { expUI.act(el as Parameters<typeof expUI.act>[0]); },
   centremounts() { if (expUI.mounts()) commit(); },
+  springsopen() { setTool('springs'); render(); },
+  shocksopen() { setTool('shocks'); render(); },
   centreopen() { setTool('centre'); render(); },
   ridepose(el: Acted) { state.ride.pose = el.dataset.v === 'hang' ? 'hang' : 'run'; renderPanel(); },
   spacerfit() { fitGuide(state.design); commit(); },
@@ -4123,6 +4136,9 @@ function afterChange(path: string) {
   // A gear that would run into the rear tyre: the pod moves over as far as it takes to free it.
   // (An axle tube sets the spread of the uprights, and the gear sits outside them: it is placed again too.)
   const fa = find(d.chassis, 'frontAxle')!;
+  const faWas = find((JSON.parse(lastSnap) as Design).chassis, 'frontAxle')?.params;
+  if (path === `f.${fa.id}.mount` && fa.params.mount === 'shock') { if (faWas?.mount === 'shock') return; useFrontBearing(fa.params, bearingOf(d, fa.params.bearing)); toShocks(d, faWas); return; }
+  if (path === `f.${fa.id}.mount` && faWas?.mount === 'shock') fromShocks(d, fa.params.mount);
   if (path === `f.${fa.id}.bearing` || (path === `f.${fa.id}.mount` && fa.params.mount !== 'bracket')) useFrontBearing(fa.params, bearingOf(d, fa.params.bearing));
   if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && frontTube(fa.params)) fa.params.spread = frontTubeSpread(fa.params);
   else if (path.endsWith('.bearing')) { const f = find(d.pod, 'uprights')!; useBearing(f.params, bearingOf(d, f.params.bearing)); }

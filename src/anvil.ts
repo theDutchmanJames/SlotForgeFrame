@@ -124,7 +124,7 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
   if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
-  if (!areasOf(d) && !ownMounts(d) && carreraParts(d)) warnings.push('It has parts Anvil does not know yet (a hinged guide arm, a loose axle bar, a decoder on posts, a guide spacer, a moving centre), so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
+  if (!areasOf(d) && !ownMounts(d) && carreraParts(d)) warnings.push('It has parts Anvil does not know yet (a hinged guide arm, a loose axle bar, a decoder on posts, a guide spacer, a moving centre, springs), so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   if (!areasOf(d) && ownMounts(d)) warnings.push('Its mounts have heights, rails or recesses of their own, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   if (areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };

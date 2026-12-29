@@ -33,6 +33,58 @@ export default [
     </ul>`,
   },
   {
+    id: 'springs',
+    tool: 'springs',
+    title: 'Sprung pod',
+    note: 'The pod pressed on the chassis by coil springs, magnets or printed springs, so it can move by itself over bumps and in corners.',
+    words: 'suspension sprung pod motor pod springs coil spring sleeve washer lock nut magnets magnetic suspension repel push neodymium leaf spring printed spring strip travel preload stiffness gram soft hard float rock experiments',
+    related: ['shocks', 'podMounts', 'lugs', 'centre', 'flex'],
+    body: `<p>The pod stands on the rear wheels, and the rear of the chassis hangs on the pod's screws. With springs on those screws, the pod comes off its mounts when a wheel is pushed up, and the chassis stays calmer. It works in 1/32 and 1/24, with a pod of its own.</p>
+    <h4>Sleeves</h4>
+    <p>At each sprung screw a printed sleeve stands on the chassis, through a wider hole in the pod's lug. <b>Tighten the screw fully:</b> it clamps the sleeve, and the sleeve's wide part stops the pod. So the sleeve sets the travel, not the screw.</p>
+    <h4>At the front screws</h4>
+    <ul class="help-list">
+      <li><b>Coil springs</b>: round the sleeve, under a washer. Type the sizes of your springs, or the grams per mm if you measured them. <b>Room for the spring</b> sets how hard it presses.</li>
+      <li><b>Magnets</b>: two on the pod's nose and two in a loose bridge over it. They have to push each other away: try a pair before you glue it.</li>
+      <li><b>Printed springs</b>: two strips cut free in the chassis plate. There is nothing to buy, but print in PETG or nylon. A small clip beside each strip is its stop.</li>
+      <li><b>Loose</b>: no springs there. A sleeve leaves the pod 0.2 mm of play.</li>
+    </ul>
+    <h4>At the rear screws</h4>
+    <p><b>Coil springs</b> or <b>Loose</b>. The car's weight hangs here, so Final check says when the springs are too weak for it. Set <b>Weight on the rear screws</b> to what your chassis and body weigh there.</p>
+    <h4>Good to know</h4>
+    <ul class="help-list">
+      <li>The chassis sinks as far as the pod lifts, so you need that much more clearance. The tyres also move up in the body.</li>
+      <li>No maker gives the sizes of its springs. Frame's starting sizes are a first guess.</li>
+      <li><b>From below, with a nut</b> holds better in a thin plate than a screw from above.</li>
+      <li>With a moving centre, use coil springs. It does not go with a split chassis or a sliding front end.</li>
+      <li><b>Export › Chassis STL</b> writes the sleeves, the bridge and the stops as files of their own.</li>
+    </ul>`,
+  },
+  {
+    id: 'shocks',
+    tool: 'shocks',
+    title: 'Shock absorbers',
+    note: 'Each front wheel on a spring of its own, in a tower on the chassis. Made for raid and rally cars.',
+    words: 'shock absorber shocks damper suspension front axle spring tower cap saddle shim ride height raid rally dakar travel droop bump soft hard experiments',
+    related: ['frontAxle', 'springs', 'guide', 'wheels'],
+    body: `<p>At each side a tower stands on the chassis, with an upright slot for the front axle's bearing. A cap with a spring in it closes the tower. The chassis hangs on the axle, so the spring sits above it.</p>
+    <ul class="help-list">
+      <li><b>The axle goes up</b> and <b>drops, at most</b>: how far it moves in the slot. The slider shows it, and moves the car in 3D.</li>
+      <li><b>Springs</b>: type the sizes of yours, or the grams per mm if you measured them, and the weight on both front wheels. Frame makes the caps as deep as they need to be, so the car stands at the height you set.</li>
+      <li><b>Shim on the spring</b>: a small ring that lifts the nose, to set the car up at the track. It works up to the distance the axle can drop.</li>
+      <li><b>Towers and caps</b>: where they are and how thick. <b>With rings</b> gives the caps the look of a spring outside.</li>
+    </ul>
+    <p>To put it together: drop the axle with its bearings into the towers, lay a saddle on each bearing, set the spring on it, and screw the cap on.</p>
+    <h4>The guide</h4>
+    <p>With a guide that is fixed in the chassis, the nose stops when the guide's flange is on the track, often after less than half a millimetre. A drop arm or a sprung tongue keeps the guide down while the nose moves. The panel says how far your car can go.</p>
+    <h4>Good to know</h4>
+    <ul class="help-list">
+      <li>You can also pick it under <b>Features › Front axle</b>, as <b>On shock absorbers</b>. It takes the place of the other mounts.</li>
+      <li>It works with belt drive, not with gears or the motor on the front axle, nor with the sliding front end.</li>
+      <li>The caps stand about as high as the tyres. Look whether your body has room.</li>
+    </ul>`,
+  },
+  {
     id: 'flex',
     tool: 'flex',
     title: 'Flex test',

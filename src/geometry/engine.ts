@@ -4,6 +4,7 @@
 
 import { holderUp } from '../rally.ts';
 import { FEATURE_NAMES } from '../model.ts';
+import { BORE, SADDLE, lugFor, podSprings, shockShape, sleeve, springSpots, stripStrain, type PodSpringParams, type SpringsInfo } from '../springs.ts';
 import { centreOf, neckHalf, tailOn, twistHead, podFront, railStrain, railMost, type CentreInfo } from '../centre.ts';
 import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
 import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
@@ -26,7 +27,8 @@ import { allAreas, areasOf, cutLine, cutPlaces, heightAlong, HIGHEST, inRing, in
 
 // A part printed on its own (a guide plate, a body plate, a mould, axle spacers); `show: false` keeps it off the car.
 // own: a part you have already (Carrera's own guide arm): shown, not exported.
-interface Extra { name: string; solid: Manifold; show?: boolean; own?: boolean }
+// print: the same part as it is exported, when it lies otherwise in the car.
+interface Extra { name: string; solid: Manifold; show?: boolean; own?: boolean; print?: Manifold }
 // The pod as built: its solid, its outlines from above, and the parts printed with it.
 interface PodPart { solid: Manifold; top: number[][][]; window: number[][][]; strap: Manifold | null; spacers: Extra[] }
 type Insert = ReturnType<typeof insertOf>;
@@ -127,6 +129,8 @@ export function createEngine(wasm: ManifoldToplevel) {
   }
   const polysOf = (cs: CrossSection) => cs.toPolygons().map((ring) => ring.map((p) => [p[0], p[1]]));
 
+  // Loose pieces as they go on the print bed: each on it by itself, turned over when that gives the flat side.
+  const onBed = (s: Manifold, over = false) => u3(s.decompose().map(K).map((q) => { const a = over ? K(q.rotate([180, 0, 0])) : q, b = a.boundingBox(), y = over ? q.boundingBox().min[1] - b.min[1] : 0; return K(a.translate([0, y, -b.min[2]])); }));
   // Drops crumbs (under 1 mm³) that a cut can leave behind, and counts the real pieces.
   function tidy(solid: Manifold): [Manifold, number] {
     const all = solid.decompose().map(K), keep = all.filter((p) => p.volume() > 1);
@@ -393,6 +397,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         if (b.sw) tie(b.sw.x, b.sw.y, 3);
       }
       // The screws of a front axle bar stand on solid plate.
+      if (on(axle) && axle.params.mount === 'shock') { const q = shockShape(d), x = AX(q.p.along); for (const s of [1, -1]) pads.push(rect(x - q.hw - 2 * q.ps - margin * 0.5, (s * q.p.spread) / 2 - q.p.bThick / 2 - margin * 0.5, x + q.hw + margin * 0.5, (s * q.p.spread) / 2 + q.p.bThick / 2 + margin * 0.5)); }
       if (on(axle) && axle.params.mount === 'bar') for (const s of [1, -1]) pads.push(disc(AX(axle.params.along) - axle.params.capAhead, (s * axle.params.capS) / 2, axle.params.capScrew / 2 + 2 + margin * 0.5));
       for (const q of tabs) pads.push(q.shape);
     }
@@ -805,6 +810,28 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (zc - p.seat / 2 - p.wall < z0 - 0.01) notes.push({ ok: false, title: 'The front bearings reach below the chassis', text: 'Use larger front tyres, a smaller bearing, or less wall round it.' });
       notes.push({ ok: true, title: up2 > 0.01 ? `The front axle rises up to ${up2.toFixed(1)} mm under its bar` : 'The front axle lies under a loose bar', text: 'Two screws hold the bar. Export › Chassis STL writes it as a file of its own.' });
     }
+    if (on(axle) && axle.params.mount === 'shock') {
+      // Shock absorbers: at each side a tower with an upright slot for the bearing, and a cap with a spring in it on top.
+      const q = shockShape(d), p = q.p, x = AX(p.along), W = p.bThick / 2, sr = holeR(p.seat - drillUnder(d), bfix), ar = frontAxleD(d) / 2 + 0.5, px = x - q.hw - q.ps, pocket = holeR(p.shOD + 0.3, fix), caps: Manifold[] = [], saddles: Manifold[] = [], springs: Manifold[] = [], shims: Manifold[] = [];
+      for (const s of [1, -1]) {
+        const y = (s * p.spread) / 2;
+        // A step behind the cap keeps it from turning on its one screw.
+        add.push(box(px - q.ps, y - W, z0, x + q.hw, y + W, q.base), box(x + q.hw - 0.01, y - W, z0, x + q.hw + 1.2, y + W, q.base + 1.4));
+        cut.push(cylY(x, q.floor, y - W - 0.01, y + W + 0.01, sr), box(x - sr, y - W - 0.01, q.floor, x + sr, y + W + 0.01, q.base + 1), cylZ(px, y, Math.max(z0 + 0.8, q.base - 9), q.base + 1, holeR(p.capScrew, fix)));
+        const rings = p.shLook === 'coil' ? [0, 1, 2, 3, 4, 5, 6].map((k) => q.base + 2.2 + 1.2 * k).filter((z) => z + 0.6 < q.top).map((z) => cylZ(x, y, z, z + 0.6, W + 0.4)) : [];
+        caps.push(K(u3([box(px - q.ps, y - W, q.base, x + q.hw - 0.2, y + W, q.base + 1.6), cylZ(x, y, q.base, q.top, W), ...rings]).subtract(u3([cylZ(x, y, q.base - 1, q.ceiling, pocket), cylZ(px, y, q.base - 1, q.base + 3, holeR(p.capScrew + 0.4, fix))]))));
+        saddles.push(u3([box(x - sr + 0.2, y - W + 0.1, q.base - p.shRise - SADDLE, x + sr - 0.2, y + W - 0.1, q.base - p.shRise), cylZ(x, y, q.base - p.shRise - 0.1, q.base - p.shRise + 0.7, Math.max(0.4, p.shOD / 2 - p.shWire - 0.25))]));
+        springs.push(K(cylZ(x, y, q.base - p.shRise, q.ceiling, p.shOD / 2).subtract(cylZ(x, y, q.base - p.shRise - 1, q.ceiling + 1, p.shOD / 2 - p.shWire))));
+        if (p.shShim > 0.05) shims.push(K(cylZ(x, y, 0, p.shShim, p.shOD / 2).subtract(cylZ(x, y, -1, p.shShim + 1, Math.max(0.5, p.shOD / 2 - p.shWire - 0.6)))));
+      }
+      cut.push(cylY(x, q.floor, -BIG, BIG, ar), box(x - ar, -BIG, q.floor, x + ar, BIG, q.zc + p.shRise), cylY(x, q.zc + p.shRise, -BIG, BIG, ar));
+      loose.push({ name: 'shock caps', solid: u3(caps), print: onBed(u3(caps)) }, { name: 'shock saddles', solid: u3(saddles), print: onBed(u3(saddles)) }, { name: 'shock springs', solid: u3(springs), own: true });
+      if (shims.length) loose.push({ name: 'shock shims', solid: u3(shims), show: false });
+      if (q.floor - Math.max(p.seat / 2, ar) < top + 0.2) notes.push({ ok: false, title: 'The front axle drops onto the plate', text: 'There is no room under it for this drop. Give it less drop, or use bigger front tyres (Experiments › Shock absorbers).' });
+      const inner = d.car.front.inOut - d.car.front.tyreW / 2;
+      if (p.spread / 2 + W + (p.shLook === 'coil' ? 0.4 : 0) > inner - 0.3) notes.push({ ok: false, title: 'The front towers run into the tyres', text: `There is ${(inner - p.spread / 2 - W).toFixed(1)} mm between them. Put the towers closer together (Experiments › Shock absorbers).` });
+      notes.push({ ok: true, title: `Each front wheel moves on its own: ${p.shRise} mm up, ${p.shDrop} mm down`, text: `The car stands ${Math.max(0, p.shFree - q.rest).toFixed(1)} mm down on its front springs. Export › Chassis STL writes the caps and the saddles as files of their own.` });
+    }
     if (on(axle) && axle.params.mount === 'bearing') {
       // Bearing uprights, as on metal chassis: a block up to the axle with a round top, the seat through it.
       // The seats are the rear uprights' own: straight or a spherical socket; closed, snap-in or clamp; a flange
@@ -871,7 +898,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (gap) for (const s of [1, -1]) cut.push(box(x - gap, s * yc - half - 0.5, zc, x + gap, s * yc + half + 0.5, zt + 1));
       if (p.wall < d.printer.minWall) notes.push({ ok: false, title: 'Thin wall round the front bearings', text: `${p.wall} mm round each bearing; your printer's least wall is ${d.printer.minWall} mm.` });
       if (zc - R < z0 - 0.01) notes.push({ ok: false, title: 'The front bearings reach below the chassis', text: `With these front tyres the bearing's upright goes ${(z0 - (zc - R)).toFixed(2)} mm below the plate. Use bigger front tyres, a smaller bearing or a thinner wall.` });
-    } else if (on(axle) && axle.params.mount !== 'bar') {
+    } else if (on(axle) && axle.params.mount !== 'bar' && axle.params.mount !== 'shock') {
       const p = { ...axle.params, along: AX(axle.params.along) }, zc = z0 + h.frontAxle, ad = frontAxleD(d);
       // Room for the axle to move up and down, and a grub screw from above as well as from below to hold it.
       const travel = Math.max(0, p.travel || 0), up = travel / 2, fromTop = p.grubTop === true && p.grub > 0;
@@ -1607,6 +1634,82 @@ export function createEngine(wasm: ManifoldToplevel) {
   // The sliding front end: the chassis cut in two at the front, the front part with two arms that lie in
   // channels on the rear part's top, each with a slot for a screw into a row of holes. Returns the whole
   // (both parts as they go together, for the views) and the two print parts.
+  // ------------------------------------------------------------ a sprung pod
+  const topAt = (s: Manifold, x: number, y: number) => { const c = K(s.intersect(cylZ(x, y, -BIG, BIG, 0.3))); return c.isEmpty() ? null : c.boundingBox().max[2]; };
+  const magnetSpots = (d: Design, p: PodSpringParams) => { const lay = podLayout(d), x = Math.min(...lay.points.map((q) => q[0])) + p.mgX; return [1, -1].map((s) => ({ x, y: (lay.cy ?? 0) + s * p.mgY })); };
+  // What the springs change in the chassis (also in the closed one that lends its plastic to a moving centre).
+  function springChassis(d: Design, whole: Manifold, full: () => Manifold, pod: Manifold, notes: Check[]): { solid: Manifold; extras: Extra[]; info: SpringsInfo } | null {
+    const p = podSprings(d);
+    if (!p) return null;
+    const z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, up = mountRaise(d), sit = top + up, lugT = find(d.pod, 'lugs')!.params.lugT, fix = d.printer.holeFix, bore = holeR(2.2, fix), bite = holeR(1.8, fix), WHERE = 'Experiments › Sprung pod', lay = podLayout(d), pm = find(d.chassis, 'podMounts')!.params;
+    let solid = whole;
+    const extras: Extra[] = [], sleeves: Manifold[] = [], steel: Manifold[] = [], stops: Manifold[] = [], spots = springSpots(d), info: SpringsInfo = { travel: p.spTravel };
+    for (const q of spots) {
+      const h = sleeve(p, lugT, q.kind), lift = q.kind === 'strip' ? p.stPre : 0, a = sit + lift;
+      sleeves.push(K(u3([cylZ(q.x, q.y, a, a + h.foot, p.spFoot / 2), cylZ(q.x, q.y, a + h.foot, a + h.top, p.spWide / 2)]).subtract(cylZ(q.x, q.y, a - 1, a + h.top + 1, holeR(BORE, fix)))));
+      if (q.kind === 'coil') steel.push(K(cylZ(q.x, q.y, sit + lugT, sit + h.top, p.spOD / 2).subtract(cylZ(q.x, q.y, sit, sit + h.top + 1, p.spOD / 2 - p.spWire))));
+      steel.push(cylZ(q.x, q.y, a + h.top, a + h.top + 0.4, q.kind === 'coil' ? Math.max(p.spOD / 2, 2.2) : 1.9), cylZ(q.x, q.y, a + h.top + 0.4, a + h.top + 1.9, 1.9));
+      // From below: a clear hole with a countersink for the head, and a nut on top.
+      if (p.spFrom === 'below' && q.kind !== 'strip') solid = K(solid.subtract(u3([cylZ(q.x, q.y, z0 - 1, sit + 1, bore), K(K(Manifold.cylinder(1.2, 1.95, bore)).translate([q.x, q.y, z0 - 0.001]))])));
+    }
+    const strips = spots.filter((q) => q.kind === 'strip');
+    if (strips.length) {
+      const R0 = pm.padD / 2, L = p.stL, W = p.stW / 2, cy = lay.cy ?? 0, w2 = W + p.stSlot + 2.5, at = Math.min(L * 0.45, 8), u = (L - at) / L, share = (3 * u * u - u ** 3) / 2, closed = full();
+      for (const q of strips) {
+        const s = q.y >= cy ? 1 : -1, sx = q.x - at, sy = q.y + s * (W + p.stSlot + 3.1), shape = u2([disc(q.x, q.y, R0), rect(q.x - L, q.y - W, q.x, q.y + W)]);
+        const extra = u2([rect(q.x - L - 4, q.y - w2, q.x + R0, q.y + w2), rect(sx - 3.2, Math.min(q.y, sy), sx + 3.2, Math.max(q.y, sy)), disc(sx, sy, 3.6)]), had = K(closed.intersect(ext(extra, t, z0)));
+        solid = K(solid.add(had));
+        const slab = ext(rect(q.x - L - 3, q.y - W, q.x - R0, q.y + W), t, z0);
+        if (K(had.intersect(slab)).volume() < 0.97 * slab.volume() && !notes.some((n) => n.title === 'A printed spring runs into an opening')) notes.push({ ok: false, title: 'A printed spring runs into an opening', text: `There is not enough plate ahead of the pod’s front screws. Make the strips shorter, or use coil springs (${WHERE}).` });
+        const stand = K(ext(u2([K(shape.offset(p.stSlot, 'Round')), disc(sx, sy, 3.2)]), BIG, top + 0.15).intersect(K(solid.subtract(ext(disc(q.x, q.y, R0 + 1), up + 0.2, top)))));
+        if (stand.volume() > 0.5 && !notes.some((n) => n.title === 'Something stands on a printed spring')) notes.push({ ok: false, title: 'Something stands on a printed spring', text: `Move it off the strip ahead of the pod’s front screws, or make the strips shorter (${WHERE}).` });
+        const slot = K(K(K(shape.offset(p.stSlot, 'Round')).subtract(shape)).intersect(rect(q.x - L, -BIG, BIG, BIG)));
+        solid = K(solid.subtract(u3([ext(slot, t + up + 2, z0 - 1), ext(rect(q.x - L, q.y - W, q.x - R0 * 0.8, q.y + W), t, z0 + p.stT), cylZ(sx, sy, z0 - 1, top + 1, bite)])));
+        // The stop: a clip screwed on beside the strip, with a finger over it.
+        const tip = p.stPre + p.spTravel, zs = z0 + p.stT + tip * share, za = Math.max(zs, top);
+        stops.push(K(u3([cylZ(sx, sy, top, za + 1.4, 3), box(sx - 2.5, Math.min(sy, q.y), za, sx + 2.5, Math.max(sy, q.y), za + 1.4), box(sx - 2.5, q.y - W + 0.3, zs, sx + 2.5, q.y + W - 0.3, za + 1)]).subtract(cylZ(sx, sy, z0, za + 3, bore))));
+      }
+      info.strips = { strain: stripStrain(L, p.stT, p.stPre + p.spTravel), stops: stops.length };
+    }
+    if (p.spFront === 'magnet') {
+      const m = magnetSpots(d, p), z = Math.max(...m.map((q) => topAt(pod, q.x + p.mgD / 2 + 0.6, q.y) ?? sit)), zb = z + p.mgGap, r = p.mgD / 2 + 0.9, gap = find(d.chassis, 'podOpening')!.params.gap, px = Math.min(lay.x0 - gap - 3.6, m[0].x - r - 1, m[0].x - p.mgX - lugFor(p, find(d.pod, 'lugs')!.params.lugD).d / 2 - p.spTravel / 4 - 3.2), cy = lay.cy ?? 0;
+      const foot = K(full().intersect(ext(rect(px - 4, cy - p.mgY - 4, px + 3.2, cy + p.mgY + 4), t, z0)));
+      if (foot.volume() < 0.7 * 7.2 * (2 * p.mgY + 8) * t) notes.push({ ok: false, title: 'The magnets’ bridge has too little plate to stand on', text: `An opening is just ahead of the pod. Use coil springs, or move what is there (${WHERE}).` });
+      solid = K(K(solid.add(u3([foot, ...m.map((q) => cylZ(px, q.y, z0, zb, 2.9))]))).subtract(u3(m.map((q) => cylZ(px, q.y, z0 - 1, zb + 1, bite)))));
+      extras.push({ name: 'magnet bridge', solid: K(u3([...m.flatMap((q) => [box(px, q.y - 2.6, zb, q.x, q.y + 2.6, zb + p.mgT + 1.2), cylZ(px, q.y, zb, zb + p.mgT + 1.2, 2.9), cylZ(q.x, q.y, zb, zb + p.mgT + 1.2, r)]), box(m[0].x - 1.5, cy - p.mgY, zb + p.mgT, m[0].x + 1.5, cy + p.mgY, zb + p.mgT + 1.2)]).subtract(u3(m.flatMap((q) => [cylZ(px, q.y, zb - 1, zb + 9, bore), cylZ(q.x, q.y, zb - 1, zb + p.mgT, holeR(p.mgD + 0.1, fix))])))) });
+      const bridge = extras.find((e) => e.name === 'magnet bridge')!;
+      bridge.print = onBed(bridge.solid, true);
+      const nose = K(pod.slice(pod.boundingBox().min[2] + 0.3));
+      if (m.some((q) => { const cup = disc(q.x, q.y, r); return K(cup.intersect(nose)).area() < 0.9 * cup.area(); })) notes.push({ ok: false, title: 'The magnets are not over the pod', text: `There is no floor of the pod under them. Move them in, or further back or forward (${WHERE}).` });
+      steel.push(...m.flatMap((q) => [cylZ(q.x, q.y, z - p.mgT + 0.02, z, p.mgD / 2 - 0.05), cylZ(q.x, q.y, zb + 0.02, zb + p.mgT - 0.02, p.mgD / 2 - 0.05)]));
+      info.magnets = { z, x: m[0].x, y: p.mgY };
+    }
+    if (sleeves.length) extras.push({ name: 'pod sleeves', solid: u3(sleeves), print: onBed(u3(sleeves)) });
+    if (stops.length) extras.push({ name: 'spring stops', solid: u3(stops), print: onBed(u3(stops), true) });
+    if (steel.length) extras.push({ name: 'pod springs and screws', solid: u3(steel), own: true });
+    if (solid.decompose().map(K).filter((s) => s.volume() > 1).length > whole.decompose().map(K).filter((s) => s.volume() > 1).length) notes.push({ ok: false, title: 'The springs cut the chassis into pieces', text: `Close the plate ahead of the pod, or use coil springs (${WHERE}).` });
+    return { solid, extras, info };
+  }
+  // Does the pod move free from its seat to its stops? It is lifted, rolled and tipped, against everything on the chassis.
+  function springSweep(d: Design, chassis: Manifold, extras: Extra[], pod: Manifold, notes: Check[]) {
+    const p = podSprings(d);
+    if (!p) return;
+    const L = partsLayout(d), lay = podLayout(d), wb = d.car.wheelbase, m = L.motor, T = p.spTravel, turn = (s: Manifold) => K(K(s.rotate([0, 0, m.angle])).translate([m.x, m.y, m.z]));
+    const move = u3([pod, turn(box(-m.length / 2, -m.width / 2, -m.height / 2, m.length / 2, m.width / 2, m.height / 2)), ...L.wheels.filter((q) => q.x > wb / 2).map((q) => cylY(q.x, q.z, q.y - q.w / 2, q.y + q.w / 2, q.d / 2)), ...L.axles.filter((q) => q.x > wb / 2).map((q) => cylY(q.x, q.z, -q.half, q.half, q.d / 2)), ...(L.gear ? [cylY(L.gear.x, L.gear.z, L.gear.y - L.gear.width / 2, L.gear.y + L.gear.width / 2, L.gear.d / 2)] : [])]);
+    const xs = lay.points.map((q) => q[0]), ys = lay.points.map((q) => q[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = lay.cy ?? 0, wx = Math.max(...xs) - Math.min(...xs), wy = Math.max(...ys) - Math.min(...ys), z = d.car.clearance + find(d.chassis, 'outline')!.params.thickness, deg = (v: number) => (Math.atan(v) * 180) / Math.PI;
+    const still: [string, Manifold][] = [['the chassis', chassis], ...extras.filter((e) => e.show !== false && !e.own && e.name !== 'pod sleeves').map((e): [string, Manifold] => [`the ${e.name}`, e.solid])];
+    const steel = extras.find((e) => e.name === 'pod springs and screws');
+    const seen = new Set<string>(), touch = (a: Manifold, b: Manifold) => K(a.intersect(b)).volume();
+    if (steel && touch(move, steel.solid) > (p.spFront === 'magnet' ? 0.6 : 0.3)) seen.add('a spring, washer or screw head');
+    // What stands on the chassis is clear of the pod at rest too. (The chassis itself is looked at below.)
+    for (const [name, s] of still.slice(1)) if (touch(pod, s) > 0.3) seen.add(name);
+    for (const [roll, pitch, lift] of [[0, 0, 0.97 * T], [deg(T / wy), 0, T / 2], [-deg(T / wy), 0, T / 2], [0, deg(T / wx), T / 2], [0, -deg(T / wx), T / 2]]) {
+      const q = K(K(K(move.translate([-cx, -cy, -z])).rotate([roll, pitch, 0])).translate([cx, cy, z + lift]));
+      for (const [name, s] of still) if (touch(q, s) - touch(move, s) > (lift === T / 2 ? 2.5 : 0.4)) seen.add(name);
+    }
+    if (seen.size) notes.push({ ok: false, title: 'The sprung pod does not move free', text: `Between its seat and its stops it meets ${[...seen].join(', and ')}. Give it less travel, or move what is in the way (Experiments › Sprung pod).` });
+    else if (p.spFront !== 'none' || p.spRear !== 'none') notes.push({ ok: true, title: `The pod can lift ${T} mm on its springs`, text: `The screws clamp the sleeves on the chassis, so tighten them fully. Rolled that far, the outer edge of a rear tyre comes up ${(((d.car.rear.inOut + d.car.rear.tyreW / 2) * T) / wy + T / 2).toFixed(1)} mm in the body.` });
+  }
   // ------------------------------------------------------------ a moving centre
   // Two parts on two short pins (across), or one part on two thin rails with a pin along it (twist).
   type Centre = { solid: Manifold; extras: { name: string; solid: Manifold; show?: boolean }[]; info: CentreInfo; flex: Manifold | null; poses?: { front: Manifold; rear: Manifold; rails: Manifold } };
@@ -2125,8 +2228,16 @@ export function createEngine(wasm: ManifoldToplevel) {
     }
     if (on(lugs)) {
       // The lugs lie on the chassis's mounts: a plate's thickness, and what the mounts stand up, above the floor of a pod in its opening, level with the floor of one on top.
-      const p = lugs.params, za = z0 + (onTop ? 0 : plateT + mountRaise(d)), zb = za + p.lugT;
-      for (const [x, y] of lay.points) {
+      const za = z0 + (onTop ? 0 : plateT + mountRaise(d)), zb = za + lugs.params.lugT, sp = podSprings(d), kinds = springSpots(d);
+      for (const [i, [x, y]] of lay.points.entries()) {
+        // A lug on a spring is wider, for the sleeve through it; over a printed spring it rests on the plate beside that.
+        const kind = sp ? kinds[i].kind : 'none', own = sp ? lugFor(sp, lugs.params.lugD) : null, p = own ? { ...lugs.params, lugD: own.d, hole: own.hole } : lugs.params;
+        if (sp && kind === 'strip') {
+          const r = (find(d.chassis, 'podMounts')?.params.padD ?? 5.8) / 2, reach = r + sp.stSlot + 1.6;
+          const low = za - mountRaise(d);
+          add.push(box(x - 2, y - reach, low, x + 2, y + reach, zb), cylZ(x, y, za, zb, r + 1));
+          cut.push(cylZ(x, y, low - 1, za + sp.stPre + 0.1, r + 0.3));
+        }
         const inward = x < (lay.x0 + lay.x1) / 2 ? 1 : -1, end = inward > 0 ? lay.x0 : lay.x1;
         const a = Math.min(x, end + inward * 4), b = Math.max(x, end + inward * 4);
         add.push(cylZ(x, y, za, zb, p.lugD / 2));
@@ -2144,6 +2255,15 @@ export function createEngine(wasm: ManifoldToplevel) {
     solid = K(solid.subtract(u3(cut)));
     // Nothing of the pod hangs below its underside.
     solid = K(solid.intersect(box(-BIG, -BIG, z0, BIG, BIG, BIG)));
+    // Cups on the pod's nose for the magnets that press it down.
+    const mags = podSprings(d);
+    if (mags?.spFront === 'magnet') for (const q of magnetSpots(d, mags)) {
+      const on = topAt(solid, q.x, q.y);
+      if (on === null) continue;
+      // High enough for the bridge to pass over the lugs, also when the pod is up.
+      const z = Math.max(on, z0 + plateT + mountRaise(d) + (lugs?.params.lugT ?? 2) + mags.spTravel + 0.4 - mags.mgGap - mags.mgT);
+      solid = K(K(solid.add(cylZ(q.x, q.y, on - 0.2, z + mags.mgT, mags.mgD / 2 + 0.9))).subtract(cylZ(q.x, q.y, z, z + mags.mgT + 0.5, holeR(mags.mgD + 0.1, fix))));
+    }
 
     let pieces: number;
     [solid, pieces] = tidy(solid);
@@ -2524,7 +2644,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       : { ok: true, title: 'Motor mount built in', text: pieces > 1 ? 'The motor mount is joined to the chassis.' : 'The chassis and its motor mount are one part.' });
     const shown = [...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid), ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)];
     boardNotes(d, pod.solid, notes, chassis.swept);
-    return { print: { chassis: meshOf(solid), pod: null }, chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.own ? { own: true } : {}) }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
+    return { print: { chassis: meshOf(solid), pod: null }, chassis: meshOf(shown.length ? u3([solid, ...shown]) : solid), pod: null, split: cut, extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.print ? { print: meshOf(e.print) } : {}), ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'chassis' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', ...(e.print ? { print: meshOf(e.print) } : {}), ...(e.own ? { own: true } : {}) }))], top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas }, notes, volume: solid.volume() };
   }
 
   // How high an imported pod's lugs lie above its underside, read round its screw holes: the lowest of them.
@@ -2573,22 +2693,31 @@ export function createEngine(wasm: ManifoldToplevel) {
       boardNotes(design, pod.solid, notes, chassis.swept);
       const bar = pod.spacers.find((e) => e.name === 'axle bar');
       if (bar && K(bar.solid.intersect(chassis.solid)).volume() > 0.3) notes.push({ ok: false, title: 'The axle bar runs into the chassis', text: 'Make the wall round the bearings thinner, or move what stands beside it.' });
+      const full = () => buildChassis({ ...design, chassis: { ...design.chassis, features: design.chassis.features.map((f) => (f.type === 'fill' ? { ...f, params: { ...f.params, style: 'closed', areas: null } } : f)) } }, [], podFootprint(design)).solid;
+      const springy = springChassis(design, chassis.solid, full, pod.solid, notes);
+      if (springy) { chassis.solid = springy.solid; chassis.extras.push(...springy.extras); chassis.top = polysOf(K(springy.solid.project())); }
       const said = notes.length;
-      const mid = movingCentre(design, chassis.solid, () => buildChassis({ ...design, chassis: { ...design.chassis, features: design.chassis.features.map((f) => (f.type === 'fill' ? { ...f, params: { ...f.params, style: 'closed', areas: null } } : f)) } }, [], podFootprint(design)).solid, pod.solid, chassis.extras.filter((e) => e.show !== false && e.name !== 'guide spacer').map((e) => e.solid), notes);
+      const mid = movingCentre(design, chassis.solid, () => (springy && find(design.chassis, 'podSprings')!.params.spFrom === 'below' ? springChassis(design, full(), full, pod.solid, [])!.solid : full()), pod.solid, chassis.extras.filter((e) => e.show !== false && e.name !== 'guide spacer' && !/^pod sp|^pod sl/.test(e.name)).map((e) => e.solid), notes);
       for (const n of notes.slice(said)) if (!n.ok) n.act = /body mount/i.test(n.title) ? { label: 'Move the body mounts out', act: 'centremounts' } : { label: 'Go to Moving centre', act: 'centreopen' };
       if (mid) { chassis.solid = mid.solid; chassis.extras.push(...mid.extras); chassis.split = null; chassis.top = polysOf(K(u3([mid.solid, ...mid.extras.filter((e) => e.show !== false).map((e) => e.solid)]).project())); }
+      // The parts of the springs against the chassis and everything else on it.
+      const mine = /^(shock (caps|saddles|springs)|pod sleeves|pod springs and screws|spring stops|magnet bridge)$/, base = mid ? u3([mid.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid, met = new Set<string>();
+      for (const e of chassis.extras) if (mine.test(e.name)) for (const [name, s] of [['chassis', base], ...chassis.extras.filter((q) => q.show !== false && !mine.test(q.name) && !/^moving|^lock/.test(q.name)).map((q): [string, Manifold] => [q.name, q.solid]), ...(e.name.startsWith('shock') ? [['pod', pod.solid]] : [])] as [string, Manifold][])
+        if (!met.has(e.name + name) && K(e.solid.intersect(s)).volume() > 0.4) { met.add(e.name + name); notes.push({ ok: false, title: `The ${e.name} ${/s$/.test(e.name) ? 'run' : 'runs'} into the ${name}`, text: 'Move what stands there, or give the springs other sizes or places (Experiments).', act: e.name.startsWith('shock') ? { label: 'Go to Shock absorbers', act: 'shocksopen' } : { label: 'Go to Sprung pod', act: 'springsopen' } }); }
+      if (springy) springSweep(design, mid ? u3([mid.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid, chassis.extras.filter((e) => !/^moving|^lock/.test(e.name)), pod.solid, notes);
       const overlap = K((mid ? u3([chassis.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid).intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
         : { ok: true, title: 'Pod fits its opening', text: 'The pod and the chassis do not overlap.' });
       return {
+        ...(springy ? { springs: springy.info } : {}),
         ...(mid ? { centre: mid.info, flex: mid.flex ? meshOf(mid.flex) : null, poses: mid.poses ? { front: meshOf(mid.poses.front), rear: meshOf(mid.poses.rear), rails: meshOf(mid.poses.rails) } : null } : {}),
         // chassis and pod are for the eye: with the loose parts in their place. These are the parts as they are printed.
         print: { chassis: meshOf(chassis.solid), pod: meshOf(pod.solid) },
         chassis: meshOf(chassis.extras.some((e) => e.show !== false) ? u3([chassis.solid, ...chassis.extras.filter((e) => e.show !== false).map((e) => e.solid)]) : chassis.solid),
         pod: meshOf(u3([pod.solid, ...(pod.strap ? [pod.strap] : []), ...pod.spacers.filter((e) => e.show).map((e) => e.solid)])),
         // Small parts printed on their own, such as a guide plate, and the part they go with.
-        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', show: e.show !== false, ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
+        extras: [...chassis.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', show: e.show !== false, ...(e.print ? { print: meshOf(e.print) } : {}), ...(e.own ? { own: true } : {}) })), ...(pod.strap ? [{ name: 'motor strap', mesh: meshOf(pod.strap), part: 'pod' }] : []), ...pod.spacers.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'pod' }))],
         // When the chassis is split for printing: its two parts.
         split: chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(chassis.split.rear) } : null,
         top: { chassis: chassis.top, pod: pod.top, window: pod.window, areas: chassis.areas, lugZ },
