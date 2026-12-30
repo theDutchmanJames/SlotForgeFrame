@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
 import { createEngine } from '../src/geometry/engine.ts';
 import { newDesign, cleanDesign, find, checks, partsLayout, startDrive, shaftLayout, frontShaftLayout, beltLayout, heights, podDesign } from '../src/model.ts';
-import { beltLength, pitchD } from '../src/drive.ts';
+import { beltLength, pitchD, MXL } from '../src/drive.ts';
 import type { Design, Scale } from '../src/model.ts';
 
 const wasm = await Module();
@@ -103,6 +103,24 @@ test('the belt’s length, and a 4WD belt with its pulleys', () => {
   // A belt that does not fit is reported.
   d.drivetrain.belt.teeth = Math.round(bl.need) + 6;
   assert.ok(checks(d).some((c) => !c.ok && /too long/.test(c.title)));
+});
+
+test('belts are MXL: a maker’s own belts fit its wheelbases, and an older car is told', () => {
+  // Twister's raid chassis (2013): the rear belt has 48 teeth, the front one 76, 81 and 88 for these wheelbases.
+  for (const [wb, front] of [[94, 76], [100, 81], [107, 88]]) {
+    const apart = (teeth: number, a: number, b: number) => (teeth * MXL - beltLength(pitchD(a, MXL), pitchD(b, MXL), 1000) + 2000) / 2;
+    assert.ok(Math.abs(apart(48, 16, 16) + apart(front, 16, 14) - wb) < 2, `${wb} mm`);
+  }
+  const d = setUp('1/32', (q) => { q.drivetrain.driven = 'both'; }), old = structuredClone(d);
+  assert.equal(d.drivetrain.belt.pitch, MXL);
+  old.drivetrain.belt.pitch = 1.8;
+  const kept = cleanDesign(JSON.parse(JSON.stringify(old))), warn = checks(kept).find((c) => /wrong tooth pitch/.test(c.title));
+  assert.equal(kept.drivetrain.belt.pitch, 1.8, 'a car with a belt keeps its own');
+  assert.deepEqual([warn?.fix?.path, warn?.fix?.value], ['drivetrain.belt.pitch', MXL]);
+  assert.ok(!checks(d).some((c) => /wrong tooth pitch/.test(c.title)));
+  // Without a belt the number is put right, so switching belt drive on later is right too.
+  old.drivetrain.driven = 'rear';
+  assert.equal(cleanDesign(JSON.parse(JSON.stringify(old))).drivetrain.belt.pitch, MXL);
 });
 
 test('4WD by shaft: the front axle is set to meet its crown; a stub axle per wheel is refused', () => {

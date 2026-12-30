@@ -33,7 +33,7 @@ import { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS, DESIGN_KINDS, COMPONENT_KIN
 import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.ts';
 import { newWing, cleanWing } from './wings.ts';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.ts';
-import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
+import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, MXL, OLD_PITCH, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
 import { axleBar, carreraParts } from './carrera.ts';
 import { guideChecks, spineChecks } from './rally.ts';
 import { centreOn, centreChecks, type CentreParams } from './centre.ts';
@@ -1938,6 +1938,7 @@ export function checks(d: Design): Check[] {
   if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`);
   guideChecks(d, add);
   spineChecks(d, add);
+  if (beltDrive(d) && Math.abs(d.drivetrain.belt.pitch - OLD_PITCH) < 0.001) out.push({ ok: false, soft: true, title: 'The belt has the wrong tooth pitch', text: `This car was made with ${OLD_PITCH} mm from tooth to tooth, but the belts and pulleys sold for slot cars (MXL) have ${MXL}. So the number of teeth Frame gives here is too high: do not buy a belt by it.`, fix: { label: `Use ${MXL} mm`, path: 'drivetrain.belt.pitch', value: MXL } });
   out.push(...centreChecks(d), ...springChecks(d), ...steerChecks(d));
   if (!d.pod.imported && d.drivetrain.layout === 'inline' && d.drivetrain.offset < -1.55) add(false, 'The motor sits high above the axle', `${round(-d.drivetrain.offset, 2)} mm: a crown gear hardly reaches its pinion there. Turn the motor across the car (Pod › Motor and gears), or lower the chassis.`, true);
   driveChecks(d, add);
@@ -2159,6 +2160,8 @@ export function cleanDesign(raw: any): Design {
   d.drivetrain.fourBy = rdt.fourBy === 'shaft' ? 'shaft' : 'belt';
   d.drivetrain.shaft = cleanShaft(rdt.shaft, newShaft(scale, d.car.wheelbase));
   d.drivetrain.belt = cleanBelt(rdt.belt, newBelt(scale));
+  // A car without a belt gets the right tooth pitch now; one with a belt keeps its own, and Final check says so.
+  if (d.drivetrain.belt.pitch === OLD_PITCH && !(d.drivetrain.driven === 'both' && d.drivetrain.fourBy === 'belt')) d.drivetrain.belt.pitch = MXL;
   d.drivetrain.front4 = cleanFront4(rdt.front4, newFront4(scale));
   const angle = raw.drivetrain?.angle;
   d.drivetrain.angle = typeof angle === 'number' && Number.isFinite(angle) ? Math.min(45, Math.max(0, angle)) : null;

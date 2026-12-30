@@ -1,4 +1,5 @@
 // SlotForge Frame: the workspace.
+import { MXL } from './drive.ts';
 import './editor-tools.css';
 import { referencePanel, arrangePanel, inspectPanel } from './editor-panel.ts';
 import { featureRegions } from './feature-regions.ts';
@@ -1642,7 +1643,7 @@ function driveSections(d: Design) {
       ${chk('A tensioner on the belt', 'drivetrain.belt.tensioner')}
       ${b.tensioner ? `<div class="g2">${num('Tensioner, along the car', 'drivetrain.belt.tensAt', 'mm', { ax: true })}${num('Roller Ø', 'drivetrain.belt.tensD', 'mm', { min: 1 })}</div>` : ''}
       ${kv([['Belt needed', `${f1(bl.length)} mm · ${bl.need.toFixed(1)} teeth`], ['Pulleys apart', f1(bl.c)], ['Front runs faster by', `${bl.over.toFixed(1)} %`], ['Pulleys from the centre line', f2(Math.abs(bl.y))]])}
-      <div class="hint">A pulley on each axle and a toothed belt between them, on one side of the car, as on Scaleauto, Slot.it and Avant 4WD cars. Scaleauto's pulleys come in 11 to 17 teeth for a 1.8 mm belt; Slot.it's in 16 to 18. A smaller front pulley runs the front a little faster, so it pulls rather than drags; one-way front hubs (Slot.it) stop it braking. The front axle runs through, in bearings. These sizes are from parts listings: measure yours.</div>`);
+      <div class="hint">A pulley on each axle and a toothed belt between them, on one side of the car, as on Scaleauto, Slot.it and Avant 4WD cars. Belts for slot cars are MXL: ${MXL} mm from tooth to tooth and about 2 mm wide, in 40 to 100 teeth. Pulleys come in 11 to 20 teeth. A smaller front pulley runs the front a little faster, so it pulls rather than drags; one-way front hubs (Slot.it) stop it braking. The front axle runs through, in bearings. These sizes are from parts listings: measure yours.</div>`);
   }
   return out;
 }

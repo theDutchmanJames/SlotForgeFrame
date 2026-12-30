@@ -63,9 +63,12 @@ export function newShaft(scale: string, wb: number): DriveShaft {
     pinionBlock: 'pod', pinionGap: 1.0, overhang: 1.5, backOut: S(scale, 6, 8),
   };
 }
+// Toothed belts and pulleys for slot cars are MXL: 2.032 mm from tooth to tooth. Up to 0.26.0 Frame used 1.8 by mistake,
+// so older files have that number.
+export const MXL = 2.032, OLD_PITCH = 1.8;
 export function newBelt(scale: string): DriveBelt {
   return {
-    side: 'left', rearTeeth: 16, frontTeeth: 15, pitch: 1.8, pulleyW: S(scale, 4, 5), flange: 0.8, inset: 0.8,
+    side: 'left', rearTeeth: 16, frontTeeth: 15, pitch: MXL, pulleyW: S(scale, 4, 5), flange: 0.8, inset: 0.8,
     beltW: S(scale, 3, 4), beltT: 1.2, teeth: 0, room: 0.6, tensioner: false, tensAt: 0, tensD: S(scale, 5, 6),
   };
 }
