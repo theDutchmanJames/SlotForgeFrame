@@ -2,7 +2,7 @@
 // up, the gears' distance when the motor sits above or below the axle, a stiff spine with thin plates beside it, and
 // four ready-made starts. Where the numbers come from: docs/rally-plan.md.
 import {
-  newDesign, blankDesign, find, on, useBearing, useFrontBearing, moveRear, startDrive, heights, gearOf, meshCentre, guideOf, podDesign, podRide, frontRaise, rearRaise, frontAxleD, gearAngle, podSideways, bearingOf, activeKicks, profileOf, beltLayout, hasSpacer,
+  newDesign, blankDesign, find, on, useBearing, useFrontBearing, moveRear, startDrive, heights, gearOf, meshCentre, guideOf, podDesign, podRide, frontRaise, rearRaise, frontAxleD, gearAngle, podSideways, bearingOf, activeKicks, profileOf, beltLayout, hasSpacer, hasRecess,
   type Design, type Point,
 } from './model.ts';
 import { guideArm, armHalf, axleBar, postsOffArm } from './carrera.ts';
@@ -31,7 +31,39 @@ export function noseLift(d: Design, x: number) {
 // The underside of what holds the guide, over the chassis's underside: a sprung tongue is thinned from below.
 export function holderUp(d: Design) {
   const p = find(d.chassis, 'guide')!.params, t = find(d.chassis, 'outline')!.params.thickness;
-  return noseLift(d, p.along) + (p.holds === 'tongue' ? Math.max(0, t - p.tongueT) : 0);
+  return noseLift(d, p.along) + (p.holds === 'tongue' ? Math.max(0, t - p.tongueT) : 0) + (guideRecess(d)?.deep ?? 0);
+}
+// The recess in the underside that the guide turns in: how deep it really gets (0.4 mm of plate always stays), what is
+// left over it, and its outline: the guide's room, ahead of and behind its post, turned both ways.
+export const RECESS_FLOOR = 0.4;
+export interface GuideRecess { deep: number; up: number; thick: number; left: number; ring: Point[] }
+// Extra plastic on top has no place on an arm, or under a guide plate.
+export const recessUp = (p: { holds: string; recUp: number }) => (p.holds === 'boss' || p.holds === 'tongue' ? Math.max(0, p.recUp || 0) : 0);
+export function holderThick(d: Design) {
+  const p = find(d.chassis, 'guide')!.params, t = find(d.chassis, 'outline')!.params.thickness;
+  // An arm lies in the plate, and the guide turns under both.
+  return p.holds === 'arm' ? Math.min(t, p.armShape === 'vee' && p.legT > 0 ? Math.min(p.hingeT, p.legT) : p.hingeT) : p.holds === 'tongue' ? Math.min(p.tongueT, t) : t;
+}
+export function guideRecess(d: Design): GuideRecess | null {
+  if (!hasRecess(d)) return null;
+  const p = find(d.chassis, 'guide')!.params;
+  if ((guideOf(d, p.guide)?.bladeL ?? 21) < 5) return null;
+  const thick = holderThick(d), up = recessUp(p), deep = Math.min(p.recDeep, thick + up - RECESS_FLOOR);
+  if (deep < 0.05) return null;
+  // How far the room reaches from the post in each direction: the farthest of all its turned positions.
+  const hw = p.recW / 2, turn = (p.recTurn * Math.PI) / 180, TAU = 2 * Math.PI, wrap = (a: number) => a - TAU * Math.round(a / TAU);
+  const ray = (a: number) => Math.min(Math.abs(Math.cos(a)) < 1e-9 ? Infinity : (Math.cos(a) > 0 ? p.recFront : p.recBack) / Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) < 1e-9 ? Infinity : hw / Math.abs(Math.sin(a)));
+  const cf = Math.atan2(hw, p.recFront), cb = Math.PI - Math.atan2(hw, p.recBack), corners = [cf, -cf, cb, -cb];
+  const at = new Set<number>();
+  for (let k = 0; k < 180; k++) at.add(Math.round(wrap((k * TAU) / 180) * 1e6) / 1e6);
+  for (const q of corners) for (const s of [-turn, 0, turn]) at.add(Math.round(wrap(q + s) * 1e6) / 1e6);
+  // a: from straight ahead (towards the nose, which is -x), so x = along - r cos a.
+  const ring = [...at].sort((a, b) => a - b).map((a): Point => {
+    let r = Math.max(ray(a - turn), ray(a + turn), ray(a));
+    for (const q of corners) if (Math.abs(wrap(a - q)) <= turn + 1e-9) r = Math.max(r, ray(q));
+    return [p.along - r * Math.cos(a), p.side + r * Math.sin(a)];
+  });
+  return { deep, up, thick, left: thick + up - deep, ring };
 }
 const underGuide = (d: Design) => undersideAt(d, find(d.chassis, 'guide')!.params.along) + holderUp(d);
 export interface GuideSeat {
@@ -44,7 +76,7 @@ export interface GuideSeat {
 export function guideSeat(d: Design, hang = false): GuideSeat | null {
   const f = find(d.chassis, 'guide');
   if (d.onePiece || d.raid || d.chassis.imported || !on(f) || (guideOf(d, f.params.guide)?.bladeL ?? 21) < 5) return null;
-  const p = f.params, z = guideSizes(d), level = z.flange + (hasSpacer(d) ? p.spacerH : 0), c = underGuide(d), arm = guideArm(d);
+  const p = f.params, z = guideSizes(d), level = z.flange + (hasSpacer(d) ? p.spacerH : 0) + (hasRecess(d) ? p.recBraid : 0), c = underGuide(d), arm = guideArm(d);
   let under = c, tilt = 0;
   if (arm) {
     under = hang ? c - p.hingeDrop : Math.min(c + p.hingeRise, Math.max(c - p.hingeDrop, level));
@@ -55,8 +87,19 @@ export function guideSeat(d: Design, hang = false): GuideSeat | null {
 }
 // The spacer that puts the guide's flange on the track with what holds it level; under half a millimetre none is needed.
 export function spacerFor(d: Design) {
-  const h = underGuide(d) - guideSizes(d).flange;
+  const h = underGuide(d) - guideSizes(d).flange - (hasRecess(d) ? find(d.chassis, 'guide')!.params.recBraid : 0);
   return h < 0.45 ? 0 : r1(Math.min(15, h));
+}
+// How deep the recess has to be for the guide, with the braid under it, to lie on the track with the chassis where it is.
+export function recessFor(d: Design) {
+  const p = find(d.chassis, 'guide')!.params, need = guideSizes(d).flange + p.recBraid - (underGuide(d) - (guideRecess(d)?.deep ?? 0));
+  return need < 0.05 ? 0 : Math.min(6, Math.ceil(need * 10 - 1e-6) / 10);
+}
+// That depth, with as much added on top as it takes off below, and without a spacer that would lift the nose again.
+export function fitRecess(d: Design) {
+  const p = find(d.chassis, 'guide')!.params;
+  p.recDeep = recessFor(d);
+  if (p.recDeep > 0) { p.spacerH = 0; p.recUp = p.holds === 'boss' || p.holds === 'tongue' ? Math.min(3, p.recDeep) : p.recUp; }
 }
 export function fitGuide(d: Design) {
   const p = find(d.chassis, 'guide')!.params, z = guideSizes(d);
@@ -78,9 +121,20 @@ export function guideChecks(d: Design, add: Add) {
   if (slot > 0 && deep > slot - 0.3) add(false, 'The guide touches the bottom of the slot', `Your slot is ${slot} mm deep (Car › Wheels and axles › Track). A shallower guide keeps the nose down.`, true);
   if (hasSpacer(d) && Math.abs(noseLift(d, p.along + 5) - noseLift(d, p.along - 5)) > 0.3) add(false, 'The guide spacer lies against a sloping nose', 'The nose is bent up there, and the spacer is flat. Start the bend further ahead (Shape), or leave the spacer out.', true);
   if (hasSpacer(d) && g.gap < -0.25) add(false, `The guide spacer lifts the nose ${(-g.gap).toFixed(1)} mm`, `Make it lower (${where}).`);
+  const lay = 'Features › Guide holder › Guide recess', rec = guideRecess(d);
+  if (!hasSpacer(d) && g.gap < -0.25) add(false, `The guide lifts the nose ${(-g.gap).toFixed(1)} mm`, `Its flange${hasRecess(d) ? ' and the braid under it are' : ' is'} thicker than the room under the chassis there. ${rec ? 'Make the recess deeper' : 'Give it a recess to turn in'} (${lay} › Fit it), or raise the chassis.`, true);
+  // On a nose that is bent up, the recess slopes with it: is it deep enough where it is lowest?
+  if (rec) {
+    const under = (x: number) => undersideAt(d, x) + noseLift(d, x), xs = rec.ring.map((q) => q[0]), a = Math.min(...xs), b = Math.max(...xs), most = under(p.along), least = Math.min(...Array.from({ length: 41 }, (_, i) => under(a + ((b - a) * i) / 40)));
+    const short = z.flange + p.recBraid - (least + (underGuide(d) - most));
+    if (most - least > 0.3 && short > 0.25) add(false, 'The guide recess is too shallow where the nose slopes', `The nose is bent up there, and the recess with it: at its lowest it is ${short.toFixed(1)} mm short of what the guide and its braid need. Make it deeper or shorter (${lay}), or start the bend behind it (Shape).`, true);
+  }
+  if (hasRecess(d) && (!rec || p.recDeep > rec.deep + 0.01)) add(false, 'The guide recess is deeper than the plate allows', `It stops at ${(rec?.deep ?? 0).toFixed(1)} mm, so that ${RECESS_FLOOR} mm is left over it. ${p.holds === 'arm' ? 'Make the plate round the arm, or the arm itself, thicker' : p.holds === 'plate' ? 'Make the plate thicker' : 'Add more on top of it'} (${p.holds === 'arm' ? 'Shape › Outline, or Features › Guide holder › Hinged arm' : p.holds === 'plate' ? 'Shape › Outline' : lay}).`);
+  else if (rec && rec.left < Math.min(1, rec.thick) - 0.01) add(false, 'There is little plate over the guide recess', `${rec.left.toFixed(1)} mm is left there, and the nose may bend or break. ${p.holds === 'boss' || p.holds === 'tongue' ? `Add more on top of it (${lay}).` : 'Make it shallower, or what holds the guide thicker.'}`, true);
+  else if (rec) add(true, `The guide turns in a recess ${rec.deep.toFixed(1)} mm deep`, `${rec.left.toFixed(1)} mm of plate is left over it. Print it with support in the recess: its roof hangs free.`);
   if (g.arm && Math.abs(g.tilt) > 1.2) add(false, `The guide leans ${Math.abs(g.tilt).toFixed(1)}° on its arm`, `On the track the arm hangs down, and the guide with it. A spacer brings it level (${where} › Fit it).`, true);
   if (z.post > 0) {
-    const need = (plate ? p.plateT - p.bossH : hasSpacer(d) ? p.spacerH : 0) + find(d.chassis, 'outline')!.params.thickness + p.bossH;
+    const need = (plate ? p.plateT - p.bossH : hasSpacer(d) ? p.spacerH : 0) + find(d.chassis, 'outline')!.params.thickness + Math.max(p.bossH, rec?.up ?? 0) - (rec?.deep ?? 0);
     if (need > z.post + 0.05) add(false, `The guide's post is ${(need - z.post).toFixed(1)} mm too short`, 'It has to reach through the spacer, the chassis and the boss. Lower the boss, or use a guide with a longer post.', true);
   }
 }
@@ -135,7 +189,7 @@ export function setHeight(d: Design, from: Design, to: { clearance: number } | {
   d.car.front.tyreD = from.car.front.tyreD;
   d.car.rear.tyreD = from.car.rear.tyreD;
   Object.assign(d.drivetrain, { offset: from.drivetrain.offset, centre: from.drivetrain.centre });
-  Object.assign(g, { spacerH: g0.spacerH, spacerD: g0.spacerD, hingeDrop: g0.hingeDrop, bossH: g0.bossH });
+  Object.assign(g, { spacerH: g0.spacerH, spacerD: g0.spacerD, hingeDrop: g0.hingeDrop, bossH: g0.bossH, recDeep: g0.recDeep, recUp: g0.recUp });
   if (m && m0) { m.params.height = m0.params.height; m.params.posts.forEach((q, i) => { const h = m0.params.posts[i]?.h; if (h === undefined) delete q.h; else q.h = h; }); }
   if (d.body && from.body) d.body.lift = from.body.lift;
   const spine = spineOf(from);
@@ -156,6 +210,7 @@ export function setHeight(d: Design, from: Design, to: { clearance: number } | {
   // The motor no lower than the underside. (Flush with it, give or take 0.1 mm, is how bought pods are made.)
   const lift = motorUp(d);
   if (lift < -0.1) { const was = d.drivetrain.offset; d.drivetrain.offset = Math.max(highest(d), r2(was + lift - ROOM)); keepMesh(d, was); }
+  if (guideSeat(d) && hasRecess(d)) g.recDeep = recessFor(d);
   if (guideSeat(d) && ['arm', 'boss', 'tongue'].includes(g.holds) && (g0.spacerH > 0 || up > 0)) fitGuide(d);
   let rises = 0;
   if (stay && on(m)) {

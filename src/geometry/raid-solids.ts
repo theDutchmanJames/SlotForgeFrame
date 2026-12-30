@@ -1,7 +1,7 @@
 // The solids of the raid chassis (raid.ts): the floor with its blocks, the side plates with their slots and arms, the bar
 // over the motor, the guide's arm and the shocks. And whether everything moves free: see raidSweep.
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d';
-import { gearOf, guideOf, motorOf, motorScrews, type Check, type Design } from '../model.ts';
+import { fixFor, gearOf, guideOf, motorOf, motorScrews, type Check, type Design } from '../model.ts';
 import { raidChecks, raidLayout, raidPose, type RaidEnd, type RaidLayout, type RaidShocks } from '../raid.ts';
 
 /** What the engine lends: its kernel and the small shapes it has made of it. */
@@ -20,7 +20,7 @@ const go = (tool: string) => ({ label: 'Go there', act: `raid-${tool}` });
 
 export function buildRaid(S: Shapes, d: Design): RaidBuilt {
   const { CrossSection, K, rect, u2, u3, box, cylX, cylY } = S, L = raidLayout(d), p = L.p, m = motorOf(d), notes: Check[] = [], extras: RaidPart[] = [];
-  const fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, hole = (dia: number) => Math.max(0.1, (dia + fix) / 2), seat = (dia: number) => Math.max(0.1, (dia + bfix) / 2), round = (x: number, z: number, r: number) => K(K(CrossSection.circle(r, 48)).translate([x, z]));
+  const fix = fixFor(d, 'other'), bfix = d.printer.boreFix ?? d.printer.holeFix, hole = (dia: number, by = fix) => Math.max(0.1, (dia + by) / 2), fBody = fixFor(d, 'body'), seat = (dia: number) => Math.max(0.1, (dia + bfix) / 2), round = (x: number, z: number, r: number) => K(K(CrossSection.circle(r, 48)).translate([x, z]));
   const z0 = L.floor, zt = z0 + p.floor.t, sep = p.plates.separate, xs = (end: RaidEnd) => (end === 'front' ? 0 : L.wb), za = (end: RaidEnd) => (end === 'front' ? L.zf : L.zr), hull = (l: CrossSection[]) => K(CrossSection.hull(l));
   // A side view (x along the car, z up) made into a plate from y0 to y1.
   const plate = (cs: CrossSection, y0: number, y1: number) => K(K(K(cs.extrude(y1 - y0)).rotate([90, 0, 0])).translate([0, y1, 0]));
@@ -68,10 +68,10 @@ export function buildRaid(S: Shapes, d: Design): RaidBuilt {
     const y0 = Math.min(L.yi[i], L.yo[i]), y1 = Math.max(L.yi[i], L.yo[i]), lugs: Manifold[] = [];
     // A lug for each body post past the plate: its top is the post's height.
     for (const q of posts) if (Math.sign(q.side || 1) === (i ? -1 : 1) && Math.abs(q.side) > Math.abs(L.yo[i])) {
-      const s = i ? -1 : 1, w = p.body.d / 2, flat = K(K(CrossSection.hull([rect(q.along - w - 1, Math.min(L.yi[i], L.yo[i]) + 0.01, q.along + w + 1, Math.max(L.yi[i], L.yo[i]) - 0.01), round(q.along, q.side, w)])).subtract(round(q.along, q.side, hole(p.body.hole))));
+      const s = i ? -1 : 1, w = p.body.d / 2, flat = K(K(CrossSection.hull([rect(q.along - w - 1, Math.min(L.yi[i], L.yo[i]) + 0.01, q.along + w + 1, Math.max(L.yi[i], L.yo[i]) - 0.01), round(q.along, q.side, w)])).subtract(round(q.along, q.side, hole(p.body.hole, fBody))));
       lugs.push(K(K(flat.extrude(lugT)).translate([0, 0, z0 + q.h - lugT])));
       // A brace under it, so it stands on more than its own edge.
-      if (Math.abs(q.side) - hole(p.body.hole) - 0.8 > Math.abs(L.yo[i]) + 0.8) lugs.push(plateY(q.along, L.yo[i], s * Math.min(Math.abs(q.side) - hole(p.body.hole) - 0.8, Math.abs(L.yo[i]) + 5), z0 + q.h - lugT, s));
+      if (Math.abs(q.side) - hole(p.body.hole, fBody) - 0.8 > Math.abs(L.yo[i]) + 0.8) lugs.push(plateY(q.along, L.yo[i], s * Math.min(Math.abs(q.side) - hole(p.body.hole, fBody) - 0.8, Math.abs(L.yo[i]) + 5), z0 + q.h - lugT, s));
     }
     return u3([plate(side(i), y0, y1), ...lugs]);
   });
@@ -170,7 +170,7 @@ const tailTop = (L: RaidLayout) => L.hinge.z + L.p.arm.t / 2;
 /** How far the arm slopes from its hinge down to the guide, in degrees. */
 export const armTilt = (L: RaidLayout) => (Math.atan((L.hinge.z - (L.hinge.gz + L.p.arm.t / 2)) / L.hinge.len) / D2R) * -1;
 function armSolid(S: Shapes, d: Design, L: RaidLayout, hr: number): Manifold {
-  const { K, CrossSection, u3, cylY, cylZ, box } = S, a = L.p.arm, h = L.hinge, fix = d.printer.holeFix, g = guideOf(d, L.p.guide), bore = ((g?.hole ?? 3.7) + fix) / 2, R = bore + a.wall;
+  const { K, CrossSection, u3, cylY, cylZ, box } = S, a = L.p.arm, h = L.hinge, fix = fixFor(d, 'other'), g = guideOf(d, L.p.guide), bore = ((g?.hole ?? 3.7) + fixFor(d, 'guide')) / 2, R = bore + a.wall;
   const c = (x: number, z: number, r: number) => K(K(CrossSection.circle(r, 32)).translate([x, z])), t = a.t / 2, side = (l: CrossSection[]) => K(K(K(K(CrossSection.hull(l)).extrude(a.w)).rotate([90, 0, 0])).translate([0, a.w / 2, 0]));
   const parts = [side([c(h.gx, h.gz + t, t), c(h.x, h.z, t)]), cylY(h.x, h.z, -a.w / 2, a.w / 2, hr), cylZ(h.gx, 0, h.gz, h.gz + a.bossH, R)];
   if (a.tail > 2) parts.push(box(h.x, -a.w / 2, h.z - t, h.x + a.tail, a.w / 2, h.z + t));

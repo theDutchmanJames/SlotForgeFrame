@@ -1,6 +1,6 @@
 // Springs: a pod that is pressed on the chassis by coil springs, magnets or printed strips, and shock absorbers for the
 // front axle. How they work and what was tried: docs/experiments-2-plan.md. The solids are made in geometry/engine.ts.
-import { find, on, builtIn, podLayout, heights, beltLayout, frontEnd, guideOf, type Check, type Design, type FrontAxleParams, type Point } from './model.ts';
+import { fixFor, find, on, builtIn, podLayout, heights, beltLayout, frontEnd, guideOf, type Check, type Design, type FrontAxleParams, type Point } from './model.ts';
 import { axleBar } from './carrera.ts';
 import { centreOf } from './centre.ts';
 import { fitSteer, postsOffRods } from './steer.ts';
@@ -122,7 +122,7 @@ export function springChecks(d: Design): Check[] {
       if (coils && p.spOD < p.spFoot + 0.6) bad('The pod’s springs fall into the holes of the lugs', `Use wider springs, or a thinner foot (${CENTRE}).`);
       if (p.spRear === 'coil' && 2 * press < 1.5 * p.spLoad && p.spFree > p.spRoom) bad('The rear of the chassis sags on the pod’s springs', `${p.spLoad} g hangs on them and together they press ${Math.round(2 * press)} g: at least 1.5 times as much keeps the pod down until something pushes it. Use stiffer or longer springs, or less room (${CENTRE}).`);
       if (p.spWide < p.spFoot + 0.7) bad('The sleeves of the sprung pod have no stop', `The wide part has to be at least 0.7 mm wider than the foot, or it goes through the lug (${CENTRE}).`);
-      const wall = (p.spFoot - BORE - d.printer.holeFix) / 2, least = BORE + d.printer.holeFix + 2 * d.printer.nozzle;
+      const wall = (p.spFoot - BORE - fixFor(d, 'pod')) / 2, least = BORE + fixFor(d, 'pod') + 2 * d.printer.nozzle;
       if (wall < d.printer.nozzle - 0.01) bad('The sleeves of the sprung pod have a thin wall', `Round the screw ${wall.toFixed(2)} mm is left, less than one line of your ${d.printer.nozzle} mm nozzle. Make the foot at least ${least.toFixed(1)} mm (${CENTRE}).`);
       const sh = podShocks(d);
       if (sh) {

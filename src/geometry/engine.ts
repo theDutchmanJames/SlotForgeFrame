@@ -2,13 +2,13 @@
 // Runs in the worker (engine.worker.ts) and in Node tests.
 // All booleans are done by Manifold, as in SlotForge Foundry.
 
-import { holderUp } from '../rally.ts';
+import { holderUp, guideRecess, noseLift } from '../rally.ts';
 import { FEATURE_NAMES } from '../model.ts';
 import { steerPoints, steerShape, steering, wheelAngle } from '../steer.ts';
 import { BORE, LOOSE_POST, SADDLE, looseLean, lugFor, podShocks, podSprings, shockShape, sleeve, springSpots, stripStrain, type PodSpringParams, type SpringsInfo } from '../springs.ts';
 import { centreOf, neckHalf, tailOn, twistHead, podFront, railStrain, railMost, type CentreInfo } from '../centre.ts';
 import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
-import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
+import { fixFor, kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
 } from '../model.ts';
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
 import type { Design, Check, Point, Wing, Wheel, ShapeType, Feature, TabParams, HolderParams, WireParams, ChipParams, FillParams, BaseParams } from '../model.ts';
@@ -212,7 +212,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     // How high the chassis really rides (see podRide): everything below is built at that height.
     if (podRide(d)) d = { ...d, car: { ...d.car, clearance: d.car.clearance - podRide(d) } };
     // Upright holes and sideways holes print differently, so each has its own fix.
-    const c = d.chassis, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix;
+    const c = d.chassis, fix = fixFor(d, 'other'), fBody = fixFor(d, 'body'), fPod = fixFor(d, 'pod'), fAxle = fixFor(d, 'axle'), fGuide = fixFor(d, 'guide'), bfix = d.printer.boreFix ?? d.printer.holeFix;
     const outline = find(c, 'outline')!.params;
     const z0 = d.car.clearance, t = outline.thickness, top = z0 + t;
     // The pod's own frame: with front drive, the car turned end for end (podDesign). What the pod brings to the
@@ -364,13 +364,25 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
     }
     if (on(mounts)) for (const [x, y] of lay.points.map(pp)) pads.push(disc(x, y, Math.max(mounts.params.padD / 2 + Math.max(0, mounts.params.mountAround) + Math.max(0, mounts.params.slotL) / 2, mounts.params.recessDepth > 0 ? mounts.params.recessD / 2 + d.printer.minWall + Math.max(0, mounts.params.slotL) / 2 : 0)));
+    // The recess the guide turns in, as deep as it goes over the chassis's underside, and the places it reaches.
+    const rec = imp ? null : guideRecess(d), recTop = rec?.up ?? 0;
+    let recRoom: CrossSection | null = null, recInto = 0;
+    if (rec) {
+      const p = guide!.params, ring = poly(rec.ring), g2 = p.holds === 'plate' ? guidePlate(d) : null, places = [ring];
+      // On a guide plate the guide slides: the recess is as long as it does.
+      if (g2) { const n = Math.ceil((g2.forward + g2.back) / 0.5); for (let i = 0; i <= n; i++) places.push(K(ring.translate([-g2.forward + ((g2.forward + g2.back) * i) / Math.max(1, n), 0]))); }
+      recRoom = u2(places);
+      recInto = Math.min((p.holds === 'tongue' ? Math.max(0, t - p.tongueT) : 0) + rec.deep, t + rec.up - 0.4);
+    }
+    // Where a screw's head goes that comes up from below: under the recess it starts from its roof.
+    const headFrom = (x: number, y: number) => (recRoom && K(recRoom.intersect(disc(x, y, 0.5))).area() > 0.2 ? recInto : 0);
     // A loose body: the mounts take a sleeve each (springs.ts).
     const slack = on(posts) && posts.params.loose ? LOOSE_POST : null, sleeves2: Manifold[] = [], postBore = slack ? slack.hole : posts?.params.hole ?? 0;
     const recess2 = slack ? { d: Math.max(slack.recess, posts!.params.recessD), deep: Math.max(posts!.params.recessDepth, posts!.params.floatBy + slack.under) } : { d: posts?.params.recessD ?? 0, deep: posts?.params.recessDepth ?? 0 };
     const sleeveAt = (x: number, y: number, floor: number, end: number) => {
       if (!slack) return;
       if (end - floor < 1.2) notes.push({ ok: false, title: 'A body mount is too thin for a loose body', text: `Between the recess for the screw and its top there is ${Math.max(0, end - floor).toFixed(1)} mm; it needs 1.2. Make the mounts higher (Features › Body mounts).` });
-      sleeves2.push(K(cylZ(x, y, floor - posts!.params.floatBy, end, slack.sleeve / 2).subtract(cylZ(x, y, floor - 3, end + 1, holeR(BORE, fix)))));
+      sleeves2.push(K(cylZ(x, y, floor - posts!.params.floatBy, end, slack.sleeve / 2).subtract(cylZ(x, y, floor - 3, end + 1, holeR(BORE, fBody)))));
     };
     const postPts = on(posts) ? posts.params.posts.flatMap((p) => (Math.abs(p.side) > 0.01 ? [[p.along, p.side, postHeight(posts.params, p)], [p.along, -p.side, postHeight(posts.params, p)]] : [[p.along, 0, postHeight(posts.params, p)]])) : [];
     // Rails between the pod's mounts: along each side from one to the next, and across at the front and the back.
@@ -667,15 +679,15 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (gp) {
       // The guide in a plate of its own on the chassis: screw holes for it in the chassis, and a slot through
       // the chassis for the guide's post, as far as the plate slides.
-      const p = gp.p, r = holeR(p.hole + 0.6, fix), x0 = p.along - gp.forward, x1 = p.along + gp.back;
+      const p = gp.p, r = holeR(p.hole + 0.6, fGuide), x0 = p.along - gp.forward, x1 = p.along + gp.back;
       for (const h of gp.holes) cut.push(cylZ(h, gp.y, z0 - 1, top + 1, holeR(p.plateScrew, fix)));
       cut.push(cylZ(x0, gp.y, z0 - 1, top + 1, r), cylZ(x1, gp.y, z0 - 1, top + 1, r), box(x0, gp.y - r, z0 - 1, x1, gp.y + r, top + 1));
       // The plate: rounded round the guide's hole at its front, square at its rear, with its slot.
       const sr = holeR(p.plateSlotW, 0), shape = u2([disc(p.along, gp.y, p.plateW / 2), rect(p.along, gp.y - p.plateW / 2, gp.rear, gp.y + p.plateW / 2)]);
-      plateSolid = K(ext(shape, p.plateT, top).subtract(u3([cylZ(p.along, gp.y, top - 1, top + p.plateT + 1, holeR(p.hole, fix)),
+      plateSolid = K(ext(shape, p.plateT, top).subtract(u3([cylZ(p.along, gp.y, top - 1, top + p.plateT + 1, holeR(p.hole, fGuide)),
         cylZ(gp.slot[0], gp.y, top - 1, top + p.plateT + 1, sr), cylZ(gp.slot[1], gp.y, top - 1, top + p.plateT + 1, sr), box(gp.slot[0], gp.y - sr, top - 1, gp.slot[1], gp.y + sr, top + p.plateT + 1)])));
       if (p.plateSlotW < p.plateScrew + 0.2) notes.push({ ok: false, title: "The guide plate's slot is too narrow for its screw", text: `A slot ${p.plateSlotW} mm wide over a hole of Ø${p.plateScrew}: the screw has to pass through the slot.` });
-      if (gp.slot[0] - sr < p.along + holeR(p.hole, fix) + 0.8) notes.push({ ok: false, title: "The guide plate's slot runs into the guide's hole", text: 'Make the plate longer, or its slot shorter.' });
+      if (gp.slot[0] - sr < p.along + holeR(p.hole, fGuide) + 0.8) notes.push({ ok: false, title: "The guide plate's slot runs into the guide's hole", text: 'Make the plate longer, or its slot shorter.' });
       if (!gp.fits) notes.push({ ok: false, title: "No screw hole lines up with the guide plate's slot", text: 'Where the guide is now, the screw cannot reach a hole through the slot. Move the holes ("First hole behind the guide"), or lengthen the slot.' });
       else notes.push({ ok: true, title: `The guide slides ${gp.back.toFixed(1)} mm back and ${gp.forward.toFixed(1)} mm forward`, text: `Guide lead ${(d.car.wheelbase - p.along - gp.back).toFixed(1)} to ${(d.car.wheelbase - p.along + gp.forward).toFixed(1)} mm.${gp.steps ? ' The holes lie further apart than the slot is long: some places in between cannot be set.' : ''} Export › Chassis STL writes the plate as a part of its own.` });
     } else if (arm) {
@@ -701,7 +713,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         if (clip) later.push(cylY(X, zh, a - armGap - 1, b + armGap + 1, p.rodD / 2), ...(under ? [] : [box(X - p.rodD * 0.28, a - armGap - 1, z0, X + p.rodD * 0.28, b + armGap + 1, zh)]));
       }
       if (!clip) { const all = arm.spans.flat(); cut.push(cylY(X, zh, Math.min(...all) - armGap - EAR - 1, Math.max(...all) + armGap + EAR + 1, holeR(p.hingeD, bfix))); }
-      const boss = cylZ(p.along, y, z0, Math.max(zt, top + p.bossH), p.bossD / 2), hole = cylZ(p.along, y, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix));
+      const boss = cylZ(p.along, y, z0, Math.max(zt, top + p.bossH), p.bossD / 2), hole = cylZ(p.along, y, z0 - 1, top + p.bossH + 1, holeR(p.hole, fGuide));
       let solidArm: Manifold;
       if (under) {
         // The arm you have, as far as its photo shows it: hooks up, round the bars.
@@ -745,6 +757,13 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
       if (p.press === 'leaf' && !leaf) notes.push({ ok: false, soft: true, title: 'The guide arm has no leaf spring here', text: 'A V-shaped arm and one that clips on have no place for it. Choose a coil spring or the cables (Features › Guide holder › Hinged arm).' });
       if (later.length) loose.push({ name: 'later', solid: u3(later) });
+      // The recess the guide turns in goes into the arm.
+      const inArm = guideRecess(d);
+      if (inArm) {
+        const [one, bits] = tidy(K(solidArm.subtract(ext(poly(inArm.ring), inArm.deep + 1, z0 - 1))));
+        solidArm = one;
+        if (bits > 1) notes.push({ ok: false, title: 'The guide recess cuts the guide arm apart', text: 'Make it shallower or smaller (Features › Guide holder › Guide recess), or the arm thicker.' });
+      }
       loose.push({ name: 'guide arm', solid: solidArm, own: p.hingeOwn });
       // All the way up and nearly all the way down, for the check that it runs free.
       const turnBy = (lift: number) => K(K(K(solidArm.translate([-X, 0, -zh])).rotate([0, (Math.atan2(lift, p.hingeL) * 180) / Math.PI, 0])).translate([X, 0, zh]));
@@ -758,7 +777,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     } else if (on(guide)) {
       const p = guide.params;
       add.push(cylZ(p.along, p.side, z0, top + p.bossH, p.bossD / 2));
-      cut.push(cylZ(p.along, p.side, z0 - 1, top + p.bossH + 1, holeR(p.hole, fix)));
+      cut.push(cylZ(p.along, p.side, z0 - 1, top + Math.max(p.bossH, recTop) + 1, holeR(p.hole, fGuide)));
       if (swingCut) {
         if (p.clipR < p.bossD / 2 + 0.2)
           notes.push({ ok: false, soft: true, title: 'The braid feeder hits the guide boss', text: `The feeder's face is ${p.clipR} mm from the post; the boss reaches ${(p.bossD / 2).toFixed(2)}. Make the boss thinner, or check where your guide's feeder is.` });
@@ -768,7 +787,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       if (tongue) {
         // The guide on a sprung tongue: a gap round it, open only at its root, and the tongue thinned from below.
         const gap = Math.max(0.2, p.tongueGap);
-        cut.push(ext(K(K(tongue.offset(gap, 'Round')).subtract(tongue).subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t + p.bossH + 2, z0 - 1));
+        cut.push(ext(K(K(tongue.offset(gap, 'Round')).subtract(tongue).subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t + Math.max(p.bossH, recTop) + 2, z0 - 1));
         if (p.tongueT < t - 0.05) cut.push(ext(K(tongue.subtract(rect(p.along + p.tongueL, -BIG, BIG, BIG))), t - p.tongueT + 1, z0 - 1));
         const T = Math.min(p.tongueT, t), E = ({ petg: 2100, pla: 3500, abs: 2200, nylon: 1700 } as Record<string, number>)[d.printer.material] ?? 2100;
         const L = p.tongueL, I = (p.tongueW * T ** 3) / 12, perN = L ** 3 / (3 * E * I);
@@ -779,9 +798,25 @@ export function createEngine(wasm: ManifoldToplevel) {
         if (p.tongueW < p.bossD) notes.push({ ok: false, soft: true, title: 'The guide tongue is narrower than its boss', text: `The boss is Ø${p.bossD}; the tongue ${p.tongueW} mm wide.` });
       }
     }
+    // The recess the guide turns in: cut from below, as deep into what holds it as asked, with plastic added on top.
+    if (rec && recRoom) {
+      const p = guide!.params, ring = poly(rec.ring), room = recRoom, into = recInto;
+      if (rec.up > 0.01) {
+        // A little wider than the recess, so that its edge is no weak line.
+        const over = K(K(room.offset(Math.max(1, rec.up), 'Round')).intersect(base));
+        if (over.area() > 0.05) add.push(ext(over, rec.up + 0.3, top - 0.3));
+        if (bp && rec.up > bp.p.mountH - 0.2) notes.push({ ok: false, title: 'The plastic over the guide recess touches the body plate', text: 'Add less on top of it (Features › Guide holder › Guide recess), or raise the body plate.' });
+      }
+      cut.push(ext(room, into + 1, z0 - 1));
+      const inside = K(room.intersect(base)), thinAt = [...shapes('cutout').filter((f) => f.params.sink > 0.01).map((f) => ({ cs: freeShape(f)!, h: Math.max(0.4, t - f.params.sink) })).filter((q) => q.cs), ...(rec.up > 0.01 ? [] : thinner.map((q) => ({ cs: q.cs, h: q.h }))), ...shapes('level').filter((f) => f.params.offset < -0.01).map((f) => { const q = f.params, a = rect(Math.min(q.x0, q.x1), Math.min(q.y0, q.y1), Math.max(q.x0, q.x1), Math.max(q.y0, q.y1)); return { cs: both2(a, q.mirror), h: Math.max(0.4, t + q.offset) }; })];
+      if (thinAt.some((q) => q.h - into < 0.4 && K(q.cs.intersect(inside)).area() > 0.3)) notes.push({ ok: false, title: 'The guide recess comes through a thin part of the plate', text: 'An area, a line or a pocket there is thinner than the rest. Make it thicker, or the recess shallower or smaller (Features › Guide holder › Guide recess).' });
+      if (on(axle) && axle.params.mount === 'bracket' && axle.params.grub > 0 && uprightY.some((y) => K(room.intersect(disc(AX(axle.params.along), y, axle.params.grub / 2))).area() > 0.05))
+        notes.push({ ok: false, soft: true, title: 'The guide recess takes some of the front grub screws’ thread', text: 'It reaches under the front axle’s mounts. Make it shorter behind the post, or narrower (Features › Guide holder › Guide recess).' });
+      if (hasSpacer(d) && K(disc(p.along, p.side, p.spacerD / 2).subtract(ring)).area() > 0.1) notes.push({ ok: false, title: 'The guide spacer does not fit in the recess', text: 'Make the spacer narrower, or the recess wider (Features › Guide holder).' });
+    }
     if (!imp && hasSpacer(d)) {
       // The ring under what holds the guide: loose, and as wide as you like round the post's hole.
-      const p = guide!.params, zs = z0 + holderUp(d), r = holeR(p.hole, fix), R0 = Math.max(p.spacerD / 2, r + 0.4);
+      const p = guide!.params, zs = z0 + holderUp(d), r = holeR(p.hole, fGuide), R0 = Math.max(p.spacerD / 2, r + 0.4);
       loose.push({ name: 'guide spacer', solid: K(cylZ(p.along, p.side, zs - p.spacerH, zs, R0).subtract(cylZ(p.along, p.side, zs - p.spacerH - 1, zs + 1, r))) });
       if (R0 - r < 1) notes.push({ ok: false, soft: true, title: 'The guide spacer has a thin wall', text: `${(R0 - r).toFixed(2)} mm round the guide's hole. Make it wider (Features › Guide holder › Guide spacer).` });
       if (tongue && 2 * R0 > p.tongueW + 0.05) notes.push({ ok: false, title: 'The guide spacer is wider than the tongue', text: `It would catch on the plate as the guide rises: at most ${p.tongueW} mm (Features › Guide holder › Guide spacer).` });
@@ -797,14 +832,14 @@ export function createEngine(wasm: ManifoldToplevel) {
         add.push(box(x - hw, y - p.bThick / 2, z0, x + hw, y + p.bThick / 2, zc - split));
         cut.push(cylY(x, zc, y - p.bThick, y + p.bThick, sr));
         add.push(cylZ(px, (s * p.capS) / 2, z0, zc - split, ps));
-        cut.push(cylZ(px, (s * p.capS) / 2, z0 - 1, zc + 1, holeR(p.capScrew, fix)));
+        cut.push(cylZ(px, (s * p.capS) / 2, z0 - 1, zc + 1, holeR(p.capScrew, fAxle)));
       }
       // The bar: a shelf from the screws to the axle, and a block over each bearing.
       const wide = Math.max(yo, p.capS / 2 + ps), ar = frontAxleD(d) / 2 + 0.6, bits = [box(px - ps, -wide, zc, x + hw, wide, zc + 2), box(x - ar - 1.4, -wide, zc, x + ar + 1.4, wide, zc + up2 + ar + 1.4)], gone: Manifold[] = [];
       for (const s of [1, -1]) {
         const y = (s * p.spread) / 2;
         bits.push(box(x - hw, y - p.bThick / 2, zc, x + hw, y + p.bThick / 2, zt));
-        gone.push(cylY(x, zc, y - p.bThick / 2 - 1, y + p.bThick / 2 + 1, sr), cylZ(px, (s * p.capS) / 2, zc - 1, zt + 1, holeR(p.capScrew + 0.4, fix)));
+        gone.push(cylY(x, zc, y - p.bThick / 2 - 1, y + p.bThick / 2 + 1, sr), cylZ(px, (s * p.capS) / 2, zc - 1, zt + 1, holeR(p.capScrew + 0.4, fAxle)));
         if (up2 > 0.01) gone.push(cylY(x, zc + up2, y - p.bThick / 2 - 1, y + p.bThick / 2 + 1, sr), box(x - sr, y - p.bThick / 2 - 1, zc - 1, x + sr, y + p.bThick / 2 + 1, zc + up2));
       }
       const spring = up2 > 0.01 && p.capSpring > 0.5;
@@ -827,9 +862,9 @@ export function createEngine(wasm: ManifoldToplevel) {
         const y = (s * p.spread) / 2;
         // A step behind the cap keeps it from turning on its one screw.
         add.push(box(px - q.ps, y - W, z0, x + q.hw, y + W, q.base), box(x + q.hw - 0.01, y - W, z0, x + q.hw + 1.2, y + W, q.base + 1.4));
-        cut.push(cylY(x, q.floor, y - W - 0.01, y + W + 0.01, sr), box(x - sr, y - W - 0.01, q.floor, x + sr, y + W + 0.01, q.base + 1), cylZ(px, y, Math.max(z0 + 0.8, q.base - 9), q.base + 1, holeR(p.capScrew, fix)));
+        cut.push(cylY(x, q.floor, y - W - 0.01, y + W + 0.01, sr), box(x - sr, y - W - 0.01, q.floor, x + sr, y + W + 0.01, q.base + 1), cylZ(px, y, Math.max(z0 + 0.8, q.base - 9), q.base + 1, holeR(p.capScrew, fAxle)));
         const rings = p.shLook === 'coil' ? [0, 1, 2, 3, 4, 5, 6].map((k) => q.base + 2.2 + 1.2 * k).filter((z) => z + 0.6 < q.top).map((z) => cylZ(x, y, z, z + 0.6, W + 0.4)) : [];
-        caps.push(K(u3([box(px - q.ps, y - W, q.base, x + q.hw - 0.2, y + W, q.base + 1.6), cylZ(x, y, q.base, q.top, W), ...rings]).subtract(u3([cylZ(x, y, q.base - 1, q.ceiling, pocket), cylZ(px, y, q.base - 1, q.base + 3, holeR(p.capScrew + 0.4, fix))]))));
+        caps.push(K(u3([box(px - q.ps, y - W, q.base, x + q.hw - 0.2, y + W, q.base + 1.6), cylZ(x, y, q.base, q.top, W), ...rings]).subtract(u3([cylZ(x, y, q.base - 1, q.ceiling, pocket), cylZ(px, y, q.base - 1, q.base + 3, holeR(p.capScrew + 0.4, fAxle))]))));
         saddles.push(u3([box(x - sr + 0.2, y - W + 0.1, q.base - p.shRise - SADDLE, x + sr - 0.2, y + W - 0.1, q.base - p.shRise), cylZ(x, y, q.base - p.shRise - 0.1, q.base - p.shRise + 0.7, Math.max(0.4, p.shOD / 2 - p.shWire - 0.25))]));
         springs.push(K(cylZ(x, y, q.base - p.shRise, q.ceiling, p.shOD / 2).subtract(cylZ(x, y, q.base - p.shRise - 1, q.ceiling + 1, p.shOD / 2 - p.shWire))));
         if (p.shShim > 0.05) shims.push(K(cylZ(x, y, 0, p.shShim, p.shOD / 2).subtract(cylZ(x, y, -1, p.shShim + 1, Math.max(0.5, p.shOD / 2 - p.shWire - 0.6)))));
@@ -917,8 +952,8 @@ export function createEngine(wasm: ManifoldToplevel) {
       const zt = zc + up + ad / 2 + (fromTop ? 3.5 : 2.5);
       for (const y of uprightY) {
         add.push(box(p.along - p.width / 2, y - thick / 2, z0, p.along + p.width / 2, y + thick / 2, zt));
-        if (p.grub > 0) cut.push(cylZ(p.along, y, z0 - 1, zc, holeR(p.grub, fix)));
-        if (fromTop) cut.push(cylZ(p.along, y, zc, zt + 1, holeR(p.grub, fix)));
+        if (p.grub > 0) cut.push(cylZ(p.along, y, z0 - 1, zc, holeR(p.grub, fAxle)));
+        if (fromTop) cut.push(cylZ(p.along, y, zc, zt + 1, holeR(p.grub, fAxle)));
       }
       const sw = holeR(ad + 0.1 - drillUnder(d), bfix);
       // The axle's hole, or with travel a slot that tall. Open at the top when "slot" is on, unless a grub screw closes it from above.
@@ -933,7 +968,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (on(mounts)) {
       const p = mounts.params, pts = lay.points.map(pp), up = mountRaise(d), sunk = p.recessD > 0.01 ? p.recessDepth : 0;
       for (const [x, y] of pts) {
-        const hr = holeR(d.pod.imported ? d.pod.imported.holeD : p.hole, fix), half = Math.max(0, p.slotL) / 2;
+        const hr = holeR(d.pod.imported ? d.pod.imported.holeD : p.hole, fPod), half = Math.max(0, p.slotL) / 2;
         cut.push(half > 0.01 ? K(Manifold.hull([cylZ(x - half, y, z0 - 1, top + up + 1, hr), cylZ(x + half, y, z0 - 1, top + up + 1, hr)])) : cylZ(x, y, z0 - 1, top + up + 1, hr));
         if (sunk > 0.01) cut.push(half > 0.01 ? K(Manifold.hull([cylZ(x - half, y, z0 - 1, z0 + sunk, p.recessD / 2), cylZ(x + half, y, z0 - 1, z0 + sunk, p.recessD / 2)])) : cylZ(x, y, z0 - 1, z0 + sunk, p.recessD / 2));
       }
@@ -976,9 +1011,11 @@ export function createEngine(wasm: ManifoldToplevel) {
       for (const [x, y, high] of postPts) {
         if (kickAt(x, y)) continue; // on a raised part: built upright once the plate is bent (below)
         if (high > 0) add.push(cylZ(x, y, z0, top + high, p.padD / 2));
-        cut.push(cylZ(x, y, z0 - 1, top + high + 1, holeR(postBore, fix)));
-        if (recess2.deep > 0) cut.push(cylZ(x, y, z0 - 1, z0 + recess2.deep, recess2.d / 2));
-        sleeveAt(x, y, z0 + recess2.deep, top + high);
+        const from = headFrom(x, y), end = top + Math.max(high, from ? recTop : 0);
+        cut.push(cylZ(x, y, z0 - 1, top + Math.max(high, recTop) + 1, holeR(postBore, fBody)));
+        if (recess2.deep > 0) cut.push(cylZ(x, y, z0 - 1, z0 + from + recess2.deep, recess2.d / 2));
+        if (from && end - z0 - from - recess2.deep < 1) notes.push({ ok: false, title: 'A body mount over the guide recess is too thin', text: `Between its screw's head and its top ${Math.max(0, end - z0 - from - recess2.deep).toFixed(1)} mm is left. Make the mount higher or its recess shallower (Features › Body mounts), or move it away from the guide.` });
+        sleeveAt(x, y, z0 + from + recess2.deep, top + high);
       }
     }
     // Pickup shoes (HO): for each, a recess in the underside it lies in, a window its hook goes up through, a
@@ -1163,8 +1200,8 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
       // The driven axle comes with the pod: free all the way up.
       { const x = fwd ? 0 : wb, r = d.car.axleD / 2 + 0.5; free.push(cylY(x, z0 + h.axle, -BIG, BIG, r), box(x - r, -BIG, z0 + h.axle, x + r, BIG, far)); }
-      if (on(posts)) for (const [x, y] of postPts) if (!kickAt(x, y)) free.push(cylZ(x, y, top, far, holeR(posts.params.hole, fix)));
-      if (on(guide) && !gp) free.push(cylZ(guide.params.along, guide.params.side, top, far, holeR(guide.params.hole, fix)));
+      if (on(posts)) for (const [x, y] of postPts) if (!kickAt(x, y)) free.push(cylZ(x, y, top, far, holeR(posts.params.hole, fBody)));
+      if (on(guide) && !gp) free.push(cylZ(guide.params.along, guide.params.side, top, far, holeR(guide.params.hole, fGuide)));
       if (bp) for (const [x, y] of bp.mounts) free.push(cylZ(x, y, top, far, holeR(bp.p.mountHole, fix)));
       for (const f of shapes('holder')) free.push(ext(holderShape(f.params, 0.1), far - top, top));
       if (tongue) free.push(ext(K(K(tongue.offset(Math.max(0.2, gq!.tongueGap), 'Round')).subtract(tongue).subtract(rect(gq!.along + gq!.tongueL, -BIG, BIG, BIG))), far - top, top));
@@ -1291,7 +1328,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         const under = z0 + lift.at(k.f.params.fold) + Math.abs(x - k.f.params.fold) * Math.tan(a), over = under + t / Math.cos(a);
         const postTop = Math.max(top + high, over + (high > 0 ? 1 : 0));
         if (high > 0) standing.push(cylZ(x, y, under + 0.3, postTop, p.padD / 2));
-        drilled.push(cylZ(x, y, under - 3, raised.length ? postTop + HIGHEST : postTop + 1, holeR(postBore, fix)));
+        drilled.push(cylZ(x, y, under - 3, raised.length ? postTop + HIGHEST : postTop + 1, holeR(postBore, fBody)));
         if (recess2.deep > 0) drilled.push(cylZ(x, y, under - 3, under + recess2.deep, recess2.d / 2));
         sleeveAt(x, y, under + recess2.deep, postTop);
       }
@@ -1305,7 +1342,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const driveExtras: Extra[] = [];
     if (sleeves2.length) {
       loose.push({ name: 'body sleeves', solid: u3(sleeves2), print: onBed(u3(sleeves2)) });
-      const wall2 = (slack!.sleeve - BORE - d.printer.holeFix) / 2;
+      const wall2 = (slack!.sleeve - BORE - fBody) / 2;
       if (wall2 < d.printer.nozzle - 0.01) notes.push({ ok: false, title: 'The sleeves of the loose body have a thin wall', text: `Round the screw ${wall2.toFixed(2)} mm is left, less than one line of your ${d.printer.nozzle} mm nozzle. Print the sleeves with a finer nozzle, or turn the loose body off.` });
       if (posts!.params.padD / 2 - recess2.d / 2 < d.printer.minWall - 0.01) notes.push({ ok: false, title: 'The body mounts are too narrow for a loose body', text: `They need room for a washer: at least ${(recess2.d + 2 * d.printer.minWall).toFixed(1)} mm across (Features › Body mounts).` });
       notes.push({ ok: true, title: `The body floats ${posts!.params.floatBy} mm`, text: `Tighten the screws fully: each clamps a sleeve on the body's own post, and the sleeve leaves the play. The body leans up to ${looseLean(d).toFixed(1)} degrees, and its edge comes ${((d.car.rear.inOut + d.car.rear.tyreW / 2) * Math.sin((looseLean(d) * Math.PI) / 180)).toFixed(1)} mm down: check the room over the tyres.` });
@@ -1630,7 +1667,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     // Body posts standing on the plate, a pair where one is off the centre line.
     for (const q of p.posts) for (const y of Math.abs(q.side) > 0.01 ? [q.side, -q.side] : [0]) {
       if (p.postH > 0) add.push(cylZ(q.along, y, zt - 0.3, zt + p.postH, p.postD / 2));
-      if (p.postHole > 0) cut.push(cylZ(q.along, y, z - 1, zt + p.postH + 1, holeR(p.postHole, fix)));
+      if (p.postHole > 0) cut.push(cylZ(q.along, y, z - 1, zt + p.postH + 1, holeR(p.postHole, fixFor(d, 'body'))));
     }
     // Side brackets along the plate's edges, with holes across the car for the body's pins.
     if (p.bracket) for (const s of [1, -1]) {
@@ -1658,7 +1695,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   function steerChassis(d: Design, whole: Manifold, full: Manifold, pod: Manifold, others: Extra[], notes: Check[]): { solid: Manifold; extras: Extra[] } | null {
     const p = steering(d);
     if (!p) return null;
-    const q = steerShape(d), { zc, hh, stub, inner, top, gx, za } = q, z0 = d.car.clearance, t = top - z0, e = p.kpAhead, pr = p.kpD / 2, fix = d.printer.holeFix, W = d.car.front.tyreW, Rt = d.car.front.tyreD / 2, reach = d.car.front.inOut - p.kpY, WHERE = 'Experiments › Steering', b = (p.armA * Math.PI) / 180;
+    const q = steerShape(d), { zc, hh, stub, inner, top, gx, za } = q, z0 = d.car.clearance, t = top - z0, e = p.kpAhead, pr = p.kpD / 2, fix = fixFor(d, 'other'), W = d.car.front.tyreW, Rt = d.car.front.tyreD / 2, reach = d.car.front.inOut - p.kpY, WHERE = 'Experiments › Steering', b = (p.armA * Math.PI) / 180;
     const place = (s: Manifold, side: number, deg: number) => K(K(s.rotate([0, 0, deg])).translate([-e, side * p.kpY, 0])), wheel = (s: number) => cylY(e, zc, Math.min(s * (reach - W / 2), s * (reach + W / 2)), Math.max(s * (reach - W / 2), s * (reach + W / 2)), Rt);
     const angles: number[] = [];
     for (let i = 0; i <= 20; i++) angles.push(-p.stMax + (i * p.stMax) / 10);
@@ -1667,7 +1704,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     const J = (s: number) => [p.armL * Math.cos(b), -s * p.armL * Math.sin(b)], knuckle = (s: number) => {
       const yo = s * (inner - p.kpY - 0.7), yi = -s * 3.6, j = J(s), lx = e + stub + 1.3, ly = s * 2.2, end = Math.min(p.armL - 0.2, lx);
       return K(u3([box(0, Math.min(yo, yi), zc - hh, e + stub + 1.4, Math.max(yo, yi), zc + hh), cylZ(0, 0, zc - hh, zc + hh, pr + 1.5), cylZ(end, ly, za - 0.7, zc - hh + 1, 1.5), K(Manifold.hull([cylZ(end, ly, za - 0.7, za + 0.7, 1.5), cylZ(j[0], j[1], za - 0.7, za + 0.7, 1.7)]))])
-        .subtract(u3([cylZ(0, 0, zc - 20, zc + 20, holeR(p.kpD + 0.15, fix)), cylY(e, zc, -30, 30, holeR(2 * stub, d.printer.boreFix ?? fix)), cylZ(j[0], j[1], za - 5, za + 5, holeR(1.1, fix))])));
+        .subtract(u3([cylZ(0, 0, zc - 20, zc + 20, holeR(p.kpD + 0.15, fix)), cylY(e, zc, -30, 30, holeR(2 * stub, d.printer.boreFix ?? d.printer.holeFix)), cylZ(j[0], j[1], za - 5, za + 5, holeR(1.1, fix))])));
     };
     // The fork stands ahead of the knuckle and holds its pin above and below it.
     const wide = pr + 1.6, back = -e - pr - 2, fork = (s: number) => { const y = s * p.kpY; return K(u3([box(back - 3.2, y - wide, z0, back, y + wide, zc + hh + 2.3), ...[[zc - hh - 2.3, zc - hh - 0.25], [zc + hh + 0.25, zc + hh + 2.3]].flatMap(([a, c]) => [box(back - 1, y - wide, a, -e, y + wide, c), cylZ(-e, y, a, c, wide)])]).subtract(cylZ(-e, y, zc - hh - 2, zc + hh + 5, holeR(p.kpD, fix)))); };
@@ -1712,7 +1749,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   function springChassis(d: Design, whole: Manifold, full: () => Manifold, pod: Manifold, notes: Check[]): { solid: Manifold; extras: Extra[]; info: SpringsInfo } | null {
     const p = podSprings(d);
     if (!p) return null;
-    const z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, up = mountRaise(d), sit = top + up, lugT = find(d.pod, 'lugs')!.params.lugT, fix = d.printer.holeFix, bore = holeR(2.2, fix), bite = holeR(1.8, fix), WHERE = 'Experiments › Sprung pod', lay = podLayout(d), pm = find(d.chassis, 'podMounts')!.params;
+    const z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, up = mountRaise(d), sit = top + up, lugT = find(d.pod, 'lugs')!.params.lugT, fix = fixFor(d, 'pod'), bore = holeR(2.2, fix), bite = holeR(1.8, fix), WHERE = 'Experiments › Sprung pod', lay = podLayout(d), pm = find(d.chassis, 'podMounts')!.params;
     let solid = whole;
     const extras: Extra[] = [], sleeves: Manifold[] = [], steel: Manifold[] = [], stops: Manifold[] = [], spots = springSpots(d), info: SpringsInfo = { travel: p.spTravel };
     for (const q of spots) {
@@ -1747,7 +1784,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       const foot = K(full().intersect(ext(rect(px - 4, cy - p.mgY - 4, px + 3.2, cy + p.mgY + 4), t, z0)));
       if (foot.volume() < 0.7 * 7.2 * (2 * p.mgY + 8) * t) notes.push({ ok: false, title: 'The magnets’ bridge has too little plate to stand on', text: `An opening is just ahead of the pod. Use coil springs, or move what is there (${WHERE}).` });
       solid = K(K(solid.add(u3([foot, ...m.map((q) => cylZ(px, q.y, z0, zb, 2.9))]))).subtract(u3(m.map((q) => cylZ(px, q.y, z0 - 1, zb + 1, bite)))));
-      extras.push({ name: 'magnet bridge', solid: K(u3([...m.flatMap((q) => [box(px, q.y - 2.6, zb, q.x, q.y + 2.6, zb + p.mgT + 1.2), cylZ(px, q.y, zb, zb + p.mgT + 1.2, 2.9), cylZ(q.x, q.y, zb, zb + p.mgT + 1.2, r)]), box(m[0].x - 1.5, cy - p.mgY, zb + p.mgT, m[0].x + 1.5, cy + p.mgY, zb + p.mgT + 1.2)]).subtract(u3(m.flatMap((q) => [cylZ(px, q.y, zb - 1, zb + 9, bore), cylZ(q.x, q.y, zb - 1, zb + p.mgT, holeR(p.mgD + 0.1, fix))])))) });
+      extras.push({ name: 'magnet bridge', solid: K(u3([...m.flatMap((q) => [box(px, q.y - 2.6, zb, q.x, q.y + 2.6, zb + p.mgT + 1.2), cylZ(px, q.y, zb, zb + p.mgT + 1.2, 2.9), cylZ(q.x, q.y, zb, zb + p.mgT + 1.2, r)]), box(m[0].x - 1.5, cy - p.mgY, zb + p.mgT, m[0].x + 1.5, cy + p.mgY, zb + p.mgT + 1.2)]).subtract(u3(m.flatMap((q) => [cylZ(px, q.y, zb - 1, zb + 9, bore), cylZ(q.x, q.y, zb - 1, zb + p.mgT, holeR(p.mgD + 0.1, fixFor(d, 'other')))])))) });
       const bridge = extras.find((e) => e.name === 'magnet bridge')!;
       bridge.print = onBed(bridge.solid, true);
       const nose = K(pod.slice(pod.boundingBox().min[2] + 0.3));
@@ -1766,7 +1803,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
       const pad = u2(under), had = K(full().intersect(ext(pad, t, z0)));
       if (had.volume() < 0.8 * pad.area() * t) notes.push({ ok: false, title: 'The arms of the pod’s shocks have too little plate to stand on', text: `The chassis ends, or has an opening, behind the pod. Put the shocks closer to the pod, or let them lean less (${WHERE}).` });
-      solid = K(K(solid.add(u3([had, ...arms]))).subtract(cylY(x1, sh.top.z, -BIG, BIG, holeR(p.psPin, fix))));
+      solid = K(K(solid.add(u3([had, ...arms]))).subtract(cylY(x1, sh.top.z, -BIG, BIG, holeR(p.psPin, fixFor(d, 'other')))));
       const len = (q: number) => Math.hypot(sh.top.x - sh.x, sh.top.z - sh.low - q), ang = (Math.atan2(sh.top.x - sh.x, sh.top.z - sh.low) * 180) / Math.PI;
       steel.push(cylY(x1, sh.top.z, sh.cy - sh.arm - p.psArm, sh.cy + sh.arm + p.psArm, p.psPin / 2 - 0.03), cylY(sh.x, sh.low, sh.cy - sh.ear - p.psArm, sh.cy + sh.ear + p.psArm, p.psPin / 2 - 0.03));
       extras.push({ name: 'pod shocks', own: true, solid: u3([1, -1].map((s) => K(K(K(u3([cylZ(0, 0, p.psPin / 2 + 0.6, len(0) - p.psPin / 2 - 0.6, p.psD / 2), cylY(0, 0, -p.psD / 2, p.psD / 2, p.psPin / 2 + 1), cylY(0, len(0), -p.psD / 2, p.psD / 2, p.psPin / 2 + 1)]).subtract(u3([cylY(0, 0, -9, 9, p.psPin / 2 + 0.05), cylY(0, len(0), -9, 9, p.psPin / 2 + 0.05)]))).rotate([0, ang, 0])).translate([sh.x, sh.cy + s * p.psY, sh.low])))) });
@@ -1836,7 +1873,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     }
   }
   function centreAcross(d: Design, whole: Manifold, full: Manifold, pod: Manifold, others: Manifold[], notes: Check[]): Centre {
-    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, wb = d.car.wheelbase, tr = d.car.rear.tyreD / 2, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, lay = podLayout(d), L = partsLayout(d);
+    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, wb = d.car.wheelbase, tr = d.car.rear.tyreD / 2, fix = fixFor(d, 'other'), bfix = d.printer.boreFix ?? d.printer.holeFix, lay = podLayout(d), L = partsLayout(d);
     const g = find(d.chassis, 'guide')!.params, fa = find(d.chassis, 'frontAxle')!.params, bm = find(d.chassis, 'bodyMounts'), neck = neckHalf(d), half = lay.width / 2 + p.cEdge, cy0 = lay.cy ?? 0, x0 = podFront(d), x1 = Math.max(...lay.points.map((q) => q[0])) + 5, gap = p.cGap, ear = 3, tail = tailOn(d);
     const tall = (c: CrossSection) => ext(c, 2 * BIG, -BIG), slab = (c: CrossSection) => ext(c, t, z0), grow = (c: CrossSection, by: number) => K(c.offset(by, by < 0 ? 'Miter' : 'Round'));
     // The plate as if it were closed: extra plastic goes no further than this.
@@ -1905,7 +1942,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     return { solid: two, extras: [{ name: 'moving centre', solid: one }, ...(lift > 0.15 ? [{ name: 'lock block', solid: lock, show: false }] : [])], info: { kind: 'across', x: px, z: zh, tail, pins: 2 * ear + gap, screw: { long: bz + 2 + headGap - z0, lock: bz + 2 - z0, gap: headGap } }, flex: null };
   }
   function centreTwist(d: Design, whole: Manifold, full: Manifold, others: Manifold[], notes: Check[]): Centre {
-    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, g = find(d.chassis, 'guide')!.params, fa = find(d.chassis, 'frontAxle')!.params, bm = find(d.chassis, 'bodyMounts');
+    const p = centreOf(d)!, z0 = d.car.clearance, t = find(d.chassis, 'outline')!.params.thickness, top = z0 + t, bfix = d.printer.boreFix ?? d.printer.holeFix, g = find(d.chassis, 'guide')!.params, fa = find(d.chassis, 'frontAxle')!.params, bm = find(d.chassis, 'bodyMounts');
     const hx = fa.mount === 'bracket' ? fa.width / 2 : holderSize(fa) / 2 + fa.wall, c1 = podFront(d) - 1, first = fa.along + hx + 1, cut = Math.min(p.cutL, c1 - first), c0 = c1 - cut, at = p.twAt, inside = at - p.twRail / 2, neck = Math.min(4.5, inside - 0.8), head = twistHead(d), room = 0.8;
     if (cut < 6) { notes.push({ ok: false, title: 'There is no room for the twisting centre', text: `Between the front axle mounts and the pod there is ${Math.max(0, c1 - first).toFixed(1)} mm; it needs at least 6. Use a longer wheelbase or a shorter pod.` }); return { solid: whole, extras: [], info: { kind: 'twist', x: c1, z: top }, flex: null }; }
     if (neck < 2.5 || head < 4) notes.push({ ok: false, title: 'The rails of the twisting centre are too close together', text: `The tongue between them needs at least 5 mm. Move the rails out (${MOVE}).` });
@@ -1921,7 +1958,8 @@ export function createEngine(wasm: ManifoldToplevel) {
     plain = K(plain.add(K(full.intersect(extra))));
     const notch = u3([box(xn, -head - room, z0 - 1, xn + 7.6, head + room, bt + 0.01), box(xn + 7, -neck - room, z0 - 1, c0 + 0.01, neck + room, top + 0.01)]);
     const tongue = u3([box(xn + 0.8, -head, z0, xn + 6.8, head, top), box(xn + 6, -neck, z0, c1 + 0.5, neck, top), box(c1 - 6, -3, z0, c1 + 1.5, 3, bt)]);
-    const bar = u3([box(xn + 1.3, -head - room - 0.1, bz, xn + 5.8, head + room + 0.1, bt), ...[1, -1].map((s) => box(xn + 1.3, Math.min(s * (head + room), s * (head + room + 3.5)), z0, xn + 5.8, Math.max(s * (head + room), s * (head + room + 3.5)), bt)), box(xn - 4.8, -3, z0, xn - 0.6, 3, bt)]);
+    const rc = guideRecess(d), room2 = rc ? ext(poly(rc.ring), rc.deep + 1, z0 - 1) : null;
+    const bar = u3([box(xn + 1.3, -head - room - 0.1, bz, xn + 5.8, head + room + 0.1, bt), ...[1, -1].map((s) => box(xn + 1.3, Math.min(s * (head + room), s * (head + room + 3.5)), z0, xn + 5.8, Math.max(s * (head + room), s * (head + room + 3.5)), bt)), box(xn - 4.8, -3, z0, xn - 0.6, 3, bt)].map((q) => (room2 ? K(q.subtract(room2)) : q)));
     const [y0x, y1x] = [xn - 6, c1 + 3], pinFront = cylX(0, kz, y0x, xn + 6.5, holeR(p.cPin, bfix)), pinRear = cylX(0, kz, c1 - 7, y1x, holeR(p.cPin + 0.2, bfix));
     const front = K(K(K(K(plain.trimByPlane([-1, 0, 0], -c0)).subtract(notch)).add(bar)).subtract(pinFront)), rear = K(K(K(plain.trimByPlane([1, 0, 0], c1)).add(tongue)).subtract(pinRear)), rails = K(K(plain.trimByPlane([-1, 0, 0], -c1 - 0.02)).trimByPlane([1, 0, 0], c0 - 0.02));
     const [solid, bits] = tidy(u3([front, rear, rails]));
@@ -2018,7 +2056,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   // `tyresAt`: where the car's centre line lies, seen from a pod that will be moved over afterwards; `mirrored`: the
   // pod is built right-handed and mirrored for a left-hand drive, so the motor's solder tabs are swapped across first.
   function buildPodRight(d: Design, notes: Check[], tyresAt = 0, mirrored = false): PodPart {
-    const pod = d.pod, fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix;
+    const pod = d.pod, fix = fixFor(d, 'other'), bfix = d.printer.boreFix ?? d.printer.holeFix;
     const base = find(pod, 'base')!.params, lay = podLayout(d), wb = d.car.wheelbase;
     // The pod's floor: level with the chassis's underside, or on top of the chassis. The motor and the axle
     // keep their place in the car (the wheels decide that), so in the pod they sit `drop` higher or lower.
@@ -2337,7 +2375,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         add.push(cylZ(x, y, za, zb, p.lugD / 2));
         add.push(box(a, y - p.lugD / 2, za, b, y + p.lugD / 2, zb));
         add.push(box(Math.min(end, end + inward * 4), y - p.lugD / 2, z0, Math.max(end, end + inward * 4), y + p.lugD / 2, zb));
-        cut.push(cylZ(x, y, z0 - 1, zb + 1, holeR(p.hole + Math.max(0, p.float || 0), fix)));
+        cut.push(cylZ(x, y, z0 - 1, zb + 1, holeR(p.hole + Math.max(0, p.float || 0), fixFor(d, 'pod'))));
         top2.push(disc(x, y, p.lugD / 2), rect(a, y - p.lugD / 2, b, y + p.lugD / 2));
       }
     }
@@ -2531,7 +2569,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (d.onePiece) throw Error('A one-piece chassis has no test piece: it is one small print itself.');
     bin = [];
     try {
-      const fix = d.printer.holeFix, bfix = d.printer.boreFix ?? fix, T = 2, wall = Math.max(1.6, 2 * d.printer.minWall), m = motorOf(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3, arm = guideArm(d);
+      const fix = fixFor(d, 'other'), bfix = d.printer.boreFix ?? d.printer.holeFix, T = 2, wall = Math.max(1.6, 2 * d.printer.minWall), m = motorOf(d), clear = find(d.pod, 'motorSeat')?.params.clear ?? 0.3, arm = guideArm(d);
       const lugs = find(d.pod, 'lugs'), chip = d.chassis.features.find((f): f is Feature<'chip'> => f.type === 'chip' && on(f) && f.params.onPosts);
       const add: Manifold[] = [], cut: Manifold[] = [], items: { what: 'motor' | 'screws' | 'pin' | 'bars' | 'guide' | 'board'; x: number; w: number }[] = [];
       let x = 0, deep = 0;
@@ -2543,7 +2581,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
       if (on(lugs)) {
         const pts = podLayout(d).points, xs = pts.map((q) => q[0]), x0 = Math.min(...xs), long = Math.max(...xs) - x0, wide = 2 * Math.max(...pts.map((q) => Math.abs(q[1] - (podLayout(d).cy ?? 0)))), h = d.pod.imported?.holeD ?? lugs.params.hole, cx = room('screws', long + h + 6, wide + h + 6);
-        put.push(() => { for (const [px, py] of pts) cut.push(cylZ(cx - long / 2 + px - x0, py - (podLayout(d).cy ?? 0), -1, T + 1, holeR(h, fix))); });
+        put.push(() => { for (const [px, py] of pts) cut.push(cylZ(cx - long / 2 + px - x0, py - (podLayout(d).cy ?? 0), -1, T + 1, holeR(h, fixFor(d, 'pod')))); });
       }
       if (arm) {
         const p = arm.p, clip = p.hingeBy === 'clips', cx = room(clip ? 'bars' : 'pin', 26, 14);
@@ -2567,7 +2605,7 @@ export function createEngine(wasm: ManifoldToplevel) {
         else put.push(() => [0, 0.1, 0.2].forEach((more, i) => { const px = cx + (i - 1) * 8, z = T + p.hingeD / 2 + 1; add.push(box(px - 3, -4, 0, px + 3, 4, z + p.hingeD / 2 + 1.6)); cut.push(cylY(px, z, -5, 5, holeR(p.hingeD + more, bfix))); }));
       }
       const g = find(d.chassis, 'guide');
-      if (on(g)) { const p = g.params, cx = room('guide', p.bossD + 5, p.bossD + 5); put.push(() => { add.push(cylZ(cx, 0, 0, T + Math.min(4, p.bossH), p.bossD / 2)); cut.push(cylZ(cx, 0, -1, T + 9, holeR(p.hole, fix))); }); }
+      if (on(g)) { const p = g.params, cx = room('guide', p.bossD + 5, p.bossD + 5); put.push(() => { add.push(cylZ(cx, 0, 0, T + Math.min(4, p.bossH), p.bossD / 2)); cut.push(cylZ(cx, 0, -1, T + 9, holeR(p.hole, fixFor(d, 'guide')))); }); }
       if (chip) { const p = chip.params, cx = room('board', p.postD + 4, p.postY + p.postD + 4); put.push(() => { for (const s of [1, -1]) { add.push(cylZ(cx, (s * p.postY) / 2, 0, T + 4, p.postD / 2)); cut.push(cylZ(cx, (s * p.postY) / 2, -1, T + 5, holeR(p.postHole, fix))); } }); }
       if (!items.length) throw Error('This design has no parts to try.');
       add.push(box(0, -deep / 2, 0, x, deep / 2, T));
@@ -2751,6 +2789,7 @@ export function createEngine(wasm: ManifoldToplevel) {
     // With a sliding front end the motor mount is part of the chassis behind it.
     const cut = chassis.split ? { front: meshOf(chassis.split.front), rear: meshOf(u3([chassis.split.rear, pod.solid])) } : null;
     heightNote(d, [solid], notes);
+    recessNote(d, [solid], notes);
     tabNote(d, [solid], notes);
     drillNote(d, notes);
     const pieces = solid.decompose().map(K).filter((p) => p.volume() > 0.05).length;
@@ -2825,6 +2864,7 @@ export function createEngine(wasm: ManifoldToplevel) {
       for (const e of chassis.extras) if (mine.test(e.name)) for (const [name, s] of [['chassis', base], ...chassis.extras.filter((q) => q.show !== false && !mine.test(q.name) && !/^moving|^lock/.test(q.name)).map((q): [string, Manifold] => [q.name, q.solid]), ...(e.name.startsWith('shock') ? [['pod', pod.solid]] : [])] as [string, Manifold][])
         if (!met.has(e.name + name) && K(e.solid.intersect(s)).volume() > 0.4) { met.add(e.name + name); notes.push({ ok: false, title: `The ${e.name} ${/s$/.test(e.name) ? 'run' : 'runs'} into the ${name}`, text: 'Move what stands there, or give the springs other sizes or places (Experiments).', act: e.name.startsWith('shock') ? { label: 'Go to Shock absorbers', act: 'shocksopen' } : { label: 'Go to Sprung pod', act: 'springsopen' } }); }
       if (springy) springSweep(design, mid ? u3([mid.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid, chassis.extras.filter((e) => !/^moving|^lock/.test(e.name)), pod.solid, notes);
+      recessNote(design, [chassis.solid, pod.solid, ...chassis.extras.filter((e) => e.show !== false && e.name !== 'guide spacer' && e.name !== 'guide arm').map((e) => e.solid)], notes);
       const overlap = K((mid ? u3([chassis.solid, ...mid.extras.map((e) => e.solid)]) : chassis.solid).intersect(pod.solid)).volume();
       notes.push(overlap > 0.5
         ? { ok: false, title: 'Pod and chassis overlap', text: `${overlap.toFixed(1)} mm³ of the pod sits inside the chassis. Widen the pod opening or its gap.` }
@@ -2848,6 +2888,14 @@ export function createEngine(wasm: ManifoldToplevel) {
       for (const o of bin) try { o.delete(); } catch { /* already freed */ }
       bin = [];
     }
+  }
+
+  // Does anything still stand in the room the guide turns in? (Looked at on a flat nose; a sloping one has its own check.)
+  function recessNote(d: Design, solids: Manifold[], notes: Check[]) {
+    const rec = guideRecess(d);
+    if (!rec || rec.ring.some(([x]) => Math.abs(noseLift(d, x)) > 0.05)) return;
+    const z0 = d.car.clearance - podRide(d), room = K(K(poly(rec.ring).offset(-0.1, 'Miter')).extrude(holderUp(d) - 0.05 + 5).translate([0, 0, z0 - 5]));
+    if (solids.reduce((s, q) => s + K(q.intersect(room)).volume(), 0) > 1.5) notes.push({ ok: false, soft: true, title: 'Something stands in the guide’s recess', text: 'The guide may catch on it as it turns. Make the recess shorter behind the post, or narrower (Features › Guide holder › Guide recess), or move what stands there.' });
   }
 
   // ------------------------------------------------------------ body against chassis, in 3D

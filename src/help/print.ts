@@ -6,17 +6,25 @@ export default [
     tool: 'printer',
     title: 'Printer',
     note: 'Tell Frame your printer and material, so it sizes holes, rails and walls to print true. It also shows the weight and the centre of gravity.',
-    words: 'printer material petg pla abs asa nylon sls mjf nozzle 0.4 0.25 hole fix undersize tolerance minimum wall weight balance centre of gravity cog grams',
+    words: 'which holes clearance exclude leave out own fix group screw holes loose tight grub body pod printer material petg pla abs asa nylon sls mjf nozzle 0.4 0.25 hole fix undersize tolerance minimum wall weight balance centre of gravity cog grams',
     related: ['coupon', 'check', 'inspect', 'library'],
     body: `<h4>Printer and material</h4>
     <ul class="help-list">
       <li><b>Material</b>: <b>PETG</b>, <b>PLA+</b>, <b>ABS / ASA</b> or <b>SLS / MJF nylon</b>. It sets the weight, and snap-in holders are only advised for PETG or nylon.</li>
       <li><b>Nozzle</b>: many checks compare walls, spokes, pins and eyes with it.</li>
-      <li><b>Fix for upright holes</b>: added to every hole that stands upright in the print, such as screws and the guide.</li>
+      <li><b>Fix for upright holes</b>: added to every hole that stands upright in the print, such as screws and the guide. <b>Which holes get it</b>, below, lets you leave some out.</li>
       <li><b>Fix for sideways holes</b>: added to holes that lie sideways, such as bearing seats and axle slots.</li>
       <li><b>Minimum wall</b>: the thinnest wall your printer makes well. Frame warns about walls below it.</li>
     </ul>
     <p>Small holes print undersize, so the two fixes make them come out at the size you typed. <b>Calibration coupon</b> finds both for your printer. <b>Printers in the library</b> opens the printers kept in the library.</p>
+    <h4>Which holes get it</h4>
+    <p>The upright holes come in groups: the <b>Body mount screws</b>, the <b>Pod screws</b>, the <b>Front axle grub screws</b> (or the screws of a loose axle bar), the <b>Guide post</b> and <b>The other upright holes</b>. Each group has three choices, and shows the size it gets:</p>
+    <ul class="help-list">
+      <li><b>Printer’s</b>: the fix set above. Every group starts here.</li>
+      <li><b>Own</b>: type how much to add to these holes only. That way the body and pod screws can have more room while the grub screws stay tight.</li>
+      <li><b>None</b>: the hole is drawn at the size you typed. It prints a little smaller than that, so a screw that has to pass freely may get stuck.</li>
+    </ul>
+    <p>Final check warns when the front axle's holes get wider than their screws. These choices belong to the design: they stay when you pick another printer from the library. The fit test piece uses them too.</p>
     <h4>Weight and balance</h4>
     <p>The weight of the chassis and the pod in your material, with the magnets and weights you give. Below, where the centre of gravity lies: behind the front axle (or ahead of the rear axle, with the <b>From</b> switch on Rear axle), above the track, and to the side if it is off the centre line. The bought parts are not counted: motor, wheels, axles, gears, guide and body.</p>
     <p class="help-tip"><b>Tip:</b> an HO chassis prints truer with a 0.25 mm nozzle; Final check suggests it when the nozzle is larger.</p>`,

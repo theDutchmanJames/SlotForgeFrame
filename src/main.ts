@@ -36,7 +36,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  postHeight, newId, newDesign, newOnePieceDesign, newRaidDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  fixFor, hasRecess, type HoleGroup, postHeight, newId, newDesign, newOnePieceDesign, newRaidDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, GuideParams, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -44,7 +44,7 @@ import type { AnvilChange, AnvilFile } from './anvil.ts';
 import type { Viewport } from './viewport3d.ts';
 import type { OnePiecePart } from './onepiece.ts';
 import { newCarrera124, blankCarrera, guideArm, headOf, axleBar, chipBoard, postsOffArm, CARRERA_CHIP, CARRERA_ARM, DROP_ARM } from './carrera.ts';
-import { newRally, blankRally, isRally, guideSeat, guideSizes, spacerFor, fitGuide, meshAlong, keepMesh, canRaise, motorUp, mostClearance, setHeight, moveSpine } from './rally.ts';
+import { newRally, blankRally, isRally, guideSeat, guideSizes, guideRecess, recessFor, fitRecess, spacerFor, fitGuide, meshAlong, keepMesh, canRaise, motorUp, mostClearance, setHeight, moveSpine } from './rally.ts';
 import type { ThemeKey } from './app-theme.ts';
 import type { Insert, Layer, Pattern, InsertModel, SpokesLayer, XY } from './inserts.ts';
 import { TPU, cleanWing, isTail, legMaterialOf, reseat, seatKey, seatWing, stationsOf, swapWing, wingCarChecks, wingMaterial, wingPreset, wingSide } from './wings.ts';
@@ -1897,7 +1897,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         ['plate', 'A guide plate', '<rect x="3" y="15" width="28" height="4"/><rect x="5" y="11" width="24" height="4" rx="2"/><path d="M9 7v13M18 13h8"/>'],
         ['tongue', 'A sprung tongue', '<path d="M3 17h28"/><path d="M8 17c0-6 4-6 6-6h12"/><rect x="11" y="7" width="6" height="6" rx="1"/><path d="M14 4v12"/>'],
         ['arm', 'A hinged arm', '<path d="M5 16l20-4"/><circle cx="26" cy="12" r="3"/><path d="M9 9v13M30 17h2M3 21h3"/>'],
-      ], 2), { open: true }) + spacerRows(d, f) + (p.holds === 'arm' ? armRows(d, f) : '') + plateRows + clipRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
+      ], 2), { open: true }) + spacerRows(d, f) + recessRows(d, f) + (p.holds === 'arm' ? armRows(d, f) : '') + plateRows + clipRows + (p.holds === 'tongue' ? S('tongue', 'The tongue', `${f2(p.tongueL)} × ${f2(p.tongueW)} × ${f2(p.tongueT)} · gap ${f2(p.tongueGap)}`, `
       <div class="g2">${num('Length, guide to root', P(f, 'tongueL'), 'mm', { min: 3 })}${num('Width', P(f, 'tongueW'), 'mm', { min: 1 })}${num('Thickness', P(f, 'tongueT'), 'mm', { min: 0.3 })}${num('Gap round it', P(f, 'tongueGap'), 'mm', { min: 0.2 })}</div>
       <div class="note">The boss sits on a tongue joined to the plate behind it, with a gap all round, so the guide can rise over a bump in the track without lifting the car. Thinner than the plate, from below, it bends more easily. Final check says how far it rises for a light push.</div>`, { open: true }) : '') + `
       ${kv([['Guide lead', f1(s.guideLead)], ['Limit', f1(d.rules.guideLeadMax)]])}
@@ -2285,6 +2285,7 @@ const PANELS: Record<string, (d: Design) => string> = {
       S('printer', 'Printer and material', `${MATERIALS[pr.material].name} · nozzle ${f2(pr.nozzle)}`, sel('Material', 'printer.material', Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.name]))) + `
       <div class="g2">${num('Nozzle', 'printer.nozzle', 'mm', { min: 0.1 })}${num('Fix for upright holes', 'printer.holeFix', 'mm', { min: -0.5, max: 1 })}${num('Fix for sideways holes', 'printer.boreFix', 'mm', { min: -0.5, max: 1 })}${num('Minimum wall', 'printer.minWall', 'mm', { min: 0.2 })}</div>
       <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="coupon">${ico('coupon')}Calibration coupon</button><button class="btn sm ghost" data-act="library" data-kind="printer">${ico('library')}Printers in the library</button></div>`, { open: true }) +
+      fixGroups(d) +
       S('weight', 'Weight and balance', `chassis ${weight('chassis') || '–'} · pod ${weight('pod') || '–'}`, `${kv([['Chassis', weight('chassis') || '–'], ['Pod', weight('pod') || '–']])}
       ${state.built ? balanceRows(d, balance(d, state.built)) : ''}`, { open: true }) +
       about('<div class="note">Small holes print undersize. The fix is added to every hole’s diameter: one value for holes that stand upright in the print (screws, guide), one for holes that lie sideways (bearing seats, axle slots). The <b>calibration coupon</b> tells you both.</div>');
@@ -2468,8 +2469,9 @@ function rideSVG(d: Design, drag: boolean) {
   if (on(bm)) for (const q of bm.params.posts) s += box(q.along - 2, z0 + t, q.along + 2, z0 + t + (q.h ?? bm.params.height), 'rmount');
   s += `<g ${drag ? 'data-ridedrag="1" class="rgrab"' : ''}>${box(x0, z0, x1, z0 + t, 'rplate')}${drag ? box(x0, z0 - 3, x1, z0 + t + 3, 'rhit') : ''}</g>`;
   if (seat && on(g)) {
-    const y = p.along, bl = L.guide?.length ?? 21, sp = ['arm', 'boss', 'tongue'].includes(p.holds) ? p.spacerH : 0, base = a ? z0 : seat.under;
-    const body = box(y - p.bossD / 2, base, y + p.bossD / 2, base + t + p.bossH, a ? 'rarm' : 'rplate') + (sp > 0 ? box(y - p.spacerD / 2, base, y + p.spacerD / 2, base - sp, 'rspacer') : '') + box(y - 6, base - sp, y + 5, base - sp - z.flange, 'rguide') + box(y - bl * 0.6, base - sp - z.flange, y + bl * 0.4, base - sp - z.flange - z.depth, 'rguide');
+    const y = p.along, bl = L.guide?.length ?? 21, sp = ['arm', 'boss', 'tongue'].includes(p.holds) ? p.spacerH : 0, rc = guideRecess(d)?.deep ?? 0, base = a ? z0 + rc : seat.under;
+    if (rc && !a) s += box(y - p.recFront, z0, y + p.recBack, base, 'rrecess') + (p.recUp > 0 && p.holds !== 'plate' ? box(y - p.recFront - 1, z0 + t, y + p.recBack + 1, z0 + t + p.recUp, 'rplate') : '');
+    const body = box(y - p.bossD / 2, base, y + p.bossD / 2, base - rc + t + p.bossH, a ? 'rarm' : 'rplate') + (sp > 0 ? box(y - p.spacerD / 2, base, y + p.spacerD / 2, base - sp, 'rspacer') : '') + box(y - 6, base - sp, y + 5, base - sp - z.flange, 'rguide') + box(y - bl * 0.6, base - sp - z.flange, y + bl * 0.4, base - sp - z.flange - z.depth, 'rguide');
     s += a ? `<g transform="rotate(${f3(-seat.tilt)} ${f3(a.hinge)} ${f3(-z0)})">${box(y - 5, z0, a.hinge + a.hub, z0 + p.hingeT, 'rarm')}${body}</g><circle class="raxle" cx="${f3(a.hinge)}" cy="${f3(-z0 - 1.5)}" r="1.1"/>` : body;
   }
   const cx = wb * 0.42;
@@ -2506,6 +2508,31 @@ function rideTo(v: number, live: boolean) {
   $('#ridebox').innerHTML = rideSVG(d, true);
   $('#ridetab').innerHTML = rideTable(d);
   for (const el of document.querySelectorAll<HTMLInputElement>(`[data-ride="${r.way === 'stay' ? 'cl' : 'tyre'}"]`)) if (el !== document.activeElement || el.type !== 'range') el.value = String(inches() && el.type !== 'range' ? round((r.way === 'stay' ? d.car.clearance : d.car.rear.tyreD) / 25.4, 3) : r.way === 'stay' ? d.car.clearance : d.car.rear.tyreD);
+}
+// Which upright holes get the printer's fix: each group follows it, has a fix of its own, or has none.
+function fixGroups(d: Design) {
+  if (d.onePiece) return '';
+  const pr = d.printer, c = d.chassis, g = find(c, 'guide'), a = find(c, 'frontAxle'), m = find(c, 'podMounts'), b = find(c, 'bodyMounts'), cap = on(a) && (a.params.mount === 'bar' || a.params.mount === 'shock'), z = guideOf(d, d.raid?.guide)?.hole ?? 0;
+  const rows: [HoleGroup, string, number][] = d.raid ? [['body', 'Body posts', d.raid.body.hole], ['guide', 'Guide post', d.raid.arm.on ? z : 0], ['other', 'The other upright holes', 0]] : [
+    ['body', 'Body mount screws', on(b) ? b.params.hole : 0], ['pod', 'Pod screws', on(m) ? d.pod.imported?.holeD ?? m.params.hole : 0],
+    ['axle', cap ? 'Front axle screws' : 'Front axle grub screws', on(a) ? (cap ? a.params.capScrew : a.params.mount === 'bracket' ? a.params.grub : 0) : 0], ['guide', 'Guide post', on(g) ? g.params.hole : 0], ['other', 'The other upright holes', 0]];
+  const mine = rows.filter(([k]) => pr.fixes?.[k] !== undefined).length;
+  return S('fixes', 'Which holes get it', mine ? `${mine} of ${rows.length} differ` : 'all of them', rows.map(([k, name, size]) => {
+    const own = pr.fixes?.[k], way = own === undefined ? 'printer' : own === 0 ? 'none' : 'own';
+    return `<div class="fixrow"><b>${name}</b><span class="mono">${size > 0 ? `${lenText(size)} → ${lenText(size + fixFor(d, k))}` : ''}</span>
+      <div class="seg olcorner" role="group" aria-label="${name}">${([['printer', 'Printer’s'], ['own', 'Own'], ['none', 'None']] as const).map(([v, l]) => `<button class="${way === v ? 'on' : ''}" data-act="fixway" data-g="${k}" data-v="${v}" aria-pressed="${way === v}">${l}</button>`).join('')}</div>${way === 'own' ? num('Added to these holes', `printer.fixes.${k}`, 'mm', { min: -0.5, max: 1 }) : ''}</div>`;
+  }).join('') + '<div class="hint">With <b>None</b> the hole is drawn at the size you typed. It prints a little smaller, so a screw that has to pass freely may get stuck; one that has to bite holds tighter.</div>', { open: mine > 0 });
+}
+// The recess in the underside that the guide turns in.
+function recessRows(d: Design, f: Feature<'guide'>) {
+  const p = f.params, g = guideSeat(d);
+  if (!g || (p.holds === 'arm' && p.hingeOwn)) return '';
+  const need = recessFor(d), rec = guideRecess(d), top = p.holds === 'boss' || p.holds === 'tongue';
+  return S('recess', 'Guide recess', rec ? `${lenText(rec.deep)} deep · ${lenText(rec.left)} left over it` : hasRecess(d) ? 'too deep' : 'none', `
+    <div class="g2">${num('Depth (0: none)', P(f, 'recDeep'), 'mm', { min: 0, max: 6 })}${num('Braid under the flange', P(f, 'recBraid'), 'mm', { min: 0, max: 2 })}</div>
+    <div class="row"><button class="btn sm ghost" data-act="recessfit">${need > 0 ? `Fit it: ${lenText(need)}` : 'None needed'}</button></div>
+    ${hasRecess(d) ? `<div class="g2">${num('Length ahead of the post', P(f, 'recFront'), 'mm', { min: 1, max: 40 })}${num('Length behind the post', P(f, 'recBack'), 'mm', { min: 1, max: 40 })}${num('Width', P(f, 'recW'), 'mm', { min: 2, max: 40 })}${num('The guide turns, each way', P(f, 'recTurn'), '°', { min: 0, max: 90 })}${top ? num('Added on top', P(f, 'recUp'), 'mm', { min: 0, max: 3 }) : ''}</div>` : ''}
+    <div class="hint">Room in the underside for the guide's flange and the braid, so the nose can ride lower than they are thick. <b>Fit it</b> works out the depth from the clearance and your guide${top ? ', and adds as much on top so the plate stays as strong' : ''}. The length and width are a start: measure your guide with its braid. Print with support in the recess.</div>`, { open: hasRecess(d) || need > 0 });
 }
 // The guide's spacer, and how the guide sits in the slot.
 function spacerRows(d: Design, f: Feature<'guide'>) {
@@ -2858,6 +2885,8 @@ function topSVG() {
       const sr = p.plateSlotW / 2, hw = p.plateW / 2;
       out.push(`<g data-pick="guide"><path class="pad" d="M${p.along} ${gp.y - hw}H${gp.rear}V${gp.y + hw}H${p.along}A${hw} ${hw} 0 0 1 ${p.along} ${gp.y - hw}Z"/><rect class="hole" x="${gp.slot[0] - sr}" y="${gp.y - sr}" width="${gp.slot[1] - gp.slot[0] + 2 * sr}" height="${2 * sr}" rx="${sr}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/>${gp.holes.map((h) => `<circle class="shp solid" cx="${h}" cy="${gp.y}" r="${p.plateScrew / 2}"/>`).join('')}</g>`);
     } else out.push(`<g data-pick="guide"><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
+    const rcTop = tool === 'guide' ? guideRecess(d) : null;
+    if (rcTop) out.push(`<path class="recring" d="M${rcTop.ring.map((q) => `${f2(q[0])} ${f2(q[1])}`).join('L')}Z"><title>The guide recess, in the underside</title></path>`);
     if (tool === 'guide') out.push(`<circle class="selmark" cx="${p.along}" cy="${p.side}" r="${p.padD / 2}"/>`);
   }
   if (on(axle) && axle.params.mount === 'steer') {
@@ -4096,6 +4125,15 @@ const ACTIONS = {
   shocksopen() { setTool('shocks'); render(); },
   centreopen() { setTool('centre'); render(); },
   ridepose(el: Acted) { state.ride.pose = el.dataset.v === 'hang' ? 'hang' : 'run'; renderPanel(); },
+  recessfit() { fitRecess(state.design); commit(); },
+  fixway(el: Acted) {
+    const pr = state.design.printer, g = el.dataset.g as HoleGroup, v = el.dataset.v, all = { ...pr.fixes };
+    if (v === 'printer') delete all[g];
+    else if (v === 'none') all[g] = 0;
+    else if (!all[g]) all[g] = pr.holeFix || 0.1;
+    if (Object.keys(all).length) pr.fixes = all; else delete pr.fixes;
+    commit();
+  },
   spacerfit() { fitGuide(state.design); commit(); },
   headadd() {
     // Halfway along the longest stretch.

@@ -182,7 +182,7 @@ test('areas are kept in files that older versions refuse, and in the library', (
   const text = encodeProject(d);
   assert.equal(JSON.parse(text).version, 2);
   assert.deepEqual(fillOf(decodeProject(text)).areas, p);
-  assert.throws(() => decodeProject(text.replace('"version": 2', '"version": 7')));
+  assert.throws(() => decodeProject(text.replace('"version": 2', '"version": 8')));
   const part = cleanPart('chassis', { scale: d.scale, car: d.car, features: d.chassis.features }) as { features: Design['chassis']['features'] };
   assert.deepEqual((part.features.find((f) => f.type === 'fill')!.params as FillParams).areas, p);
 });

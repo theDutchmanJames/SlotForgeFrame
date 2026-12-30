@@ -3,7 +3,7 @@
 // ready-made start with all of them. Sizes: docs/carrera-124-plan.md says where each comes from. Gears, bearings and
 // the motor are from datasheets and shops; the screw places, the arm and the decoder's windows were read off photos.
 import {
-  newDesign, blankDesign, find, on, hasSpacer, useBearing, useFrontBearing, moveRear, newShape, BEARINGS, GUIDES, type Design, type Feature, type GuideParams, type ChipParams, type Point,
+  newDesign, blankDesign, find, on, hasSpacer, hasRecess, useBearing, useFrontBearing, moveRear, newShape, BEARINGS, GUIDES, type Design, type Feature, type GuideParams, type ChipParams, type Point,
 } from './model.ts';
 import { RULESETS } from './components.ts';
 import { centreOn } from './centre.ts';
@@ -124,7 +124,7 @@ export function postsOffArm(d: Design) {
 export function carreraParts(d: Design): boolean {
   if (d.onePiece || d.raid || !d.chassis?.features) return false;
   const g = find(d.chassis, 'guide'), a = find(d.chassis, 'frontAxle'), m = find(d.chassis, 'podMounts'), up = find(d.pod, 'uprights'), l = find(d.pod, 'lugs'), b = find(d.pod, 'base');
-  return !!(hasSpacer(d) || centreOn(d) || podSpringsOn(d) || shocksOn(d) || looseBody(d) || steerOn(d) || (on(g) && g.params.holds === 'arm') || (on(a) && a.params.mount === 'bar') || (on(m) && m.params.slotL > 0) || (on(up) && (up.params.bar || up.params.tabNotch)) || (on(l) && l.params.frontY > 0)
+  return !!(hasSpacer(d) || hasRecess(d) || d.printer.fixes || centreOn(d) || podSpringsOn(d) || shocksOn(d) || looseBody(d) || steerOn(d) || (on(g) && g.params.holds === 'arm') || (on(a) && a.params.mount === 'bar') || (on(m) && m.params.slotL > 0) || (on(up) && (up.params.bar || up.params.tabNotch)) || (on(l) && l.params.frontY > 0)
     || b?.params.own || d.chassis.features.some((f) => f.type === 'chip' && on(f) && (f.params.onPosts || f.params.led || f.params.sw)));
 }
 

@@ -128,7 +128,7 @@ export const MATERIALS: Record<string, Material> = {
   nylon: { name: 'SLS / MJF nylon', density: 1.01 },
 };
 
-export const PRINTERS: Record<string, Printer> = {
+export const PRINTERS: Record<string, Omit<Printer, 'fixes'>> = {
   petg04: { name: 'PETG · 0.4 nozzle', material: 'petg', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 8, overhang: 50 },
   pla04: { name: 'PLA+ · 0.4 nozzle', material: 'pla', nozzle: 0.4, holeFix: 0.2, boreFix: 0.2, minWall: 0.8, bridge: 10, overhang: 55 },
   abs04: { name: 'ABS / ASA · 0.4 nozzle', material: 'abs', nozzle: 0.4, holeFix: 0.25, boreFix: 0.25, minWall: 0.8, bridge: 6, overhang: 45 },

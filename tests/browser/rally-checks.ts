@@ -61,4 +61,36 @@ export const rallyChecks: BrowserCheck[] = [
     await app.idle();
     assert.equal(await page.locator('#panel input[data-spine=w]').count(), 1);
   }],
+  ['the guide recess and the fix for each group of holes: fit, drawings, own, none, undo', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.fresh();
+    await app.tool('car', 'wheels');
+    await app.unfold();
+    await app.set('car.clearance', '0.75');
+    await app.idle();
+    const said = async () => { await page.click('#chk'); return page.locator('#panel').innerText(); };
+    assert.match(await said(), /The guide lifts the nose 0\.8 mm/);
+    await app.tool('features', 'guide');
+    await app.unfold();
+    await page.click('#panel [data-act=recessfit]');
+    await app.idle();
+    assert.equal((await params<GuideParams>(app, 'guide')).recDeep, 1.1);
+    assert.equal(await page.locator('.recring').count(), 1);
+    assert.ok(await page.locator('.ridesvg .rrecess').count());
+    const after = await said();
+    assert.doesNotMatch(after, /The guide lifts the nose/);
+    assert.match(after, /The guide turns in a recess 1\.1 mm deep/);
+    await app.tool('print', 'printer');
+    await app.unfold();
+    await page.click('#panel [data-act=fixway][data-g=axle][data-v=none]');
+    await page.click('#panel [data-act=fixway][data-g=body][data-v=own]');
+    await app.set('printer.fixes.body', '0.4');
+    await app.idle();
+    assert.deepEqual((await app.design()).printer.fixes, { axle: 0, body: 0.4 });
+    assert.match(await page.locator('#panel .fixrow').nth(0).innerText(), /2\.5 mm → 2\.9 mm/);
+    assert.match(await page.locator('#panel .fixrow').nth(2).innerText(), /1\.6 mm → 1\.6 mm/);
+    await page.click('#panel [data-act=fixway][data-g=axle][data-v=printer]');
+    await app.idle();
+    assert.match(await page.locator('#panel .fixrow').nth(2).innerText(), /1\.6 mm → 1\.8 mm/);
+  }],
 ];

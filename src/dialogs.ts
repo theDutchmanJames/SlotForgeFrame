@@ -373,7 +373,7 @@ export function createDialogs(ctx: DialogsContext) {
     else if (kind === 'bearing' && ctx.state.tool === 'frontAxle' && (find(d.chassis, 'frontAxle')?.params.mount ?? 'bracket') !== 'bracket') { const p = find(d.chassis, 'frontAxle')!.params; p.bearing = id; useFrontBearing(p, c as unknown as Bearing); }
     else if (kind === 'bearing') { const p = find(d.pod, 'uprights')!.params; p.bearing = id; useBearing(p, c as unknown as Bearing); }
     else if (kind === 'guide') Object.assign(find(d.chassis, 'guide')!.params, { guide: id, hole: c.hole });
-    else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang } as Printer;
+    else if (kind === 'printer') d.printer = { name: c.name, material: c.material, nozzle: c.nozzle, holeFix: c.holeFix, boreFix: c.boreFix, minWall: c.minWall, bridge: c.bridge, overhang: c.overhang, ...(d.printer.fixes ? { fixes: d.printer.fixes } : {}) } as Printer;
     else if (kind === 'rules') d.rules = { maxWidth: c.maxWidth, maxLength: c.maxLength ?? 0, maxHeight: c.maxHeight ?? 0, maxMagnets: c.maxMagnets ?? 0, guideLeadMax: c.guideLeadMax, minClearance: c.minClearance } as Rules;
     else if (kind === 'car') {
       const from = d.car.wheelbase;

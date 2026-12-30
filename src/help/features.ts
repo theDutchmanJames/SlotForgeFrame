@@ -6,7 +6,7 @@ export default [
     tool: 'guide',
     title: 'Guide holder',
     note: 'Where the guide sits and turns, ahead of the front axle. Hold it in a boss, in a guide plate you can slide, on a sprung tongue that lets it rise over bumps, or on a hinged arm: solid as in Carrera’s 1:24 cars, or a V-shaped drop arm.',
-    words: 'guide spacer slot depth flange post hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm v-shaped clips hooks guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
+    words: 'guide recess pocket underneath lower nose ground clearance braid thickness turn swing guide spacer slot depth flange post hinged arm hinge pin carrera digital 124 exclusiv 85372 swing arm rocker schwingarm leaf spring drop arm v-shaped clips hooks guide blade guide pin guide flag guide lead boss guide plate tongue sprung flex pivot nose slot braid feeder clips eyelets wires swing opening free nose',
     related: ['frontEnd', 'bodyMounts', 'rules', 'check'],
     body: `<p>The guide turns in a hole in the nose. Tick <b>Use a guide holder</b>, then pick your guide and say how it is held. The panel shows the <b>Guide lead</b> (from the guide to the rear axle) beside the <b>Limit</b> from your rules.</p>
     <h4>Guide</h4>
@@ -29,6 +29,15 @@ export default [
       <li><b>Not kept free</b>: the plate as drawn.</li>
     </ul>
     <p>Set the feeder to your guide: <b>Post to the feeder's face</b>, <b>Feeder depth, along the car</b>, <b>Feeder width, with the braid</b>, and <b>The guide turns, each way</b> (40° each way, 80° in all, to start). While you shape the outline, the Top view shows the room it sweeps in amber. Final check says when the room cuts the plate apart, when the feeder would hit the boss, and when a body post stands in its way.</p>
+    <h4>Guide recess</h4>
+    <p>The guide's flange and the braid lie under the chassis, so the nose cannot ride lower than they are thick. A recess in the underside gives them room to turn in.</p>
+    <ul class="help-list">
+      <li><b>Depth</b>: how deep it goes. 0 means no recess. <b>Fit it</b> works it out from the clearance, the flange of your guide (<b>Library › Guides</b>) and <b>Braid under the flange</b>.</li>
+      <li><b>Length ahead of the post</b>, <b>Length behind the post</b> and <b>Width</b>: the room the guide and its braid need. Measure yours; the first values are only a start.</li>
+      <li><b>The guide turns, each way</b>: the recess is as wide as the guide's swing. The Top view shows it in amber.</li>
+      <li><b>Added on top</b>: plastic over the recess, so the nose stays strong. <b>Fit it</b> adds as much as the recess takes away. A hinged arm and a guide plate have no room for it: make the chassis or the arm thicker instead. With an arm, the plate round it gets the same recess.</li>
+    </ul>
+    <p>At least 0.4 mm always stays over the recess. A body mount above it has its screw head sunk that much deeper. Print it with support, because its roof hangs free. Final check says when the guide lifts the nose, when little plate is left, when the nose slopes too much for it, and when something still stands in the guide's way.</p>
     <h4>A guide plate</h4>
     <p>A slotted plate of its own lies on the chassis with the guide through its front end. One screw through its slot goes into a row of holes in the chassis. Loosen it and slide the guide to change the guide lead without reprinting.</p>
     <ul class="help-list">

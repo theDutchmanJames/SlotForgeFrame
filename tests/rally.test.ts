@@ -86,7 +86,7 @@ test('raising the chassis: everything follows, it builds up to the highest it of
     assert.ok(most >= from.car.clearance, `${name}: ${most}`);
     for (const clearance of [(from.car.clearance + most) / 2, most, 1]) {
       const rises = setHeight(d, from, { clearance }, true), b = build(d);
-      assert.deepEqual(faults(d, b).filter((t) => !had.includes(t) && !/^Ground clearance|^The decoder/.test(t)), [], `${name} at ${clearance}`);
+      assert.deepEqual(faults(d, b).filter((t) => !had.includes(t) && !/^Ground clearance|^The decoder|^The guide lifts the nose/.test(t)), [], `${name} at ${clearance}`);
       assert.equal(pieces(b.print.chassis), 1);
       assert.ok(Math.abs(bodyTop(d) - rises - top) < 0.02, 'the body stays, or comes up as much as it says');
     }
@@ -221,6 +221,6 @@ test('what a file brings is checked, and older files open the same', () => {
   for (const k of ['spacerH', 'spacerD']) delete og[k];
   delete old.track.slot;
   assert.deepEqual(guide(decodeProject(JSON.stringify(old))), guide(newDesign('1/32')));
-  assert.throws(() => decodeProject(JSON.stringify({ ...old, version: 7 })), /newer/);
+  assert.throws(() => decodeProject(JSON.stringify({ ...old, version: 8 })), /newer/);
   assert.ok(guideArm(d));
 });

@@ -404,6 +404,11 @@
 .ridesvg .raxle { fill: var(--panel); stroke: var(--ink); stroke-width: .5; }
 .ridesvg .rplate { fill: color-mix(in srgb, var(--ink) 48%, var(--bg)); } .ridesvg .rmount { fill: color-mix(in srgb, var(--ink) 34%, var(--bg)); }
 .ridesvg .rpod { fill: var(--accent); opacity: .75; } .ridesvg .rmotor { fill: var(--focus); opacity: .6; } .ridesvg .rmotor.bad { fill: var(--accent); opacity: .9; }
+.ridesvg .rrecess { fill: var(--bg); }
+.recring { fill: color-mix(in srgb, var(--warn) 14%, transparent); stroke: var(--warn); stroke-width: .3; stroke-dasharray: 1.2 .8; pointer-events: none; }
+.fixrow { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fixrow > .seg, .fixrow > .fx { grid-column: 1 / -1; }
+.fixrow > .seg button { justify-content: center; text-align: center; }
 .ridesvg .rarm { fill: var(--warn); } .ridesvg .rspacer { fill: var(--good); } .ridesvg .rguide { fill: color-mix(in srgb, var(--ink) 78%, var(--bg)); }
 .ridesvg .rdim { fill: none; stroke: var(--ink); stroke-width: .5; } .ridesvg .rhit { fill: transparent; } .ridesvg > :not(.rgrab) { pointer-events: none; } .ridesvg .rgrab { cursor: ns-resize; } .ridesvg .rgrab:hover .rplate { fill: var(--ink); }
 .ridetab { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12.5px; }
