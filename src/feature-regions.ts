@@ -16,7 +16,7 @@ export function meshBounds(m: { positions: ArrayLike<number> } | null | undefine
   return {min,max};
 }
 export function featureRegions(d: Design,built: Built | null | undefined) {
-  if(d.onePiece)return [];
+  if(d.onePiece||d.raid)return [];
   const out: Region[]=[], z=d.car.clearance, top=z+find(d.chassis,'outline')!.params.thickness, h=heights(d);
   const put=(f: Feature | undefined,part: string,min: number[],max: number[],rank=1)=>{if(!f||f.enabled===false)return;out.push({id:f.id,part,name:f.editor?.name||FEATURE_NAMES[f.type],min,max,rank,move:part==='chassis'&&ANCHOR_TYPES.includes(f.type),side:movesSideways(f)||f.type==='guide'});};
   const add=(f: Feature | undefined,part: string,x: number,y: number,w: number,l: number,z0: number,z1: number,rank=1)=>put(f,part,[x-w/2,y-l/2,z0],[x+w/2,y+l/2,z1],rank);

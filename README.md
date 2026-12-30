@@ -75,7 +75,8 @@ Frame opens on **Home**. The design you had open waits in a large **Carry on** c
 - **Carrera 1:24:** a complete chassis round the motor, gears, decoder and guide of Carrera's Digital 124 cars. Some sizes were read off photos, so print the **fit test piece** (Print menu) first to try your own parts.
 - **Rally and raid:** four starts, low for tarmac or high for rough tracks, in 1/32 and 1/24: four-wheel drive by belt, a sprung front axle, a drop arm and a stiff spine. The raid sizes are a first guess, because no maker publishes them.
 - **Moving centre (experiment):** a chassis in two parts on two pins, so the guide stays down when the nose lifts, or in one print that twists on two thin rails. You set how far it moves, and see it move.
-- **Sprung pod (experiment):** the pod on coil springs, on magnets that push apart, or on springs printed in the chassis itself. Frame works out how hard they press and how far the pod can move.
+- **Raid chassis:** side plates, a shock absorber at each wheel, a shaft in the middle and a belt to each axle, for rough tracks. In 1/32 and for trucks and 1:24, with the motor lengthwise or across. Every size can be set, and you see the axles move.
+- **Sprung pod (experiment):** the pod on coil springs, on magnets that push apart, on springs printed in the chassis itself, or on a pivot with two shock absorbers behind it. Frame works out how hard they press and how far the pod can move.
 - **Shock absorbers (experiment):** each front wheel on a spring of its own, in a tower on the chassis, for raid and rally cars.
 - **Steering (experiment):** the front wheels turn with the guide, on king pins, with wire rods. Frame works out the linkage for your car and cuts the arches for it.
 - **Lighten it (experiment):** compares your plate with others by weight and stiffness, then opens the holes that cost the least stiffness.

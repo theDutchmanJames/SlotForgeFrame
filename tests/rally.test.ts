@@ -221,6 +221,6 @@ test('what a file brings is checked, and older files open the same', () => {
   for (const k of ['spacerH', 'spacerD']) delete og[k];
   delete old.track.slot;
   assert.deepEqual(guide(decodeProject(JSON.stringify(old))), guide(newDesign('1/32')));
-  assert.throws(() => decodeProject(JSON.stringify({ ...old, version: 6 })), /newer/);
+  assert.throws(() => decodeProject(JSON.stringify({ ...old, version: 7 })), /newer/);
   assert.ok(guideArm(d));
 });

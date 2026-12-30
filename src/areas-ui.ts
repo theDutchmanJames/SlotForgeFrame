@@ -54,7 +54,7 @@ export function createAreasUI(q: AreasDeps) {
   const plan = () => areasOf(q.design());
   // The plan to change: a plain fill becomes areas and lines first.
   const own = () => { const f = fillOf(q.design()); f.params.areas ??= planFromFill(q.design()); return f.params.areas!; };
-  const works = (d: Design) => AREA_TOOLS.includes(q.tool()) && !d.chassis.imported && !d.onePiece;
+  const works = (d: Design) => AREA_TOOLS.includes(q.tool()) && !d.chassis.imported && !d.onePiece && !d.raid;
   const plate = (d: Design) => find(d.chassis, 'outline')!.params.thickness;
   const lineW = (d: Design) => st.w || Math.max(d.printer.minWall, f0(1.6 * Math.min(1.5, Math.max(0.5, d.car.wheelbase / 84))));
   const areaAt = (p: PlateAreas, i: number): Area | undefined => allAreas(p)[i];

@@ -49,7 +49,7 @@ export const CUT_FROM: Record<CutFrom, string> = { front: 'Front axle', rear: 'R
 export const MAX = { cuts: 8, shapes: 24, lines: 80, stretches: 24, cells: 2500, handPts: 1500, handLines: 3000, shut: 400, mid: 12 };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
-export const areasOf = (d: Design): PlateAreas | null => (d.chassis.imported || d.onePiece ? null : find(d.chassis, 'fill')?.params.areas ?? null);
+export const areasOf = (d: Design): PlateAreas | null => (d.chassis.imported || d.onePiece || d.raid ? null : find(d.chassis, 'fill')?.params.areas ?? null);
 export const allAreas = (p: PlateAreas): Area[] => [...p.areas, ...p.shapes];
 
 // ------------------------------------------------------------ new ones

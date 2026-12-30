@@ -1936,7 +1936,7 @@ export const checks: BrowserCheck[] = [
     await page.click('#top [data-act=help]');
     assert.equal(await page.locator('dialog.help-dialog').isVisible(), true);
     assert.equal(await page.locator('.help-startcard h3').innerText(), 'YOUR FIRST CHASSIS, STEP BY STEP');
-    assert.equal(await page.locator('.help-tile').count(), 13);
+    assert.equal(await page.locator('.help-tile').count(), 14);
     await page.fill('[data-help-search]', 'kick-up');
     assert.ok((await page.locator('.help-hit strong').allInnerTexts()).includes('Kick-up'));
     await page.click('.help-hit >> text=Kick-up');

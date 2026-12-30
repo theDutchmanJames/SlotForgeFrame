@@ -26,6 +26,8 @@ import { frontRaise, rearRaise } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
 import { createExperimentsUI } from './experiments-ui.ts';
+import { createRaidUI, RAID_PAGES } from './raid-ui.ts';
+import { isRaid, raidGear, RAIDS } from './raid.ts';
 import { steerPoints } from './steer.ts';
 import { toShocks, toSteer, fromShocks, looseLean, LOOSE_POST } from './springs.ts';
 import { areasOf, syncAreas } from './plate-areas.ts';
@@ -34,7 +36,7 @@ import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, rend
 import { encodeAnvilChassis, readAnvilChassis, anvilChanges, applyAnvilChanges, postTops, placeBody, hullOf, bodyFit, bodyGuess, findArches, archFit, archNote } from './anvil.ts';
 import { readSTL } from './geometry/stl-read.ts';
 import {
-  postHeight, newId, newDesign, newOnePieceDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
+  postHeight, newId, newDesign, newOnePieceDesign, newRaidDesign, podDesign, podToCar, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftMeasured, pinionFromCan, frontMotor, backShaft, shaftFour, needsInline, startDrive, drivenFront, solderTabs, motorTabsOf, motorScrews, crownSlot, guideSwing, wheelDOf, cleanPart, builtIn, frontEnd, guidePlate, postsOffTongue, bodyPlate, gearsAtPlaces, gearShift, useFrontBearing, frontTubeSpread, frontTube, frontStubs, holderSize, find, on, round, summary, heights, checks, partsLayout, podLayout, motorOf, gearOf, proposeCross, uprightSpread, useBearing, meshCentre, activeKicks, profileOf, pinionOut, motorAngle, gearAngle, traceWheels, traceArches, applyOutline, centreMounts, podShift, podSideways, podRide, rideClearance, balance,
   encodeProject, decodeProject, createHistory, blankDesign, MATERIALS, FEATURE_NAMES, MULTI, newShape, shapesOf, gearsFor, bearingOf, guideOf, choicesFor, moveRear, couponHoles,
 } from './model.ts';
 import type { Design, Feature, FeatureType, GuideParams, Check, Point, SeatParams, Scale, ShapeType, BodyGhost } from './model.ts';
@@ -230,6 +232,7 @@ const MENUS = [
   ['features', 'Features', 'feature', [['guide', 'Guide holder', 'guide'], ['shoes', 'Pickup shoes', 'lug'], ['frontAxle', 'Front axle', 'axle'], ['frontEnd', 'Sliding front end', 'split'], ['bodyMounts', 'Body mounts', 'post'], ['bodyPlate', 'Body plate', 'level'], ['tab', 'Body support', 'wall'], ['podMounts', 'Pod mounts', 'lug'], ['podOpening', 'Pod opening', 'cut'], ['holder', 'Magnet / ballast', 'pocket'], ['wire', 'Wire guide', 'wire'], ['chip', 'Chip mount', 'level'], ['arrange', 'Arrange features', 'feature']]],
   ['pod', 'Pod', 'pod', [['drivetrain', 'Drivetrain', 'gear'], ['base', 'Base plate', 'level'], ['motorSeat', 'Motor seat', 'motor'], ['uprights', 'Axle uprights', 'bearing'], ['lugs', 'Mount lugs', 'lug']]],
   ['onepiece', 'One piece', 'pod', OP_PAGES.map((part) => [`op-${part}`, OP_NAMES[part], ({ main: 'shape', plate: 'level', guide: 'guide', front: 'axle', motor: 'motor', gear: 'gear', rear: 'bearing', mounts: 'post' } as Record<string, string>)[part]])],
+  ['raid', 'Raid', 'car', RAID_PAGES.map(([id, name, icon]) => [`raid-${id}`, name, icon] as [string, string, string])],
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
   ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
   ['wings', 'Wings', 'wing', [['wing', 'Start and place', 'wing'], ['wingShape', 'Shape', 'profile'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and fixing', 'lug'], ['wingPrint', 'Print', 'print']]],
@@ -240,9 +243,9 @@ const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs'
 // A one-piece design has no drawn chassis and no pod: the One piece menu takes their place.
 const DRAWN_MENUS = new Set(['outline', 'shape', 'fill', 'features', 'pod', 'experiments']);
 // A new design from one of Home's tiles: a scale, or Carrera's 1:24 cars.
-const startDesign = (pick: string | undefined): Design => (isRally(pick) ? newRally(pick) : pick === 'c124' ? newCarrera124() : newDesign((pick as Scale) || '1/32'));
+const startDesign = (pick: string | undefined): Design => (isRaid(pick) ? newRaidDesign(pick) : isRally(pick) ? newRally(pick) : pick === 'c124' ? newCarrera124() : newDesign((pick as Scale) || '1/32'));
 const ownPod = (d: Design) => !d.pod.imported && !builtIn(d) && find(d.pod, 'base')?.params.own === true;
-const menusFor = (d: Design) => MENUS.filter(([id]) => (d.onePiece ? !DRAWN_MENUS.has(id) : id !== 'onepiece'));
+const menusFor = (d: Design) => MENUS.filter(([id]) => (d.raid ? !DRAWN_MENUS.has(id) && id !== 'onepiece' : id !== 'raid' && (d.onePiece ? !DRAWN_MENUS.has(id) : id !== 'onepiece')));
 const opMode = () => state.menu === 'onepiece' && !!state.design.onePiece;
 const opPart = () => (state.tool?.startsWith('op-') ? state.tool.slice(3) : 'main');
 // The shaping feature being edited: the chosen one, or the first of its kind.
@@ -438,6 +441,7 @@ function restore(snap: string | null | undefined) {
 // in the list or of a file just opened ({ saved: true, everSaved: true }); a new design has none.
 // `from`: { id, saved, everSaved, updated }.
 function replaceDesign(design: Design, from: { id?: string; saved?: boolean; everSaved?: boolean; updated?: number } = {}) {
+  raidUI.level(); // the sliders of another raid chassis
   state.design = design;
   state.designId = from.id ?? newDesignId();
   state.everSaved = !!from.everSaved;
@@ -465,14 +469,14 @@ function replaceDesign(design: Design, from: { id?: string; saved?: boolean; eve
 function designInfo() {
   const d = state.design, bad = checkRows().filter((r) => !r.ok && !r.soft).length;
   return {
-    kind: d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
+    kind: d.raid ? 'Raid chassis' : d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod',
     detail: detailOf(d),
     bad: state.error ? 0 : bad, error: !!state.error, busy: !!state.busy && !state.built,
     saved: state.saved && state.everSaved, everSaved: state.everSaved,
   };
 }
 // What a design is, in a few words: its layout and motor (the cards on Home, and the name of a design not yet named).
-const detailOf = (d: Design) => (d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`);
+const detailOf = (d: Design) => (d.raid ? `Side plates · motor ${d.drivetrain.layout === 'inline' ? 'lengthwise' : 'across'}` : d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's" : "Peter's design"}` : d.pod.imported ? 'Imported pod' : `${layoutName(d)} · ${motorOf(d).name.replace(/\s*\(.*\)$/, '')}`);
 const openEntry = () => ({ id: state.designId, name: state.design.name, scale: state.design.scale, updated: state.changedAt, info: designInfo(), thumb: designThumb(state.design, state.built, (w: 'front' | 'rear') => wheelDOf(state.design, w)) });
 
 // The open design is kept in Your designs a moment after each change, and when it has been built again
@@ -580,7 +584,7 @@ const newsSeen = () => { try { return localStorage.getItem(NEWS_SEEN) === VERSIO
 async function startNew(make: () => Design, guided = false) {
   if (!(await letGo('Start a new design? Changes that are not saved to a file will be lost.'))) return false;
   const d = make();
-  if (guided && !d.onePiece) d.guide = newGuide(true);
+  if (guided && !d.onePiece && !d.raid) d.guide = newGuide(true);
   replaceDesign(d);
   return true;
 }
@@ -723,7 +727,7 @@ function enable(feat: Feature, text: string) {
 // The body where it sits on the car, and its outline from above; worked out again only when something moved.
 let bodyCache: { key: string | null; placed: ReturnType<typeof placeBody> | null; hull: ReturnType<typeof hullOf>; arches: ReturnType<typeof findArches> | null } = { key: null, placed: null, hull: [], arches: null };
 // How many body-mount spots go to Anvil.
-const anvilSpots = () => { const m = find(state.design.chassis, 'bodyMounts'); return on(m) ? m.params.posts.length : 0; };
+const anvilSpots = () => { if (state.design.raid) return state.design.raid.body.posts.length; const m = find(state.design.chassis, 'bodyMounts'); return on(m) ? m.params.posts.length : 0; };
 function bodyPlaced() {
   const b = state.design.body, mesh = b && state.meshes[b.mesh];
   if (!mesh) return (bodyCache = { key: null, placed: null, hull: [], arches: null });
@@ -835,8 +839,8 @@ function renderTop() {
     </div>`;
     return;
   }
-  const kind = d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod';
-  const line = d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's design" : "Peter's design"}` : d.pod.imported ? 'Imported pod: ' + d.pod.imported.name : layoutName(d) + ' · ' + motorOf(d).name;
+  const kind = d.raid ? 'Raid chassis' : d.onePiece ? 'One-piece chassis' : builtIn(d) ? 'Motor mount built in' : 'Chassis + pod';
+  const line = d.raid ? `Motor ${d.drivetrain.layout === 'inline' ? 'lengthwise' : 'across'} · ${d.raid.drive === 'both' ? '4WD' : 'rear drive'}` : d.onePiece ? `One piece · ${changedFromPeter(d.onePiece).length ? "from Peter's design" : "Peter's design"}` : d.pod.imported ? 'Imported pod: ' + d.pod.imported.name : layoutName(d) + ' · ' + motorOf(d).name;
   const full = `${d.scale} · ${kind} · ${line}${d.chassis.imported ? ' · imported chassis: ' + d.chassis.imported.name : ''}`;
   $('#top').innerHTML = `
     ${brand}
@@ -849,7 +853,7 @@ function renderTop() {
     <div class="end">
       <span class="pop"><button class="btn quiet" data-act="pop" data-pop="file" title="New, Open, Import and the Library">${ico('file')}File${ico('chev', 'cv')}</button>${state.pop === 'file' ? `<div class="popmenu filemenu">
         <span class="plbl">New chassis</span>
-        <button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="c124">${ico('car')}Carrera 124</button><button data-act="newrally">${ico('car')}Rally or raid<small>1/32 and 1/24, on Home</small></button><button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece<small>Peter's 1:43 Chassis</small></button>
+        <button data-act="new" data-scale="1/32">${ico('car')}1/32 chassis</button><button data-act="new" data-scale="1/24">${ico('car')}1/24 chassis</button><button data-act="new" data-scale="c124">${ico('car')}Carrera 124</button><button data-act="newrally">${ico('car')}Rally or raid<small>1/32 and 1/24, on Home</small></button>${(['raid94', 'raid107'] as const).map((k) => `<button data-act="homenew" data-scale="${k}">${ico('car')}${RAIDS[k].name}<small>side plates and shock absorbers</small></button>`).join('')}<button data-act="new" data-scale="1/64">${ico('car')}1/64 (HO) chassis</button><button data-act="newonepiece">${ico('pod')}1/43 one piece<small>Peter's 1:43 Chassis</small></button>
         <span class="psep"></span>
         <button data-act="open">${ico('open')}Open…<small>a .frame file, or an .anvilchassis from Anvil</small><kbd>Ctrl O</kbd></button>
         <span class="psep"></span><span class="plbl">Import</span>
@@ -866,7 +870,7 @@ function renderTop() {
       <button class="chkchip ${state.tool === 'check' || state.tool === 'g-check' ? 'on' : ''}" id="chk" data-act="tool" data-tool="check" title="Final check: what to look at before you print"></button>
       <span class="pop"><button class="btn primary" data-act="pop" data-pop="export">${ico('export')}Export</button>${state.pop === 'export' ? `<div class="popmenu">
         <button data-act="export" data-what="chassis">${ico('outline')}Chassis STL<small>${weight('chassis')}</small></button>
-        ${state.design.onePiece || builtIn(state.design) || ownPod(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
+        ${state.design.onePiece || state.design.raid || builtIn(state.design) || ownPod(state.design) ? '' : `<button data-act="export" data-what="pod">${ico('pod')}Pod STL<small>${weight('pod')}</small></button>
         <button data-act="export" data-what="both">${ico('export')}Both, as two files</button>`}
         <button data-act="exportinserts">${ico('insert')}Wheel inserts, set of 4</button>
         <button data-act="exportwing">${ico('wing')}Rear wing</button>
@@ -900,18 +904,18 @@ function weight(part: 'chassis' | 'pod') {
 
 // The menus, in groups down the left; the open menu's tools under it. The guided setup lists its steps there
 // instead (renderGuide), with the step's tools under the step you are at.
-const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece']], ['Extras', ['body', 'inserts', 'wings']], ['Try out', ['experiments']], ['Output', ['print']]];
+const MENU_GROUPS: [string, string[]][] = [['Car', ['car']], ['Chassis', ['outline', 'shape', 'fill', 'features']], ['Drive', ['pod', 'onepiece', 'raid']], ['Extras', ['body', 'inserts', 'wings']], ['Try out', ['experiments']], ['Output', ['print']]];
 // What a tool is set to, beside its name: the feature's own short line.
 function toolLine(tool: string) {
   const f = featureOf(tool);
-  if (!f || state.design.onePiece) return '';
+  if (!f || state.design.onePiece || state.design.raid) return '';
   return on(f) ? describe(f, state.design) : 'off';
 }
 const toolButton = ([id, name, icon]: string[], line = '') => `<button class="tbtn tool ${state.tool === id ? 'on' : ''}" data-act="tool" data-tool="${id}" ${state.tool === id ? 'aria-current="true"' : ''}>${ico(icon)}<span>${name}</span>${line ? `<small title="${esc(line)}">${esc(line)}</small>` : ''}</button>`;
 // The left column's two tabs: the tools, and the parts list (an insert's layers, a wing's parts), each with the full height.
 function railTabs() {
   const d = state.design, what = insMode() ? 'Layers' : 'Parts';
-  const count = insMode() || wingMode() || d.onePiece ? '' : `<span class="ct">${d.chassis.features.length} · ${d.pod.features.length}</span>`;
+  const count = insMode() || wingMode() || d.onePiece || d.raid ? '' : `<span class="ct">${d.chassis.features.length} · ${d.pod.features.length}</span>`;
   return `<div class="railtabs" role="tablist" aria-label="Tools or parts"><button role="tab" aria-selected="${state.railTab !== 'parts'}" class="${state.railTab !== 'parts' ? 'on' : ''}" data-act="railtab" data-v="tools">Tools</button><button role="tab" aria-selected="${state.railTab === 'parts'}" class="${state.railTab === 'parts' ? 'on' : ''}" data-act="railtab" data-v="parts">${what}${count}</button></div>`;
 }
 // The menus that open: those of the top bar, and the view's Show menu (drawn with the view's bar).
@@ -927,7 +931,7 @@ function renderMenus() {
     return;
   }
   // A menu the design does not have (the chassis menus of a one-piece design, or the other way round) gives way.
-  if (state.menu && !menusFor(state.design).some((m) => m[0] === state.menu)) setTool(state.design.onePiece ? 'op-main' : 'outline');
+  if (state.menu && !menusFor(state.design).some((m) => m[0] === state.menu)) setTool(state.design.raid ? 'raid-main' : state.design.onePiece ? 'op-main' : 'outline');
   const have = menusFor(state.design);
   const groups = MENU_GROUPS.map(([g, ids]) => {
     const ms = have.filter((m) => ids.includes(m[0]));
@@ -1025,7 +1029,7 @@ function insertFace(ins: Pattern, id = 'f', o: { sel?: number } = {}) {
 // Zoom and position over the drawing's own fitted view (Fit puts them back): one camera for each kind of drawing
 // (chassis, one-piece chassis, wheel insert, wing), so another one starts fitted.
 const topCam = { key: '', k: 1, dx: 0, dy: 0, fit: [0, 0, 1, 1] };
-const camKey = () => (insMode() ? 'insert' : wingMode() ? 'wing' : state.design.onePiece ? 'onepiece' : 'chassis');
+const camKey = () => (insMode() ? 'insert' : wingMode() ? 'wing' : state.design.raid ? 'raid' : state.design.onePiece ? 'onepiece' : 'chassis');
 function placeView(svg: Element, vb: number[]) {
   const key = camKey();
   if (topCam.key !== key) Object.assign(topCam, { key, k: 1, dx: 0, dy: 0 });
@@ -1347,6 +1351,35 @@ function onePieceSVG() {
   svg.innerHTML = carMap(out.join('')) + words;
   if (opMode()) onePieceSide();
 }
+// A raid chassis from above, and from the side in the inset. The list of its pages, with what differs from a new one.
+function raidSteps() {
+  const n = raidUI.changedPages(state.design);
+  $('#tabs').innerHTML = `<button class="on">Parts · ${RAID_PAGES.length - 1}</button>`;
+  $('#steps').innerHTML = RAID_PAGES.map(([id, name], i) => `<div class="sp ${state.tool === `raid-${id}` ? 'cur' : ''}" data-act="tool" data-tool="raid-${id}"><span class="n">${i || '•'}</span><span class="t">${name}<small>${n[id] ? `${n[id]} changed` : 'as it started'}</small></span><span></span><span></span></div>`).join('');
+}
+function raidSVG() {
+  const d = state.design, built = state.built?.top, parts = partsLayout(d), s = summary(d), half = s.width / 2, wb = d.car.wheelbase, out: string[] = [];
+  const vb = [s.minX - 14, -half - 14, s.maxX - s.minX + 28, 2 * half + 28];
+  if (built) out.push(`<path class="plate fill" fill-rule="evenodd" d="${ringPath(built.chassis)}"/>`);
+  if (state.show.parts) {
+    const bar = (x: number, y: number, w: number, h: number, cls = 'part') => `<rect class="${cls}" x="${round(x - w / 2, 2)}" y="${round(y - h / 2, 2)}" width="${round(w, 2)}" height="${round(h, 2)}" rx=".6"/>`, m = parts.motor, flat = m.angle === 0 || m.angle === 180;
+    out.push('<g class="lay-parts" pointer-events="none">');
+    for (const a of parts.axles) out.push(`<line class="part line" x1="${a.x}" y1="${-a.half}" x2="${a.x}" y2="${a.half}"/>`);
+    for (const w of parts.wheels) out.push(`<rect class="part" x="${w.x - w.d / 2}" y="${w.y - w.w / 2}" width="${w.d}" height="${w.w}" rx="2"/>`);
+    out.push(bar(m.x, m.y, flat ? m.length : m.width, flat ? m.width : m.length), `<line class="part line" x1="${parts.shaft.x0}" y1="${parts.shaft.y0}" x2="${parts.shaft.x1}" y2="${parts.shaft.y1}"/>`);
+    if (parts.gear) out.push(bar(parts.gear.x, parts.gear.y, parts.gear.d, parts.gear.width, 'part gear'));
+    for (const q of parts.discs ?? []) out.push(bar(q.x, q.y, q.d, q.w, 'part gear'));
+    out.push('</g>');
+  }
+  const dy = half + 7, svg = $('#topview');
+  placeView(svg, vb);
+  svg.innerHTML = carMap(out.join('')) + `<path class="dim" d="M0 ${dy}H${wb}M0 ${dy - 1}v2M${wb} ${dy - 1}v2"/><text class="lbl" x="${wb / 2}" y="${dy + 4}" text-anchor="middle">wheelbase ${f2(wb)}</text>`;
+  raidInset();
+}
+function raidInset() {
+  const host = $('#insec');
+  if (host && state.design.raid && !partMode() && state.view === 'top') host.innerHTML = `<div class="top"><span class="eyebrow">From the side</span><span class="muted">${f2(state.design.car.clearance)} up</span></div>${raidUI.sideDrawing(state.design)}`;
+}
 // The one-piece chassis from the side, in the inset: the axles, the motor and the ride height.
 function onePieceSide() {
   const host = $('#insec');
@@ -1571,7 +1604,7 @@ function gearPlaceRows(d: Design, f: Feature<'uprights'>) {
 // motor and its drive shaft, the shaft supports, the front crown (four-wheel drive by shaft) and the belt.
 // The motor's shaft as fitted: its length and where it is measured from, and the pinion on it.
 function motorShaft(d: Design) {
-  if (d.onePiece || d.pod.imported) return '';
+  if (d.onePiece || d.raid || d.pod.imported) return '';
   const dt = d.drivetrain, m = motorOf(d), wall = find(d.pod, 'motorSeat')?.params.wall ?? 0, tail = shaftTail(d), back = backShaft(d);
   const pinion = dt.layout !== 'anglewinder' && !frontMotor(d);
   const btn = (act: string, text: string) => `<button class="btn sm ghost" data-act="${act}">${text}</button>`;
@@ -1582,7 +1615,7 @@ function motorShaft(d: Design) {
     ${kv([['Shaft out of the can', f2(m.shaftOut)], ['From the back of the bulkhead', f2(m.shaftOut - wall)], ['The library’s motor', f2(m.libShaft ?? m.shaftOut)], ...(tail ? [['Past the pinion', f2(tail.to - tail.from)]] : []), ...(back ? [['Out of the endbell', f2(back.out)]] : [])])}`;
 }
 function driveSections(d: Design) {
-  const dt = d.drivetrain, own = !d.pod.imported && !d.onePiece, fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d), sp = dt.shaft;
+  const dt = d.drivetrain, own = !d.pod.imported && !d.onePiece && !d.raid, fm = shaftLayout(d), fs = frontShaftLayout(d), bl = beltLayout(d), sp = dt.shaft;
   const what = { rear: 'rear wheels', front: 'front wheels', both: 'all four' }[dt.driven];
   let body = tiles('drivetrain.driven', [
     ['rear', 'Rear', '<rect x="3" y="9" width="28" height="6" rx="2"/><path d="M25 3v18" stroke-width="3"/><path d="M9 5v14"/>'],
@@ -1649,6 +1682,7 @@ function driveSections(d: Design) {
 }
 
 const PANELS: Record<string, (d: Design) => string> = {
+  ...Object.fromEntries(RAID_PAGES.map(([id]) => [`raid-${id}`, (d: Design) => raidUI.panel(id)(d)])),
   centre: (d) => expUI.panels.centre(d),
   flex: (d) => expUI.panels.flex(d),
   springs: (d) => expUI.panels.springs(d),
@@ -1872,6 +1906,7 @@ const PANELS: Record<string, (d: Design) => string> = {
         plate ? '<div class="note">The plate lies on the chassis with the guide’s post through its front end; one screw through its slot holds it, into a row of holes in the chassis. Loosen it and slide the guide to set the guide lead. The chassis gets a slot for the post as far as the plate slides. <b>Export › Chassis STL</b> writes the plate as a file of its own; print a short, a normal and a long one if you like.</div>' : '');
   },
   fitpiece(d) {
+    if (d.raid) return head('Print', 'Fit test piece', 'For chassis with bought parts of their own places.') + '<div class="note">Not for a raid chassis: print one side plate first and try your bearings in its slots.</div>';
     if (d.onePiece) return head('Print', 'Fit test piece', 'For chassis with bought parts of their own places.') + '<div class="note">Not for a one-piece chassis: that is one small print itself.</div>';
     const key = JSON.stringify([d.chassis.features, d.pod, d.printer, d.drivetrain, d.custom, d.car]);
     if (state.fitpiece?.key !== key && state.fitpiece?.asked !== key) {
@@ -2222,14 +2257,14 @@ const PANELS: Record<string, (d: Design) => string> = {
       ${chk('Mirrored to the other side', P(f, 'mirror'))}`);
   },
   body(d) {
-    const b = d.body, mounts = find(d.chassis, 'bodyMounts'), tops = postTops(d, state.built);
+    const b = d.body, tops = postTops(d, state.built);
     const fit = bodyNotes(), arches = bodyPlaced().arches, want = arches && archFit(d, arches);
     return head('Body', 'Body and Anvil', 'Chassis and SlotForge Anvil share the body-mount spots: the chassis owns them, Anvil builds the posts on them.') +
-      S('to', 'Send to Anvil', `${on(mounts) ? mounts.params.posts.length : 0} spots · wheelbase ${f1(d.car.wheelbase)}${tops.length ? ` · posts end ${f2(Math.max(...tops))} above the track` : ''}`, `
-        ${kv([['Body-mount spots', on(mounts) ? mounts.params.posts.length : 0], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', tops.length ? (Math.max(...tops) - Math.min(...tops) > 0.05 ? `${f2(Math.min(...tops))} to ${f2(Math.max(...tops))}` : f2(tops[0])) : '—'], ['Where the body sits', b ? 'sent along' : 'no body loaded']])}
+      S('to', 'Send to Anvil', `${anvilSpots()} spots · wheelbase ${f1(d.car.wheelbase)}${tops.length ? ` · posts end ${f2(Math.max(...tops))} above the track` : ''}`, `
+        ${kv([['Body-mount spots', anvilSpots()], ['Wheelbase', f1(d.car.wheelbase)], ['Posts end at, above the track', tops.length ? (Math.max(...tops) - Math.min(...tops) > 0.05 ? `${f2(Math.min(...tops))} to ${f2(Math.max(...tops))}` : f2(tops[0])) : '—'], ['Where the body sits', b ? 'sent along' : 'no body loaded']])}
         <button class="btn primary" data-act="toanvil">${ico('export')}Export for Anvil</button>
         <div class="hint">In Anvil, open <b>Chassis › Chassis</b> and load the file. The chassis and pod land under the body as they sit here${b ? ', with the body where it is here' : ''}, and Anvil offers <b>Use the chassis's spots</b> under Posts.</div>
-        <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="bodyMounts">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Changes from Anvil</button></div>
+        <div class="row"><button class="btn sm ghost" data-act="tool" data-tool="${d.raid ? 'raid-body' : 'bodyMounts'}">${ico('post')}Edit the body mounts</button><button class="btn sm ghost" data-act="fromanvil">${ico('open')}Changes from Anvil</button></div>
         <div class="hint"><b>Changes from Anvil</b> (also <b>File › Changes from SlotForge Anvil</b>) reads a chassis file shared from Anvil and brings in the posts, guide and wheelbase you moved there.</div>`, { open: !b && !guided() }) +
       S('from', 'From Anvil', b ? esc(b.name) : 'no body', `
         ${b ? `${kv([['Body', esc(b.name)]])}
@@ -2331,7 +2366,7 @@ const PANELS: Record<string, (d: Design) => string> = {
 // and the export at the end.
 function checkPanel(d: Design, inGuide: boolean) {
   const rows = checkRows(), bad = rows.filter((r) => !r.ok && !r.soft), soft = rows.filter((r) => !r.ok && r.soft), ok = rows.filter((r) => r.ok);
-  const one = builtIn(d) || !!d.onePiece;
+  const one = builtIn(d) || !!d.onePiece || !!d.raid;
   const verdict = state.error ? 'Cannot be built' : bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''} to fix` : 'Ready to print';
   const go = (r: Check) => (r.fix && !r.tool ? `<button class="btn sm ghost gfix" data-act="wingfix" data-path="${r.fix.path}" data-v="${esc(JSON.stringify(r.fix.value))}">${esc(r.fix.label)}</button>` : '') + (r.act ? `<button class="btn sm ghost gfix" data-act="${r.act.act}">${esc(r.act.label)}</button>` : '') + where(r);
   const where = (r: Check) => {
@@ -2572,6 +2607,10 @@ const expUI = createExperimentsUI({
   inches: () => inches(), name: () => shownName(state.design), esc, f1, f2, num, S, head, about, kv, P,
   tilesOf: (list: string[][], now: string, what: string) => `<div class="tiles t3">${list.map(([v, label, svg]) => `<button class="tile ${v === now ? 'on' : ''}" data-act="exp" data-do="${what}" data-v="${v}" aria-pressed="${v === now}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`,
 });
+const raidUI = createRaidUI({
+  design: () => state.design, commit: () => commit(), panel: () => renderPanel(), inset: () => raidInset(), sync: () => { if (state.view === '3d' && viewport) syncViewport(); else raidInset(); }, toast: (...a) => toast(...a),
+  build: (d) => call('build', d) as ReturnType<Parameters<typeof createRaidUI>[0]['build']>, esc, f1, f2, num, sel, chk, S, head, about, kv, tiles,
+});
 let posedAs = '';
 // The drawing tools over the top view (Inside › Layout and areas).
 function renderDrawbar() {
@@ -2591,7 +2630,7 @@ function renderPanel() {
     : d.chassis.imported && FIXED_TOOLS.has(state.tool) ? importedChassisPanel
     : PANELS[state.tool] ?? PANELS.check;
   secN = 0;
-  const ref = !partMode() && !d.onePiece && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
+  const ref = !partMode() && !d.onePiece && !d.raid && !d.chassis.imported ? referencePanel(featureOf(state.tool), rearZero()) : '';
   $('#panel').innerHTML = `<section>${guided() ? guideHead() : ''}${state.tool==='arrange'?arrangePanel(d,state.editorSelection,state.arrange,rearZero(),S):state.tool==='inspect'?inspectPanel(state,d,S):panel(d)+(ref ? sec(`${state.tool}:ref`, 'Position reference', featureOf(state.tool)?.editor?.anchor ? 'set' : 'as before', ref, { open: false }) : '')}</section>`;
   // In the guided setup the step's name is the panel's title: the tool's own heading gives way when it says the same.
   if (guided()) {
@@ -2646,6 +2685,7 @@ function describe(f: Feature, d: Design) {
 }
 function renderSteps() {
   if (insMode()) return insertSteps();
+  if (state.design.raid && !partMode()) return raidSteps();
   if (state.design.onePiece && !partMode()) return opSteps();
   if (wingMode()) return wingSteps();
   const d = state.design;
@@ -2661,7 +2701,7 @@ function renderStatus() {
   const d = state.design;
   // The car's sizes are in the drawing and the panel; the status bar holds what the design is, the printer,
   // and the two settings for how lengths are shown, each with its label.
-  const kind = d.onePiece || builtIn(d) ? 'one part' : 'chassis + pod';
+  const kind = d.raid ? (d.raid.plates.separate ? 'floor + side plates' : 'one part') : d.onePiece || builtIn(d) ? 'one part' : 'chassis + pod';
   $('#status').innerHTML = `
     <span class="sb"><b>${d.scale}</b> · ${kind}</span>
     <span class="sb">Printing for <b>${esc(d.printer.name || 'your printer')}</b> · ${MATERIALS[d.printer.material].name} · ${f2(d.printer.nozzle)} nozzle</span>
@@ -2772,6 +2812,7 @@ function outlineOverlay(d: Design, pts: Point[]) {
 function topSVG() {
   if (insMode()) return insertSVG();
   if (wingMode()) return wingSVG();
+  if (state.design.raid) return raidSVG();
   if (state.design.onePiece) return onePieceSVG();
   const d = state.design, c = d.chassis, s = summary(d), built = state.built?.top, tool = state.tool;
   const outline = find(c, 'outline')!.params, pts = outline.points;
@@ -3042,7 +3083,7 @@ function renderView() {
   }
   $('#viewbar').innerHTML = `
     <div class="seg"><button class="${top ? 'on' : ''}" data-act="view" data-view="top">Top</button><button class="${top ? '' : 'on'}" data-act="view" data-view="3d">${ico('cube')}3D</button></div>
-    <div class="seg" ${state.design.onePiece ? 'hidden' : ''}>${[['chassis', 'Chassis'], ['pod', 'Pod'], ['both', 'Both']].map(([v, t]) => `<button class="${state.focus === v ? 'on' : ''}" data-act="focus" data-focus="${v}">${t}</button>`).join('')}</div>
+    <div class="seg" ${state.design.onePiece || state.design.raid ? 'hidden' : ''}>${[['chassis', 'Chassis'], ['pod', 'Pod'], ['both', 'Both']].map(([v, t]) => `<button class="${state.focus === v ? 'on' : ''}" data-act="focus" data-focus="${v}">${t}</button>`).join('')}</div>
     <span class="gap"></span>
     ${state.busy ? '<span class="pill">Building…</span>' : ''}
     ${top && state.measure.on ? `<span class="pill" id="measured">${measuredText()}</span>` : ''}
@@ -3076,6 +3117,8 @@ function syncViewport() {
   viewport!.setInsert((insMode() ? state.insBuilt?.data?.mesh : wingMode() ? state.wingBuilt?.data?.mesh : null) ?? null);
   syncWing();
   if (!state.built) return;
+  const lifted = raidUI.posed();
+  if (state.design.raid) { viewport!.set({ chassis: (lifted?.chassis ?? state.built.chassis) as typeof state.built.chassis, pod: null, parts: lifted?.parts ?? partsLayout(state.design), target: state.design.car.wheelbase / 2 }); carWheels(); return; }
   const pose = expUI.posed(), parts = partsLayout(state.design);
   viewport!.set({ chassis: pose?.chassis ?? state.built.chassis, pod: pose ? pose.pod : state.built.pod, parts: pose?.steer ? steered(parts, pose.steer) : pose?.guide && parts.guide ? { ...parts, guide: { ...parts.guide, up: pose.guide } } : parts, target: state.design.car.wheelbase / 2 });
   carWheels();
@@ -3092,10 +3135,10 @@ let carToken = 0;
 function carWheels() {
   if (!state.show.inserts || state.view !== '3d') return;
   const d = state.design, ins = { rear: insertOf(d, 'rear'), front: insertOf(d, 'front') };
-  const key = JSON.stringify([ins.rear, ins.front, d.printer.nozzle, d.car.axleD]), pose = expUI.posed()?.steer, wheels = (pose ? steered(partsLayout(d), pose) : partsLayout(d)).wheels;
+  const key = JSON.stringify([ins.rear, ins.front, d.printer.nozzle, d.car.axleD]), pose = expUI.posed()?.steer, wheels = (raidUI.posed()?.parts ?? (pose ? steered(partsLayout(d), pose) : partsLayout(d))).wheels;
   const place = (meshes: { rear: Reply; front: Reply } | null) => {
     const list = wheels.map((w) => {
-      const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
+      const which = w.x < d.car.wheelbase / 2 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
       return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz, turn: w.turn, tx: w.tx, ty: w.ty };
     });
     const wkey = JSON.stringify([key, wheels, wheelDOf(d, 'front'), wheelDOf(d, 'rear')]);
@@ -3123,6 +3166,7 @@ function render() {
   if (guided()) { if (stepOfTool(state.tool) !== state.design.guide!.step) placeGuideTool(); }
   else if (FREE_TOOL[state.tool]) applyTool(FREE_TOOL[state.tool]);
   // A guided design that becomes a one piece (the library's 1:43 chassis) opens its One piece menu.
+  else if (state.design.raid && wasGuided) applyTool('raid-main');
   else if (wasGuided && state.design.onePiece) applyTool('op-main');
   wasGuided = guided();
   renderTop();
@@ -3137,7 +3181,7 @@ function render() {
 // Outline › Draw in 3D: the points on the plate's top, dragged and added there as in the top view.
 function outline3d() {
   const d = state.design;
-  if (state.tool !== 'outline' || state.view !== '3d' || d.chassis.imported || d.onePiece || partMode()) return null;
+  if (state.tool !== 'outline' || state.view !== '3d' || d.chassis.imported || d.onePiece || d.raid || partMode()) return null;
   const o = find(d.chassis, 'outline')!.params;
   return { half: o.points.map((q) => [q[0], q[1]]), ring: outlineRing(o.points), z: rideClearance(d) + o.thickness, sel: Math.min(state.selPoint, o.points.length - 1) };
 }
@@ -3201,6 +3245,7 @@ function setTool(tool: string) {
 }
 function applyTool(tool: string) {
   if (tool !== state.tool || !AREA_TOOLS.includes(tool)) areasUI.reset();
+  if (!tool.startsWith('raid-')) raidUI.level();
   state.tool = tool;
   help.follow(topicOfTool(tool));
   if(tool==='inspect')state.view='3d';
@@ -3212,7 +3257,7 @@ function applyTool(tool: string) {
 
 // ------------------------------------------------------------ the guided setup (guide.ts)
 
-const guided = () => !!state.design.guide?.on && !state.design.onePiece;
+const guided = () => !!state.design.guide?.on && !state.design.onePiece && !state.design.raid;
 let wasGuided = false; // the last drawing was of the guide
 const checkRows = (): Check[] => [...checks(state.design), ...(state.built?.notes ?? []), ...bodyNotes(), ...(state.design.wing.on ? wingNotes().map((n) => ({ ...n, tool: 'wing' })) : [])];
 // The step's tool: the one last used there, or its first.
@@ -3262,7 +3307,7 @@ function stepLine(id: string) {
 }
 const guideToolName = (t: string) => (t === 'g-extras' ? 'All extras' : t === 'g-check' ? 'Final check' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[1] ?? t);
 const guideToolIcon = (t: string) => (t === 'g-extras' ? 'feature' : t === 'g-check' ? 'final' : MENUS.flatMap((m) => m[3]).find(([id]) => id === t)?.[2] ?? 'feature');
-const modeSwitch = () => (state.design.onePiece ? '' : `<div class="rmode"><div class="seg gmode" role="group" aria-label="Guided setup or free editing"><button class="${guided() ? 'on' : ''}" data-act="gmode" data-v="on" title="The guided setup: one step at a time">${ico('final')}Guided</button><button class="${guided() ? '' : 'on'}" data-act="gmode" data-v="off" title="Every tool, in any order">${ico('pen')}Free</button></div></div>`);
+const modeSwitch = () => (state.design.onePiece || state.design.raid ? '' : `<div class="rmode"><div class="seg gmode" role="group" aria-label="Guided setup or free editing"><button class="${guided() ? 'on' : ''}" data-act="gmode" data-v="on" title="The guided setup: one step at a time">${ico('final')}Guided</button><button class="${guided() ? '' : 'on'}" data-act="gmode" data-v="off" title="Every tool, in any order">${ico('pen')}Free</button></div></div>`);
 // The step's "What to do", above its panel.
 function guideHead() {
   const g = state.design.guide!, s = GUIDE_STEPS[g.step];
@@ -3304,7 +3349,7 @@ const help = createHelp({
   top: () => $('#top')?.getBoundingClientRect().bottom ?? 0,
   // The five first steps, done or not, for the design that is open.
   done: () => {
-    const d = state.design, fresh = newDesign(d.onePiece ? '1/32' : d.scale), one = !!d.onePiece;
+    const d = state.design, fresh = newDesign(d.onePiece ? '1/32' : d.scale), one = !!d.onePiece || !!d.raid;
     return [
       state.touched,
       one || JSON.stringify(d.car) !== JSON.stringify(fresh.car),
@@ -3587,6 +3632,8 @@ const ACTIONS = {
     find(state.design.pod, 'base')!.params.onPlate = el.dataset.v === '1';
     commit();
   },
+  raid(el: Acted) { raidUI.act(el as Parameters<typeof raidUI.act>[0]); },
+  ...Object.fromEntries(RAID_PAGES.map(([id]) => [`raid-${id}`, () => { setTool(`raid-${id}`); render(); }])),
   async newonepiece() {
     state.pop = null;
     if (!(await startNew(newOnePieceDesign))) return renderTop();
@@ -3711,6 +3758,7 @@ const ACTIONS = {
     if (!ok) return;
     showHome(false);
     if (el.dataset.onepiece) { setTool('op-main'); render(); }
+    else if (isRaid(el.dataset.scale)) { setTool('raid-main'); render(); }
   },
   // Home › Blank: a plain plate for a universal or test chassis, in Free with the outline tool open.
   async homeblank(el: Acted) {
@@ -4132,7 +4180,7 @@ function afterChange(path: string) {
   }
   // The pinion has to stay on the crown: when it moves along the shaft (a longer or shorter shaft with the pinion at its end,
   // a pinion set further out, another motor), the motor moves the other way by as much.
-  if (['drivetrain.shaftLen', 'drivetrain.pinionOn', 'drivetrain.motor'].includes(path) && d.drivetrain.layout === 'inline' && !frontMotor(d) && !d.pod.imported && !d.onePiece) {
+  if (['drivetrain.shaftLen', 'drivetrain.pinionOn', 'drivetrain.motor'].includes(path) && d.drivetrain.layout === 'inline' && !frontMotor(d) && !d.pod.imported && !d.onePiece && !d.raid) {
     const old = JSON.parse(lastSnap) as Design;
     const by = old.drivetrain.layout === 'inline' ? round(pinionFromCan(d) - pinionFromCan(old), 2) : 0;
     if (Math.abs(by) > 1e-6) {
@@ -4220,6 +4268,8 @@ function afterChange(path: string) {
   if (path.startsWith('wing.')) d.wing = cleanWing(d.wing, d.scale); // kept in range, and the stations in order
   if (path === 'inserts.same' && !d.inserts.same && JSON.stringify(d.inserts.front) === JSON.stringify(newInserts(d.scale).front))
     d.inserts.front = cleanInsert(JSON.parse(JSON.stringify(d.inserts.rear)), d.scale);
+  // A raid chassis: its gears suit the motor, and what stands at the back follows the rear axle.
+  if (d.raid) { raidUI.changed(path); if (path === 'drivetrain.motor') raidGear(d); }
   // The rear of the car moves with the rear axle.
   if (path === 'car.wheelbase') moveRear(d, JSON.parse(lastSnap).car.wheelbase, d.car.wheelbase);
   // A one-piece chassis: the wheelbase in Car and in One piece are the same, and the gear well and the end of the plate follow it.
@@ -4250,6 +4300,8 @@ function onChange(e: Event) {
     syncEditorViewport();renderPanel();return;
   }
   if (el.dataset.exp) return expUI.field(el, false);
+  if (el.dataset.raid) { raidUI.input(el); return renderPanel(); }
+  if (el.dataset.raidpick) return raidUI.pick(el as unknown as HTMLSelectElement);
   if (el.dataset.ride) {
     if (el.dataset.ride === 'follow') { state.ride.follow = el.checked; if (el.checked) rideTo(state.ride.way === 'stay' ? state.design.car.clearance : state.design.car.rear.tyreD, false); else renderPanel(); return; }
     return rideTo(parseFloat(el.value.replace(',', '.')) * (inches() && el.type !== 'range' ? 25.4 : 1), false);
@@ -4390,7 +4442,7 @@ function svgOutline(text: string) {
 
 // Outline › Draw: the place on the outline's edge under the pointer, where a press adds a point.
 function outlineEdgeAt(e: PointerEvent) {
-  if (state.tool !== 'outline' || state.view !== 'top' || olDragging || state.measure.on || partMode() || state.design.chassis.imported || state.design.onePiece) return null;
+  if (state.tool !== 'outline' || state.view !== 'top' || olDragging || state.measure.on || partMode() || state.design.chassis.imported || state.design.onePiece || state.design.raid) return null;
   const svg = $<SVGSVGElement>('#topview');
   if (!(e.target as Element).closest?.('#topview')) return null;
   if (!svg.getScreenCTM()) return null;
@@ -4511,6 +4563,7 @@ function wire() {
   app.addEventListener('input', (e) => {
     if ((e.target as FieldEl).id === 'homeq') { state.homeFilter.query = (e.target as FieldEl).value; renderHomePage(); }
     if ((e.target as FieldEl).dataset.exp && (e.target as FieldEl).type === 'range') expUI.field(e.target as HTMLInputElement, true);
+    if ((e.target as FieldEl).dataset.raid) raidUI.input(e.target as HTMLInputElement);
     if ((e.target as FieldEl).dataset.ride && (e.target as FieldEl).type === 'range') rideTo(+(e.target as FieldEl).value, true);
   });
   app.addEventListener('keydown', (e) => {

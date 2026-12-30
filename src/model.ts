@@ -21,8 +21,10 @@ const PARTS_VERSION = 3;
 const SPACER_VERSION = 4;
 // 5: a moving centre, a sprung pod, shock absorbers, a loose body or steering.
 const CENTRE_VERSION = 5;
-export const hasSpacer = (d: Design) => { const g = d.onePiece ? null : find(d.chassis, 'guide'); return on(g) && !d.chassis.imported && g.params.spacerH > 0.05 && ['arm', 'boss', 'tongue'].includes(g.params.holds); };
-export const fileVersion = (d: Design) => (centreOn(d) || podSpringsOn(d) || shocksOn(d) || looseBody(d) || steerOn(d) ? CENTRE_VERSION : hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
+// 6: the raid chassis (raid.ts).
+const RAID_VERSION = 6;
+export const hasSpacer = (d: Design) => { const g = d.onePiece || d.raid ? null : find(d.chassis, 'guide'); return on(g) && !d.chassis.imported && g.params.spacerH > 0.05 && ['arm', 'boss', 'tongue'].includes(g.params.holds); };
+export const fileVersion = (d: Design) => (d.raid || (podSpringsOn(d) && (podPivot(d) || find(d.chassis, 'podSprings')!.params.spRear === 'shock')) ? RAID_VERSION : centreOn(d) || podSpringsOn(d) || shocksOn(d) || looseBody(d) || steerOn(d) ? CENTRE_VERSION : hasSpacer(d) ? SPACER_VERSION : carreraParts(d) ? PARTS_VERSION : find(d.chassis, 'fill')?.params.areas ? AREAS_VERSION : VERSION);
 
 let counter = 0;
 export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -32,12 +34,13 @@ export const newId = (): string => `f${Date.now().toString(36)}${(counter++).toS
 import { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS, DESIGN_KINDS, COMPONENT_KINDS, cleanComponent } from './components.ts';
 import { newInserts, cleanInserts, cleanInsert, insertOf } from './inserts.ts';
 import { newWing, cleanWing } from './wings.ts';
+import { cleanRaid, moveRaidRear, newRaidParts, raidLayout, raidParts, raidGear, RAIDS, type Raid, type RaidStart } from './raid.ts';
 import { newOnePiece, cleanOnePiece, PETER, rideHeight, layout as onePieceLayout } from './onepiece.ts';
 import { newShaft, newBelt, newFront4, cleanShaft, cleanBelt, cleanFront4, MXL, OLD_PITCH, pitchD, beltLength, overdrive, type DriveShaft, type DriveBelt, type DriveFront, type Driven, type MotorAt, type FourBy } from './drive.ts';
 import { axleBar, carreraParts } from './carrera.ts';
 import { guideChecks, spineChecks } from './rally.ts';
 import { centreOn, centreChecks, type CentreParams } from './centre.ts';
-import { looseBody, podSpringsOn, shocksOn, springChecks, type PodSpringParams, type ShockParams } from './springs.ts';
+import { looseBody, podPivot, podSpringsOn, shocksOn, springChecks, type PodSpringParams, type ShockParams } from './springs.ts';
 import { steerChecks, steerOn, type SteerParams } from './steer.ts';
 export { MOTORS, GEARS, BEARINGS, GUIDES, MATERIALS };
 
@@ -311,6 +314,7 @@ export interface Design {
   chassis: Chassis;
   pod: Pod;
   onePiece?: OnePiece;
+  raid?: Raid;
   custom?: CustomComponents;
   body?: BodyGhost;
   // Where you are in the guided setup (guide.ts); none: the design is edited freely.
@@ -333,7 +337,7 @@ export interface MotorPlace { x: number; y: number; angle: number }
 export interface PartsLayout {
   // turn: steered, in degrees, about an upright pin at tx, ty.
   wheels: { x: number; y: number; z: number; d: number; w: number; tilt?: number; py?: number; pz?: number; turn?: number; tx?: number; ty?: number }[];
-  axles: { x: number; z: number; half: number; d: number; inner?: number | null; camber?: number; pivot?: number }[];
+  axles: { x: number; z: number; half: number; d: number; inner?: number | null; camber?: number; pivot?: number; lean?: number; py?: number }[];
   motor: { x: number; y: number; angle: number; z: number; length: number; width: number; height: number };
   shaft: { x0: number; y0: number; x1: number; y1: number; z: number; d: number };
   // The motor's second shaft, out of its endbell: from the endbell to its end.
@@ -348,7 +352,7 @@ export interface PartsLayout {
   tabs: { x: number; y: number; z: number; length: number; width: number; height: number; angle: number }[];
   // Round parts along the car (drive shafts, couplers, front pinion, belt runs) and across it (pulleys, front crown).
   rods?: { x0: number; x1: number; y: number; z: number; d: number }[];
-  discs?: { x: number; y: number; z: number; d: number; w: number }[];
+  discs?: { x: number; y: number; z: number; d: number; w: number; tilt?: number; py?: number; pz?: number }[];
 }
 // The pod's screw points and base (podLayout).
 export interface PodLayout {
@@ -642,7 +646,7 @@ export function newDesign(scale: Scale = '1/32'): Design {
     feature('centre', { cKind: 'across', cNeck: S(18, 22), cEdge: 3, cGap: 0.8, pinX: 0, cPin: 1.5, cRise: 0.8, cDrop: S(3, 3.75), barX: S(10, 12), cScrew: 2, cTail: 'auto',
       cutL: 16, twRail: 2, twAt: S(7, 8), twThick: 1, twTurn: 3 }, { enabled: false }),
     // A pod on springs, and shock absorbers in the front axle's settings: see springs.ts.
-    feature('podSprings', { spFront: 'coil', spRear: 'coil', spTravel: 1, spFoot: 3.4, spWide: 4.2, spRoom: 4, spWire: S(0.3, 0.35), spOD: S(4.9, 5), spFree: 6, spCoils: 5, spRate: 0, spLoad: S(40, 80), spFrom: 'top',
+    feature('podSprings', { spFront: 'coil', spRear: 'coil', spTravel: 1, spNose: 0.7, psLen: 19, psTravel: 6, psPre: 2, psLean: 40, psY: S(7, 9), psPin: 2.5, psBack: 5, psArm: 2.4, psWide: 6, psRate: 0, psD: 4.4, spFoot: 3.4, spWide: 4.2, spRoom: 4, spWire: S(0.3, 0.35), spOD: S(4.9, 5), spFree: 6, spCoils: 5, spRate: 0, spLoad: S(40, 80), spFrom: 'top',
       mgD: 4, mgT: 1, mgGap: 2.5, mgX: 6.5, mgY: 5, stL: 18, stW: 5, stT: 0.8, stSlot: 0.6, stPre: 0.3 }, { enabled: false }),
     feature('split', { along: round(wb * 0.36), tabs: 2, spread: S(23, 30), depth: 4, neck: 3.5, head: 6, play: 0.15 }, { enabled: false }),
     // A sliding front end, as on Kasaboe's Evo chassis: the front axle and the guide on a part of their own, cut
@@ -735,7 +739,7 @@ function onePieceParts(d: Design) {
 // sit in it). Shortening stops when the front meets the chassis: at e = −gap.
 export function frontEnd(d: Design) {
   const f = find(d.chassis, 'frontEnd');
-  if (!on(f) || d.onePiece || d.chassis.imported) return null;
+  if (!on(f) || d.onePiece || d.raid || d.chassis.imported) return null;
   const p = f.params, s = slide(p.along + p.armLen, p.slotLen, p.slotW, p.slotEnd, p.along + p.holeFrom, p.holes, p.pitch, -p.gap);
   return { p, y: p.armSide, ...s, shorter: s.back, longer: s.forward };
 }
@@ -759,7 +763,7 @@ function slide(rear: number, length: number, width: number, end: number, first: 
 // wheelbase grows by it); a sliding motor moves forward by it.
 export function gearPlaces(d: Design) {
   const up = find(d.pod, 'uprights');
-  if (!on(up) || d.onePiece || d.pod.imported) return null;
+  if (!on(up) || d.onePiece || d.raid || d.pod.imported) return null;
   const p = up.params, mode = p.gearMove;
   if (mode === 'axle' && axleBar(d)) return null;
   if (mode !== 'axle' && !(mode === 'motor' && d.drivetrain.layout === 'sidewinder')) return null;
@@ -783,7 +787,7 @@ export function gearsAtPlaces(d: Design) {
 // The floating body plate: where its four mounts are, how far it floats on them, and its outline from above.
 export function bodyPlate(d: Design) {
   const f = find(d.chassis, 'bodyPlate');
-  if (!on(f) || d.onePiece || d.chassis.imported) return null;
+  if (!on(f) || d.onePiece || d.raid || d.chassis.imported) return null;
   const p = f.params, hx = p.mountX / 2, hy = p.mountY / 2;
   return { p, x0: p.along - p.length / 2, x1: p.along + p.length / 2, half: p.width / 2, mounts: [[p.along - hx, hy], [p.along - hx, -hy], [p.along + hx, hy], [p.along + hx, -hy]], float: Math.max(0, (p.plateHole - p.screw) / 2) };
 }
@@ -804,13 +808,13 @@ export function postsOffTongue(d: Design) {
 
 export function guidePlate(d: Design) {
   const f = find(d.chassis, 'guide');
-  if (!on(f) || f.params.holds !== 'plate' || d.onePiece || d.chassis.imported) return null;
+  if (!on(f) || f.params.holds !== 'plate' || d.onePiece || d.raid || d.chassis.imported) return null;
   const p = f.params, front = p.along - p.plateW / 2, rear = front + Math.max(p.plateL, p.plateW);
   return { p, front, rear, y: p.side, ...slide(rear, p.plateSlot, p.plateSlotW, p.plateSlotEnd, p.along + p.plateHoleFrom, p.plateHoles, p.platePitch) };
 }
 
 // A pod built into the chassis: one part, as on metal chassis (Plafit, Schöler).
-export const builtIn = (d: Design) => !d.onePiece && !d.pod.imported && find(d.pod, 'base')?.params.builtIn === true;
+export const builtIn = (d: Design) => !d.onePiece && !d.raid && !d.pod.imported && find(d.pod, 'base')?.params.builtIn === true;
 // The front axle in bearings: a bearing picked from the library sets the seat and the flange.
 export const frontBearings = (d: Design) => { const f = find(d.chassis, 'frontAxle'); return on(f) && f.params.mount !== 'bracket' && f.params.mount !== 'steer' ? f.params : null; };
 export function useFrontBearing(p: FrontAxleParams, b: Bearing | null | undefined) {
@@ -833,6 +837,18 @@ export const frontTube = (p: FrontAxleParams) => p.mount !== 'bar' && p.tube ===
 export const frontTubeSpread = (p: FrontAxleParams) => round((p.form === 'sphere' ? p.tubeLen - p.ballW + p.bThick : p.tubeLen) - p.bThick, 3);
 
 // A one-piece design: the chassis and the motor bay in one part (onepiece.ts). It starts as Peter's 1:43 chassis.
+// A raid chassis: side plates, four shock absorbers and a shaft in the middle (raid.ts). The plate and the pod of an
+// ordinary design are kept in it, unused.
+export function newRaidDesign(id: RaidStart = 'raid94'): Design {
+  const s = RAIDS[id], d = newDesign(s.scale), wide = (s.wide - s.tyreW) / 2;
+  d.raid = newRaidParts(id);
+  Object.assign(d.car, { wheelbase: s.wheelbase, clearance: s.clearance, axleD: 2.38, frontAxleD: 0 });
+  for (const w of [d.car.front, d.car.rear]) Object.assign(w, { tyreD: s.tyreD, tyreW: s.tyreW, inOut: wide, wheelD: 19 });
+  Object.assign(d.drivetrain, { layout: 'inline', motor: s.motor, offset: 0, faceGap: 12, driven: 'rear', motorAt: 'pod' });
+  Object.assign(d.rules, { name: 'Raid', maxWidth: id === 'raid94' ? 70 : 75, maxLength: 0, maxHeight: 0, maxMagnets: 0, guideLeadMax: 200, minClearance: id === 'raid94' ? 5 : 6 });
+  raidGear(d);
+  return d;
+}
 export function newOnePieceDesign(): Design {
   const d = newDesign('1/43');
   d.name = PETER.name;
@@ -1013,13 +1029,15 @@ export function customUsed(d: Design, part: string): CustomComponents | null {
     take('motor', d.drivetrain.motor);
     take('gear', d.drivetrain.gear);
     take('bearing', find(d.pod, 'uprights')?.params.bearing);
-  } else take('guide', find(d.chassis, 'guide')?.params.guide);
+  } else if (d.raid) { take('motor', d.drivetrain.motor); take('gear', d.drivetrain.gear); take('guide', d.raid.guide); }
+  else take('guide', find(d.chassis, 'guide')?.params.guide);
   return Object.keys(out).length ? out as CustomComponents : null;
 }
 // Moves everything behind the middle of the car with the rear axle, when the wheelbase changes.
 export function moveRear(d: Design, from: number, to: number) {
   const shift = to - from, mid = from / 2;
   if (Math.abs(shift) < 1e-6) return;
+  moveRaidRear(d, from, to);
   const anchored = captureAnchored(d, to);
   // Each outline point follows the nearer axle, unless it is set to follow one (see outline-ring.ts): the front axle
   // keeps it, the rear axle takes it along, and both stretch it with the wheelbase.
@@ -1069,12 +1087,13 @@ export function podRide(d: Design) {
 }
 // The front axle's diameter: its own where it is thinner than the rear one (HO), else the rear one's.
 export const frontAxleD = (d: Design) => (d.car.frontAxleD > 0 ? d.car.frontAxleD : d.car.axleD);
-export const rideClearance = (d: Design) => round(d.onePiece ? rideHeight(d.onePiece, d.car.rear.tyreD) : d.car.clearance - podRide(d), 3);
+export const rideClearance = (d: Design) => round(d.raid ? d.car.clearance : d.onePiece ? rideHeight(d.onePiece, d.car.rear.tyreD) : d.car.clearance - podRide(d), 3);
 // How far the front axle's hole is moved up in its mounts (down when negative).
-export const frontRaise = (d: Design) => { const f = find(d.chassis, 'frontAxle'); return on(f) ? f.params.raise || 0 : 0; };
+export const frontRaise = (d: Design) => { if (d.raid) return 0; const f = find(d.chassis, 'frontAxle'); return on(f) ? f.params.raise || 0 : 0; };
 // How far the rear axle's hole, and the motor with it, is moved up in the pod (down when negative).
-export const rearRaise = (d: Design) => { if (d.onePiece || d.pod.imported) return 0; const f = find(d.pod, 'uprights'); return on(f) ? f.params.raise || 0 : 0; };
+export const rearRaise = (d: Design) => { if (d.onePiece || d.raid || d.pod.imported) return 0; const f = find(d.pod, 'uprights'); return on(f) ? f.params.raise || 0 : 0; };
 export function heights(d: Design): Heights {
+  if (d.raid) { const m = motorOf(d), axle = d.car.rear.tyreD / 2 - d.car.clearance, shaft = axle + d.raid.motor.up; return { axle, shaft, motorBottom: shaft - m.height / 2, frontAxle: d.car.front.tyreD / 2 - d.car.clearance }; }
   if (d.onePiece) { const P = d.onePiece; return { frontAxle: P.front.height, axle: P.rear.height, shaft: P.motor.shaftH }; }
   const axle = d.car.rear.tyreD / 2 - d.car.clearance + rearRaise(d);
   const shaft = axle - d.drivetrain.offset;
@@ -1277,7 +1296,7 @@ export function podLayout(d: Design): PodLayout {
   }
   const lugs = find(d.pod, 'lugs')!.params, base = find(d.pod, 'base')!.params;
   const rearX = d.car.wheelbase + lugs.rearBehindAxle, frontX = rearX - lugs.patternX;
-  const hy = lugs.patternY / 2, fy = lugs.frontY > 0 ? lugs.frontY / 2 : hy, bar = axleBar(d);
+  const hy = lugs.patternY / 2, fy = podPivot(d) ? 0.005 : lugs.frontY > 0 ? lugs.frontY / 2 : hy, bar = axleBar(d);
   const m = motorOf(d), place = motorPlace(d);
   const rad = (place.angle * Math.PI) / 180;
   const seat = find(d.pod, 'motorSeat')?.params ?? { wall: 2, clear: 0.3 };
@@ -1328,8 +1347,8 @@ export function balance(d: Design, built: Built) {
   const density = (MATERIALS as Record<string, Material>)[d.printer.material]?.density ?? 1.24, items: { g: number; x: number; y: number; z: number }[] = [];
   // A one-piece chassis, or one with its motor mount built in, has no pod of its own.
   for (const mesh of [built.chassis, built.pod].filter(Boolean) as BuiltMesh[]) { const c = centroidOf(mesh); items.push({ g: (c.volume / 1000) * density, x: c.x, y: c.y, z: c.z }); }
-  const printed = items.reduce((t, i) => t + i.g, 0), zTop = rideClearance(d) + (d.onePiece ? d.onePiece.plate.panT : find(d.chassis, 'outline')!.params.thickness);
-  for (const f of d.onePiece ? [] : d.chassis.features.filter((x): x is Feature<'holder'> => x.type === 'holder' && on(x) && x.params.mass > 0))
+  const printed = items.reduce((t, i) => t + i.g, 0), zTop = rideClearance(d) + (d.raid ? d.raid.floor.t : d.onePiece ? d.onePiece.plate.panT : find(d.chassis, 'outline')!.params.thickness);
+  for (const f of d.onePiece || d.raid ? [] : d.chassis.features.filter((x): x is Feature<'holder'> => x.type === 'holder' && on(x) && x.params.mass > 0))
     for (const s of f.params.mirror && Math.abs(f.params.side) > 0.01 ? [1, -1] : [1]) items.push({ g: f.params.mass, x: f.params.along, y: s * f.params.side, z: zTop });
   const total = items.reduce((t, i) => t + i.g, 0) || 1, at = (k: 'x' | 'y' | 'z') => items.reduce((t, i) => t + i.g * i[k], 0) / total;
   return { printed, added: total - printed, total, x: at('x'), y: at('y'), z: at('z'), share: (at('x') / d.car.wheelbase) * 100 };
@@ -1337,6 +1356,7 @@ export function balance(d: Design, built: Built) {
 // The bought parts shown as a preview: wheels, axles, motor, gears and guide.
 // Boxes and cylinders in the car frame; `z` values are above the track.
 export function partsLayout(d: Design): PartsLayout {
+  if (d.raid) return raidParts(d);
   if (d.onePiece) return onePieceParts(d);
   if (drivenFront(d)) return turnedParts(d);
   const h = heights(d), z0 = d.car.clearance, wb = d.car.wheelbase, m = motorOf(d), g = gearOf(d), place = motorPlace(d);
@@ -1411,14 +1431,14 @@ function backParts(d: Design, out: PartsLayout) {
 // four-wheel drive by shaft, whose second shaft is the drive's own (Pod › Drivetrain › Front crown and shaft).
 export function backShaft(d: Design) {
   const dt = d.drivetrain;
-  if (d.onePiece || d.pod.imported || shaftFour(d) || !(dt.backLen > 0)) return null;
+  if (d.onePiece || d.raid || d.pod.imported || shaftFour(d) || !(dt.backLen > 0)) return null;
   const m = libraryMotor(d), out = dt.backLen + (dt.shaftFrom === 'back' ? seatWall(d) : 0);
   return { from: m.length / 2, to: m.length / 2 + out, out };
 }
 
 // ------------------------------------------------------------ drive layouts (drive.ts)
 // Which of them a design uses. None works with a one-piece chassis or an imported pod.
-const ownPod = (d: Design) => !d.onePiece && !d.pod.imported;
+const ownPod = (d: Design) => !d.onePiece && !d.raid && !d.pod.imported;
 // Front-wheel drive: the pod is turned round onto the front axle, the rear wheels roll in the axle bracket.
 export const drivenFront = (d: Design) => ownPod(d) && d.drivetrain.driven === 'front';
 // A motor up front, driving the rear crown through a long shaft.
@@ -1580,7 +1600,7 @@ export function beltTensioner(d: Design) {
 // The motor's shaft past its pinion, along the shaft from the motor's centre (null when there is none, or the
 // motor sits up front and its shaft goes into the coupler).
 export function shaftTail(d: Design) {
-  if (d.onePiece || d.pod.imported || frontMotor(d)) return null;
+  if (d.onePiece || d.raid || d.pod.imported || frontMotor(d)) return null;
   const q = podDesign(d), m = motorOf(q), from = reachOf(q) + 2.5, to = m.length / 2 + m.shaftOut;
   return to - from > 0.05 ? { from, to } : null;
 }
@@ -1611,7 +1631,7 @@ function turnedParts(d: Design): PartsLayout {
 
 // The motor's own shaft: the pinion on it, and where its end goes.
 function shaftChecks(d: Design, s: Summary, add: AddCheck) {
-  if (d.onePiece || d.pod.imported) return;
+  if (d.onePiece || d.raid || d.pod.imported) return;
   const dt = d.drivetrain, m = motorOf(d), pin = m.pinionAt ?? m.shaftOut - 2.5, set = typeof dt.shaftLen === 'number' || typeof dt.pinionOn === 'number';
   const anglewinder = dt.layout === 'anglewinder';
   const fm = frontMotor(d);
@@ -1673,7 +1693,7 @@ function shaftChecks(d: Design, s: Summary, add: AddCheck) {
 function driveChecks(d: Design, add: AddCheck) {
   const dt = d.drivetrain, wb = d.car.wheelbase, m = motorOf(d), guide = find(d.chassis, 'guide'), fa = find(d.chassis, 'frontAxle');
   if (!ownPod(d)) {
-    if (!d.onePiece && (dt.driven !== 'rear' || dt.motorAt !== 'pod')) out_soft(add, 'The drive settings are not used', 'An imported pod drives the rear wheels from its own motor: the front motor, front drive and four-wheel drive need a pod Frame builds.');
+    if (!d.onePiece && !d.raid && (dt.driven !== 'rear' || dt.motorAt !== 'pod')) out_soft(add, 'The drive settings are not used', 'An imported pod drives the rear wheels from its own motor: the front motor, front drive and four-wheel drive need a pod Frame builds.');
     return;
   }
   // The span of the front axle's mounts along the car, for the motor and the guide to clear.
@@ -1729,6 +1749,10 @@ function driveChecks(d: Design, add: AddCheck) {
 }
 
 export function summary(d: Design): Summary {
+  if (d.raid) {
+    const L = raidLayout(d), wide = 2 * Math.max(d.car.front.inOut + d.car.front.tyreW / 2, d.car.rear.inOut + d.car.rear.tyreW / 2), on1 = d.raid.arm.on;
+    return { wheelbase: d.car.wheelbase, guideLead: on1 ? d.car.wheelbase - d.raid.arm.guide : null, minX: Math.min(L.x0, on1 ? d.raid.arm.guide - 4 : 0), maxX: L.x1, length: L.x1 - Math.min(L.x0, on1 ? d.raid.arm.guide - 4 : 0), plateWidth: L.yo[0] - L.yo[1], width: Math.max(wide, L.yo[0] - L.yo[1]), clearance: d.car.clearance };
+  }
   if (d.onePiece) {
     const P = d.onePiece, tyres = Math.max(d.car.front.inOut + d.car.front.tyreW / 2, d.car.rear.inOut + d.car.rear.tyreW / 2) * 2;
     return { wheelbase: d.car.wheelbase, guideLead: d.car.wheelbase + P.front.at - P.guide.at, minX: -P.front.at, maxX: P.plate.length - P.front.at, length: P.plate.length, plateWidth: P.plate.panW, width: Math.max(P.plate.panW, tyres), clearance: rideClearance(d) };
@@ -1754,6 +1778,7 @@ export function summary(d: Design): Summary {
 export function unconfirmed(d: Design): string[] {
   // A one-piece chassis brings its own sizes (Peter's are measured from Peter's model); only the motor may be a guess.
   if (d.onePiece) return motorOf(d).confirmed === false ? ['Motor sizes'] : [];
+  if (d.raid) return ['Axle slots and bearings', 'Shock absorbers', ...(guideOf(d, d.raid.guide)?.confirmed === false ? ['Guide hole'] : []), ...(motorOf(d).confirmed === false ? ['Motor sizes'] : [])];
   const out: string[] = [];
   const guide = find(d.chassis, 'guide');
   if (on(guide) && guideOf(d, guide.params.guide)?.confirmed === false) out.push('Guide hole');
@@ -1902,6 +1927,8 @@ export function checks(d: Design): Check[] {
   const s = summary(d), h = heights(podDesign(d)), g = gearOf(d), out: Check[] = [];
   const add = (ok: boolean, title: string, text: string, soft = false) => out.push(soft ? { ok, title, text, soft } : { ok, title, text });
   add(true, `Gear ratio ${(g.gearT / g.pinionT).toFixed(2)} : 1`, `${g.gearT} / ${g.pinionT} · gear Ø${g.gearD} with pinion Ø${g.pinionD}`);
+  // So is a raid chassis (raid.ts); its checks come with the build.
+  if (d.raid) { lengthChecks(d, s, add); if (s.guideLead !== null) add(s.guideLead <= d.rules.guideLeadMax, `Guide lead ${s.guideLead.toFixed(1)} mm`, `Limit: ${d.rules.guideLeadMax} mm.`); return out; }
   // A one-piece chassis is checked by its own rules (onepiece.ts, with the build); the car's limits still apply.
   if (d.onePiece) {
     widthCheck(d, s, add);
@@ -1994,7 +2021,7 @@ export function decodeProject(text: string): Design {
     throw Error('This is not a SlotForge Frame file.');
   }
   if (d?.format !== FORMAT) throw Error('This is not a SlotForge Frame file.');
-  if (d.version > CENTRE_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
+  if (d.version > RAID_VERSION) throw Error('This file was made by a newer SlotForge Frame.');
   if (!d.chassis?.features || !d.pod?.features || !d.car || !d.drivetrain) throw Error('This file is incomplete.');
   return cleanDesign(d);
 }
@@ -2006,14 +2033,15 @@ export function decodeProject(text: string): Design {
 
 const LIMIT = 600;
 const CHOICES: Record<string, string[]> = {
-  spFront: ['coil', 'strip', 'magnet', 'none'], spRear: ['coil', 'none'], spFrom: ['top', 'below'], shLook: ['plain', 'coil'],
+  spFront: ['coil', 'strip', 'magnet', 'none', 'pivot'], spRear: ['coil', 'none', 'shock'], spFrom: ['top', 'below'], shLook: ['plain', 'coil'],
   cKind: ['across', 'twist'], cTail: ['auto', 'inner', 'outer'],
   mountRails: ['none', 'sides', 'ends', 'all'], style: ['closed', 'frame', 'lattice'], struts: ['none', 'axle', 'fan'], shape: ['round', 'bar'], what: ['weight', 'ceramic', 'polymer', 'neo'],
   holder: ['closed', 'snap', 'clamp'], form: ['straight', 'sphere'], mount: ['bracket', 'bearing', 'bar', 'shock', 'steer'], holds: ['boss', 'plate', 'tongue', 'arm'], press: ['leaf', 'coil', 'cable', 'none'], armShape: ['solid', 'vee'], hingeBy: ['pin', 'clips'], headForm: ['angled', 'round', 'square', 'own'], free: ['window', 'nose', 'none'], gearMove: ['none', 'axle', 'motor'], axleForm: ['holes', 'slot'], endbell: ['slots', 'open', 'closed'], flangeAt: ['out', 'in', 'both'], side: ['top', 'under'], zone: ['full', 'centre', 'sides'],
 };
 // Ranges for values where the general ±2000 limit is too loose.
 const RANGE: Record<string, number[]> = {
-  spTravel: [0.2, 2], spFoot: [2.6, 5], spWide: [3, 8], spRoom: [1.5, 12], spWire: [0.1, 1], spOD: [2, 10], spFree: [2, 20], spCoils: [1, 20], spRate: [0, 2000], spLoad: [5, 500], mgD: [2, 10], mgT: [0.5, 5], mgGap: [0.5, 8], mgX: [2, 40], mgY: [3, 20], stL: [8, 40], stW: [2, 12], stT: [0.4, 4], stSlot: [0.3, 2], stPre: [0, 1.5],
+  spNose: [0.2, 3], psLen: [8, 50], psTravel: [0.5, 30], psPre: [0, 15], psLean: [-20, 80], psY: [2, 30], psPin: [1, 6], psBack: [3, 30], psArm: [1, 8], psWide: [3, 20], psRate: [0, 500], psD: [2, 10],
+  spTravel: [0.2, 5], spFoot: [2.6, 5], spWide: [3, 8], spRoom: [1.5, 12], spWire: [0.1, 1], spOD: [2, 10], spFree: [2, 20], spCoils: [1, 20], spRate: [0, 2000], spLoad: [5, 500], mgD: [2, 10], mgT: [0.5, 5], mgGap: [0.5, 8], mgX: [2, 40], mgY: [3, 20], stL: [8, 40], stW: [2, 12], stT: [0.4, 4], stSlot: [0.3, 2], stPre: [0, 1.5],
   floatBy: [0.1, 1.5], kpY: [6, 60], kpAhead: [1.5, 12], kpD: [0.8, 4], gpBack: [3, 25], gpD: [0.6, 3], armL: [5, 25], armA: [-30, 40], stMax: [10, 60],
   shRise: [0.2, 6], shDrop: [0, 4], shWire: [0.1, 1], shOD: [2, 10], shFree: [2, 20], shCoils: [1, 20], shRate: [0, 2000], shLoad: [2, 500], shShim: [0, 3],
   cNeck: [6, 80], cEdge: [2, 12], cGap: [0.3, 3], pinX: [0, 200], cPin: [0.8, 4], cRise: [0.1, 5], cDrop: [0, 15], barX: [0, 80], cScrew: [1, 4], cutL: [6, 60], twRail: [0.8, 10], twAt: [4, 30], twThick: [0.4, 10], twTurn: [0.5, 15],
@@ -2147,7 +2175,8 @@ export function cleanDesign(raw: any): Design {
   for (const w of ['front', 'rear'] as const) if (typeof raw.car?.[w]?.wheelD !== 'number') d.car[w].wheelD = insertOf(d, w).base.wheelD;
   d.wing = cleanWing(raw.wing, scale);
   d.wings = (Array.isArray(raw.wings) ? raw.wings : []).slice(0, 12).filter((q: unknown) => q && typeof q === 'object' && (q as { wing?: unknown }).wing).map((q: { name?: unknown; wing: unknown }, i: number) => ({ name: typeof q.name === 'string' && q.name.trim() ? q.name.trim().slice(0, 60) : `Wing ${i + 1}`, wing: cleanWing(q.wing, scale) }));
-  if (raw.onePiece && typeof raw.onePiece === 'object') {
+  if (raw.raid && typeof raw.raid === 'object') d.raid = cleanRaid(raw.raid);
+  else if (raw.onePiece && typeof raw.onePiece === 'object') {
     d.onePiece = cleanOnePiece(raw.onePiece);
     d.car.wheelbase = d.onePiece.rear.wheelbase;
   }
@@ -2175,6 +2204,8 @@ export function cleanDesign(raw: any): Design {
   }
   if (Object.keys(custom).length) d.custom = custom as CustomComponents;
   if (Object.hasOwn(GEARS, raw.drivetrain?.layout)) d.drivetrain.layout = raw.drivetrain.layout;
+  // A raid chassis has its motor lengthwise or across, and a guide that is there.
+  if (d.raid) { if (d.drivetrain.layout !== 'inline') d.drivetrain.layout = 'sidewinder'; if (!guideOf(d, d.raid.guide)) d.raid.guide = 'slotit'; }
   const motor = raw.drivetrain?.motor;
   if (Object.hasOwn(MOTORS, motor ?? '') || own(d, 'motor', motor)) d.drivetrain.motor = motor;
   // A drive shaft runs in line with the car: a motor up front, or four-wheel drive by shaft, is inline.
@@ -2198,7 +2229,7 @@ export function cleanDesign(raw: any): Design {
   if (pi) d.pod.imported = pi;
   const body = cleanBody(raw.body);
   if (body) d.body = body;
-  const guide = d.onePiece ? undefined : cleanGuide(raw.guide);
+  const guide = d.onePiece || d.raid ? undefined : cleanGuide(raw.guide);
   if (guide) d.guide = guide;
   return d;
 }
@@ -2221,8 +2252,8 @@ export function cleanPart(kind: string, data: any, hasMesh?: boolean) {
     return { drivetrain: d.drivetrain, features: d.pod.features, ...extra(d, 'pod') };
   }
   const imported = hasMesh ? cleanImported('chassis', data.imported) : null;
-  const d = cleanDesign({ scale: data.scale, car: data.car, rules: data.rules, custom: data.custom, chassis: { features: data.features }, onePiece: imported ? undefined : data.onePiece });
-  return { ...(imported ? { imported } : {}), car: d.car, rules: d.rules, features: d.chassis.features, ...(d.onePiece ? { onePiece: d.onePiece } : {}), ...extra(d, 'chassis') };
+  const d = cleanDesign({ scale: data.scale, car: data.car, rules: data.rules, custom: data.custom, chassis: { features: data.features }, onePiece: imported ? undefined : data.onePiece, raid: imported ? undefined : data.raid, ...(data.raid ? { drivetrain: data.drivetrain } : {}) });
+  return { ...(imported ? { imported } : {}), car: d.car, rules: d.rules, features: d.chassis.features, ...(d.onePiece ? { onePiece: d.onePiece } : {}), ...(d.raid ? { raid: d.raid, drivetrain: d.drivetrain } : {}), ...extra(d, 'chassis') };
 }
 
 export function createHistory<T>(limit = 80) {

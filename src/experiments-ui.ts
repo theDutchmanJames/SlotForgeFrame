@@ -1,14 +1,15 @@
 // The Experiments menu: the flex test, and the chassis whose middle moves. Their panels, what they draw over the top view,
 // and how the chassis stands in 3D while they are open.
 import FlexWorker from './flex.worker.ts?worker&inline';
-import { find, on, guideOf, partsLayout, heights, type Built, type BuiltMesh, type Design, type Feature } from './model.ts';
+import { find, on, guideOf, partsLayout, podLayout, heights, type Built, type BuiltMesh, type Design, type Feature } from './model.ts';
 import { centreBlocked, centreOf, centreTurn, flexAsk, joinMeshes, neckHalf, postsOffCentre, railMost, turnMesh, type CentreInfo, type CentreParams, type FlexPart } from './centre.ts';
-import { SADDLE, coilSolid, magnetPush, podRate, podSprings, podSpringsBlocked, shockRate, shockRoom, shockShape, sleeve, stripRate, stripStrain, toShocks, fromShocks, towerFor, toSteer, type PodSpringParams } from './springs.ts';
+import { SADDLE, coilSolid, magnetPush, podRate, podShocks, podSprings, podSpringsBlocked, shockRate, shockRoom, shockShape, sleeve, stripRate, stripStrain, flatTail, toShocks, fromShocks, towerFor, toSteer, type PodSpringParams } from './springs.ts';
 import { STRIP, fromStrip, stiffnessOf, type FlexAsk, type FlexResult, type LightAsk, type LightResult } from './flex.ts';
 import { PLATES, cellsOf, lightenBlocked, ownPlate, plateWith, platePlan, reallyOpen, withPlate } from './lighten.ts';
 import type { AreaInfo, PlateAreas } from './plate-areas.ts';
 import { TIGHTEST, curveAngles, fitSteer, postsOffRods, steerBlocked, steerError, steerPoints, steerShape, steering } from './steer.ts';
 import { MATERIALS } from './components.ts';
+import { SHOCKS } from './raid.ts';
 
 type Html = (...a: any[]) => string;
 type BuiltMore = Built & { print: { chassis: BuiltMesh }; centre?: CentreInfo | null; flex?: BuiltMesh | null; poses?: { front: BuiltMesh; rear: BuiltMesh; rails: BuiltMesh } | null; extras?: { name: string; mesh: BuiltMesh; part?: string; show?: boolean }[] };
@@ -49,7 +50,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   // Asked for whenever its panel is drawn; works only when the chassis, the part or the material is another one.
   function want() {
     const d = D.design(), b = D.built();
-    if (!b || D.failed() || d.onePiece || d.chassis.imported) { stop(); Object.assign(flex, { result: null, error: null, of: null, key: '', fine: false }); return; }
+    if (!b || D.failed() || d.onePiece || d.raid || d.chassis.imported) { stop(); Object.assign(flex, { result: null, error: null, of: null, key: '', fine: false }); return; }
     if (D.busy()) return;
     const key = `${partNow()} ${Eof(d)}`;
     if (flex.of === b && flex.key === key) return;
@@ -113,7 +114,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   }
   function flexPanel(d: Design) {
     const top = D.head('Experiments', 'Flex test', 'How much the chassis twists and bends. Twist helps in the corner, bend coming out of it. For comparing one chassis with the next.');
-    if (d.onePiece || d.chassis.imported) return top + `<div class="note">${d.onePiece ? 'Not for a one-piece chassis yet.' : 'Not for a chassis from an STL.'}</div>`;
+    if (d.onePiece || d.raid || d.chassis.imported) return top + `<div class="note">${d.onePiece ? 'Not for a one-piece chassis yet.' : 'Not for a chassis from an STL.'}</div>`;
     want();
     const c = D.built()?.centre, sw = (list: [string, string][], now: string, act: string) => `<div class="seg olcorner" role="group">${list.map(([v, l]) => `<button class="${v === now ? 'on' : ''}" data-act="exp" data-do="${act}" data-v="${v}" aria-pressed="${v === now}">${l}</button>`).join('')}</div>`, E = Eof(d), own = fromStrip(strip.grams, strip.sag, strip.thick), mat = MATERIALS[d.printer.material].name;
     return top + D.S('res', 'Result', '', `${c?.kind === 'across' ? sw([['outer', 'Outer part'], ['inner', 'Inner part']], flex.part, 'part') + '<div class="hint">The two parts turn on their pins, so each is tested by itself.</div>' : ''}
@@ -137,7 +138,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   const upNow = (p: CentreParams) => (pos >= 0 ? pos * p.cRise : pos * p.cDrop);
   function centrePanel(d: Design) {
     const f = find(d.chassis, 'centre'), top = D.head('Experiments', 'Moving centre', 'Lets the front of the car roll or lift while the guide stays in the slot.');
-    if (d.onePiece || !f) return top + '<div class="note">Not for a one-piece chassis: its motor sits in the plate.</div>';
+    if (d.onePiece || d.raid || !f) return top + '<div class="note">Not for a one-piece chassis: its motor sits in the plate.</div>';
     const p = f.params as CentreParams, now = on(f) ? p.cKind : 'off', across = p.cKind === 'across', why = on(f) ? centreBlocked(d) : [], n = D.num, P = (k: string) => D.P(f, k), c = why.length ? null : D.built()?.centre ?? null;
     const pick = D.tilesOf([
       ['off', 'Off', '<rect x="4" y="7" width="26" height="10" rx="2"/>'],
@@ -286,7 +287,16 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   const zig = (x: number, w: number, a: number, b: number, n = 5) => `<path class="rspring" d="M${r2(x - w)} ${r2(-a)}${Array.from({ length: 2 * n }, (_, i) => `L${r2(x + (i % 2 ? -w : w))} ${r2(-(a + ((b - a) * (i + 1)) / (2 * n)))}`).join('')}"/>`;
   const bx = (x0: number, a: number, x1: number, b: number, cls: string) => `<rect class="${cls}" x="${r2(Math.min(x0, x1))}" y="${r2(-Math.max(a, b))}" width="${r2(Math.abs(x1 - x0))}" height="${r2(Math.abs(b - a))}"/>`;
   // Cut through one pod screw: the chassis, the pod's lug, the sleeve, and what presses the lug down.
+  // The pod from the side, on its shocks: the chassis, the pod turned on its nose, the shock and the wheel.
+  function podDrawing(d: Design, p: PodSpringParams) {
+    const q = podShocks(d)!, t = find(d.chassis, 'outline')!.params.thickness, z0 = d.car.clearance, lay = podLayout(d), nose = Math.min(...lay.points.map((a) => a[0])), rear = Math.max(...lay.points.map((a) => a[0])), up = lift * p.spTravel, turn = Math.atan(up / Math.max(1, rear - nose)), R0 = d.car.rear.tyreD / 2, wb = d.car.wheelbase, L = partsLayout(d), x1 = Math.max(q.top.x + p.psWide, wb + R0) + 4, hi = Math.max(q.top.z + p.psWide, 2 * R0 + up) + 5, at = (x: number, z: number) => [x - (z - q.seat) * Math.sin(turn), z + (x - nose) * Math.sin(turn)];
+    const [ex, ez] = at(q.x, q.low), deg = (-turn * 180) / Math.PI;
+    const s = bx(nose - 14, z0, x1 - 1, z0 + t, 'rplate') + `<path class="rarmline" style="stroke-width:${p.psWide * 0.7}" d="M${r2(q.top.x - 1)} ${r2(-z0 - t)}L${r2(q.top.x)} ${r2(-q.top.z)}"/><g transform="rotate(${r2(deg)} ${r2(nose)} ${r2(-q.seat)})">` + `<circle class="rtyre" cx="${wb}" cy="${r2(-R0)}" r="${R0}"/>` + bx(lay.x0, z0, lay.x1, q.seat + q.lugT, 'rpod') + bx(nose - 3, q.seat, q.x + 2, q.seat + q.lugT, 'rpod') + bx(L.motor.x - 10, L.motor.z - L.motor.height / 2, L.motor.x + 10, L.motor.z + L.motor.height / 2, 'rmotor') + `</g><path class="rsteel" style="stroke-width:3" d="M${r2(ex)} ${r2(-ez)}L${r2(q.top.x)} ${r2(-q.top.z)}"/><circle class="raxle" cx="${r2(ex)}" cy="${r2(-ez)}" r="1.2"/><circle class="raxle" cx="${r2(q.top.x)}" cy="${r2(-q.top.z)}" r="1.2"/>`;
+    return `<svg class="ridesvg" viewBox="${r2(nose - 14)} ${r2(-hi)} ${r2(x1 - nose + 14)} ${r2(hi + 1)}" role="img" aria-label="The pod from the side: its tail ${D.f1(up)} mm up">${s}<text x="${r2(nose - 12)}" y="${r2(-hi + 5)}" style="font-size:4px;stroke-width:.8px">${up > 0.02 ? `tail ${D.f1(up)} mm up` : 'at rest'}</text></svg>`;
+  }
+  const flatten = (d: Design) => { const said = flatTail(d); if (said.length) D.toast(`${said[0][0].toUpperCase()}${said[0].slice(1)}. Undo puts it back.`); };
   function screwDrawing(d: Design, p: PodSpringParams) {
+    if (podShocks(d)) return podDrawing(d, p);
     const kind = p.spFront === 'strip' || p.spFront === 'magnet' ? p.spFront : 'coil', t = find(d.chassis, 'outline')!.params.thickness, lug = find(d.pod, 'lugs')!.params.lugT, up = lift * p.spTravel, h = sleeve(p, lug, kind), pre = kind === 'strip' ? p.stPre + up : 0, f = p.spFoot / 2, w = p.spWide / 2, top = t + pre + h.top;
     let s = '';
     if (kind === 'strip') {
@@ -304,7 +314,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   const coilRows = (f: Feature, n: Html, k: Record<string, string>) => `<div class="g2">${n('Wire', D.P(f, k.wire), 'mm', { min: 0.1, max: 1 })}${n('Outside', D.P(f, k.od), 'mm', { min: 2, max: 10 })}${n('Length, loose', D.P(f, k.free), 'mm', { min: 2, max: 20 })}${n('Turns', D.P(f, k.coils), '', { min: 1, max: 20 })}${n('Measured: g per mm (0: worked out)', D.P(f, k.rate), 'g', { min: 0 })}</div>`;
   function springsPanel(d: Design) {
     const f = find(d.chassis, 'podSprings'), top = D.head('Experiments', 'Sprung pod', 'Springs press the pod on the chassis. Over a bump or in a corner it moves by itself, so the rear wheels stay down.');
-    if (d.onePiece || !f) return top + '<div class="note">Not for a one-piece chassis: it has no pod.</div>';
+    if (d.onePiece || d.raid || !f) return top + '<div class="note">Not for a one-piece chassis: it has no pod.</div>';
     const p = f.params as PodSpringParams, P = (k: string) => D.P(f, k), n = D.num, on1 = on(f), why = on1 ? podSpringsBlocked(d) : [], now = on1 ? p.spFront : 'off', live = podSprings(d);
     const pick = `<label class="f">At the front screws</label>` + D.tilesOf([
       ['off', 'Off', '<rect x="4" y="7" width="26" height="10" rx="2"/>'],
@@ -312,13 +322,18 @@ export function createExperimentsUI(D: ExperimentsDeps) {
       ['magnet', 'Magnets', '<rect x="9" y="4" width="16" height="5"/><rect x="9" y="15" width="16" height="5"/><path d="M17 14v-4M14 12l3-2 3 2"/>'],
       ['strip', 'Printed springs', '<path d="M3 18h8c8 0 8-8 16-8h4"/><circle cx="28" cy="10" r="2"/>'],
       ['none', 'Loose', '<circle cx="17" cy="12" r="6"/><circle cx="17" cy="12" r="2"/>'],
+      ['pivot', 'On a pivot', '<circle cx="7" cy="14" r="3"/><path d="M10 13l18-7M10 15h18"/>'],
     ], now, 'springs');
     if (!on1) return top + pick + '<div class="note">Pick one to switch it on. Coil springs at all four screws are the usual way, and the easiest. The pod’s lugs get wider holes for it.</div>';
-    const rate = podRate(p), press = Math.max(0, rate * (p.spFree - p.spRoom)), E = Eof(d), k = stripRate(p.stL, p.stW, p.stT, E), coils = p.spRear === 'coil' || p.spFront === 'coil', g = (v: number) => `${Math.round(v)} g`;
-    return top + pick + `<label class="f">At the rear screws</label>${seg([['coil', 'Coil springs'], ['none', 'Loose']], p.spRear, 'rear')}` + why.map((w) => `<div class="note warn">${D.esc(w)}</div>`).join('') +
+    const rate = podRate(p), press = Math.max(0, rate * (p.spFree - p.spRoom)), E = Eof(d), k = stripRate(p.stL, p.stW, p.stT, E), coils = p.spRear === 'coil' || p.spFront === 'coil', sh = podShocks(d), g = (v: number) => `${Math.round(v)} g`;
+    return top + pick + `<label class="f">At the rear screws</label>${seg([['coil', 'Coil springs'], ['shock', 'Shocks'], ['none', 'Loose']], p.spRear, 'rear')}` + why.map((w) => `<div class="note warn">${D.esc(w)}</div>`).join('') +
       D.S('move', 'How it moves', `lifts ${D.f2(p.spTravel)}`, `<div id="springbox">${live ? screwDrawing(d, p) : ''}</div>
         ${live ? `<div class="centreslide"><span>at rest</span><input type="range" min="0" max="1" step="0.05" value="${lift}" data-exp="lift" aria-label="How far the pod is up"><span>up</span></div>` : ''}
-        <div class="g2">${n('The pod lifts, at most', P('spTravel'), 'mm', { min: 0.2, max: 2 })}</div>`, { open: true }) +
+        <div class="g2">${n('The pod lifts, at most', P('spTravel'), 'mm', { min: 0.2, max: 5 })}${p.spFront === 'pivot' ? n('Play of the nose, in height', P('spNose'), 'mm', { min: 0.2, max: 3 }) : ''}</div>${p.spFront === 'pivot' ? '<div class="hint">One screw in the middle of the pod’s nose holds it, and the pod tips and rolls on that. The rear screws guide it and set how far it goes.</div>' : ''}`, { open: true }) +
+      (sh ? D.S('pods', 'Shock absorbers', `${D.f2(p.psLen)} long · ${D.f1(sh.rate)} g per mm`, `<label class="f">Size<select class="num" data-exp="podshock">${[['', 'My own sizes'], ...Object.entries(SHOCKS).map(([id, s]) => [id, s.name])].map(([v, l]) => `<option value="${v}" ${v === (Object.entries(SHOCKS).find(([, s]) => s.len === p.psLen && s.travel === p.psTravel)?.[0] ?? '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="g2">${n('Length at its longest', P('psLen'), 'mm', { min: 8, max: 50 })}${n('Travel', P('psTravel'), 'mm', { min: 0.5, max: 30 })}${n('Pressed in, at rest', P('psPre'), 'mm', { min: 0, max: 15 })}${n('Leans back', P('psLean'), '°', { min: -20, max: 80 })}${n('Out from the middle', P('psY'), 'mm', { min: 2, max: 30 })}${n('Behind the rear screws', P('psBack'), 'mm', { min: 3, max: 30 })}${n('Pins Ø', P('psPin'), 'mm', { min: 1, max: 6 })}${n('Shock Ø', P('psD'), 'mm', { min: 2, max: 10 })}${n('Arms and ears, thickness', P('psArm'), 'mm', { min: 1, max: 8 })}${n('Arms, width', P('psWide'), 'mm', { min: 3, max: 20 })}${n('Your spring (0: worked out)', P('psRate'), 'g/mm', { min: 0, max: 500 })}${n('Weight on the rear screws', P('spLoad'), 'g', { min: 5 })}</div>
+        ${D.kv([['Pressed in with the pod up', `${D.f1(p.psPre + sh.pressed)} of ${D.f2(p.psTravel)} mm`], ['Spring that suits', `${D.f1(sh.want)} g per mm`], ['The arms reach', `${D.f1(sh.top.z + p.psWide / 2)} mm over the track`], ['Pins', `${D.f1(2 * (sh.ear + p.psArm))} and ${D.f1(2 * (sh.arm + p.psArm))} mm long`]])}
+        <div class="hint">A softer spring lets the car sink a little on its shocks. Then the rear wheels can drop as well as rise.</div>`, { open: true }) : '') +
       (coils ? D.S('coil', 'Coil springs', `${D.f1(rate)} g per mm · press ${g(press)} each`, coilRows(f, n, { wire: 'spWire', od: 'spOD', free: 'spFree', coils: 'spCoils', rate: 'spRate' }) + `<div class="g2">${n('Room for the spring', P('spRoom'), 'mm', { min: 1.5, max: 12 })}${p.spRear === 'coil' ? n('Weight on the rear screws', P('spLoad'), 'g', { min: 5 }) : ''}</div>
         ${D.kv([['Each presses, at rest', g(press)], ['With the pod up', g(rate * (p.spFree - p.spRoom + p.spTravel))], ['Squashed solid', `${D.f1(coilSolid(p.spWire, p.spCoils))} mm`]])}
         <div class="hint">Less room presses harder. The weight is that of the chassis and body on the rear screws.</div>`) : '') +
@@ -331,7 +346,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
       D.S('sleeve', 'Sleeves and screws', `Ø${D.f2(p.spFoot)} and ${D.f2(p.spWide)}`, `<div class="g2">${n('Foot, through the lug', P('spFoot'), 'mm', { min: 2.6, max: 5 })}${n('Wide part, the stop', P('spWide'), 'mm', { min: 3, max: 8 })}</div>
         <label class="f">The screws go in</label>${seg([['top', 'From above'], ['below', 'From below, with a nut']], p.spFrom, 'from')}
         <div class="hint">${p.spFrom === 'top' ? 'They bite in the chassis, through the sleeve and a washer.' : 'Countersunk screws from underneath, and a lock nut on the washer. Holds better in a thin plate.'} Tighten them fully: the sleeve sets the travel, not the screw. A loose screw’s sleeve leaves 0.2 mm of play.</div>`) +
-      D.S('need', 'What you need', '', D.kv([['Screws', `4 × M2, about ${Math.ceil(sleeve(p, find(d.pod, 'lugs')!.params.lugT, coils ? 'coil' : p.spFront).top + find(d.chassis, 'outline')!.params.thickness + (p.spFrom === 'below' ? 2.4 : 0.2))} mm`], ['Washers', 'M2, one for each'], ...(coils ? [['Springs', String((p.spFront === 'coil' ? 2 : 0) + (p.spRear === 'coil' ? 2 : 0))]] : []), ...(p.spFront === 'magnet' ? [['Magnets', `4, Ø${D.f2(p.mgD)} × ${D.f2(p.mgT)}, and 2 × M2 for the bridge`]] : []), ...(p.spFront === 'strip' ? [['For the stops', '2 × M2, 5 mm']] : []), ['Prints', ['sleeves', ...(p.spFront === 'magnet' ? ['magnet bridge'] : []), ...(p.spFront === 'strip' ? ['spring stops'] : [])].join(', ')]]) + '<div class="hint">Make sure no screw comes out under the car.</div>') +
+      D.S('need', 'What you need', '', D.kv([...(sh ? [['Shock absorbers', '2'], ['Steel pins', `2 × ${D.f2(p.psPin)} mm`]] : []), ['Screws', `${p.spFront === 'pivot' ? 3 : 4} × M2, about ${Math.ceil(sleeve(p, find(d.pod, 'lugs')!.params.lugT, coils ? 'coil' : p.spRear === 'shock' ? 'shock' : p.spFront).top + find(d.chassis, 'outline')!.params.thickness + (p.spFrom === 'below' ? 2.4 : 0.2))} mm`], ['Washers', 'M2, one for each'], ...(coils ? [['Springs', String((p.spFront === 'coil' ? 2 : 0) + (p.spRear === 'coil' ? 2 : 0))]] : []), ...(p.spFront === 'magnet' ? [['Magnets', `4, Ø${D.f2(p.mgD)} × ${D.f2(p.mgT)}, and 2 × M2 for the bridge`]] : []), ...(p.spFront === 'strip' ? [['For the stops', '2 × M2, 5 mm']] : []), ['Prints', ['sleeves', ...(p.spFront === 'magnet' ? ['magnet bridge'] : []), ...(p.spFront === 'strip' ? ['spring stops'] : [])].join(', ')]]) + '<div class="hint">Make sure no screw comes out under the car.</div>') +
       D.about('<div class="note">The pod stands on the rear wheels, and the rear of the chassis hangs on its screws. When a wheel is pushed up, the pod comes off its mounts against the springs, and the chassis stays calmer.</div>', '<div class="note">The chassis sinks as far as the pod lifts, so Final check takes that off the clearance. Works together with a moving centre: use coil springs then.</div>');
   }
   function shockDrawing(d: Design) {
@@ -342,7 +357,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   }
   function shocksPanel(d: Design) {
     const f = find(d.chassis, 'frontAxle'), top = D.head('Experiments', 'Shock absorbers', 'Each front wheel on a spring of its own, in a tower on the chassis. For raid and rally cars first.');
-    if (d.onePiece || d.chassis.imported || !f) return top + '<div class="note">Not for a one-piece chassis, or a chassis from an STL.</div>';
+    if (d.onePiece || d.raid || d.chassis.imported || !f) return top + '<div class="note">Not for a one-piece chassis, or a chassis from an STL.</div>';
     const p = f.params as Feature<'frontAxle'>['params'], on1 = on(f) && p.mount === 'shock', P = (k: string) => D.P(f, k), n = D.num;
     const pick = D.tilesOf([['off', 'Off', '<rect x="8" y="8" width="5" height="10"/><rect x="21" y="8" width="5" height="10"/><path d="M4 12h26"/>'], ['on', 'Shock absorbers', '<path d="M6 20V9h8v11M20 20V9h8v11M4 15h26M7 8l6-1M7 5l6-1M21 8l6-1M21 5l6-1"/>']], on1 ? 'on' : 'off', 'shocks');
     if (!on1) return top + pick + '<div class="note">They take the place of the front axle’s mounts. The spring sits above the axle, because the chassis hangs on it.</div>';
@@ -373,7 +388,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   const steerRead = (d: Design) => { const p = steerShape(d).p, g = turn * p.stMax, [a, b] = ([1, -1] as const).map((s) => Math.abs(steerPoints(d, g, s).turn)); return D.kv([['Guide', `${Math.round(Math.abs(g))}°`], ['Inner wheel', `${D.f1(Math.max(a, b))}°`], ['Outer wheel', `${D.f1(Math.min(a, b))}°`]]); };
   function steerPanel(d: Design) {
     const f = find(d.chassis, 'frontAxle'), top = D.head('Experiments', 'Steering', 'The front wheels turn with the guide. It looks great, and does not make the car faster.');
-    if (d.onePiece || d.chassis.imported || !f) return top + '<div class="note">Not for a one-piece chassis, or a chassis from an STL.</div>';
+    if (d.onePiece || d.raid || d.chassis.imported || !f) return top + '<div class="note">Not for a one-piece chassis, or a chassis from an STL.</div>';
     const p = f.params as Feature<'frontAxle'>['params'], on1 = on(f) && p.mount === 'steer', P = (k: string) => D.P(f, k), n = D.num, why = on1 ? steerBlocked(d) : [], ok = !!steering(d);
     const pick = D.tilesOf([['off', 'Off', '<rect x="5" y="5" width="5" height="14"/><rect x="24" y="5" width="5" height="14"/><path d="M10 12h14"/>'], ['on', 'Steers', '<rect x="5" y="5" width="5" height="14" transform="rotate(20 7 12)"/><rect x="24" y="5" width="5" height="14" transform="rotate(20 26 12)"/><path d="M17 3v5l-8 6M17 8l8 6"/>']], on1 ? 'on' : 'off', 'steer');
     if (!on1) return top + pick + '<div class="note"><b>Before you start:</b> the plate gets larger front arches, and the front body mount may have to move, so a body you already have may not fit. It takes small steel parts and some patience.</div>';
@@ -415,7 +430,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
     }
     const deg = (v: number) => (Math.atan(v) * 180) / Math.PI;
     // The pod stays on its wheels while the chassis sinks; the nose turns about the rear axle.
-    if (D.tool() === 'springs') { const p = podSprings(d); if (!p || lift < 0.01) return null; const P = Float32Array.from(b.chassis.positions); for (let k = 2; k < P.length; k += 3) P[k] -= lift * p.spTravel; return { chassis: { positions: P, indices: b.chassis.indices }, pod: b.pod ?? null, guide: -lift * p.spTravel }; }
+    if (D.tool() === 'springs') { const p = podSprings(d); if (!p || lift < 0.01) return null; const P = Float32Array.from(b.chassis.positions), pts = podLayout(d).points.map((q) => q[0]), nose = Math.min(...pts), arm = Math.max(1, Math.max(...pts) - nose); for (let k = 2; k < P.length; k += 3) P[k] -= lift * p.spTravel * (p.spFront === 'pivot' ? (P[k - 2] - nose) / arm : 1); return { chassis: { positions: P, indices: b.chassis.indices }, pod: b.pod ?? null, guide: -lift * p.spTravel }; }
     if (D.tool() === 'shocks') { const f = find(d.chassis, 'frontAxle'); if (!on(f) || f.params.mount !== 'shock' || Math.abs(sink) < 0.01) return null; const by = sink > 0 ? sink * f.params.shRise : sink * f.params.shDrop, z = d.car.clearance + heights(d).axle, a = -deg(by / d.car.wheelbase); return { chassis: turnMesh(b.chassis, d.car.wheelbase, z, a), pod: b.pod ? turnMesh(b.pod, d.car.wheelbase, z, a) : null, guide: -by }; }
     if (D.tool() === 'steer') {
       const p = steering(d), kn = b.extras?.find((e) => e.name === 'steering knuckles')?.mesh;
@@ -449,7 +464,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
     pose: () => (D.tool() === 'centre' ? `c${pos}` : D.tool() === 'flex' && flex.bent ? 'f' : D.tool() === 'springs' ? `s${lift}` : D.tool() === 'shocks' ? `k${sink}` : D.tool() === 'steer' ? `t${turn}` : ''),
     // Over the top view, in the drawing's own millimetres.
     over() { const m = flex.result?.map; return D.tool() === 'flex' && m && current() ? `<image pointer-events="none" href="${flex.image}" x="${r2(m.x0)}" y="${r2(m.y0)}" width="${r2(m.nx * m.size)}" height="${r2(m.ny * m.size)}" preserveAspectRatio="none"/>` : ''; },
-    describeSprings: (p: PodSpringParams) => `${{ coil: 'coil springs', magnet: 'magnets', strip: 'printed springs', none: 'loose' }[p.spFront]} · lifts ${D.f2(p.spTravel)}`,
+    describeSprings: (p: PodSpringParams) => `${{ coil: 'coil springs', magnet: 'magnets', strip: 'printed springs', none: 'loose', pivot: 'on a pivot' }[p.spFront]}${p.spRear === 'shock' ? ', shocks' : ''} · lifts ${D.f2(p.spTravel)}`,
     describe: (p: CentreParams) => (p.cKind === 'across' ? `in two parts · guide down ${D.f2(p.cDrop)}` : `twisting · ${D.f1(p.twTurn)}° each way`),
     mounts(quiet = false) { const n = postsOffCentre(D.design()); if (!quiet) D.toast(n ? `${n} body mount${n > 1 ? 's' : ''} moved.` : 'The body mounts are all in a good place.'); return n; },
     act(el: Acted) {
@@ -478,8 +493,8 @@ export function createExperimentsUI(D: ExperimentsDeps) {
           light.applied = plateKey(d);
           return D.commit();
         }
-        case 'springs': { const f = find(d.chassis, 'podSprings')!; f.enabled = v !== 'off'; if (v !== 'off') f.params.spFront = v as PodSpringParams['spFront']; lift = 0; return D.commit(); }
-        case 'rear': find(d.chassis, 'podSprings')!.params.spRear = v === 'none' ? 'none' : 'coil'; return D.commit();
+        case 'springs': { const f = find(d.chassis, 'podSprings')!; f.enabled = v !== 'off'; if (v !== 'off') { f.params.spFront = v as PodSpringParams['spFront']; if (v === 'pivot') { f.params.spRear = 'shock'; f.params.spTravel = Math.max(f.params.spTravel, Math.min(3, Math.floor((d.car.clearance - 0.6) * 10) / 10)); flatten(d); } } lift = 0; return D.commit(); }
+        case 'rear': find(d.chassis, 'podSprings')!.params.spRear = v === 'none' || v === 'shock' ? v : 'coil'; if (v === 'shock') flatten(d); return D.commit();
         case 'from': find(d.chassis, 'podSprings')!.params.spFrom = v === 'below' ? 'below' : 'top'; return D.commit();
         case 'look': find(d.chassis, 'frontAxle')!.params.shLook = v === 'coil' ? 'coil' : 'plain'; return D.commit();
         case 'shocks': { const f = find(d.chassis, 'frontAxle')!; sink = 0; if (v === 'on') { f.enabled = true; toShocks(d); } else fromShocks(d); return D.commit(); }
@@ -507,6 +522,7 @@ export function createExperimentsUI(D: ExperimentsDeps) {
       if (live) return;
       if (k === 'ends') { light.ends = el.checked; Object.assign(light, { rows: [], result: null }); lightStop(); return D.panel(); }
       if (k === 'plate') { if (light.busy) lightStop(); Object.assign(light, { pick: el.value, result: null }); return D.panel(); }
+      if (k === 'podshock') { const q = SHOCKS[el.value], f = find(d.chassis, 'podSprings')!; if (q) { Object.assign(f.params, { psLen: q.len, psTravel: q.travel, psPin: q.pin }); D.commit(); } return; }
       if (k === 'keep') { if (Number.isFinite(v)) light.keep = Math.round(Math.min(99, Math.max(10, v))); lightAim(); return D.panel(); }
       if (k === 'bent') { flex.bent = el.checked; return D.sync(); }
       if (Number.isFinite(v)) {

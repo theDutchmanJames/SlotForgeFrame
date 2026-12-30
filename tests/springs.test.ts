@@ -148,5 +148,5 @@ test('files: version 5, and older designs keep their plain mounts', () => {
   const raw = JSON.parse(encodeProject(a)), p = raw.chassis.features.find((f: { type: string }) => f.type === 'podSprings').params;
   Object.assign(p, { spFront: '<b>', spTravel: 1e9, spWire: 'x' });
   const z = find(decodeProject(JSON.stringify(raw)).chassis, 'podSprings')!.params;
-  assert.deepEqual([z.spFront, z.spTravel, z.spWire], ['coil', 2, 0.3]);
+  assert.deepEqual([z.spFront, z.spTravel, z.spWire], ['coil', 5, 0.3]);
 });

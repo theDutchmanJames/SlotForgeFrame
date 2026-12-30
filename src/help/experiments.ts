@@ -37,7 +37,7 @@ export default [
     tool: 'springs',
     title: 'Sprung pod',
     note: 'The pod pressed on the chassis by coil springs, magnets or printed springs, so it can move by itself over bumps and in corners.',
-    words: 'suspension sprung pod motor pod springs coil spring sleeve washer lock nut magnets magnetic suspension repel push neodymium leaf spring printed spring strip travel preload stiffness gram soft hard float rock experiments',
+    words: 'pivot nose rear shock absorbers shocks suspension sprung pod motor pod springs coil spring sleeve washer lock nut magnets magnetic suspension repel push neodymium leaf spring printed spring strip travel preload stiffness gram soft hard float rock experiments',
     related: ['shocks', 'podMounts', 'lugs', 'centre', 'flex'],
     body: `<p>The pod stands on the rear wheels, and the rear of the chassis hangs on the pod's screws. With springs on those screws, the pod comes off its mounts when a wheel is pushed up, and the chassis stays calmer. It works in 1/32 and 1/24, with a pod of its own.</p>
     <h4>Sleeves</h4>
@@ -48,8 +48,10 @@ export default [
       <li><b>Magnets</b>: two on the pod's nose and two in a loose bridge over it. They have to push each other away: try a pair before you glue it.</li>
       <li><b>Printed springs</b>: two strips cut free in the chassis plate. There is nothing to buy, but print in PETG or nylon. A small clip beside each strip is its stop.</li>
       <li><b>Loose</b>: no springs there. A sleeve leaves the pod 0.2 mm of play.</li>
+      <li><b>On a pivot</b>: one screw in the middle of the pod’s nose. The pod tips and rolls on it, so it can move much further, up to 5 mm. Made to go with shocks at the rear.</li>
     </ul>
     <h4>At the rear screws</h4>
+    <p><b>Shocks</b>: two shock absorbers between the pod’s tail and two arms on the chassis, on two steel pins. Pick a size that is sold, or type your own. They need a flat tail, so Frame switches the rear kick-up off. With a spring that is a little soft, the car sinks on them, and the rear wheels can drop as well as rise.</p>
     <p><b>Coil springs</b> or <b>Loose</b>. The car's weight hangs here, so Final check says when the springs are too weak for it. Set <b>Weight on the rear screws</b> to what your chassis and body weigh there.</p>
     <h4>Good to know</h4>
     <ul class="help-list">

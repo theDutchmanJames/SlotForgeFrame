@@ -57,6 +57,7 @@ const ownMounts = (d: Design) => {
 // model rather than worked out. Falls back to plate top + mount height when the model has no point there.
 export function postTops(design: Design, built: Built | null | undefined) {
   const d = design, mounts = find(d.chassis, 'bodyMounts'), outline = find(d.chassis, 'outline');
+  if (d.raid) return d.raid.body.posts.map((q) => d.car.clearance + q.h);
   if (!on(mounts)) return [];
   const p = mounts.params, plain = d.car.clearance + (outline ? outline.params.thickness : 0);
   const pos = built?.chassis?.positions, r = Math.max(0.5, p.padD / 2 - 0.3);
@@ -104,12 +105,12 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     // The body's lowest point above the track: where the body sits here, or level with the chassis's underside.
     clearance: round(d.body ? d.body.lift : rideClearance(d)),
     // Where the body's posts end: on top of the highest body mount.
-    deck: round(tops.length ? Math.max(...tops) : d.car.clearance + outline.thickness),
-    guideAhead: round(on(guide) ? -guide.params.along : d.car.wheelbase * 0.2),
+    deck: round(d.raid ? d.car.clearance + Math.max(d.raid.floor.t, ...d.raid.body.posts.map((q) => q.h)) : tops.length ? Math.max(...tops) : d.car.clearance + outline.thickness),
+    guideAhead: round(d.raid ? (d.raid.arm.on ? -d.raid.arm.guide : d.car.wheelbase * 0.2) : on(guide) ? -guide.params.along : d.car.wheelbase * 0.2),
     front: { diameter: round(d.car.front.tyreD), width: round(d.car.front.tyreW), inOut: round(d.car.front.inOut) },
     rear: { diameter: round(d.car.rear.tyreD), width: round(d.car.rear.tyreW), inOut: round(d.car.rear.inOut) },
     // Spots are measured from the front axle and from the centre line; one off the centre line is a pair.
-    posts: on(mounts) ? mounts.params.posts.map((q, i) => ({ along: round(q.along), side: round(Math.abs(q.side)), top: round(tops[i]) })) : [],
+    posts: d.raid ? d.raid.body.posts.map((q) => ({ along: round(q.along), side: round(Math.abs(q.side)), top: round(d.car.clearance + q.h) })) : on(mounts) ? mounts.params.posts.map((q, i) => ({ along: round(q.along), side: round(Math.abs(q.side)), top: round(tops[i]) })) : [],
     stl: { fileName, flip: false, origin: 'axle' as const },
     madeWith: 'SlotForge Frame',
     scale: d.scale,
@@ -117,16 +118,17 @@ export function anvilChassis(design: Design, built: Built, placed?: { positions:
     // moves. Anvil keeps it as it is and only passes it through cleanDesign. The body is Anvil's, so it is left out.
     // Not for a plate built in areas, or for mounts with heights, rails or recesses of their own: Anvil's copy of the
     // builder may not know them, and would leave them out.
-    ...(areasOf(d) || ownMounts(d) || carreraParts(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
+    ...(d.raid || areasOf(d) || ownMounts(d) || carreraParts(d) ? {} : { frame: { version: VERSION, design: frameDesign(d) } }),
   };
   const placement = d.body ? anvilPlacement(placed) : null;
   const warnings: string[] = [];
   if (s.guideLead === null) warnings.push('There is no guide holder; the guide position is a guess.');
   if (!chassis.posts.length) warnings.push('There are no body mounts, so Anvil gets no post spots.');
   if (d.chassis.imported || d.pod.imported) warnings.push('An imported part goes as a model only: Anvil cannot rebuild this chassis when a post moves.');
-  if (!areasOf(d) && !ownMounts(d) && carreraParts(d)) warnings.push('It has parts Anvil does not know yet (a hinged guide arm, a loose axle bar, a decoder on posts, a guide spacer, a moving centre, springs), so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
-  if (!areasOf(d) && ownMounts(d)) warnings.push('Its mounts have heights, rails or recesses of their own, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
-  if (areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
+  if (d.raid) warnings.push('A raid chassis goes as a finished model: Anvil cannot rebuild it when a post moves.');
+  else if (!areasOf(d) && !ownMounts(d) && carreraParts(d)) warnings.push('It has parts Anvil does not know yet (a hinged guide arm, a loose axle bar, a decoder on posts, a guide spacer, a moving centre, springs), so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
+  if (!d.raid && !areasOf(d) && ownMounts(d)) warnings.push('Its mounts have heights, rails or recesses of their own, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
+  if (!d.raid && areasOf(d)) warnings.push('This chassis is built in areas, so it goes as a finished model: Anvil cannot rebuild it when a post moves.');
   return { chassis, mesh, warnings, fileName, placement };
 }
 
@@ -190,6 +192,12 @@ export function anvilChanges(design: Design, f: AnvilFile): AnvilChange[] {
     out.push({ key: 'wheelbase', title: 'Wheelbase', was: mm(d.car.wheelbase), now: mm(wb) + (wb !== round(f.wheelbase, 2) ? ` (Anvil's ${mm(f.wheelbase)} is past Frame's limit)` : '') });
     setWheelbase(d, wb); // the posts below are compared with the rear where it will be
   }
+  if (d.raid) {
+    const q = d.raid, same = q.body.posts.length === f.posts.length && q.body.posts.every((a, i) => Math.abs(a.along - f.posts[i].along) < 0.005 && Math.abs(Math.abs(a.side) - f.posts[i].side) < 0.005);
+    if (f.posts.length && !same) out.push({ key: 'posts', title: 'Body posts', was: spots(q.body.posts.length), now: q.body.posts.length === f.posts.length ? 'moved' : spots(f.posts.length) });
+    if (f.guideAhead != null && q.arm.on && Math.abs(-q.arm.guide - f.guideAhead) > 0.005) out.push({ key: 'guide', title: 'Guide ahead of the front axle', was: mm(-q.arm.guide), now: mm(f.guideAhead) });
+    return out;
+  }
   const mounts = find(d.chassis, 'bodyMounts');
   if (mounts && f.posts.length) {
     const now = mounts.params.posts, { height, own } = spotHeights(d, f.posts, mounts.params.height);
@@ -215,6 +223,12 @@ export function anvilChanges(design: Design, f: AnvilFile): AnvilChange[] {
 export function applyAnvilChanges(design: Design, f: AnvilFile, keys: Iterable<AnvilChange['key']> = ['wheelbase', 'posts', 'guide']) {
   const want = new Set(keys), notes: string[] = [];
   if (want.has('wheelbase')) setWheelbase(design, wheelbaseOf(f));
+  if (design.raid) {
+    const q = design.raid;
+    if (want.has('posts') && f.posts.length) q.body.posts = f.posts.map((a, i) => ({ along: a.along, side: a.side, h: a.top != null ? Math.max(2, round(a.top - design.car.clearance)) : q.body.posts[i]?.h ?? q.body.posts[0]?.h ?? 24 }));
+    if (want.has('guide') && f.guideAhead != null) q.arm.guide = round(-f.guideAhead, 3);
+    return notes;
+  }
   if (want.has('posts') && f.posts.length) notes.push(...applyAnvilSpots(design, f.posts, design.car.wheelbase).notes);
   const guide = find(design.chassis, 'guide');
   if (want.has('guide') && f.guideAhead != null && on(guide)) {

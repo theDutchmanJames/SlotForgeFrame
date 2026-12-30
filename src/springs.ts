@@ -7,7 +7,13 @@ import { fitSteer, postsOffRods } from './steer.ts';
 
 export interface PodSpringParams {
   // What presses at the two front and the two rear pod screws. The pod can lift spTravel.
-  spFront: 'coil' | 'strip' | 'magnet' | 'none'; spRear: 'coil' | 'none'; spTravel: number;
+  spFront: 'coil' | 'strip' | 'magnet' | 'none' | 'pivot'; spRear: 'coil' | 'none' | 'shock'; spTravel: number;
+  // On a pivot: one screw at the pod's nose, whose lug has spNose of play in height, so the pod can tip and roll on it.
+  spNose: number;
+  // Shock absorbers at the rear, between the pod's tail and two arms on the chassis: psLen long and psTravel of travel, psPre pressed
+  // in at rest, leaning psLean back, psY out from the middle, on pins of psPin; psBack behind the rear screws; their arms and
+  // ears psArm thick and psWide wide; psRate the spring (g per mm; 0: worked out), psD its outside.
+  psLen: number; psTravel: number; psPre: number; psLean: number; psY: number; psPin: number; psBack: number; psArm: number; psWide: number; psRate: number; psD: number;
   // The sleeve on the chassis: spFoot across through the lug, spWide above it, with spRoom for the spring round it.
   spFoot: number; spWide: number; spRoom: number;
   // The coil spring: wire, outside, free length, working coils; spRate (g per mm): measured, 0: worked out.
@@ -43,10 +49,10 @@ export function magnetPush(d: number, t: number, gap: number): number {
 }
 
 // ------------------------------------------------------------ the sprung pod
-export const podSpringsOn = (d: Design) => !d.onePiece && on(find(d.chassis, 'podSprings'));
+export const podSpringsOn = (d: Design) => !d.onePiece && !d.raid && on(find(d.chassis, 'podSprings'));
 export function podSpringsBlocked(d: Design): string[] {
   const out: string[] = [];
-  if (d.onePiece) return ['A one-piece chassis has no pod.'];
+  if (d.onePiece || d.raid) return ['This chassis has no pod.'];
   const p = find(d.chassis, 'podSprings')?.params, c = centreOf(d);
   if (!p) return ['This chassis has no pod to spring.'];
   if (d.scale !== '1/32' && d.scale !== '1/24') out.push('Only for 1/32 and 1/24.');
@@ -54,6 +60,7 @@ export function podSpringsBlocked(d: Design): string[] {
   if (builtIn(d)) out.push('Not with the motor mount built into the chassis (Pod › Base plate).');
   else if (find(d.pod, 'base')?.params.onTop || find(d.pod, 'base')?.params.own) out.push('Only with a pod of Frame’s own, in its opening (Pod › Base plate).');
   if (d.drivetrain.driven === 'front') out.push('Not with front-wheel drive: the pod is turned round.');
+  if ((p.spFront === 'pivot' || p.spRear === 'shock') && c) out.push('A pivot or shock absorbers on the pod do not go with a moving centre.');
   if (!on(find(d.chassis, 'podMounts')) || !on(find(d.pod, 'lugs'))) out.push('It needs the pod’s mounts and lugs.');
   if (on(find(d.chassis, 'split')) || frontEnd(d)) out.push('Not with a split chassis or a sliding front end.');
   if (axleBar(d)) out.push('Not with the loose axle bar on the pod (Pod › Axle uprights).');
@@ -63,10 +70,11 @@ export function podSpringsBlocked(d: Design): string[] {
 }
 export const podSprings = (d: Design): PodSpringParams | null => (podSpringsOn(d) && !podSpringsBlocked(d).length ? find(d.chassis, 'podSprings')!.params : null);
 // The pod's screws: which spring is at each, front ones first.
-export function springSpots(d: Design): { x: number; y: number; kind: 'coil' | 'strip' | 'magnet' | 'none'; front: boolean }[] {
+export function springSpots(d: Design): { x: number; y: number; kind: 'coil' | 'strip' | 'magnet' | 'none' | 'pivot' | 'shock'; front: boolean }[] {
   const p = podSprings(d);
   if (!p) return [];
   const pts = podLayout(d).points, mid = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+  // (On a pivot the two front ones are in the same place: one screw.)
   return pts.map(([x, y]) => ({ x, y, front: x < mid, kind: x < mid ? p.spFront : p.spRear }));
 }
 // The lug at a sprung screw: the hole for the sleeve's foot, and plastic round it.
@@ -78,9 +86,28 @@ export const BORE = 2.1;
 export const podRate = (p: PodSpringParams) => (p.spRate > 0 ? p.spRate : coilRate(p.spWire, p.spOD, p.spCoils));
 // The sleeve's wide part ends lifted the travel above the lug; the spring reaches from the lug to the washer on top of it.
 export const sleeve = (p: PodSpringParams, lugT: number, kind: string) => {
-  const foot = kind === 'strip' ? lugT - p.stPre : lugT + (kind === 'none' ? LOOSE : p.spTravel), top = kind === 'coil' ? Math.max(foot + 0.8, lugT + p.spRoom) : foot + 1;
+  const foot = kind === 'strip' ? lugT - p.stPre : lugT + (kind === 'none' ? LOOSE : kind === 'pivot' ? p.spNose : p.spTravel), top = kind === 'coil' ? Math.max(foot + 0.8, lugT + p.spRoom) : foot + 1;
   return { foot, top };
 };
+// The pod's front screws are one, in the middle of its nose.
+export const podPivot = (d: Design) => { const f = d.onePiece || d.raid ? null : find(d.chassis, 'podSprings'); return on(f) && f.params.spFront === 'pivot' && !builtIn(d) && !d.pod.imported; };
+// Shocks behind the pod need a flat tail to stand on: the rear kick-up goes off. Gives back what it did.
+export function flatTail(d: Design): string[] {
+  const k = find(d.chassis, 'kickup');
+  if (!on(k) || k.params.angle < 0.01) return [];
+  k.enabled = false;
+  return ['the rear kick-up is off, because the shocks stand there'];
+}
+// The shocks behind the pod: their lower pin on its tail and their upper one on the chassis's arms, over the track.
+export function podShocks(d: Design) {
+  const p = podSprings(d);
+  if (!p || p.spRear !== 'shock') return null;
+  const lay = podLayout(d), lugT = find(d.pod, 'lugs')!.params.lugT, t = find(d.chassis, 'outline')!.params.thickness, x = Math.max(...lay.points.map((q) => q[0])) + p.psBack, seat = d.car.clearance + t + Math.max(0, find(d.chassis, 'podMounts')!.params.padH || 0), low = seat + lugT + p.psPin / 2 + 1.1, a = (p.psLean * Math.PI) / 180, rest = p.psLen - p.psPre;
+  // The pod turns on its nose: how far its tail pin comes up when the rear screws are at their stop.
+  const nose = Math.min(...lay.points.map((q) => q[0])), rearX = Math.max(...lay.points.map((q) => q[0])), up = (p.spTravel * (x - nose)) / Math.max(1, rearX - nose), top = { x: x + rest * Math.sin(a), z: low + rest * Math.cos(a) };
+  const pressed = rest - Math.hypot(top.x - x, top.z - low - up), want = (0.75 * p.spLoad) / Math.max(0.2, p.psPre) / Math.cos(a), rate = p.psRate > 0 ? p.psRate : want;
+  return { p, x, low, top, rest, up, pressed, want, rate, cy: lay.cy ?? 0, seat, lugT, ear: p.psY + p.psD / 2 + 0.5, arm: p.psY + p.psD / 2 + 0.5 + p.psArm + 0.5 };
+}
 const CENTRE = 'Experiments › Sprung pod';
 export function springChecks(d: Design): Check[] {
   const out: Check[] = [], act = { label: 'Go to Sprung pod', act: 'springsopen' }, bad = (title: string, text: string, soft = false) => out.push({ ok: false, title, text, act, ...(soft ? { soft } : {}) });
@@ -97,6 +124,17 @@ export function springChecks(d: Design): Check[] {
       if (p.spWide < p.spFoot + 0.7) bad('The sleeves of the sprung pod have no stop', `The wide part has to be at least 0.7 mm wider than the foot, or it goes through the lug (${CENTRE}).`);
       const wall = (p.spFoot - BORE - d.printer.holeFix) / 2, least = BORE + d.printer.holeFix + 2 * d.printer.nozzle;
       if (wall < d.printer.nozzle - 0.01) bad('The sleeves of the sprung pod have a thin wall', `Round the screw ${wall.toFixed(2)} mm is left, less than one line of your ${d.printer.nozzle} mm nozzle. Make the foot at least ${least.toFixed(1)} mm (${CENTRE}).`);
+      const sh = podShocks(d);
+      if (sh) {
+        if (on(find(d.chassis, 'kickup')) && find(d.chassis, 'kickup')!.params.angle > 0.01) bad('The rear kick-up is in the way of the pod’s shocks', 'They stand on the tail, which has to be flat. Switch the kick-up off (Shape › Kick-up).');
+        if (p.psPre + sh.pressed > p.psTravel + 0.05) bad('The pod’s shocks are pressed flat before the stop', `They would be pressed in ${(p.psPre + sh.pressed).toFixed(1)} mm and have ${p.psTravel} mm of travel. Less travel, longer shocks, or more lean (${CENTRE}).`);
+        if (p.psY - p.psD / 2 < 0.2) bad('The pod’s two shocks touch each other', `Put them further out (${CENTRE}).`);
+        if (p.psWide < p.psPin + 2) bad('The arms of the pod’s shocks are too narrow for their pin', `At least ${(p.psPin + 2).toFixed(1)} mm (${CENTRE}).`);
+        const press = 2 * sh.rate * p.psPre * Math.cos((p.psLean * Math.PI) / 180);
+        if (press < p.spLoad) bad('The rear of the car sinks on the pod’s shocks', `${p.spLoad} g hangs on them and they press ${Math.round(press)} g with the pod on its seat, so the car stands lower than drawn. That gives the wheels room to drop too. For the height as drawn: about ${sh.want.toFixed(0)} g per mm (${CENTRE}).`, true);
+        if (sh.top.z + p.psWide / 2 > d.car.rear.tyreD + 6) bad('The arms of the pod’s shocks stand high', `They reach ${(sh.top.z + p.psWide / 2).toFixed(1)} mm over the track, the tyre ${d.car.rear.tyreD}. Look whether your body has room, or let them lean further back (${CENTRE}).`, true);
+      }
+      if (p.spFront === 'pivot' && p.spRear === 'none') bad('Nothing presses the pod down', `On a pivot it needs springs or shock absorbers at the rear (${CENTRE}).`);
       if (p.spFront === 'none' && p.spRear === 'none') bad('Nothing is sprung on the pod', `Choose springs for the front or the rear screws, or switch it off (${CENTRE}).`);
       const pm = find(d.chassis, 'podMounts')!.params;
       if ((p.spFrom === 'top' || p.spFront === 'strip') && (pm.hole > 1.95 || pm.slotL > 0)) bad('The pod’s screws have nothing to bite in', `The holes in the mounts are ${pm.slotL > 0 ? 'slots' : `${pm.hole} mm`}, and an M2 screw has to clamp its sleeve. Make them 1.8 mm round (Features › Pod mounts), or put the screws in from below with a nut (${CENTRE}).`);
@@ -122,7 +160,7 @@ export function springChecks(d: Design): Check[] {
 // ------------------------------------------------------------ a loose body
 // The body's screws clamp a sleeve that is longer than the mount is thick: the play is the same every time, with the
 // screws tight. The mount takes a hole for the sleeve, and a recess for a washer and the screw's head.
-export const looseBody = (d: Design) => { const f = d.onePiece || d.chassis.imported ? null : find(d.chassis, 'bodyMounts'); return on(f) && f.params.loose; };
+export const looseBody = (d: Design) => { const f = d.onePiece || d.raid || d.chassis.imported ? null : find(d.chassis, 'bodyMounts'); return on(f) && f.params.loose; };
 export const LOOSE_POST = { sleeve: 3.2, hole: 3.5, recess: 5.4, washer: 5, under: 1.8, least: 7.2 };
 // How far the body leans to its stop, in degrees: on posts in the middle it tips over their edge, on pairs far less.
 export function looseLean(d: Design): number {
@@ -136,7 +174,7 @@ export interface ShockParams {
   shRise: number; shDrop: number; shWire: number; shOD: number; shFree: number; shCoils: number; shRate: number; shLoad: number; shShim: number; shLook: 'plain' | 'coil';
 }
 export const SADDLE = 0.8;
-export const shocksOn = (d: Design) => { const f = d.onePiece ? null : find(d.chassis, 'frontAxle'); return on(f) && f.params.mount === 'shock'; };
+export const shocksOn = (d: Design) => { const f = d.onePiece || d.raid ? null : find(d.chassis, 'frontAxle'); return on(f) && f.params.mount === 'shock'; };
 export const shockRate = (p: FrontAxleParams) => (p.shRate > 0 ? p.shRate : coilRate(p.shWire, p.shOD, p.shCoils));
 // The spring as long as it is with the car standing on it.
 export const shockRest = (p: FrontAxleParams) => p.shFree - p.shLoad / 2 / Math.max(0.1, shockRate(p));

@@ -179,7 +179,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       h.add(m); g.add(h);
     }
     for (const a of p.axles) {
-      if (a.inner == null) g.add(cyl(a.d, a.half * 2, a.x, 0, a.z));
+      if (a.inner == null) g.add(lean(cyl(a.d, a.half * 2, a.x, 0, a.z), a.lean, a.py, a.z));
       else for (const s of [1, -1]) g.add(lean(cyl(a.d, a.half - a.inner, a.x, (s * (a.half + a.inner)) / 2, a.z), s * (a.camber || 0), s * (a.pivot || 0), a.z));
     }
     // The can with its round sides, along its shaft: the section extruded, then turned so the extrusion runs along x.
@@ -207,7 +207,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     for (const b of p.bushes ?? []) g.add(lean(cyl(b.d, b.w, b.x, b.y, b.z), b.tilt, b.py, b.pz));
     // Drive shafts, couplers and belt runs along the car; pulleys and a front crown across it.
     for (const r of p.rods ?? []) g.add(cyl(r.d, Math.abs(r.x1 - r.x0), (r.x0 + r.x1) / 2, r.y, r.z, 0));
-    for (const q of p.discs ?? []) g.add(cyl(q.d, q.w, q.x, q.y, q.z));
+    for (const q of p.discs ?? []) g.add(lean(cyl(q.d, q.w, q.x, q.y, q.z), q.tilt, q.py, q.pz));
     if (p.guide) {
       // A guide pin (HO) goes straight down into the slot; a blade reaches back along it.
       const pin = p.guide.length <= 3;

@@ -14,6 +14,7 @@ import BODY from './help/body.ts';
 import INSERTS from './help/inserts.ts';
 import WINGS from './help/wings.ts';
 import EXPERIMENTS from './help/experiments.ts';
+import RAID from './help/raid.ts';
 import PRINT from './help/print.ts';
 
 // Each group: its id, its title in the list, a line for its tile on the start page, and its articles.
@@ -43,6 +44,7 @@ export const GROUPS: HelpGroup[] = [
   { id: 'features', title: 'Features', words: 'Guide, axles, mounts and holders', topics: FEATURES },
   { id: 'pod', title: 'Pod', words: 'Drivetrain, motor seat and uprights', topics: POD },
   { id: 'onepiece', title: 'One piece', words: "Peter's 1:43 chassis, part by part", topics: ONEPIECE },
+  { id: 'raid', title: 'Raid', words: 'Side plates, shock absorbers and belts for rough tracks', topics: RAID },
   { id: 'body', title: 'Body', words: 'Your body from Anvil on the chassis', topics: BODY },
   { id: 'inserts', title: 'Inserts', words: 'Wheel inserts and the calibration ring', topics: INSERTS },
   { id: 'wings', title: 'Wings', words: 'A rear wing for the body', topics: WINGS },

@@ -8,6 +8,7 @@ export const PLATES: [id: string, name: string, pattern: Area['pattern'], length
 ];
 export function lightenBlocked(d: Design): string | null {
   if (d.onePiece) return 'Not for a one-piece chassis.';
+  if (d.raid) return 'Not for a raid chassis: open its side plates under Raid › Side plates instead.';
   if (d.chassis.imported || d.pod.imported) return 'Not with a chassis or a pod from an STL.';
   if (d.scale !== '1/32' && d.scale !== '1/24') return 'For 1/32 and 1/24: smaller plates have too few cells to choose from.';
   if (builtIn(d)) return 'Not with the motor mount built into the chassis.';

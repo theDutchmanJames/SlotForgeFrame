@@ -8,6 +8,7 @@ import { cleanWing, ENDPLATES, FIXINGS, isTail, KINDS, LEG_KINDS, legYs, swapWin
 import { cleanPart, round, motorOf, gearOf, find, adopt, moveRear, meshCentre, useBearing, useFrontBearing, FEATURE_NAMES } from './model.ts';
 import { KINDS as COMPONENTS, COMPONENT_KINDS, builtins } from './components.ts';
 import { meshAlong } from './rally.ts';
+import { raidGear, turnRaidMotor, type Raid } from './raid.ts';
 import { newOnePiece, outlineOf, changedFromPeter, PETER, fitCradle } from './onepiece.ts';
 import type { MeshArrays, Thumb } from './library-core.ts';
 import type { TriMesh } from './geometry/stl-read.ts';
@@ -41,6 +42,7 @@ interface PartData {
   wing?: Wing;
   insert?: Insert;
   onePiece?: OnePiece;
+  raid?: Raid;
   imported?: ImportedPod | ImportedChassis;
   scale?: string;
   drivetrain?: Drivetrain;
@@ -173,6 +175,8 @@ export function createDialogs(ctx: DialogsContext) {
     } else if (item.kind === 'insert') {
       const b = d.insert!.base;
       rows.push(['Diameter', `Ø${f2(b.od)} × ${f2(b.thick)}`], ['For a wheel of', `Ø${f2(b.wheelD)}, pocket Ø${f2(b.pocketD)}`], ['Pattern', d.insert!.layers.map((l) => LAYER_NAMES[l.type]).join(', ') || 'plain']);
+    } else if (item.kind === 'chassis' && d.raid) {
+      rows.push(['Kind of chassis', 'Raid: side plates and shock absorbers'], ['Motor', d.drivetrain?.layout === 'inline' ? 'lengthwise' : 'across'], ['Travel, front and rear', `${f2(d.raid.front.up + d.raid.front.down)} and ${f2(d.raid.rear.up + d.raid.rear.down)}`]);
     } else if (item.kind === 'chassis' && d.onePiece) {
       const P = d.onePiece, n = changedFromPeter(P).length;
       rows.push(['Kind of chassis', 'One piece: the motor sits in it'], ['Wheelbase', f2(P.rear.wheelbase)], ['Size', `${f2(P.plate.length)} × ${f2(P.plate.panW)}`], ["From Peter's design", n ? `${n} setting${n > 1 ? 's' : ''} changed` : 'exactly as Peter drew it']);
@@ -228,7 +232,7 @@ export function createDialogs(ctx: DialogsContext) {
       <header><div><span class="eyebrow">Parts library · ${library.where() === 'file' ? 'kept in a file on this computer' : 'kept in this browser'}</span><h2 class="sf-title">Library</h2></div>
         <span style="margin-left:auto"></span>
         <span class="pop"><button class="btn ghost" data-d="menu" data-m="add">${ico('plus')}Add<svg class="ico cv"><use href="#i-chev"/></svg></button>${(dlg as LibraryDlg).menu === 'add' ? `<div class="popmenu">
-          ${design.onePiece ? '' : `<button data-d="save" data-kind="pod">${ico('pod')}This design's pod</button>`}
+          ${design.onePiece || design.raid ? '' : `<button data-d="save" data-kind="pod">${ico('pod')}This design's pod</button>`}
           <button data-d="save" data-kind="chassis">${ico('outline')}This design's chassis</button>
           <button data-d="save" data-kind="wing">${ico('wing')}This design's rear wing</button>
           <button data-d="save" data-kind="insert">${ico('insert')}This design's ${ctx.insertKey()} insert</button>
@@ -279,7 +283,7 @@ export function createDialogs(ctx: DialogsContext) {
     const part = design[kind as 'pod' | 'chassis'], imp = part.imported;
     const data = kind === 'pod'
       ? (imp ? { imported: imp } : { scale: design.scale, drivetrain: design.drivetrain, features: part.features, custom: design.custom })
-      : { scale: design.scale, car: design.car, rules: design.rules, features: part.features, custom: design.custom, ...(imp ? { imported: imp } : {}), ...(design.onePiece ? { onePiece: design.onePiece } : {}) };
+      : { scale: design.scale, car: design.car, rules: design.rules, features: part.features, custom: design.custom, ...(imp ? { imported: imp } : {}), ...(design.onePiece ? { onePiece: design.onePiece } : {}), ...(design.raid ? { raid: design.raid, drivetrain: design.drivetrain } : {}) };
     const top = built?.top?.[kind];
     return cleanItem({
       kind, name: imp ? imp.name : design.onePiece && kind === 'chassis' ? design.name : `${design.name} ${kind}`, scale: design.scale, updated: Date.now(),
@@ -299,6 +303,7 @@ export function createDialogs(ctx: DialogsContext) {
     // Components the part brings with it become the design's own.
     for (const [kind, set] of Object.entries(data.custom ?? {})) for (const [cid, c] of Object.entries(set)) adopt(d, kind, cid, c);
     if (item.kind === 'chassis' && data.onePiece) return useOnePiece(data.onePiece, item.name);
+    if (item.kind === 'pod' && d.raid) throw Error('This design is a raid chassis: its motor sits between the side plates, so it takes no pod. Start a 1/32 or 1/24 design (New) to use a pod.');
     if (item.kind === 'pod' && d.onePiece) throw Error('This design is a one-piece chassis: its motor sits in the chassis, so it takes no pod. Start a 1/32 or 1/24 design (New) to use a pod.');
     if (item.kind === 'wing') d.wing = { ...swapWing(d.wing, cleanWing(data.wing, d.scale), ['seat', 'px', 'py', 'pz', 'skipAbove', 'maxPast', 'wall', 'deck', 'crown']), on: true };
     else if (item.kind === 'insert') d.inserts[ctx.insertKey()] = cleanInsert(data.insert, d.scale);
@@ -315,6 +320,8 @@ export function createDialogs(ctx: DialogsContext) {
       d.scale = item.scale as Scale;
       d.chassis = { features: data.features! };
       delete d.onePiece;
+      delete d.raid;
+      if (data.raid) { d.raid = data.raid; if (data.drivetrain) d.drivetrain = data.drivetrain; delete d.guide; }
       if (data.imported) d.chassis.imported = { ...(data.imported as ImportedChassis), mesh: key! };
     }
     close();
@@ -333,6 +340,7 @@ export function createDialogs(ctx: DialogsContext) {
   // A one-piece chassis: the design becomes 1/43 with it; what belongs to the body and the printer stays.
   function useOnePiece(P: OnePiece, name: string) {
     const d = ctx.state.design, fresh = ctx.newOnePieceDesign();
+    delete d.raid;
     Object.assign(d, { scale: '1/43', car: fresh.car, rules: fresh.rules, onePiece: JSON.parse(JSON.stringify(P)) });
     d.car.wheelbase = d.onePiece!.rear.wheelbase;
     d.drivetrain.motor = fresh.drivetrain.motor;
@@ -344,7 +352,19 @@ export function createDialogs(ctx: DialogsContext) {
   function useComponent(row: Row) {
     const d = ctx.state.design, kind = row.kind, c = cleanPart(kind, row.data) as ComponentValues, id = row.builtin ? row.id.slice(8) : row.id;
     if (!row.builtin) adopt(d, kind, id, c);
-    if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c as unknown as Motor); }
+    if (d.raid && ['motor', 'gear', 'guide', 'bearing'].includes(kind)) {
+      // A raid chassis has places of its own for these.
+      const p = d.raid;
+      if (kind === 'motor') { d.drivetrain.motor = id; raidGear(d); }
+      else if (kind === 'guide') p.guide = id;
+      else if (kind === 'bearing') { const seat = c.seat as number; if (ctx.state.tool === 'raid-motor') p.shaft.seat = seat; else p.front.seat = p.rear.seat = seat; }
+      else {
+        if (c.layout === 'anglewinder') throw Error('A raid chassis takes gears for a motor that lies lengthwise (inline) or across (sidewinder), not at an angle.');
+        turnRaidMotor(d, c.layout as 'inline' | 'sidewinder');
+        d.drivetrain.gear = id;
+      }
+    }
+    else if (kind === 'motor') { d.drivetrain.motor = id; if (d.onePiece) fitCradle(d.onePiece, c as unknown as Motor); }
     else if (kind === 'gear') {
       Object.assign(d.drivetrain, { layout: c.layout, gear: id, centre: round(meshCentre(c as unknown as Gear, c.layout as string)), angle: null });
       if (c.layout !== 'inline') d.drivetrain.centre = meshAlong(d);

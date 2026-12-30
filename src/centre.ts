@@ -20,11 +20,11 @@ export interface CentreParams {
 export interface CentreInfo { kind: 'across' | 'twist'; x: number; z: number; tail?: 'inner' | 'outer'; pins?: number; cut?: [number, number]; strain?: number; screw?: { long: number; lock: number; gap: number } }
 
 export const centreOf = (d: Design): CentreParams | null => {
-  if (d.onePiece) return null;
+  if (d.onePiece || d.raid) return null;
   const f = find(d.chassis, 'centre');
   return on(f) && !centreBlocked(d).length ? f.params : null;
 };
-export const centreOn = (d: Design) => !d.onePiece && on(find(d.chassis, 'centre'));
+export const centreOn = (d: Design) => !d.onePiece && !d.raid && on(find(d.chassis, 'centre'));
 // What stands in its way, in words that say what to change.
 export function centreBlocked(d: Design): string[] {
   const out: string[] = [];

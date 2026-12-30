@@ -5,7 +5,7 @@
 import { holderUp } from '../rally.ts';
 import { FEATURE_NAMES } from '../model.ts';
 import { steerPoints, steerShape, steering, wheelAngle } from '../steer.ts';
-import { BORE, LOOSE_POST, SADDLE, looseLean, lugFor, podSprings, shockShape, sleeve, springSpots, stripStrain, type PodSpringParams, type SpringsInfo } from '../springs.ts';
+import { BORE, LOOSE_POST, SADDLE, looseLean, lugFor, podShocks, podSprings, shockShape, sleeve, springSpots, stripStrain, type PodSpringParams, type SpringsInfo } from '../springs.ts';
 import { centreOf, neckHalf, tailOn, twistHead, podFront, railStrain, railMost, type CentreInfo } from '../centre.ts';
 import { axleBar, guideArm, armHalf, chipBoard, type GuideArm } from '../carrera.ts';
 import { kickedAt, postHeight, podToCar, builtIn, find, on, heights, motorOf, gearOf, motorPlace, podLayout, uprightSpread, uprightInner, seatSize, holderSize, flanged, flangeSides, gearSide, asRight, podShift, unshifted, podRide, activeKicks, profileOf, bearingOf, couponHoles, frontStubs, frontTube, rearRaise, frontEnd, guidePlate, bodyPlate, gearPlaces, motorScrews, crownSlot, braceAuto, gearShape, guideSwing, frontAxleD, solderTabs, partsLayout, drivenFront, podDesign, bracketX, shaftLayout, frontShaftLayout, beltLayout, shaftTail, shaftTailInCar, backShaft, beltTensioner, hasSpacer
@@ -18,6 +18,7 @@ import { createClearanceInspector } from './clearance.ts';
 import { createAnalyser } from './mesh-measure.ts';
 import { layerShape, hubProfile, spinnerPegs, mirrored, insertOf, insertChecks, ringSizes, modelOf, cutsOf, minDepth, modelScale } from '../inserts.ts';
 import { MESHES, STEP } from './jivko-meshes.js';
+import { buildRaid, raidSweep } from './raid-solids.ts';
 import { onePieceSolid, onePieceChecks, rideHeight } from '../onepiece.ts';
 import { outlineRing } from '../outline-ring.ts';
 import { base64ToBytes } from '../library-core.ts';
@@ -1754,6 +1755,22 @@ export function createEngine(wasm: ManifoldToplevel) {
       steel.push(...m.flatMap((q) => [cylZ(q.x, q.y, z - p.mgT + 0.02, z, p.mgD / 2 - 0.05), cylZ(q.x, q.y, zb + 0.02, zb + p.mgT - 0.02, p.mgD / 2 - 0.05)]));
       info.magnets = { z, x: m[0].x, y: p.mgY };
     }
+    const sh = podShocks(d);
+    if (sh) {
+      // Two arms on the chassis behind the pod, in line with its ears; a steel pin through both holds the shocks.
+      const w = p.psWide / 2, x1 = sh.top.x, foot = K(CrossSection.hull([rect(sh.x + 1.5, top - 0.1, Math.max(sh.x + 9, x1 + w - 2), top + 0.5), K(disc(x1, sh.top.z, w))])), arms: Manifold[] = [], under: CrossSection[] = [];
+      for (const s of [1, -1]) {
+        const y = sh.cy + s * (sh.arm + p.psArm / 2);
+        arms.push(K(K(K(foot.extrude(p.psArm)).rotate([90, 0, 0])).translate([0, y + p.psArm / 2, 0])));
+        under.push(rect(sh.x - 1, y - p.psArm / 2 - 2.5, Math.max(sh.x + 11, x1 + w), y + p.psArm / 2 + 2.5));
+      }
+      const pad = u2(under), had = K(full().intersect(ext(pad, t, z0)));
+      if (had.volume() < 0.8 * pad.area() * t) notes.push({ ok: false, title: 'The arms of the pod’s shocks have too little plate to stand on', text: `The chassis ends, or has an opening, behind the pod. Put the shocks closer to the pod, or let them lean less (${WHERE}).` });
+      solid = K(K(solid.add(u3([had, ...arms]))).subtract(cylY(x1, sh.top.z, -BIG, BIG, holeR(p.psPin, fix))));
+      const len = (q: number) => Math.hypot(sh.top.x - sh.x, sh.top.z - sh.low - q), ang = (Math.atan2(sh.top.x - sh.x, sh.top.z - sh.low) * 180) / Math.PI;
+      steel.push(cylY(x1, sh.top.z, sh.cy - sh.arm - p.psArm, sh.cy + sh.arm + p.psArm, p.psPin / 2 - 0.03), cylY(sh.x, sh.low, sh.cy - sh.ear - p.psArm, sh.cy + sh.ear + p.psArm, p.psPin / 2 - 0.03));
+      extras.push({ name: 'pod shocks', own: true, solid: u3([1, -1].map((s) => K(K(K(u3([cylZ(0, 0, p.psPin / 2 + 0.6, len(0) - p.psPin / 2 - 0.6, p.psD / 2), cylY(0, 0, -p.psD / 2, p.psD / 2, p.psPin / 2 + 1), cylY(0, len(0), -p.psD / 2, p.psD / 2, p.psPin / 2 + 1)]).subtract(u3([cylY(0, 0, -9, 9, p.psPin / 2 + 0.05), cylY(0, len(0), -9, 9, p.psPin / 2 + 0.05)]))).rotate([0, ang, 0])).translate([sh.x, sh.cy + s * p.psY, sh.low])))) });
+    }
     if (sleeves.length) extras.push({ name: 'pod sleeves', solid: u3(sleeves), print: onBed(u3(sleeves)) });
     if (stops.length) extras.push({ name: 'spring stops', solid: u3(stops), print: onBed(u3(stops), true) });
     if (steel.length) extras.push({ name: 'pod springs and screws', solid: u3(steel), own: true });
@@ -1773,7 +1790,14 @@ export function createEngine(wasm: ManifoldToplevel) {
     if (steel && touch(move, steel.solid) > (p.spFront === 'magnet' ? 0.6 : 0.3)) seen.add('a spring, washer or screw head');
     // What stands on the chassis is clear of the pod at rest too. (The chassis itself is looked at below.)
     for (const [name, s] of still.slice(1)) if (touch(pod, s) > 0.3) seen.add(name);
-    for (const [roll, pitch, lift] of [[0, 0, 0.97 * T], [deg(T / wy), 0, T / 2], [-deg(T / wy), 0, T / 2], [0, deg(T / wx), T / 2], [0, -deg(T / wx), T / 2]]) {
+    if (p.spFront === 'pivot') {
+      // On its nose: the tail up, and one side of it up.
+      const nx = Math.min(...xs), rx = Math.max(...xs) - nx, ry = Math.max(...ys.map((y) => Math.abs(y - cy)));
+      for (const [up, one] of [[0.97 * T, 0], [T / 2, 0], [T / 2, 0.9], [T / 2, -0.9]]) {
+        const q = K(K(K(move.translate([-nx, -cy, -z])).rotate([deg((one * T) / 2 / ry), 0, 0]).rotate([0, -deg(up / rx), 0])).translate([nx, cy, z + (one ? Math.abs(one) * 0.12 : 0)]));
+        for (const [name, s] of still) if (!/^the pod shocks$/.test(name) && touch(q, s) - touch(move, s) > (one ? 1.5 : 0.6)) seen.add(name);
+      }
+    } else for (const [roll, pitch, lift] of [[0, 0, 0.97 * T], [deg(T / wy), 0, T / 2], [-deg(T / wy), 0, T / 2], [0, deg(T / wx), T / 2], [0, -deg(T / wx), T / 2]]) {
       const q = K(K(K(move.translate([-cx, -cy, -z])).rotate([roll, pitch, 0])).translate([cx, cy, z + lift]));
       for (const [name, s] of still) if (touch(q, s) - touch(move, s) > (lift === T / 2 ? 2.5 : 0.4)) seen.add(name);
     }
@@ -2318,6 +2342,15 @@ export function createEngine(wasm: ManifoldToplevel) {
       }
     }
 
+    const tail = on(lugs) ? podShocks(d) : null;
+    if (tail) {
+      // The pod's tail reaches back over the chassis, with an ear at each side of the shocks for their lower pin.
+      const q = tail.p, zb = tail.seat + tail.lugT, W = tail.ear + q.psArm, r = q.psPin / 2 + 1.3;
+      add.push(box(lay.x1 - 3, tail.cy - W, tail.seat, tail.x + 1.6, tail.cy + W, zb));
+      for (const s of [1, -1]) { const a = tail.cy + s * tail.ear, b = a + s * q.psArm; add.push(box(tail.x - r, Math.min(a, b), tail.seat, tail.x + r, Math.max(a, b), tail.low), cylY(tail.x, tail.low, Math.min(a, b), Math.max(a, b), r)); }
+      cut.push(cylY(tail.x, tail.low, tail.cy - W - 1, tail.cy + W + 1, holeR(q.psPin, fix)));
+      top2.push(rect(lay.x1 - 3, tail.cy - W, tail.x + r, tail.cy + W));
+    }
     if (add.length) solid = K(solid.add(u3(add)));
     if (gearSlot) cut.push(gearSlot);
     // Keep the motor's own space free of pod material.
@@ -2494,6 +2527,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   // The motor's seat, the pod's screw places, the hinge's pin at three sizes with the guide's hole, and the decoder's
   // posts, on one thin plate: to try your own parts in before you print a chassis.
   function fitPiece(d: Design) {
+    if (d.raid) throw Error('A raid chassis has no test piece: print a side plate first and try your bearings in its slots.');
     if (d.onePiece) throw Error('A one-piece chassis has no test piece: it is one small print itself.');
     bin = [];
     try {
@@ -2638,6 +2672,19 @@ export function createEngine(wasm: ManifoldToplevel) {
 
   // A one-piece chassis, as it stands on the car: turned so it runs along x with the front axle at x = 0,
   // its underside as high above the track as the rear tyres and its axle height make it.
+  // The raid chassis: a floor, two side plates and its loose parts (raid-solids.ts). While the slider moves the axles
+  // (raid.pose) only the shapes are made; whether all moves free was looked at before.
+  function buildRaidDesign(d: Design) {
+    const S = { Manifold, CrossSection, K, rect, u2, u3, box, cylX, cylY, cylZ }, r = buildRaid(S, d);
+    if (r.solid.status() !== 'NoError' || r.solid.isEmpty() || !(r.solid.volume() > 0.5)) throw Error('The chassis came out empty. One of its sizes leaves nothing to build; undo the last change.');
+    if (!d.raid!.pose) r.notes.push(...raidSweep(S, d, r));
+    const shown = u3([r.solid, ...r.extras.filter((e) => e.show !== false).map((e) => e.solid)]), top = polysOf(K(u3([r.solid, ...r.extras.filter((e) => !e.own && e.show !== false).map((e) => e.solid)]).project()));
+    return {
+      print: { chassis: meshOf(r.solid), pod: null }, chassis: meshOf(shown), pod: null, split: null,
+      extras: r.extras.map((e) => ({ name: e.name, mesh: meshOf(e.solid), part: 'chassis', show: e.show !== false, ...(e.print ? { print: meshOf(e.print) } : {}), ...(e.own ? { own: true } : {}) })),
+      top: { chassis: top, pod: [], window: [], areas: null, lugZ: null }, notes: r.notes, volume: r.solid.volume(),
+    };
+  }
   function onePieceOnCar(d: Design): Manifold {
     const P = d.onePiece!, solid = onePieceSolid({ Manifold, CrossSection, K }, P);
     return K(K(solid.rotate([0, 0, -90])).translate([-P.front.at, 0, rideHeight(P, d.car.rear.tyreD)]));
@@ -2661,7 +2708,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   // The motor's solder tabs need room: where one runs into a printed part, the motor does not go in. Looked at on the
   // parts as built (a mirrored pod, a one-piece cradle, a motor mount built in), against where the tabs really are.
   function tabNote(d: Design, solids: Manifold[], notes: Check[]) {
-    if (!d.onePiece && d.pod.imported) return;
+    if (!d.onePiece && !d.raid && d.pod.imported) return;
     const tabs = partsLayout(d).tabs;
     if (!tabs.length) return;
     const boxes = u3(tabs.map((t) => K(K(box(-t.length / 2, -t.width / 2, -t.height / 2, t.length / 2, t.width / 2, t.height / 2).rotate([0, 0, t.angle])).translate([t.x, t.y, t.z]))));
@@ -2747,6 +2794,7 @@ export function createEngine(wasm: ManifoldToplevel) {
   function build(design: Design) {
     bin = [];
     try {
+      if (design.raid) return buildRaidDesign(design);
       if (design.onePiece) return buildOnePiece(design);
       if (builtIn(design)) return buildBuiltIn(design);
       const notes: Check[] = [];

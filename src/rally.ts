@@ -43,7 +43,7 @@ export interface GuideSeat {
 // The guide with the car on the track, or (hang) lifted off it. null: no such guide (HO pins, one-piece chassis).
 export function guideSeat(d: Design, hang = false): GuideSeat | null {
   const f = find(d.chassis, 'guide');
-  if (d.onePiece || d.chassis.imported || !on(f) || (guideOf(d, f.params.guide)?.bladeL ?? 21) < 5) return null;
+  if (d.onePiece || d.raid || d.chassis.imported || !on(f) || (guideOf(d, f.params.guide)?.bladeL ?? 21) < 5) return null;
   const p = f.params, z = guideSizes(d), level = z.flange + (hasSpacer(d) ? p.spacerH : 0), c = underGuide(d), arm = guideArm(d);
   let under = c, tilt = 0;
   if (arm) {
@@ -99,7 +99,7 @@ export function keepMesh(d: Design, was: number) {
 }
 
 // ------------------------------------------------------------ raising the chassis
-export const canRaise = (d: Design) => !d.onePiece && !d.pod.imported && !d.chassis.imported;
+export const canRaise = (d: Design) => !d.onePiece && !d.raid && !d.pod.imported && !d.chassis.imported;
 // How far the motor's underside is above the underside of the chassis.
 export const motorUp = (d: Design) => heights(podDesign(d)).motorBottom! + podRide(d);
 const ROOM = 0.2;
@@ -206,7 +206,7 @@ export function spinePlan(d: Design, z: SpineSizes = spineUsual(d)): PlateAreas 
 }
 // The spine's sizes, while the plan still is one; null once it was changed by hand.
 export function spineOf(d: Design): SpineSizes | null {
-  const p = d.chassis.imported || d.onePiece ? null : find(d.chassis, 'fill')?.params.areas;
+  const p = d.chassis.imported || d.onePiece || d.raid ? null : find(d.chassis, 'fill')?.params.areas;
   if (!p || p.shapes.length !== 1 || p.shapes[0].name !== 'Spine') return null;
   const ys = p.shapes[0].pts.map((q) => q[1]), l = p.lines[0], t = find(d.chassis, 'outline')!.params.thickness;
   const z = { w: r2(Math.max(...ys) - Math.min(...ys)), high: l ? r2(l.h - t) : 0, thick: l ? l.w : spineUsual(d).thick, side: p.areas[0].t || t };

@@ -14,7 +14,7 @@ import { steerOn } from './steer.ts';
 // turns where the bar would run, so it is for motors that lie across the car.
 export function axleBar(d: Design) {
   const up = find(d.pod, 'uprights');
-  return on(up) && up.params.bar && !d.pod.imported && !d.onePiece && d.drivetrain.layout !== 'inline' ? up.params : null;
+  return on(up) && up.params.bar && !d.pod.imported && !d.onePiece && !d.raid && d.drivetrain.layout !== 'inline' ? up.params : null;
 }
 
 // The guide on a hinged arm: where its hinge is and its outline from above, on the centre line it stands on.
@@ -27,7 +27,7 @@ export interface GuideArm {
 }
 export function guideArm(d: Design): GuideArm | null {
   const g = find(d.chassis, 'guide');
-  if (!on(g) || g.params.holds !== 'arm' || d.onePiece || d.chassis.imported) return null;
+  if (!on(g) || g.params.holds !== 'arm' || d.onePiece || d.raid || d.chassis.imported) return null;
   return armOf(g.params);
 }
 // Half the head round the guide, from its nose to its back: [along from the guide, half the width]. Behind it a solid
@@ -122,7 +122,7 @@ export function postsOffArm(d: Design) {
 
 // Does the design use any of this? An older Frame, and Anvil's copy of the builder, would leave it out.
 export function carreraParts(d: Design): boolean {
-  if (d.onePiece || !d.chassis?.features) return false;
+  if (d.onePiece || d.raid || !d.chassis?.features) return false;
   const g = find(d.chassis, 'guide'), a = find(d.chassis, 'frontAxle'), m = find(d.chassis, 'podMounts'), up = find(d.pod, 'uprights'), l = find(d.pod, 'lugs'), b = find(d.pod, 'base');
   return !!(hasSpacer(d) || centreOn(d) || podSpringsOn(d) || shocksOn(d) || looseBody(d) || steerOn(d) || (on(g) && g.params.holds === 'arm') || (on(a) && a.params.mount === 'bar') || (on(m) && m.params.slotL > 0) || (on(up) && (up.params.bar || up.params.tabNotch)) || (on(l) && l.params.frontY > 0)
     || b?.params.own || d.chassis.features.some((f) => f.type === 'chip' && on(f) && (f.params.onPosts || f.params.led || f.params.sw)));

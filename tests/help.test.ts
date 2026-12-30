@@ -12,6 +12,7 @@ const TOOLS = [
   // A tool is ['id', 'Name', 'icon']; a menu's own entry goes on with its list of tools, so it does not match.
   ...[...block.matchAll(/\['(\w+)', '[^']+', '\w+'\]/g)].map((m) => m[1]),
   ...['main', ...ONE_PIECE_PARTS].map((p) => `op-${p}`),
+  ...['main', 'axles', 'shocks', 'plates', 'floor', 'motor', 'belts', 'arm', 'body'].map((p) => `raid-${p}`),
   'check',
 ];
 
@@ -35,5 +36,5 @@ test('article ids are unique, every related id exists, and each article has its 
   assert.ok(!all.has('home'), '"home" is the start page of Help itself, not an article');
   assert.ok(all.has('first-chassis'), 'the guide the start page opens');
   for (const id of ['homepage', 'wheels', 'outline', 'drivetrain', 'check']) assert.ok(all.has(id), `first step ${id}`);
-  assert.equal(GROUPS.length, 13);
+  assert.equal(GROUPS.length, 14);
 });

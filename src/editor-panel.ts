@@ -22,7 +22,7 @@ export interface InspectHost {
 export type Section = (id: string, title: string, sum: string, body: string, options?: { open?: boolean }) => string;
 const plain: Section=(_id,title,_sum,body)=>`<label class="f">${title}</label>${body}`;
 export function arrangePanel(d: Design,ids: string[],form={dx:10,dy:0,name:'My assembly'},rear=false,S: Section=plain) {
-  if(d.onePiece||d.chassis.imported)return '<div class="head"><div class="cond">Arrange features</div></div><p>Open an editable drawn chassis to arrange its features.</p>';
+  if(d.onePiece||d.raid||d.chassis.imported)return '<div class="head"><div class="cond">Arrange features</div></div><p>Open an editable drawn chassis to arrange its features.</p>';
   const features=d.chassis.features.filter(f=>COPY_TYPES.includes(f.type)),groups=[...new Map(features.filter(f=>f.editor?.group).map(f=>[f.editor!.group!,f.editor!.groupName] as [string, string | undefined])).entries()];
   const n=ids.filter(id=>features.some(f=>f.id===id)).length;
   return `<div class="head"><div class="cond">Arrange features</div></div><p>Select features below, or Shift-click features in 3D. All distances here are in millimetres.</p>

@@ -11,7 +11,7 @@ export interface SteerParams {
 }
 export interface SteerInfo { max: number }
 const D2R = Math.PI / 180;
-export const steerOn = (d: Design) => { const f = d.onePiece ? null : find(d.chassis, 'frontAxle'); return on(f) && f.params.mount === 'steer'; };
+export const steerOn = (d: Design) => { const f = d.onePiece || d.raid ? null : find(d.chassis, 'frontAxle'); return on(f) && f.params.mount === 'steer'; };
 export function steerBlocked(d: Design): string[] {
   const out: string[] = [], g = find(d.chassis, 'guide');
   if (d.scale !== '1/32' && d.scale !== '1/24') out.push('Only for 1/32 and 1/24: smaller parts cannot be printed.');

@@ -411,3 +411,8 @@
 .ridetab :is(th, td):first-child { text-align: left; color: var(--ink); } .ridetab .ch { color: var(--ink); font-weight: 600; }
 .hint.warn { color: var(--warn-text); }
 .olrange .num { min-width: 0; } .olrange .num input { min-width: 0; width: 100%; }
+/* The raid chassis from the side and from behind (Raid). */
+.raidsvg .plate.fill, .raidsvg .raidarm { fill: color-mix(in srgb, var(--accent) 55%, var(--bg)); stroke: none; } .raidsvg .raidarm { fill: none; stroke: color-mix(in srgb, var(--accent) 55%, var(--bg)); stroke-linecap: round; }
+.raidsvg .raidslot { fill: none; stroke: var(--inset); stroke-linecap: round; } .raidsvg .raidshock { fill: none; stroke: var(--warn); stroke-width: 2.6; stroke-linecap: round; } .raidsvg .raidguide { fill: none; stroke: var(--focus); stroke-width: 2; stroke-linecap: round; }
+.raidsvg .faint { opacity: .4; } .raidsvg .track { fill: none; stroke: var(--muted); stroke-width: .5; } .raidsvg .hole { fill: var(--inset); }
+.rallypick { flex-wrap: wrap; }

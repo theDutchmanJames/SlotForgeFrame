@@ -193,6 +193,8 @@ export const NEW_SCALES: [scale: string, title: string, kind: string, about: str
 export const RALLY_PICKS: [pick: string, title: string, about: string][] = [
   ['r32t', '1/32 tarmac', 'Low, for plastic and wooden tracks: 20 mm tyres, 1.5 mm clearance.'], ['r32r', '1/32 raid', 'High, for rough tracks: 26 mm tyres, 5 mm clearance. Its sizes are a first guess: no maker publishes them.'],
   ['r24t', '1/24 tarmac', 'Low, for plastic and wooden tracks: 27 mm tyres, 2 mm clearance.'], ['r24r', '1/24 raid', 'High, for rough tracks: 32 mm tyres, 6 mm clearance. Its sizes are a first guess: no maker publishes them.'],
+  ['raid94', '1/32 raid, side plates', 'As raid racers build them: side plates, four shock absorbers with 7.5 mm of travel, and a shaft in the middle. 27 mm tyres, 94 mm wheelbase.'],
+  ['raid107', 'Truck / 1:24, side plates', 'As raid racers build them: side plates, four shock absorbers with 8 mm of travel, and a shaft in the middle. 30 mm tyres, 107 mm wheelbase.'],
 ];
 export function renderHome(h: HomeView) {
   // Continue: the open design, once, with where it stands in full (build, final check, saved) and its numbers.
@@ -216,6 +218,8 @@ export function renderHome(h: HomeView) {
   const shown1 = rally ? rally[1] : NEW_SCALES.find(([k]) => k === tile)![1], oneParter = pick === '1/43' || pick === '1/64';
   // Guided is the red first-time card only while there is nothing else; then Continue is Home's one red.
   const first = h.list.length <= 1;
+  const raid = pick === 'raid94' || pick === 'raid107';
+  const ownWays = `<button class="way big" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Ready-made</b><small>A complete raid chassis. Its own menu, Raid, has a page for each part, and every size can be changed.</small></button>`;
   const start = `<div class="start">
     <div class="scalepick">
       <span class="eyebrow">1 · Scale</span>
@@ -227,15 +231,15 @@ export function renderHome(h: HomeView) {
       <span class="eyebrow">2 · How to start</span>
       <div class="ways">
         <div class="wgroup"><span class="wsub"><b>From scratch</b> · no body needed</span>
-          <div class="wrow three">
+          <div class="wrow three">${raid ? ownWays : `
             <button class="way ${first ? 'big' : ''}" data-act="homeguided" data-scale="${pick}"><span class="i">${ico('final')}</span>${first ? '<span class="rec">First time? Start here</span>' : '<span class="tag">First chassis?</span>'}<b>Guided setup</b><small>Ten steps from a plain plate: the wheels, the guide, the size, the arches, the shape and the ${oneParter ? 'motor' : 'pod'}. Go back to any step.</small></button>
             <button class="way" data-act="homenew" data-scale="${pick}"><span class="i">${ico('pen')}</span><b>Free</b><small>A ready-made ${shown1} chassis, shaped and filled, with every tool open. Change anything; Final check tells you what's left.</small></button>
-            <button class="way" data-act="homeblank" data-scale="${pick}"><span class="i">${ico('blank')}</span><b>Blank</b><small>A plain plate between the wheels, with only the axles, the guide and the ${oneParter ? 'motor mount' : 'pod'}. For a universal or test chassis.</small></button>
+            <button class="way" data-act="homeblank" data-scale="${pick}"><span class="i">${ico('blank')}</span><b>Blank</b><small>A plain plate between the wheels, with only the axles, the guide and the ${oneParter ? 'motor mount' : 'pod'}. For a universal or test chassis.</small></button>`}
           </div>
         </div>
         <div class="wgroup"><span class="wsub"><b>From what you have</b></span>
           <div class="wrow">
-            <button class="way" data-act="homebodynew" data-scale="${pick}"><span class="i">${ico('body')}</span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>
+            ${raid ? '' : `<button class="way" data-act="homebodynew" data-scale="${pick}"><span class="i">${ico('body')}</span><b>From a body</b><small>Open the body's STL, and Frame draws the outline under it.</small></button>`}
             <button class="way" data-act="homelibnew" data-scale="${pick}"><span class="i">${ico('library')}</span><b>From the library</b><small>A chassis you saved, or one shared with you.</small></button>
           </div>
         </div>
