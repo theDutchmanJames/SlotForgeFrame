@@ -160,7 +160,7 @@ export default [
     tool: 'bodyMounts',
     title: 'Body mounts',
     note: 'The spots where the body screws on, as posts on the chassis. SlotForge Anvil builds its body posts on the same spots.',
-    words: 'height heights own separate different body mount mounts post posts screw spot anvil body post m2 clip clips afx mega g ho 1/64 head recess',
+    words: 'loose body float floating rock rocking lean play sleeve washer height heights own separate different body mount mounts post posts screw spot anvil body post m2 clip clips afx mega g ho 1/64 head recess',
     related: ['tab', 'bodyPlate', 'guide', 'body'],
     body: `<p>Each spot is a post on the chassis with a screw hole. A spot off the centre line makes a pair, one each side. Tick <b>Use body mounts</b>.</p>
     <h4>Spots</h4>
@@ -170,6 +170,8 @@ export default [
       <li><b>Add a mount</b> adds a spot. The cross removes one.</li>
       <li><b>Two on the centre line</b> puts one mount between the guide and the front axle and one behind the rear axle.</li>
     </ul>
+    <h4>Loose body</h4>
+    <p>Racers leave the body screws a little loose, so the body can move by itself. <b>The body floats, with its screws tight</b> does that exactly: a small printed sleeve goes through each mount, a little longer than the mount is thick, and the screw clamps it on the body's own post with a washer. Set how far <b>the body floats</b>; the panel says how far it leans and how much its edge comes down. The mounts get wider for it.</p>
     <h4>Posts</h4>
     <ul class="help-list">
       <li><b>Post diameter</b> and <b>Post height above plate</b>.</li>

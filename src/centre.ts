@@ -144,7 +144,7 @@ function holdsAt(d: Design): XY[] {
 export function flexAsk(d: Design, built: { print: { chassis: FlexMesh }; centre?: CentreInfo | null; flex?: FlexMesh | null; extras?: { name: string; mesh: FlexMesh }[] }, part: FlexPart, E: number, size: number): FlexAsk {
   const f = find(d.chassis, 'frontAxle');
   if (!on(f)) throw Error('The test pushes at the front axle mounts, and this chassis has none.');
-  const plate = find(d.chassis, 'outline')!.params.thickness, fa = find(d.chassis, 'frontAxle')!.params, pts = holdsAt(d), front = Math.min(...pts.map((q) => q[0])), push: [XY, XY] = [[fa.along, fa.spread / 2], [fa.along, -fa.spread / 2]], c = built.centre;
+  const plate = find(d.chassis, 'outline')!.params.thickness, fa = find(d.chassis, 'frontAxle')!.params, pts = holdsAt(d), front = Math.min(...pts.map((q) => q[0])), steer = fa.mount === 'steer', px = steer ? -fa.kpAhead - fa.kpD / 2 - 3.5 : fa.along, py = steer ? fa.kpY : fa.spread / 2, push: [XY, XY] = [[px, py], [px, -py]], c = built.centre;
   if (front < fa.along + 6) throw Error('There is too little chassis between the front axle and the pod to test.');
   if (c?.kind === 'across' && part !== 'outer') {
     // The inner part, by the guide's end of it.

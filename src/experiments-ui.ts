@@ -3,8 +3,11 @@
 import FlexWorker from './flex.worker.ts?worker&inline';
 import { find, on, guideOf, partsLayout, heights, type Built, type BuiltMesh, type Design, type Feature } from './model.ts';
 import { centreBlocked, centreOf, centreTurn, flexAsk, joinMeshes, neckHalf, postsOffCentre, railMost, turnMesh, type CentreInfo, type CentreParams, type FlexPart } from './centre.ts';
-import { SADDLE, coilSolid, magnetPush, podRate, podSprings, podSpringsBlocked, shockRate, shockRoom, shockShape, sleeve, stripRate, stripStrain, toShocks, fromShocks, towerFor, type PodSpringParams } from './springs.ts';
-import { STRIP, fromStrip, stiffnessOf, type FlexAsk, type FlexResult } from './flex.ts';
+import { SADDLE, coilSolid, magnetPush, podRate, podSprings, podSpringsBlocked, shockRate, shockRoom, shockShape, sleeve, stripRate, stripStrain, toShocks, fromShocks, towerFor, toSteer, type PodSpringParams } from './springs.ts';
+import { STRIP, fromStrip, stiffnessOf, type FlexAsk, type FlexResult, type LightAsk, type LightResult } from './flex.ts';
+import { PLATES, cellsOf, lightenBlocked, ownPlate, plateWith, platePlan, reallyOpen, withPlate } from './lighten.ts';
+import type { AreaInfo, PlateAreas } from './plate-areas.ts';
+import { TIGHTEST, curveAngles, fitSteer, postsOffRods, steerBlocked, steerError, steerPoints, steerShape, steering } from './steer.ts';
 import { MATERIALS } from './components.ts';
 
 type Html = (...a: any[]) => string;
@@ -14,6 +17,7 @@ export interface ExperimentsDeps {
   commit(): void; panel(): void; view(): void; sync(): void; toast(text: string, bad?: boolean): void;
   save(name: string, mesh: { positions: Float32Array; indices: Uint32Array }): void;
   open(tool: string): void;
+  build(d: Design): Promise<BuiltMore & { top: { areas: AreaInfo | null; chassis: number[][][] } }>;
   inches(): boolean;
   name(): string;
   esc(v: unknown): string; f1(v: number): string; f2(v: number): string; num: Html; S: Html; head: Html; about: Html; kv: Html; tilesOf: Html; P(f: Feature, key: string): string;
@@ -176,6 +180,106 @@ export function createExperimentsUI(D: ExperimentsDeps) {
     return `<svg class="ridesvg" viewBox="${r2(Math.min(x0, g.along - 11) - 6)} ${r2(-d.car.rear.tyreD - 5)} ${r2(x1 - Math.min(x0, g.along - 11) + 16)} ${r2(d.car.rear.tyreD + 14)}" role="img" aria-label="From the side: the guide ${D.f1(Math.abs(up))} mm ${up < 0 ? 'down' : 'up'}">${box(x0 - 30, -11, x1 + 30, 0, 'rtrack')}${s}<g transform="rotate(${r2(q.inner)} ${r2(wb)} ${r2(-z0 - h.axle)})">${inner}</g><g transform="rotate(${r2(q.outer)} 0 ${r2(-z0 - h.frontAxle)})" opacity=".85">${outer}</g><text x="${r2(g.along - 6)}" y="${r2(-d.car.rear.tyreD - 0.5)}">guide ${D.f1(Math.abs(up))} mm ${up < -0.04 ? 'down' : up > 0.04 ? 'up' : 'level'}</text></svg>`;
   }
 
+  // ------------------------------------------------------------ lighten it
+  interface Plate { id: string; name: string; plan: PlateAreas | null; grams: number; twist: number; bend: number }
+  const light = { rows: [] as Plate[], pick: '', ends: false, goal: 'weight' as 'weight' | 'keep', keep: 80, ran: 80, busy: '', part: 0, error: '', from: '', result: null as LightResult | null, ids: [] as string[], base: null as PlateAreas | null, step: 0, applied: '', plate: '' };
+  let lightJob = 0, lightWorker: Worker | null = null;
+  const lightKey = (d: Design) => JSON.stringify([d.car, d.chassis.features.filter((f) => f.type !== 'fill'), d.pod, d.drivetrain, d.printer]);
+  const plateKey = (d: Design) => { const f = find(d.chassis, 'fill'); return JSON.stringify([f?.enabled, f?.params]); };
+  const lightUsed = () => light.applied !== '' && plateKey(D.design()) === light.applied;
+  const gramsOf = (d: Design, v: number) => (v / 1000) * MATERIALS[d.printer.material].density;
+  function lightStop() { lightJob++; lightWorker?.terminate(); lightWorker = null; light.busy = ''; }
+  const sums = <T,>(msg: { ask?: FlexAsk; light?: LightAsk }, id: number) => new Promise<T>((ok, no) => {
+    lightWorker ??= new FlexWorker();
+    lightWorker.onerror = () => no(Error('The calculation stopped.'));
+    lightWorker.onmessage = ({ data }: MessageEvent<{ id: number; value?: T; error?: string; done?: number; of?: number }>) => {
+      if (data.id !== id) return;
+      if (data.of) { light.part = data.done! / data.of; const b = document.querySelector<HTMLElement>('#lightbar i'); if (b) b.style.width = `${Math.round(light.part * 100)}%`; return; }
+      data.error ? no(Error(data.error)) : ok(data.value!);
+    };
+    lightWorker.postMessage({ id, ...msg });
+  });
+  const fineOf = (d: Design) => (d.scale === '1/24' ? 1.5 : 1);
+  const lightDraw = () => { if (D.tool() === 'lighten') D.panel(); };
+  async function lightRun(what: string, run: (id: number, alive: () => void) => Promise<void>) {
+    lightStop();
+    const id = lightJob, from = lightKey(D.design()), plate = plateKey(D.design());
+    Object.assign(light, { busy: what, part: 0, error: '' });
+    lightDraw();
+    try { await run(id, () => { if (id !== lightJob) throw Error('stopped'); }); if (id === lightJob) { light.from = from; if (!light.applied || !lightUsed()) light.plate = plate; } } catch (e) { if (id !== lightJob) return; light.error = (e as Error).message; }
+    if (id === lightJob) { light.busy = ''; lightDraw(); }
+  }
+  // Plates with other patterns, built and tested, next to the chassis as it is.
+  const compare = () => lightRun('Building and testing five plates', async (id, alive) => {
+    const d = structuredClone(D.design()), size = fineOf(d), rows: Plate[] = [], list: [string, string, PlateAreas | null][] = [['now', 'Your chassis now', null], ...PLATES.map(([k, name]): [string, string, PlateAreas] => [k, name, platePlan(d, k, light.ends)])];
+    for (const [k, name, plan] of list) {
+      const e = plan ? withPlate(d, plan) : d, b = await D.build(e);
+      alive();
+      const r = await sums<FlexResult>({ ask: flexAsk(e, b, 'whole', Eof(d), size) }, id);
+      alive();
+      rows.push({ id: k, name, plan: plan ?? ownPlate(d), grams: gramsOf(d, b.print.chassis.volume!), twist: r.twist, bend: r.bend });
+      light.part = rows.length / list.length;
+      Object.assign(light, { rows: [...rows], result: null });
+      lightDraw();
+    }
+    if (!rows.some((q) => q.id === light.pick && q.plan)) light.pick = 'fine';
+  });
+  // Opens the cells of the chosen plate that do least, one after another.
+  const openCells = () => lightRun('Opening the cells that do least', async (id, alive) => {
+    const row = light.rows.find((q) => q.id === light.pick), d = structuredClone(D.design());
+    if (!row?.plan) throw Error('Choose a plate with a pattern first.');
+    const keep = light.keep, first = await D.build(withPlate(d, row.plan));
+    alive();
+    const cells = first.top.areas ? cellsOf(d, row.plan, first.top.areas).filter((q) => reallyOpen(q.rings, first.top.chassis)) : [], ids = cells.map((q) => q.id);
+    if (cells.length < 3) throw Error('This plate has too few cells to choose from. Take a smaller pattern.');
+    const e = withPlate(d, plateWith(row.plan, ids, [])), shut = await D.build(e);
+    alive();
+    const r = await sums<LightResult>({ light: { ask: flexAsk(e, shut, 'whole', Eof(d), 2), cells, keep: keep / 100, steps: 16, fine: fineOf(d) } }, id), off = shut.print.chassis.volume! - r.steps[0].volume;
+    alive();
+    for (const q of r.steps) q.volume += off;
+    light.ran = keep;
+    Object.assign(light, { result: r, ids, base: row.plan, step: r.pick });
+    lightAim();
+  });
+  // Where the slider starts: as stiff as it gets at the weight of the chassis now, or at the stiffness to keep.
+  function lightAim() {
+    const r = light.result, now = light.rows.find((q) => q.id === 'now');
+    if (!r) return;
+    // (Another percentage than it ran with: the last step that keeps it, by the set-right quick numbers.)
+    const top = r.steps[0], keeps = r.steps.reduce((k, s, i) => (s.twist >= (light.keep / 100) * top.twist && s.bend >= (light.keep / 100) * top.bend ? i : k), 0), pick = light.keep === light.ran ? r.pick : keeps;
+    const at = light.goal === 'weight' && now ? r.steps.findIndex((s) => gramsOf(D.design(), s.volume) <= now.grams + 0.02) : pick;
+    light.step = at < 0 ? r.steps.length - 1 : at;
+  }
+  function lightChart(d: Design) {
+    const r = light.result, pts = [...light.rows.map((q) => [q.grams, q.twist]), ...(r?.steps ?? []).map((s) => [gramsOf(d, s.volume), s.twist])];
+    if (!pts.length) return '';
+    const gx = pts.map((q) => q[0]), hi = Math.max(...pts.map((q) => q[1])) * 1.12, lo = Math.min(...gx) * 0.94, up = Math.max(...gx) * 1.04, X = (g: number) => r2(26 + ((g - lo) / (up - lo)) * 206), Y = (v: number) => r2(118 - (v / hi) * 106), at = r?.steps[light.step], ticks = [0.25, 0.5, 0.75, 1].map((k) => hi * k * 0.95);
+    return `<svg class="lightchart" viewBox="0 0 240 140" role="img" aria-label="Weight against stiffness of each plate">${ticks.map((v) => `<path class="grid" d="M26 ${Y(v)}H232"/><text x="22" y="${Y(v) + 2.5}" text-anchor="end">${Math.round(v)}</text>`).join('')}${[0.1, 0.5, 0.9].map((k) => { const g = lo + (up - lo) * k; return `<text x="${X(g)}" y="128" text-anchor="middle">${D.f1(g)} g</text>`; }).join('')}
+      <text x="26" y="8">stiffer against twisting ↑</text>
+      ${r ? `<polyline class="path" points="${r.steps.map((s) => `${X(gramsOf(d, s.volume))},${Y(s.twist)}`).join(' ')}"/>` : ''}${light.rows.map((q) => `<circle class="${q.id === 'now' ? 'now' : ''}" cx="${X(q.grams)}" cy="${Y(q.twist)}" r="${q.id === light.pick ? 4 : 3}"><title>${D.esc(q.name)}: ${D.f1(q.grams)} g, twist ${D.f1(q.twist)}</title></circle>`).join('')}${light.rows.filter((q) => q.id === 'now').map((q) => `<text class="lbl" x="${X(q.grams)}" y="${Y(q.twist) - 6}" text-anchor="middle">now</text>`).join('')}${at ? `<circle class="at" cx="${X(gramsOf(d, at.volume))}" cy="${Y(at.twist)}" r="4.5"/>` : ''}</svg>`;
+  }
+  // What the slider stands on, against the chassis as it is.
+  function lightNow(d: Design) {
+    const r = light.result!, s = light.step === r.pick ? { ...r.checked, volume: r.steps[r.pick].volume } : r.steps[light.step], now = light.rows.find((q) => q.id === 'now'), g = gramsOf(d, s.volume), pc = (a: number, b: number) => { const v = Math.round((a / b - 1) * 100); return `${v > 0 ? '+' : ''}${v} %`; };
+    return D.kv([['Weight', `${D.f1(g)} g${now ? ` (${pc(g, now.grams)})` : ''}`], ['Twist', `${D.f1(s.twist)}${now ? ` (${pc(s.twist, now.twist)})` : ''}`], ['Bend', `${Math.round(s.bend)}${now ? ` (${pc(s.bend, now.bend)})` : ''}`], ['Cells open', `${s.open} of ${light.ids.length}`]]);
+  }
+  function lightPanel(d: Design) {
+    const top = D.head('Experiments', 'Lighten it', 'Finds a plate that is lighter and stiffer, then opens the holes that cost the least stiffness.'), no = lightenBlocked(d);
+    if (no) return top + `<div class="note">${D.esc(no)}</div>`;
+    const r = light.result, used = lightUsed(), old = !light.busy && light.rows.length > 0 && light.from !== '' && (light.from !== lightKey(d) || (!used && plateKey(d) !== light.plate)), now = light.rows.find((q) => q.id === 'now'), better = now && light.rows.some((q) => q.id !== 'now' && q.grams < now.grams && q.twist > now.twist);
+    return top + (light.error ? `<div class="note warn">${D.esc(light.error)}</div>` : '') + (old ? '<div class="note warn">The chassis has changed since. Compare again before you use this.</div>' : '') + (used && !old ? '<div class="note"><b>Your chassis has this plate now.</b> Undo puts the old one back, or move the slider and use another step. Click single cells open or closed under Inside › Layout and areas.</div>' : '') +
+      D.S('plates', '1. Compare plates', light.rows.length > 1 ? `${light.rows.length} tested` : '', `<label class="chk"><input type="checkbox" data-exp="ends" ${light.ends ? 'checked' : ''}>Close the nose and the tail: stronger there, but heavier</label>
+        ${light.busy ? `<div class="lightbusy"><span>${light.busy}…</span><div id="lightbar"><i style="width:${Math.round(light.part * 100)}%"></i></div><button class="btn sm ghost" data-act="exp" data-do="lightstop">Stop</button></div>` : `<div class="row"><button class="btn sm${light.rows.length ? ' ghost' : ''}" data-act="exp" data-do="compare">${light.rows.length ? 'Compare again' : 'Compare plates'}</button></div>`}
+        ${light.rows.length ? `${lightChart(d)}<table class="lighttab"><tr><th></th><th>Weight</th><th>Twist</th><th>Bend</th></tr>${light.rows.map((q) => `<tr class="${q.id === light.pick ? 'cur' : ''}"><td>${q.plan ? `<label><input type="radio" name="lightpick" data-exp="plate" value="${q.id}" ${q.id === light.pick ? 'checked' : ''}>${D.esc(q.name)}</label>` : D.esc(q.id === 'now' && used ? 'Your chassis before' : q.name)}</td><td>${D.f1(q.grams)} g</td><td>${D.f1(q.twist)}</td><td>${Math.round(q.bend)}</td></tr>`).join('')}</table>${better && light.rows.length === PLATES.length + 1 ? '<div class="hint">Some of these are lighter and stiffer than what you have.</div>' : ''}` : ''}`, { open: true }) +
+      (light.rows.length > PLATES.length ? D.S('open', '2. Open what does least', r ? `${r.steps[light.step].open} of ${light.ids.length} open` : '', `<div class="hint">Closes the plate between the front axle and the back of the pod, and opens the cells that do the least work, on both sides alike. The nose and the tail stay as they are: the guide, the body mounts and most crashes pull there, and this test does not see that.</div>
+        <label class="f">What for</label>${seg([['weight', 'Stiffest at my weight'], ['keep', 'Keep some stiffness']], light.goal, 'goal')}
+        ${light.goal === 'keep' ? `<div class="g2"><label class="f">Keep at least, of the closed plate<span class="num"><input data-exp="keep" value="${light.keep}" inputmode="numeric"><small>%</small></span></label></div>` : ''}
+        <div class="row"><button class="btn sm${r ? ' ghost' : ''}" data-act="exp" data-do="opencells" ${light.busy || old ? 'disabled' : ''}>${r ? 'Do it again' : 'Open the cells'}</button></div>
+        ${r ? `<div class="centreslide"><span>closed</span><input type="range" min="0" max="${r.steps.length - 1}" step="1" value="${light.step}" data-exp="lightstep" aria-label="How many cells are open"><span>light</span></div><div id="lightnow">${lightNow(d)}</div><div class="hint">The percentages compare it with your chassis now.</div>` : ''}`, { open: true }) : '') +
+      (light.rows.length > PLATES.length ? `<div class="row"><button class="btn" data-act="exp" data-do="useplate" ${light.busy || old ? 'disabled' : ''}>${r ? 'Use this plate' : 'Use the chosen plate as it is'}</button></div>` : '') +
+      D.about('<div class="note">Frame builds each plate and tests how much it twists and bends, as in the flex test. For the holes it works out which cells do the least, opens a few, and tests again.</div>', '<div class="note">It knows twisting and bending, not crashes. Numbers are for comparing: a real print is weaker across its lines and layers.</div>');
+  }
+
   // ------------------------------------------------------------ springs
   let lift = 0, sink = 0; // the pod up from its seat (0 to 1), and the front axle down or up in its towers (-1 to 1)
   const seg = (list: [string, string][], now: string, act: string) => `<div class="seg olcorner" role="group">${list.map(([v, l]) => `<button class="${v === now ? 'on' : ''}" data-act="exp" data-do="${act}" data-v="${v}" aria-pressed="${v === now}">${l}</button>`).join('')}</div>`;
@@ -255,9 +359,45 @@ export function createExperimentsUI(D: ExperimentsDeps) {
       D.about('<div class="note">On a car with a fixed guide the springs only work until the guide’s flange is on the track. A drop arm or a sprung tongue leaves the guide down while the nose moves.</div>');
   }
 
+  // ------------------------------------------------------------ steering
+  let turn = 0; // how far the guide is turned, -1 to 1 of its most
+  function steerDrawing(d: Design) {
+    const { p, gx, inner } = steerShape(d), g = turn * p.stMax, W = d.car.front.tyreW, R0 = d.car.front.tyreD / 2, y1 = d.car.front.inOut + W / 2 + 6, blade = 21;
+    // The car drives up: x along the car runs down the drawing.
+    const at = ([x, y]: number[]) => `${r2(y)} ${r2(x)}`, side = (s: 1 | -1) => {
+      const q = steerPoints(d, g, s), a = -q.turn, k = `${r2(s * p.kpY)} ${r2(-p.kpAhead)}`;
+      return `<g transform="rotate(${r2(a)} ${k})"><rect class="rtyre" x="${r2(s > 0 ? inner : -inner - W)}" y="${r2(-R0)}" width="${W}" height="${r2(2 * R0)}" rx="2"/><path class="rsteel" d="M${r2(s * (p.kpY - 3.6))} 0H${r2(s * (inner + W))}"/></g><path class="rarmline" d="M${k}L${at(q.joint)}"/><path class="rsteel" d="M${at(q.pin)}L${at(q.joint)}"/><circle class="raxle" cx="${r2(s * p.kpY)}" cy="${r2(-p.kpAhead)}" r="1.3"/>`;
+    };
+    return `<svg class="ridesvg" viewBox="${r2(-y1)} ${r2(gx - 12)} ${r2(2 * y1)} ${r2(R0 + 6 - gx + 12)}" role="img" aria-label="From above: the guide turned ${D.f1(Math.abs(g))} degrees"><g transform="rotate(${r2(-g)} 0 ${r2(gx)})"><rect class="rguide" x="-1.2" y="${r2(gx - 6)}" width="2.4" height="${blade}"/></g>${side(1)}${side(-1)}<circle class="raxle" cx="0" cy="${r2(gx)}" r="2.2"/><text x="${r2(-y1 + 2)}" y="${r2(gx - 6)}" style="font-size:3.6px">${Math.abs(g) < 0.5 ? 'straight on' : `guide ${Math.round(Math.abs(g))}°`}</text></svg>`;
+  }
+  const steerRead = (d: Design) => { const p = steerShape(d).p, g = turn * p.stMax, [a, b] = ([1, -1] as const).map((s) => Math.abs(steerPoints(d, g, s).turn)); return D.kv([['Guide', `${Math.round(Math.abs(g))}°`], ['Inner wheel', `${D.f1(Math.max(a, b))}°`], ['Outer wheel', `${D.f1(Math.min(a, b))}°`]]); };
+  function steerPanel(d: Design) {
+    const f = find(d.chassis, 'frontAxle'), top = D.head('Experiments', 'Steering', 'The front wheels turn with the guide. It looks great, and does not make the car faster.');
+    if (d.onePiece || d.chassis.imported || !f) return top + '<div class="note">Not for a one-piece chassis, or a chassis from an STL.</div>';
+    const p = f.params as Feature<'frontAxle'>['params'], on1 = on(f) && p.mount === 'steer', P = (k: string) => D.P(f, k), n = D.num, why = on1 ? steerBlocked(d) : [], ok = !!steering(d);
+    const pick = D.tilesOf([['off', 'Off', '<rect x="5" y="5" width="5" height="14"/><rect x="24" y="5" width="5" height="14"/><path d="M10 12h14"/>'], ['on', 'Steers', '<rect x="5" y="5" width="5" height="14" transform="rotate(20 7 12)"/><rect x="24" y="5" width="5" height="14" transform="rotate(20 26 12)"/><path d="M17 3v5l-8 6M17 8l8 6"/>']], on1 ? 'on' : 'off', 'steer');
+    if (!on1) return top + pick + '<div class="note"><b>Before you start:</b> the plate gets larger front arches, and the front body mount may have to move, so a body you already have may not fit. It takes small steel parts and some patience.</div>';
+    const e = ok ? steerError(d) : NaN, t = ok ? curveAngles(d, TIGHTEST) : null;
+    return top + pick + why.map((w) => `<div class="note warn">${D.esc(w)}</div>`).join('') + (ok ? D.S('move', 'How it turns', `${D.f1(p.stMax)}° each way`, `<div id="steerbox">${steerDrawing(d)}</div>
+        <div class="centreslide"><span>one way</span><input type="range" min="-1" max="1" step="0.05" value="${turn}" data-exp="turn" aria-label="How far the guide is turned"><span>other</span></div><div id="steerread">${steerRead(d)}</div>
+        <div class="g2">${n('The guide turns, each way', P('stMax'), '°', { min: 10, max: 60 })}</div>
+        <div class="hint">The tightest curve, ${TIGHTEST} mm, needs ${Math.round(t!.guide)}° of guide, ${Math.round(t!.inner)}° for the inner wheel and ${Math.round(t!.outer)}° for the outer one.</div>`, { open: true }) : '') +
+      D.S('link', 'Rods and arms', Number.isNaN(e) ? '' : `within ${D.f1(e)}°`, `<div class="g2">${n('Guide pin, behind the guide’s post', P('gpBack'), 'mm', { min: 3 })}${n('Arms, length', P('armL'), 'mm', { min: 5 })}${n('Arms, inwards', P('armA'), '°', { min: -30, max: 40 })}${n('Guide pin diameter', P('gpD'), 'mm', { min: 0.6, max: 3 })}</div>
+        <div class="row"><button class="btn sm ghost" data-act="exp" data-do="steerfit">Best linkage</button></div><div class="hint">Finds the pin and the arms that follow the curves best for this car.</div>`) +
+      D.S('pins', 'King pins', `${D.f1(p.kpY)} out`, `<div class="g2">${n('From the middle', P('kpY'), 'mm', { min: 6 })}${n('Ahead of the axle', P('kpAhead'), 'mm', { min: 1.5 })}${n('Diameter', P('kpD'), 'mm', { min: 0.8, max: 4 })}</div><div class="hint">Ahead of the axle, the wheels trail behind their pins and straighten up by themselves.</div>`) +
+      `<div class="row"><button class="btn sm ghost" data-act="exp" data-do="steermounts">Move the body mounts clear</button></div>` +
+      D.S('need', 'What you need', '', D.kv([['King pins', `2, steel, Ø${D.f2(p.kpD)} × ${D.f1(2 * steerShape(d).hh + 4.5)} mm`], ['Stub axles', `2, steel, Ø${D.f2(d.car.axleD)} × ${D.f1(d.car.front.inOut + d.car.front.tyreW / 2 - p.kpY + 5)} mm`], ['Rods', 'steel wire, Ø1 mm, the ends bent'], ['Guide pin', `steel, Ø${D.f2(p.gpD)} × ${D.f1(steerShape(d).zr + 1 - d.car.clearance + 1.5 + steerShape(d).spacer)} mm`], ['Prints', 'chassis, 2 knuckles']]) + `<div class="hint">Glue the stub axles in the knuckles. The wheels turn loose on them: open the grub screws, and hold each wheel with a small collar or a drop of glue at the end. Hang the knuckles in the forks and push the king pins in from above. Drill the guide pin into the rear of your guide’s deck, ${D.f1(p.gpBack)} mm behind its post, and let it come up through the slot. One rod goes under the arm, the other over it.</div>`) +
+      D.about('<div class="note">In a curve the guide turns more than the wheels, because it is further ahead, and the inner wheel turns more than the outer one. Play in the rods and of the blade in the slot adds a degree or two.</div>', '<div class="note">Each wheel stands outside its king pin, so a bump on one side pulls at the guide. Drive it for the looks.</div>');
+  }
+  const rod = (a: number[], b: number[], z: number, r = 0.5) => {
+    const u = b[0] - a[0], v = b[1] - a[1], l = Math.hypot(u, v) || 1, nx = (-v / l) * r, ny = (u / l) * r, P: number[] = [];
+    for (const [x, y] of [a, b]) for (const [s, h] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) P.push(x + s * nx, y + s * ny, z + h * r);
+    return { positions: new Float32Array(P), indices: new Uint32Array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]) };
+  };
+
   // ------------------------------------------------------------ 3D
   // How chassis and pod stand while one of these tools is open; null: as built.
-  function posed(): { chassis: BuiltMesh; pod: BuiltMesh | null; guide?: number } | null {
+  function posed(): { chassis: BuiltMesh; pod: BuiltMesh | null; guide?: number; steer?: { guide: number; wheels: { s: number; turn: number; x: number; y: number }[] } } | null {
     const d = D.design(), b = D.built();
     if (!b?.chassis || D.busy()) return null;
     if (D.tool() === 'flex') {
@@ -277,6 +417,14 @@ export function createExperimentsUI(D: ExperimentsDeps) {
     // The pod stays on its wheels while the chassis sinks; the nose turns about the rear axle.
     if (D.tool() === 'springs') { const p = podSprings(d); if (!p || lift < 0.01) return null; const P = Float32Array.from(b.chassis.positions); for (let k = 2; k < P.length; k += 3) P[k] -= lift * p.spTravel; return { chassis: { positions: P, indices: b.chassis.indices }, pod: b.pod ?? null, guide: -lift * p.spTravel }; }
     if (D.tool() === 'shocks') { const f = find(d.chassis, 'frontAxle'); if (!on(f) || f.params.mount !== 'shock' || Math.abs(sink) < 0.01) return null; const by = sink > 0 ? sink * f.params.shRise : sink * f.params.shDrop, z = d.car.clearance + heights(d).axle, a = -deg(by / d.car.wheelbase); return { chassis: turnMesh(b.chassis, d.car.wheelbase, z, a), pod: b.pod ? turnMesh(b.pod, d.car.wheelbase, z, a) : null, guide: -by }; }
+    if (D.tool() === 'steer') {
+      const p = steering(d), kn = b.extras?.find((e) => e.name === 'steering knuckles')?.mesh;
+      if (!p || !kn || Math.abs(turn) < 0.01) return null;
+      const g = turn * p.stMax, q = steerShape(d), at = { 1: steerPoints(d, g, 1), [-1]: steerPoints(d, g, -1) } as Record<number, ReturnType<typeof steerPoints>>, P = Float32Array.from(kn.positions);
+      for (let k = 0; k < P.length; k += 3) { const s = P[k + 1] > 0 ? 1 : -1, a = (at[s].turn * Math.PI) / 180, x = P[k] + p.kpAhead, y = P[k + 1] - s * p.kpY; P[k] = -p.kpAhead + x * Math.cos(a) - y * Math.sin(a); P[k + 1] = s * p.kpY + x * Math.sin(a) + y * Math.cos(a); }
+      const rest = (b.extras ?? []).filter((e) => e.part === 'chassis' && e.show && !e.name.startsWith('steering')).map((e) => e.mesh), stub = (s: number) => { const a = (at[s].turn * Math.PI) / 180, to = (y: number): number[] => { const v = s * (y - p.kpY); return [-p.kpAhead + p.kpAhead * Math.cos(a) - v * Math.sin(a), s * p.kpY + p.kpAhead * Math.sin(a) + v * Math.cos(a)]; }; return rod(to(p.kpY - 3.6), to(d.car.front.inOut + d.car.front.tyreW / 2), q.zc, d.car.axleD / 2.3); };
+      return { chassis: joinMeshes([b.print.chassis, ...rest, { positions: P, indices: kn.indices }, rod(at[1].pin, at[1].joint, q.zl), rod(at[-1].pin, at[-1].joint, q.zr), stub(1), stub(-1)]), pod: b.pod ?? null, steer: { guide: g, wheels: [1, -1].map((s) => ({ s, turn: at[s].turn, x: -p.kpAhead, y: s * p.kpY })) } };
+    }
     const c = b.centre, p = centreOf(d);
     if (D.tool() !== 'centre' || !c || !p || c.kind !== p.cKind || Math.abs(pos) < 0.01) return null;
     const more = (b.extras ?? []).filter((e) => e.part === 'chassis' && e.name !== 'moving centre' && e.show), front = more.filter((e) => e.name === 'guide spacer').map((e) => e.mesh), rest = more.filter((e) => e.name !== 'guide spacer').map((e) => e.mesh);
@@ -296,9 +444,9 @@ export function createExperimentsUI(D: ExperimentsDeps) {
   }
 
   return {
-    panels: { flex: flexPanel, centre: centrePanel, springs: springsPanel, shocks: shocksPanel }, posed,
+    panels: { flex: flexPanel, centre: centrePanel, springs: springsPanel, shocks: shocksPanel, lighten: lightPanel, steer: steerPanel }, posed,
     // Something the 3D view has to follow: another tool, or the slider.
-    pose: () => (D.tool() === 'centre' ? `c${pos}` : D.tool() === 'flex' && flex.bent ? 'f' : D.tool() === 'springs' ? `s${lift}` : D.tool() === 'shocks' ? `k${sink}` : ''),
+    pose: () => (D.tool() === 'centre' ? `c${pos}` : D.tool() === 'flex' && flex.bent ? 'f' : D.tool() === 'springs' ? `s${lift}` : D.tool() === 'shocks' ? `k${sink}` : D.tool() === 'steer' ? `t${turn}` : ''),
     // Over the top view, in the drawing's own millimetres.
     over() { const m = flex.result?.map; return D.tool() === 'flex' && m && current() ? `<image pointer-events="none" href="${flex.image}" x="${r2(m.x0)}" y="${r2(m.y0)}" width="${r2(m.nx * m.size)}" height="${r2(m.ny * m.size)}" preserveAspectRatio="none"/>` : ''; },
     describeSprings: (p: PodSpringParams) => `${{ coil: 'coil springs', magnet: 'magnets', strip: 'printed springs', none: 'loose' }[p.spFront]} · lifts ${D.f2(p.spTravel)}`,
@@ -314,6 +462,22 @@ export function createExperimentsUI(D: ExperimentsDeps) {
         case 'useown': { const own = fromStrip(strip.grams, strip.sag, strip.thick); if (own) { keep.E[d.printer.material] = Math.round(own); store(); D.panel(); } return; }
         case 'strip': { const q = [STRIP.length, STRIP.width, STRIP.thick], P: number[] = []; for (const [i, j, k] of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]) P.push(i * q[0], j * q[1], k * q[2]); return D.save('flex test strip', { positions: new Float32Array(P), indices: new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]) }); }
         case 'pins': { const q = find(d.chassis, 'centre')!.params, x = D.built()?.centre?.x; q.pinX = v === 'own' ? Math.round((x ?? d.car.wheelbase * 0.6) * 10) / 10 : 0; return D.commit(); }
+        case 'steer': { const f = find(d.chassis, 'frontAxle')!; turn = 0; if (v === 'on') { f.enabled = true; if (toSteer(d)) D.toast('A body mount moved clear of the rods: the body’s own post has to move too.'); } else fromShocks(d); return D.commit(); }
+        case 'steerfit': fitSteer(d); if (postsOffRods(d)) D.toast('A body mount moved clear of the rods: the body’s own post has to move too.'); return D.commit();
+        case 'steermounts': { const k = postsOffRods(d); D.toast(k ? `${k} body mount${k > 1 ? 's' : ''} moved.` : 'The body mounts are clear of the rods.'); return k ? D.commit() : undefined; }
+        case 'goal': light.goal = v === 'keep' ? 'keep' : 'weight'; lightAim(); return D.panel();
+        case 'compare': return void compare();
+        case 'opencells': return void openCells();
+        case 'lightstop': lightStop(); return D.panel();
+        case 'useplate': {
+          const row = light.rows.find((q) => q.id === light.pick), r = light.result, plan = r && light.base ? plateWith(light.base, light.ids, r.order.slice(0, r.steps[light.step].open)) : row?.plan;
+          if (!plan) return D.toast('Choose a plate first.', true);
+          const f = find(d.chassis, 'fill')!;
+          f.enabled = true;
+          f.params.areas = structuredClone(plan);
+          light.applied = plateKey(d);
+          return D.commit();
+        }
         case 'springs': { const f = find(d.chassis, 'podSprings')!; f.enabled = v !== 'off'; if (v !== 'off') f.params.spFront = v as PodSpringParams['spFront']; lift = 0; return D.commit(); }
         case 'rear': find(d.chassis, 'podSprings')!.params.spRear = v === 'none' ? 'none' : 'coil'; return D.commit();
         case 'from': find(d.chassis, 'podSprings')!.params.spFrom = v === 'below' ? 'below' : 'top'; return D.commit();
@@ -338,7 +502,12 @@ export function createExperimentsUI(D: ExperimentsDeps) {
       if (k === 'pos') { pos = Math.abs(v) < 0.03 ? 0 : v; const c = D.built()?.centre, b = document.querySelector('#centrebox'); if (b && c) b.innerHTML = drawing(d, c); return D.sync(); }
       if (k === 'lift') { lift = v; const p = podSprings(d), b = document.querySelector('#springbox'); if (b && p) b.innerHTML = screwDrawing(d, p); return D.sync(); }
       if (k === 'sink') { sink = Math.abs(v) < 0.03 ? 0 : v; const b = document.querySelector('#shockbox'); if (b) b.innerHTML = shockDrawing(d); return D.sync(); }
+      if (k === 'turn') { turn = Math.abs(v) < 0.03 ? 0 : v; const b = document.querySelector('#steerbox'), c = document.querySelector('#steerread'); if (b) b.innerHTML = steerDrawing(d); if (c) c.innerHTML = steerRead(d); return D.sync(); }
+      if (k === 'lightstep') { light.step = v; const b = document.querySelector('#lightnow'), s = document.querySelector('.lightchart'); if (b) b.innerHTML = lightNow(d); if (s) s.outerHTML = lightChart(d); return live ? undefined : D.panel(); }
       if (live) return;
+      if (k === 'ends') { light.ends = el.checked; Object.assign(light, { rows: [], result: null }); lightStop(); return D.panel(); }
+      if (k === 'plate') { if (light.busy) lightStop(); Object.assign(light, { pick: el.value, result: null }); return D.panel(); }
+      if (k === 'keep') { if (Number.isFinite(v)) light.keep = Math.round(Math.min(99, Math.max(10, v))); lightAim(); return D.panel(); }
       if (k === 'bent') { flex.bent = el.checked; return D.sync(); }
       if (Number.isFinite(v)) {
         if (k === 'weight' && v >= 1 && v <= 500) keep.weight[big(d)] = v;

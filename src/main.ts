@@ -25,7 +25,8 @@ import { frontRaise, rearRaise } from './model.ts';
 import { outlineRing, roundOf } from './outline-ring.ts';
 import { AREA_TOOLS, createAreasUI } from './areas-ui.ts';
 import { createExperimentsUI } from './experiments-ui.ts';
-import { toShocks, fromShocks } from './springs.ts';
+import { steerPoints } from './steer.ts';
+import { toShocks, toSteer, fromShocks, looseLean, LOOSE_POST } from './springs.ts';
 import { areasOf, syncAreas } from './plate-areas.ts';
 import { edgeAt, addPoint, canRemove, tyreRooms, outlineProblems, pullBack, snapPoint, outlineSpots, pointName, widen, startShape, cornerKind, setCorner, setMoves, type Snap, type StartShape } from './outline-edit.ts';
 import { designs, newDesignId, startOn, setStartOn, thumbOf as designThumb, renderHome, NEWS_SEEN } from './home.ts';
@@ -231,7 +232,7 @@ const MENUS = [
   ['body', 'Body', 'body', [['body', 'Body and Anvil', 'body']]],
   ['inserts', 'Inserts', 'insert', [['insertRear', 'Rear insert', 'insert'], ['insertFront', 'Front insert', 'insert'], ['insertRing', 'Calibration ring', 'coupon']]],
   ['wings', 'Wings', 'wing', [['wing', 'Start and place', 'wing'], ['wingShape', 'Shape', 'profile'], ['wingPlates', 'Endplates', 'wing'], ['wingLegs', 'Legs and fixing', 'lug'], ['wingPrint', 'Print', 'print']]],
-  ['experiments', 'Experiments', 'final', [['centre', 'Moving centre', 'split'], ['springs', 'Sprung pod', 'pod'], ['shocks', 'Shock absorbers', 'axle'], ['flex', 'Flex test', 'ruler']]],
+  ['experiments', 'Experiments', 'final', [['centre', 'Moving centre', 'split'], ['springs', 'Sprung pod', 'pod'], ['shocks', 'Shock absorbers', 'axle'], ['steer', 'Steering', 'guide'], ['lighten', 'Lighten it', 'fill'], ['flex', 'Flex test', 'ruler']]],
   ['print', 'Print', 'print', [['printer', 'Printer', 'print'], ['coupon', 'Calibration coupon', 'coupon'], ['fitpiece', 'Fit test piece', 'coupon'], ['inspect', 'Clearance inspection', 'ruler']]],
 ] as Menu[];
 const POD_TOOLS = new Set(['drivetrain', 'base', 'motorSeat', 'uprights', 'lugs']);
@@ -1651,6 +1652,8 @@ const PANELS: Record<string, (d: Design) => string> = {
   flex: (d) => expUI.panels.flex(d),
   springs: (d) => expUI.panels.springs(d),
   shocks: (d) => expUI.panels.shocks(d),
+  lighten: (d) => expUI.panels.lighten(d),
+  steer: (d) => expUI.panels.steer(d),
   wing: wingPanel('wing'),
   wingShape: wingPanel('wingShape'),
   wingPlates: wingPanel('wingPlates'),
@@ -1908,9 +1911,11 @@ const PANELS: Record<string, (d: Design) => string> = {
       ['bearing', 'In bearings', '<rect x="5" y="6" width="7" height="12" rx="3"/><rect x="22" y="6" width="7" height="12" rx="3"/><circle cx="8.5" cy="10" r="2"/><circle cx="25.5" cy="10" r="2"/><path d="M3 10h28"/>'],
       ['bar', 'Under a loose bar', '<path d="M5 18v-6h7v6M22 18v-6h7v6"/><rect x="3" y="6" width="28" height="4" rx="1"/><path d="M8 3v10M26 3v10"/>'],
       ['shock', 'On shock absorbers', '<path d="M6 20V9h8v11M20 20V9h8v11M4 15h26M7 8l6-1M7 5l6-1M21 8l6-1M21 5l6-1"/>'],
-    ], 4);
+      ['steer', 'Steers with the guide', '<rect x="5" y="5" width="5" height="14" transform="rotate(20 7 12)"/><rect x="24" y="5" width="5" height="14" transform="rotate(20 26 12)"/><path d="M17 3v5l-8 6M17 8l8 6"/>'],
+    ], 3);
     const raiseNote = Math.abs(p.raise || 0) > 1e-9 ? `<div class="note">The hole is ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'higher' : 'lower'} than the front tyres put it, so the front of the chassis rides ${f2(Math.abs(p.raise))} mm ${p.raise > 0 ? 'lower' : 'higher'}: ${f2(rideClearance(d) - p.raise)} mm above the track. In 3D the chassis stays level and the front wheels move instead.</div>` : '<div class="hint">Moving the hole sets the front ride height, as BRM does with shims or taller holders: up lowers the front of the chassis, down lifts it.</div>';
     const height = S('height', 'Ride height', `hole ${p.raise > 0 ? '+' : ''}${f2(p.raise || 0)} · axle ${f2(h.frontAxle)} up`, `<div class="g2">${num('Move the axle hole up (+) or down (−)', P(f, 'raise'), 'mm', { min: -5, max: 5 })}</div>${raiseNote}`);
+    if (p.mount === 'steer') return head('Features', 'Front axle', 'Each front wheel turns on a king pin, with the guide.') + enable(f, 'Use the front axle') + kind + '<div class="row"><button class="btn sm" data-act="steeropen">Rods, arms and king pins</button></div>' + height + kv([['Axle above underside', f2(h.frontAxle)], ['Stub axles', f2(d.car.axleD)]]);
     if (p.mount === 'shock') {
       const b = bearingOf(d, p.bearing);
       return head('Features', 'Front axle', 'Each front wheel on a spring of its own, in a tower on the chassis.') + enable(f, 'Use the front axle') + kind + sel('Bearing', P(f, 'bearing'), choicesFor(d, 'bearing')) + `<div class="g2">${num('Bearing seat', P(f, 'seat'), 'mm', { min: 1, tag: ' ' + srcTag(b?.confirmed !== false && Math.abs((b?.seat ?? 0) - p.seat) < 0.011) })}</div><div class="row"><button class="btn sm" data-act="shocksopen">Springs, towers and travel</button></div>` + height + kv([['Axle above underside', f2(h.frontAxle)], ['Axle diameter', f2(d.car.axleD)]]);
@@ -1969,6 +1974,8 @@ const PANELS: Record<string, (d: Design) => string> = {
       <div class="hint">Type a height to give one spot its own. The others follow <b>Post height</b> below.</div>`, { open: true }) +
       S('posts', 'Posts', `Ø${f2(p.padD)} × ${f2(p.height)} · hole ${f2(p.hole)}`, `
       <div class="g2">${num('Post diameter', P(f, 'padD'), 'mm', { min: 2 })}${num('Post height above plate', P(f, 'height'), 'mm', { min: 0 })}${num('Screw hole', P(f, 'hole'), 'mm', { min: 0.5 })}${num('Head recess', P(f, 'recessD'), 'mm', { min: 0 })}${num('Recess depth', P(f, 'recessDepth'), 'mm', { min: 0 })}</div>`, { open: true }) +
+      S('loose', 'Loose body', p.loose ? `floats ${f2(p.floatBy)} · leans ${f1(looseLean(d))}°` : 'no', `${chk('The body floats, with its screws tight', P(f, 'loose'))}
+      ${p.loose ? `<div class="g2">${num('The body floats', P(f, 'floatBy'), 'mm', { min: 0.1, max: 1.5 })}</div>${kv([['Leans, each way', `${f1(looseLean(d))}°`], ['Its edge comes down', `${f1((d.car.rear.inOut + d.car.rear.tyreW / 2) * Math.sin((looseLean(d) * Math.PI) / 180))} mm`], ['For each screw', 'an M2 washer and a printed sleeve']])}<div class="hint">The screw clamps the sleeve on the body’s own post, and the sleeve is a little longer than the mount. So the play is always the same, and the screws cannot work loose. The body’s post has to be at least 4 mm across. The mounts get wider holes and a deeper recess.</div>` : '<div class="hint">Racers loosen the body screws a little, so the body moves by itself. This sets that play exactly.</div>'}`) +
       about('<div class="note">Drag the handles in the top view to move a mount. These spots are what SlotForge Anvil will build its body posts on.</div>');
   },
   podMounts(d) {
@@ -2311,7 +2318,7 @@ const PANELS: Record<string, (d: Design) => string> = {
   },
   'g-extras'() {
     const names = Object.fromEntries(MENUS.flatMap((m) => m[3]).map(([id, n, i]) => [id, [n, i]]));
-    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']], ['Experiments', ['centre', 'springs', 'shocks', 'flex']]];
+    const groups: [string, string[]][] = [['The plate', ['kickup', 'kickfront', 'profile', 'split', 'frontEnd']], ['On the plate', ['rib', 'wall', 'tunnel', 'panel', 'level', 'rail', 'tab']], ['Holes and pockets', ['window', 'cutout', 'holder', 'wire', 'chip']], ['More parts', ['shoes', 'frontAxle', 'bodyPlate', 'podMounts', 'podOpening']], ['Experiments', ['centre', 'springs', 'shocks', 'steer', 'lighten', 'flex']]];
     return groups.map(([t, list]) => `<div class="gsec"><div class="gsec-t"><b>${t}</b></div><div class="gx">${list.map((id) => `<button class="tbtn" data-act="tool" data-tool="${id}">${ico(names[id][1])}${names[id][0]}</button>`).join('')}</div></div>`).join('');
   },
   'g-check'(d) { return checkPanel(d, true); },
@@ -2560,7 +2567,7 @@ const areasUI = createAreasUI({
 const expUI = createExperimentsUI({
   design: () => state.design, built: () => state.built, busy: () => !!state.busy, failed: () => !!state.error, rear: () => rearZero(), tool: () => state.tool,
   commit: () => commit(), panel: () => renderPanel(), view: () => { if (state.view === 'top') topSVG(); }, sync: () => { if (state.view === '3d') syncViewport(); }, toast: (...a) => toast(...a),
-  save: (name, mesh) => download(encodeSTL(mesh, `SlotForge Frame ${name}`), `${name}.stl`, 'model/stl'), open: (tool) => { setTool(tool); render(); },
+  save: (name, mesh) => download(encodeSTL(mesh, `SlotForge Frame ${name}`), `${name}.stl`, 'model/stl'), open: (tool) => { setTool(tool); render(); }, build: (d) => call('build', d) as ReturnType<Parameters<typeof createExperimentsUI>[0]['build']>,
   inches: () => inches(), name: () => shownName(state.design), esc, f1, f2, num, S, head, about, kv, P,
   tilesOf: (list: string[][], now: string, what: string) => `<div class="tiles t3">${list.map(([v, label, svg]) => `<button class="tile ${v === now ? 'on' : ''}" data-act="exp" data-do="${what}" data-v="${v}" aria-pressed="${v === now}"><svg viewBox="0 0 34 24">${svg}</svg>${label}</button>`).join('')}</div>`,
 });
@@ -2811,7 +2818,14 @@ function topSVG() {
     } else out.push(`<g data-pick="guide"><circle class="pad" cx="${p.along}" cy="${p.side}" r="${p.bossD / 2}"/><circle class="hole" cx="${p.along}" cy="${p.side}" r="${p.hole / 2}"/></g>`);
     if (tool === 'guide') out.push(`<circle class="selmark" cx="${p.along}" cy="${p.side}" r="${p.padD / 2}"/>`);
   }
-  if (on(axle)) {
+  if (on(axle) && axle.params.mount === 'steer') {
+    // The king pins in their forks, the rods and the guide's pin.
+    const p = axle.params;
+    for (const sg of [1, -1] as const) {
+      const q = steerPoints(d, 0, sg);
+      out.push(`<g data-pick="frontAxle"><rect class="pad" x="${-p.kpAhead - p.kpD / 2 - 5.2}" y="${sg * p.kpY - p.kpD / 2 - 1.6}" width="${p.kpD + 6.8}" height="${p.kpD + 3.2}" rx=".5"/><circle class="hole" cx="${-p.kpAhead}" cy="${sg * p.kpY}" r="${p.kpD / 2}"/></g>`, `<path class="shp" d="M${q.pin[0]} ${q.pin[1]}L${q.joint[0]} ${q.joint[1]}"/>`);
+    }
+  } else if (on(axle)) {
     const p = axle.params;
     for (const sg of [1, -1]) {
       const bear = p.mount !== 'bracket', w = bear ? holderSize(p) + 2 * p.wall : p.width, t = bear ? p.bThick : p.thick;
@@ -3054,12 +3068,15 @@ function measuredText() {
   if (!b) return 'Click the second place';
   return `${len(Math.hypot(b[0] - a[0], b[1] - a[1]), f2)} ${lenUnit()} · along ${len(Math.abs(b[0] - a[0]), f2)} · across ${len(Math.abs(b[1] - a[1]), f2)}`;
 }
+// The front wheels and the guide's blade as the steering has them.
+type Steered = NonNullable<NonNullable<ReturnType<typeof expUI.posed>>['steer']>;
+const steered = (parts: ReturnType<typeof partsLayout>, q: Steered): ReturnType<typeof partsLayout> => ({ ...parts, guide: parts.guide && { ...parts.guide, turn: q.guide }, axles: parts.axles.slice(1), wheels: parts.wheels.map((w) => { const k = w.x === 0 ? q.wheels.find((v) => v.s === Math.sign(w.y)) : null; return k ? { ...w, turn: k.turn, tx: k.x, ty: k.y } : w; }) });
 function syncViewport() {
   viewport!.setInsert((insMode() ? state.insBuilt?.data?.mesh : wingMode() ? state.wingBuilt?.data?.mesh : null) ?? null);
   syncWing();
   if (!state.built) return;
   const pose = expUI.posed(), parts = partsLayout(state.design);
-  viewport!.set({ chassis: pose?.chassis ?? state.built.chassis, pod: pose ? pose.pod : state.built.pod, parts: pose?.guide && parts.guide ? { ...parts, guide: { ...parts.guide, up: pose.guide } } : parts, target: state.design.car.wheelbase / 2 });
+  viewport!.set({ chassis: pose?.chassis ?? state.built.chassis, pod: pose ? pose.pod : state.built.pod, parts: pose?.steer ? steered(parts, pose.steer) : pose?.guide && parts.guide ? { ...parts, guide: { ...parts.guide, up: pose.guide } } : parts, target: state.design.car.wheelbase / 2 });
   carWheels();
 }
 // A warning under the car's front or rear wheels when their insert does not fit a wheel of that size.
@@ -3074,11 +3091,11 @@ let carToken = 0;
 function carWheels() {
   if (!state.show.inserts || state.view !== '3d') return;
   const d = state.design, ins = { rear: insertOf(d, 'rear'), front: insertOf(d, 'front') };
-  const key = JSON.stringify([ins.rear, ins.front, d.printer.nozzle, d.car.axleD]), wheels = partsLayout(d).wheels;
+  const key = JSON.stringify([ins.rear, ins.front, d.printer.nozzle, d.car.axleD]), pose = expUI.posed()?.steer, wheels = (pose ? steered(partsLayout(d), pose) : partsLayout(d)).wheels;
   const place = (meshes: { rear: Reply; front: Reply } | null) => {
     const list = wheels.map((w) => {
       const which = w.x === 0 ? 'front' : 'rear', b = ins[which].base, side = w.y >= 0 ? 1 : -1;
-      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz };
+      return { x: w.x, y: w.y, z: w.z, side, tyreW: w.w, tyreD: w.d, wheelD: wheelDOf(d, which), pocketD: b.pocketD, pocketDepth: b.pocketDepth, mesh: meshes?.[which] ?? null, mirror: side < 0 && mirrored(ins[which]), tilt: w.tilt, py: w.py, pz: w.pz, turn: w.turn, tx: w.tx, ty: w.ty };
     });
     const wkey = JSON.stringify([key, wheels, wheelDOf(d, 'front'), wheelDOf(d, 'rear')]);
     if (viewport!.wheelsKey !== wkey || !meshes) { viewport!.wheelsKey = meshes ? wkey : null; viewport!.setWheels(list); }
@@ -3090,7 +3107,7 @@ function carWheels() {
     .then(([rear, front]) => {
       if (token !== carToken) return;
       state.carIns = { key, meshes: { rear: rear?.mesh ?? null, front: (front ?? rear)?.mesh ?? null } };
-      place(state.carIns.meshes);
+      carWheels(); // as they stand by now
     });
 }
 
@@ -4026,6 +4043,7 @@ const ACTIONS = {
   exp(el: Acted) { expUI.act(el as Parameters<typeof expUI.act>[0]); },
   centremounts() { if (expUI.mounts()) commit(); },
   springsopen() { setTool('springs'); render(); },
+  steeropen() { setTool('steer'); render(); },
   shocksopen() { setTool('shocks'); render(); },
   centreopen() { setTool('centre'); render(); },
   ridepose(el: Acted) { state.ride.pose = el.dataset.v === 'hang' ? 'hang' : 'run'; renderPanel(); },
@@ -4131,6 +4149,8 @@ function afterChange(path: string) {
   }
   // A body mount typed back to the height they all share follows it again.
   if (/\.posts\.\d+\.h$/.test(path)) { const p = find(d.chassis, 'bodyMounts')!.params; for (const q of p.posts) if (q.h !== undefined && Math.abs(q.h - p.height) < 0.005) delete q.h; }
+  // A loose body needs mounts wide enough for a washer.
+  if (path.endsWith('.loose')) { const m = find(d.chassis, 'bodyMounts')!.params; if (m.loose) m.padD = Math.max(m.padD, LOOSE_POST.least); }
   // A pod put on top of the chassis: its motor and axle go down through it by the plate's thickness, so the car rides as before.
   if (path.endsWith('.onTop')) { const b = find(d.pod, 'base')!.params; b.drop = b.onTop ? -find(d.chassis, 'outline')!.params.thickness : 0; }
   // A gear that would run into the rear tyre: the pod moves over as far as it takes to free it.
@@ -4138,7 +4158,8 @@ function afterChange(path: string) {
   const fa = find(d.chassis, 'frontAxle')!;
   const faWas = find((JSON.parse(lastSnap) as Design).chassis, 'frontAxle')?.params;
   if (path === `f.${fa.id}.mount` && fa.params.mount === 'shock') { if (faWas?.mount === 'shock') return; useFrontBearing(fa.params, bearingOf(d, fa.params.bearing)); toShocks(d, faWas); return; }
-  if (path === `f.${fa.id}.mount` && faWas?.mount === 'shock') fromShocks(d, fa.params.mount);
+  if (path === `f.${fa.id}.mount` && fa.params.mount === 'steer') { if (faWas?.mount !== 'steer' && toSteer(d, faWas)) toast('A body mount moved clear of the rods: the body’s own post has to move too.'); return; }
+  if (path === `f.${fa.id}.mount` && (faWas?.mount === 'shock' || faWas?.mount === 'steer')) fromShocks(d, fa.params.mount);
   if (path === `f.${fa.id}.bearing` || (path === `f.${fa.id}.mount` && fa.params.mount !== 'bracket')) useFrontBearing(fa.params, bearingOf(d, fa.params.bearing));
   if (path.startsWith(`f.${fa.id}.`) && fa.params.mount === 'bearing' && frontTube(fa.params)) fa.params.spread = frontTubeSpread(fa.params);
   else if (path.endsWith('.bearing')) { const f = find(d.pod, 'uprights')!; useBearing(f.params, bearingOf(d, f.params.bearing)); }

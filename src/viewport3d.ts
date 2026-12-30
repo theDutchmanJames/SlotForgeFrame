@@ -10,6 +10,8 @@ import { canSection } from './model.ts';
 interface MeshData { positions: THREE.TypedArray; indices: THREE.TypedArray }
 // A wheel with its insert, as it stands on the car (see setWheels).
 interface CarWheel {
+  // turn: steered, in degrees, about an upright pin at tx, ty.
+  turn?: number; tx?: number; ty?: number;
   x: number; y: number; z: number;
   side: number;
   tyreW: number; tyreD: number; wheelD: number;
@@ -168,7 +170,14 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     clear(groups.parts);
     if (!p) return;
     const g = groups.parts;
-    for (const w of p.wheels) g.add(lean(cyl(w.d, w.w, w.x, w.y, w.z), w.tilt, w.py, w.pz));
+    for (const w of p.wheels) {
+      const m = lean(cyl(w.d, w.w, w.x, w.y, w.z), w.tilt, w.py, w.pz);
+      if (!w.turn) { g.add(m); continue; }
+      const h = new THREE.Group();
+      h.position.set(w.tx!, w.ty!, 0); h.rotation.z = (w.turn * Math.PI) / 180;
+      m.position.x -= w.tx!; m.position.y -= w.ty!;
+      h.add(m); g.add(h);
+    }
     for (const a of p.axles) {
       if (a.inner == null) g.add(cyl(a.d, a.half * 2, a.x, 0, a.z));
       else for (const s of [1, -1]) g.add(lean(cyl(a.d, a.half - a.inner, a.x, (s * (a.half + a.inner)) / 2, a.z), s * (a.camber || 0), s * (a.pivot || 0), a.z));
@@ -204,6 +213,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       const pin = p.guide.length <= 3;
       const blade = new THREE.Mesh(pin ? new THREE.BoxGeometry(p.guide.length, p.guide.length, 4) : new THREE.BoxGeometry(p.guide.length, 1.8, 7), mats.part);
       blade.position.set(pin ? p.guide.x : p.guide.x - 2, p.guide.y, (pin ? -1.5 : -3.5) + (p.guide.up ?? 0));
+      if (p.guide.turn) { const a = (p.guide.turn * Math.PI) / 180, back = blade.position.x - p.guide.x; blade.rotation.z = a; blade.position.x = p.guide.x + back * Math.cos(a); blade.position.y = p.guide.y + back * Math.sin(a); }
       g.add(blade);
     }
     for (const s of p.shoes ?? []) {
@@ -234,14 +244,15 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
     clear(groups.wheels);
     for (const w of list ?? []) {
       // A front wheel with camber leans, with its insert, about the middle of its upright (py, pz).
-      const holder = w.tilt ? new THREE.Group() : groups.wheels, oy = w.tilt ? w.py! : 0, oz = w.tilt ? w.pz! : 0;
+      const holder = w.tilt || w.turn ? new THREE.Group() : groups.wheels, oy = w.turn ? w.ty! : w.tilt ? w.py! : 0, oz = !w.turn && w.tilt ? w.pz! : 0, ox = w.turn ? w.tx! : 0;
+      if (w.turn) { holder.position.set(ox, oy, 0); holder.rotation.z = (w.turn * Math.PI) / 180; groups.wheels.add(holder); } else
       if (w.tilt) { holder.position.set(0, oy, oz); holder.rotation.x = (w.tilt * Math.PI) / 180; groups.wheels.add(holder); }
       // The aluminium wheel: a disc as wide as the tyre with a pocket in its outer face, turned about the axle (three's Y).
       const R = w.wheelD / 2, P = Math.min(w.pocketD / 2, R - 0.1), half = w.tyreW / 2, pd = Math.min(w.pocketDepth, w.tyreW - 0.2);
       const prof = ([[0.01, -half], [R, -half], [R, half], [P, half], [P, half - pd], [0.01, half - pd]] as [number, number][]).map(([r, y]) => new THREE.Vector2(r, y));
       const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), mats.rim);
       rim.scale.y = w.side;
-      rim.position.set(w.x, w.y - oy, w.z - oz);
+      rim.position.set(w.x - ox, w.y - oy, w.z - oz);
       holder.add(rim);
       // The tyre: rubber from the wheel out to the tyre's own diameter, as wide as the tyre.
       if (w.tyreD / 2 > R + 0.05) {
@@ -258,7 +269,7 @@ export function createViewport(host: HTMLElement, { onPick, onMove, onMeasure, o
       const ins = new THREE.Mesh(geo, mats.carInsert);
       if (w.mirror) ins.scale.x = -1;
       ins.rotation.x = w.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      ins.position.set(w.x, w.y + w.side * (half - pd) - oy, w.z - oz);
+      ins.position.set(w.x - ox, w.y + w.side * (half - pd) - oy, w.z - oz);
       holder.add(ins);
     }
     draw();

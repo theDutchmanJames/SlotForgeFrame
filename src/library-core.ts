@@ -8,7 +8,7 @@ export const LIB_FORMAT = 'slotforge-frame-library';
 export const LIB_VERSION = 3;
 // A chassis built in areas needs version 2: older versions of Frame then say so, instead of dropping the areas.
 // 3: a chassis with a moving centre, a sprung pod or shock absorbers, which an older Frame would leave out.
-const hasCentre = (it: LibraryItem) => ((it.data as { features?: { type?: string; enabled?: boolean; params?: { mount?: string } }[] } | undefined)?.features ?? []).some((f) => f?.enabled !== false && (f?.type === 'centre' || f?.type === 'podSprings' || (f?.type === 'frontAxle' && f.params?.mount === 'shock')));
+const hasCentre = (it: LibraryItem) => ((it.data as { features?: { type?: string; enabled?: boolean; params?: { mount?: string; loose?: boolean } }[] } | undefined)?.features ?? []).some((f) => f?.enabled !== false && (f?.type === 'centre' || f?.type === 'podSprings' || (f?.type === 'frontAxle' && (f.params?.mount === 'shock' || f.params?.mount === 'steer')) || (f?.type === 'bodyMounts' && f.params?.loose === true)));
 const hasAreas = (it: LibraryItem) => ((it.data as { features?: { params?: { areas?: unknown } }[] } | undefined)?.features ?? []).some((f) => f?.params?.areas);
 import { COMPONENT_KINDS } from './components.ts';
 

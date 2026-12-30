@@ -85,6 +85,51 @@ export default [
     </ul>`,
   },
   {
+    id: 'steer',
+    tool: 'steer',
+    title: 'Steering',
+    note: 'The front wheels turn with the guide, on king pins, with two wire rods. For the looks: it does not make the car faster.',
+    words: 'steer steering steerable front wheels king pin kingpin knuckle tie rod drag link ackermann guide pin fork stub axle turn curve radius linkage experiments',
+    related: ['frontAxle', 'guide', 'bodyMounts', 'shocks'],
+    body: `<p>Each front wheel stands on a stub axle in its own knuckle, which turns on an upright pin in a fork on the chassis. A steel wire goes from each knuckle to one pin in the rear of the guide. It works in 1/32 and 1/24, with the guide in a boss and rear-wheel drive.</p>
+    <ul class="help-list">
+      <li><b>How it turns</b>: the slider turns the guide, in the drawing and in 3D. The panel shows what the inner and the outer wheel do.</li>
+      <li><b>The guide turns, each way</b>: the slot in the plate stops the guide there. The tightest usual curve, 198 mm, needs the most.</li>
+      <li><b>Best linkage</b> finds the place of the guide's pin and the arms that follow the curves best for your car.</li>
+      <li><b>King pins</b>: how far out and how far ahead of the axle. Ahead of it, the wheels straighten up by themselves.</li>
+    </ul>
+    <h4>Before you start</h4>
+    <ul class="help-list">
+      <li>Frame cuts larger front arches for the turned tyres. The tyres also reach further out, so look at the room in your body.</li>
+      <li>A body mount in the way of the rods moves. The body's own post then has to move too.</li>
+      <li>You put a small steel pin in the rear of your own guide's deck.</li>
+    </ul>
+    <h4>Putting it together</h4>
+    <p>Glue the stub axles in the knuckles. The wheels turn loose on them, each held by a small collar. Hang the knuckles in the forks and push the king pins in from above. Bend the ends of the wire rods and hook them in the arms and round the guide's pin: one rod under its arm, the other over it.</p>
+    <p class="help-tip"><b>Tip:</b> little play matters more than anything. A tenth of a millimetre at the arm is half a degree at the wheel.</p>`,
+  },
+  {
+    id: 'lighten',
+    tool: 'lighten',
+    title: 'Lighten it',
+    note: 'Finds a plate that is lighter and stiffer than yours, then opens the holes that cost the least stiffness.',
+    words: 'lighten lighter weight mass grams stiff stiffness optimise optimize topology holes cells lattice honeycomb triangle diamond pattern plate compare chart remove material experiments',
+    related: ['flex', 'fill', 'printer', 'check'],
+    body: `<p>Frame builds your chassis with other plates, tests how much each one twists and bends, and puts them in a chart next to yours. Then it can open the cells of one of them, those that do the least work first.</p>
+    <h4>1. Compare plates</h4>
+    <p>Press <b>Compare plates</b>. Each point in the chart is a plate: further left is lighter, higher is stiffer. Choose one in the table. A pattern of your own is in the list too.</p>
+    <p><b>Close the nose and the tail</b> makes those parts solid in every plate: stronger in a crash, but heavier.</p>
+    <h4>2. Open what does least</h4>
+    <p>Frame closes the plate between the front axle and the back of the pod, and then opens a few cells at a time, on both sides alike. <b>Stiffest at my weight</b> stops where it weighs as much as your chassis now. <b>Keep some stiffness</b> stops at the percentage you type, of the closed plate. Move the slider to go lighter or stiffer. The nose and the tail stay as the pattern has them: the guide, the body mounts and most crashes pull there, and this test does not see that.</p>
+    <h4>Use this plate</h4>
+    <p>Your chassis gets the plate, and undo brings the old one back. You can still open and close single cells under <b>Inside › Layout and areas</b>. If you change the chassis after comparing, Frame asks you to compare again.</p>
+    <ul class="help-list">
+      <li>It takes from some seconds to about a minute. <b>Stop</b> ends it, and nothing changes.</li>
+      <li>With a moving centre in two parts, lighten first and switch that on afterwards.</li>
+      <li>The numbers are calculated, for comparing. They know twisting and bending, not crashes.</li>
+    </ul>`,
+  },
+  {
     id: 'flex',
     tool: 'flex',
     title: 'Flex test',

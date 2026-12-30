@@ -179,10 +179,12 @@ export const checks: BrowserCheck[] = [
     await app.idle();
     assert.ok((await app.notes()).find((n) => n.title === 'The chassis prints in two parts')?.ok);
     assert.equal(await page.locator('#topview .splitline').count(), 1);
-    const files = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=chassis]'); }, 2);
+    // (The message is read at once: it goes away by itself, sooner than the files are read on a busy computer.)
+    let said: string[] = [];
+    const files = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=chassis]'); said = await app.toasts(); }, 2);
     assert.deepEqual(files.map((f) => f.name).sort(), ['New chassis chassis front.stl', 'New chassis chassis rear.stl']);
     for (const f of files) assert.ok(stlTriangles(f.bytes) > 200);
-    assert.ok((await app.toasts()).some((t) => /in two parts/.test(t)));
+    assert.ok(said.some((t) => /in two parts/.test(t)));
   }],
 
   ['undo does not reach back into another design', async (app) => {

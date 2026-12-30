@@ -386,6 +386,11 @@
 
 /* The car from the side (Car: chassis height, Guide holder: guide spacer). Millimetres. */
 .ridesvg .rspring { fill: none; stroke: var(--ink); stroke-width: .35; stroke-linejoin: round; } .ridesvg .rroom { fill: var(--inset); }
+.ridesvg .rsteel { fill: none; stroke: var(--warn); stroke-width: 1.4; stroke-linecap: round; } .ridesvg .rarmline { fill: none; stroke: var(--focus); stroke-width: 2.4; stroke-linecap: round; }
+.lightchart { display: block; width: 100%; margin: 8px 0; border-radius: 8px; background: var(--inset); } .lightchart text { font: 500 8px var(--font-ui); fill: var(--muted); } .lightchart .lbl { fill: var(--ink); font-weight: 600; }
+.lightchart .grid { stroke: var(--line); stroke-width: .6; } .lightchart .path { fill: none; stroke: var(--focus); stroke-width: 1.6; } .lightchart circle { fill: var(--muted); } .lightchart circle.now { fill: var(--ink); } .lightchart circle.at { fill: var(--focus); stroke: var(--panel); stroke-width: 1.5; }
+.lighttab { width: 100%; border-collapse: collapse; font-size: 12px; } .lighttab th { color: var(--muted); font-weight: 500; text-align: right; } .lighttab td { padding: 5px 0; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; } .lighttab td:first-child { text-align: left; } .lighttab label { display: flex; gap: 6px; align-items: center; } .lighttab .cur { font-weight: 600; }
+.lightbusy { display: grid; gap: 6px; margin: 8px 0; font-size: 12px; } #lightbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } #lightbar i { display: block; height: 100%; background: var(--focus); }
 .flexnums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 8px; }
 .flexnums > div { display: grid; gap: 1px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--inset); }
 .flexnums b { font: 600 22px var(--font-mono); } .flexnums span { color: var(--muted); font-size: 12px; } .flexnums i { font-style: normal; font-size: 12px; font-weight: 600; }

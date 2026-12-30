@@ -93,4 +93,53 @@ export const experimentsChecks: BrowserCheck[] = [
     assert.equal((await app.feature('frontAxle'))!.params.mount, 'bracket');
     assert.deepEqual(await faults(app), []);
   }],
+  ['experiments: lighten it, from comparing plates to a lighter chassis', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.fresh();
+    await app.tool('experiments', 'lighten');
+    await page.click('#panel [data-do=compare]');
+    await page.waitForFunction(() => /Compare again/.test(document.querySelector('#panel')?.textContent ?? ''), null, { timeout: 120000 });
+    assert.equal(await page.locator('.lighttab tr').count(), 6);
+    assert.equal(await page.locator('.lightchart circle').count(), 5);
+    await page.click('#panel [data-do=opencells]');
+    await page.waitForFunction(() => /Do it again/.test(document.querySelector('#panel')?.textContent ?? ''), null, { timeout: 120000 });
+    assert.match(await page.locator('#lightnow').innerText(), /\((0|-\d+) %\)/, 'not heavier than it was');
+    const said = () => page.locator('#lightnow').innerText(), at = await said();
+    await page.locator('#panel [data-exp=lightstep]').fill('2');
+    assert.notEqual(await said(), at);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lighten.png` });
+    await page.click('#panel [data-do=useplate]');
+    await app.idle();
+    assert.deepEqual(await faults(app), []);
+    const areas = (await app.feature('fill'))!.params.areas!;
+    assert.ok(areas.areas.some((a) => Object.values(a.cells).includes(0) && Object.values(a.cells).includes(1)));
+    await page.click('[data-act=undo]');
+    await app.idle();
+    assert.equal((await app.feature('fill'))!.params.areas, null);
+  }],
+  ['experiments: steering, and a loose body', async (app) => {
+    const { page } = app, assert: App['assert'] = app.assert;
+    await app.fresh();
+    await app.tool('experiments', 'steer');
+    await page.click('#panel [data-do=steer][data-v=on]');
+    await app.idle();
+    assert.deepEqual(await faults(app), []);
+    const box = () => page.locator('#steerbox').innerHTML(), straight = await box();
+    await page.locator('#panel [data-exp=turn]').fill('0.8');
+    assert.notEqual(await box(), straight);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/steer.png` });
+    const files = await app.downloads(async () => { await page.click('[data-act=pop][data-pop=export]'); await page.click('[data-act=export][data-what=chassis]'); }, 2);
+    assert.ok(files.some((f) => /steering knuckles\.stl$/.test(f.name)));
+    await page.click('#panel [data-do=steer][data-v=off]');
+    await app.idle();
+    assert.equal((await app.feature('frontAxle'))!.params.mount, 'bracket');
+    await app.tool('features', 'bodyMounts');
+    await app.unfold();
+    await page.locator('#panel [data-path$=".loose"]').check();
+    await app.idle();
+    assert.deepEqual(await faults(app), []);
+    const p = (await app.feature('bodyMounts'))!.params;
+    assert.ok(p.loose && p.padD >= 7.2);
+    assert.equal(await page.locator('#panel [data-path$=".floatBy"]').count(), 1);
+  }],
 ];

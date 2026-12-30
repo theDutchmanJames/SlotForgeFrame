@@ -3,6 +3,7 @@
 import { find, on, builtIn, podLayout, heights, beltLayout, frontEnd, guideOf, type Check, type Design, type FrontAxleParams, type Point } from './model.ts';
 import { axleBar } from './carrera.ts';
 import { centreOf } from './centre.ts';
+import { fitSteer, postsOffRods } from './steer.ts';
 
 export interface PodSpringParams {
   // What presses at the two front and the two rear pod screws. The pod can lift spTravel.
@@ -118,6 +119,16 @@ export function springChecks(d: Design): Check[] {
   return out;
 }
 
+// ------------------------------------------------------------ a loose body
+// The body's screws clamp a sleeve that is longer than the mount is thick: the play is the same every time, with the
+// screws tight. The mount takes a hole for the sleeve, and a recess for a washer and the screw's head.
+export const looseBody = (d: Design) => { const f = d.onePiece || d.chassis.imported ? null : find(d.chassis, 'bodyMounts'); return on(f) && f.params.loose; };
+export const LOOSE_POST = { sleeve: 3.2, hole: 3.5, recess: 5.4, washer: 5, under: 1.8, least: 7.2 };
+// How far the body leans to its stop, in degrees: on posts in the middle it tips over their edge, on pairs far less.
+export function looseLean(d: Design): number {
+  const p = find(d.chassis, 'bodyMounts')!.params, far = Math.max(0, ...p.posts.map((q) => q.side)), arm = far > 0.5 ? 2 * far : p.padD / 2 + LOOSE_POST.washer / 2;
+  return (Math.atan(p.floatBy / arm) * 180) / Math.PI;
+}
 // ------------------------------------------------------------ shock absorbers
 export interface ShockParams {
   // The axle can go up shRise and down shDrop in its towers. The spring: wire, outside, free length, coils, or its measured
@@ -164,10 +175,12 @@ function shockChecks(d: Design): Check[] {
 // Switching to shock absorbers takes over the travel of a loose bar and makes the towers wide enough. What it changes is
 // remembered while the app runs, so switching back gives the front axle as it was. was: its settings before the switch.
 const before = new Map<string, FrontAxleParams>();
-const TAKEN = ['independent', 'tube', 'camber', 'form', 'flange', 'brace', 'wall', 'bThick', 'spread', 'seat', 'holder'] as const;
+const TAKEN = ['independent', 'tube', 'camber', 'form', 'flange', 'brace', 'wall', 'bThick', 'spread', 'seat', 'holder', 'along'] as const;
+// The body mounts as they were before steering moved them, and as it left them.
+const mounts = new Map<string, { was: string; now: string }>();
 export function toShocks(d: Design, was?: FrontAxleParams) {
   const f = find(d.chassis, 'frontAxle')!, p = f.params, big = d.scale === '1/24', old = was ?? structuredClone(p), again = before.has(f.id);
-  if (old.mount !== 'shock') before.set(f.id, structuredClone(old));
+  if (old.mount !== 'shock' && old.mount !== 'steer') before.set(f.id, structuredClone(old));
   if (!again && old.mount === 'bar' && old.capTravel > 0) p.shRise = old.capTravel;
   p.mount = 'shock';
   Object.assign(p, { independent: false, tube: false, camber: 0, form: 'straight', flange: false, brace: false, wall: Math.max(1.2, Math.min(1.5, p.wall)) });
@@ -179,9 +192,22 @@ export function toShocks(d: Design, was?: FrontAxleParams) {
   if (belt) p.spread = Math.min(p.spread, Math.floor(20 * (Math.abs(belt.y) - belt.b.pulleyW / 2 - belt.b.room - 0.35 - p.bThick / 2)) / 10);
   if (p.spread / 2 + p.bThick / 2 > d.car.front.inOut - d.car.front.tyreW / 2 - 0.5) p.spread = r1(2 * (d.car.front.inOut - d.car.front.tyreW / 2 - 0.5 - p.bThick / 2));
 }
+// Switching to steering: the same, and the linkage that suits this car.
+export function toSteer(d: Design, was?: FrontAxleParams) {
+  const f = find(d.chassis, 'frontAxle')!, old = was ?? structuredClone(f.params);
+  if (old.mount !== 'shock' && old.mount !== 'steer') before.set(f.id, structuredClone(old));
+  Object.assign(f.params, { mount: 'steer', independent: false, tube: false, camber: 0, along: 0 });
+  fitSteer(d, true);
+  const m = find(d.chassis, 'bodyMounts'), had = JSON.stringify(m?.params.posts), moved = postsOffRods(d);
+  if (m && moved) mounts.set(f.id, { was: had, now: JSON.stringify(m.params.posts) });
+  return moved;
+}
 // Back to another mount: the one it had, or the one chosen.
 export function fromShocks(d: Design, mount?: FrontAxleParams['mount']) {
   const f = find(d.chassis, 'frontAxle')!, p = f.params, old = before.get(f.id);
+  const m = find(d.chassis, 'bodyMounts'), kept = mounts.get(f.id);
+  if (m && kept && p.mount !== 'shock' && JSON.stringify(m.params.posts) === kept.now) m.params.posts = JSON.parse(kept.was);
+  mounts.delete(f.id);
   if (old) for (const k of TAKEN) (p as unknown as Record<string, unknown>)[k] = old[k];
   p.mount = mount ?? (old ? old.mount : p.capTravel > 0 ? 'bar' : d.scale === '1/24' ? 'bearing' : 'bracket');
 }

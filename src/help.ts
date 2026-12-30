@@ -46,7 +46,7 @@ export const GROUPS: HelpGroup[] = [
   { id: 'body', title: 'Body', words: 'Your body from Anvil on the chassis', topics: BODY },
   { id: 'inserts', title: 'Inserts', words: 'Wheel inserts and the calibration ring', topics: INSERTS },
   { id: 'wings', title: 'Wings', words: 'A rear wing for the body', topics: WINGS },
-  { id: 'experiments', title: 'Experiments', words: 'A moving centre, springs and the flex test', topics: EXPERIMENTS },
+  { id: 'experiments', title: 'Experiments', words: 'A moving centre, springs, steering and a lighter plate', topics: EXPERIMENTS },
   { id: 'print', title: 'Print', words: 'Printer, coupon and clearance', topics: PRINT },
 ];
 
