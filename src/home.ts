@@ -37,9 +37,9 @@ export const RELEASES = 'https://github.com/theDutchmanJames/SlotForgeFrame/rele
 export const NEWS_SEEN = 'slotforge-frame.newsSeen';
 // The few things worth a line on Home for this version.
 export const WHATS_NEW = [
-  '<b>Experiments</b>: a new menu with a chassis that moves in the middle, a sprung pod, shock absorbers and front wheels that steer',
-  '<b>Flex test and Lighten it</b>: see how stiff your chassis is, and take weight out where it costs the least stiffness',
-  '<b>Loose body</b>: the body floats by exactly what you set, with its screws tight',
+  '<b>Raid chassis</b>: side plates, a shock absorber at each wheel and a belt to each axle, with every size to set yourself',
+  '<b>Rear shocks for a pod</b>: the pod hinges at its nose, on two shock absorbers (Experiments › Sprung pod)',
+  '<b>Belts put right</b>: Frame asked for too many teeth. Four-wheel-drive cars you already have get a one-click fix in Final check',
 ];
 // A design keeps "New chassis" until it is named; until then it is called after what it is.
 export const cardName = (d: { name: string; scale: string; info?: DesignInfo }) => (d.name && d.name !== 'New chassis' ? d.name : `${d.scale} ${d.info?.detail ?? ''}`.trim());
